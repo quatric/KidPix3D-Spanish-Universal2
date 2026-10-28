@@ -511,6 +511,18 @@ int main(void)
             CHECK(inked > 400);                                         // a course of bricks, 20 view points high
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100 + 60)] alphaComponent] == 0);
         }
+        // Log: same grid with its own bitmaps, no row shift.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.tool = KPToolLog;
+            srand48(9);
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            for (int x = 100; x <= 190; x += 3) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 3, 100)];
+            int inked = 0;
+            for (int x = 90; x < 200; x++) for (int y = 95; y < 115; y++)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.9) inked++;
+            CHECK(inked > 400);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

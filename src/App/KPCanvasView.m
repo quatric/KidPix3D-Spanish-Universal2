@@ -45,9 +45,11 @@ static BOOL KPIsWarpTool(KPTool tool)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     int _customPadSizes[3][2];
     CGPoint _customLast;
-    CGImageRef _bricks[6];   // RBricks: the six 40 x 20 brick bitmaps (tBMP 3613...3618 of en.lproj/Data/Tools/Icons.MHK)
+    CGImageRef _bricks[7];   // RBricks: the six 40 x 20 brick bitmaps (tBMP 3613...3618 of en.lproj/Data/Tools/Icons.MHK)
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
+    BOOL _logsLoaded;
+    CGImageRef _logs[7];   // RLog: the seven 40 x 20 log bitmaps (tBMP 3606...3612)
     CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
@@ -715,6 +717,39 @@ static BOOL KPIsWarpTool(KPTool tool)
             }
         _triSpinAngle += 6;
         [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolLog) {
+        // RLog shares RBricks' grid (FUN_0011acaa) and stamp (FUN_0011ad72) with its own seven bitmaps (slots 49/50 return
+        // tBMP 3606 to 3612) and no half-brick shift on alternate rows (slot 51 FUN_0011b042 returns 0).
+        if (!_logsLoaded) {
+            const char *root = getenv("KP3D_RESOURCES");
+            if (!root) return;
+            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
+            if (!archive) return;
+            for (int i = 0; i < 7; i++) {
+                size_t length;
+                const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3606 + i), &length);
+                _logs[i] = data ? MHKImageCreate(data, length, NULL) : NULL;
+            }
+            MHKArchiveClose(archive);
+            _logsLoaded = YES;
+        }
+        if (!_logs[0]) return;
+        if (CGPointEqualToPoint(a, b)) {
+            _brickOrigin = b;
+            _brickLast = CGPointMake(-1e9, -1e9);
+        }
+        const int lw = (int)CGImageGetWidth(_logs[0]), lh = (int)CGImageGetHeight(_logs[0]);
+        CGPoint cell = CGPointMake(_brickOrigin.x + floor((b.x - _brickOrigin.x) / lw) * lw, _brickOrigin.y + floor((b.y - _brickOrigin.y) / lh) * lh);
+        if (!CGPointEqualToPoint(cell, _brickLast)) {
+            _brickLast = cell;
+            CGImageRef log = _logs[KPRandomRange(0, 6)];
+            if (!log) log = _logs[0];
+            CGContextDrawImage(_paint, CGRectMake(cell.x, cell.y, lw, lh), log);
+            [self setNeedsDisplay:YES];
+        }
         return;
     }
     if (_tool == KPToolBricks) {

@@ -186,3 +186,7 @@ Marker (`KPD3.cfg` brushID 1010, spacing 2, densityBias 1), Crayon (brushID 1001
 
 ## Bricks
 `RBricks` (`FUN_0011abac` start, `FUN_0011aeb8` reads the brick size from the first bitmap, `FUN_0011ad72` stamps, `FUN_0011acaa` the grid, `FUN_0011af92` loads the bitmaps through `FUN_0014e90e`, tBMP ids `0xe1d` to `0xe22` = 3613 to 3618 of `en.lproj/Data/Tools/Icons.MHK`, six 40 x 20 bitmaps of raw 32-bit ARGB). The first click is the origin of a grid of 40 x 20 cells; every other row is shifted left by half a brick (`FUN_0011b148`: not with Shift held); when the pointer enters a new cell a random one of the six bitmaps is laid there (`FUN_00018659(0, 5)`). The shell does the same when `KP3D_RESOURCES` is set. `RLog`, `RWindow`, `RDoor` and `RRoof` share these hooks (slots 49 to 51 return the first and last resource ids and the row shift) and differ in constants and probably in the bitmaps; not ported yet.
+
+## Log tool (RLog)
+
+RLog shares RBricks' grid (FUN_0011acaa) and stamp (FUN_0011ad72). Its slots 49/50 return tBMP 3606 and 3612 (seven 40 x 20 ARGB bitmaps in `en.lproj/Data/Tools/Icons.MHK`), and slot 51 (FUN_0011b042) returns 0, so alternate rows are not shifted by half a log. Shell: `KPToolLog`, segment "Log".
