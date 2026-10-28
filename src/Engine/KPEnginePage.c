@@ -22,6 +22,7 @@ void KPEnginePageInit(KPEnginePage *p, uint8_t *pixels, int width, int height, s
 void KPEnginePageFree(KPEnginePage *p)
 {
     RPadBrushToolFree(&p->padBrush);
+    RPixelFxToolFree(&p->pixelFx);
     free(p->pad);
     free(p->padOriginal);
     p->pad = p->padOriginal = NULL;
@@ -46,6 +47,14 @@ void KPEnginePageSetPadBrush(KPEnginePage *p, RPadBrushKind kind, const uint8_t 
     memset(&p->padBrush, 0, sizeof p->padBrush);
     RPadBrushToolInit(&p->padBrush, kind, p->pixels, p->width, p->height, p->rowBytes, pad, pw, ph);
     p->manager.tool = &p->padBrush.rtool;
+}
+
+void KPEnginePageSetPixelFx(KPEnginePage *p, KPEffect effect, int alternate, int radius)
+{
+    KPEnginePageFree(p);
+    memset(&p->pixelFx, 0, sizeof p->pixelFx);
+    RPixelFxToolInit(&p->pixelFx, effect, alternate, radius, p->pixels, p->width, p->height, p->rowBytes);
+    p->manager.tool = &p->pixelFx.rtool;
 }
 
 void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)

@@ -50,6 +50,19 @@ int main(void)
     CHECK(px(70, 30)[0] == 0 && px(10, 10)[0] == 255 && px(60, 45)[0] == 0);
     RPadBrushToolFree(&t);
 
+    // extrusion: the pad in the colour with a shadow below and to the right
+    memset(img, 255, sizeof img);
+    uint8_t solid[16], glint[16], blue[3] = {0, 0, 200};
+    memset(solid, 254, sizeof solid); memset(glint, 0, sizeof glint);
+    RPadBrushToolInit(&t, RPadBrushExtrusion, img, W, H, RB, solid, 4, 4);
+    RPadBrushToolSetExtrusion(&t, glint, 4, 4, 1, blue);
+    m.tool = &t.rtool;
+    stroke(&m, 20, 30, 40, 30);
+    CHECK(px(30, 30)[0] == 0 && px(30, 30)[2] == 200);                   // the colour along the stroke
+    CHECK(px(30, 33)[0] < 255 || px(30, 34)[0] < 255);                   // the shadow beyond the pad's rows
+    CHECK(px(30, 20)[0] == 255 && px(50, 30)[0] == 255);
+    RPadBrushToolFree(&t);
+
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
 }

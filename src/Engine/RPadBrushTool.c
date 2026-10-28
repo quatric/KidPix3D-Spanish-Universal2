@@ -3,17 +3,28 @@
 #include "RPadBrushTool.h"
 #include "../Effects/KPBlurBrush.h"
 #include "../Effects/KPSmearBrush.h"
+#include "../Effects/KPExtrusionBrush.h"
 
 static RPadBrushTool *self(RToolBase *b) { return (RPadBrushTool *)b; }
+
+static void stampAt(RPadBrushTool *t)
+{
+    int left = t->x - t->padWidth / 2, top = t->y - t->padHeight / 2;
+    if (t->kind == RPadBrushExtrusion)
+        KPExtrusionBrushStamp(t->pixels, t->width, t->height, t->rowBytes, t->pad, t->padWidth, t->padHeight,
+                              t->glint, t->glintWidth, t->glintHeight, t->glintOffset, t->rgb, left, top);
+    else
+        KPBlurBrushStamp(t->pixels, t->width, t->height, t->rowBytes, t->pad, t->padWidth, t->padHeight, left, top);
+}
 
 static void segment(RToolBase *b, int16_t dx, int16_t dy, void *arg)
 {
     (void)arg;
     RPadBrushTool *t = self(b);
-    if (t->kind == RPadBrushBlur) {
+    if (t->kind != RPadBrushSmear) {
         t->x += dx;
         t->y += dy;
-        KPBlurBrushStamp(t->pixels, t->width, t->height, t->rowBytes, t->pad, t->padWidth, t->padHeight, t->x - t->padWidth / 2, t->y - t->padHeight / 2);
+        stampAt(t);
     } else {
         KPSmearBrushStep(t->pixels, t->width, t->height, t->rowBytes, t->carry, t->pad, t->padWidth, t->padHeight, t->pen, &t->left, &t->top, dx, dy);
     }
@@ -30,8 +41,8 @@ static void started(RToolBase *b)
     RPadBrushTool *t = self(b);
     t->x = b->lastX;
     t->y = b->lastY;
-    if (t->kind == RPadBrushBlur) {
-        KPBlurBrushStamp(t->pixels, t->width, t->height, t->rowBytes, t->pad, t->padWidth, t->padHeight, t->x - t->padWidth / 2, t->y - t->padHeight / 2);
+    if (t->kind != RPadBrushSmear) {
+        stampAt(t);
     } else {
         KPSmearBrushReset(t->carry, t->pen);
         t->left = t->x - t->pen / 2;
@@ -69,7 +80,7 @@ void RPadBrushToolInit(RPadBrushTool *t, RPadBrushKind kind, uint8_t *pixels, in
     ops.pointMoved = pointMoved;
     ops.started = started;
     t->base.ops = &ops;
-    t->base.spacing = kind == RPadBrushBlur ? 1 : 2;       // [BlurBrush] spacing default 1, [SmearBrush] spacing = 2
+    t->base.spacing = kind == RPadBrushBlur ? 1 : 2;       // [BlurBrush] spacing default 1, [SmearBrush] spacing = 2, extrusion every 2 pixels
     t->kind = kind;
     t->pixels = pixels; t->width = width; t->height = height; t->rowBytes = rowBytes;
     t->pad = pad; t->padWidth = padWidth; t->padHeight = padHeight;
@@ -82,6 +93,12 @@ void RPadBrushToolInit(RPadBrushTool *t, RPadBrushKind kind, uint8_t *pixels, in
     t->rtool.updateSound = updateSound;
     t->rtool.end = end;
     t->rtool.cancel = cancel;
+}
+
+void RPadBrushToolSetExtrusion(RPadBrushTool *t, const uint8_t *glint, int gw, int gh, int offset, const uint8_t rgb[3])
+{
+    t->glint = glint; t->glintWidth = gw; t->glintHeight = gh; t->glintOffset = offset;
+    memcpy(t->rgb, rgb, 3);
 }
 
 void RPadBrushToolFree(RPadBrushTool *t)

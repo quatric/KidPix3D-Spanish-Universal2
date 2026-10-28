@@ -638,9 +638,31 @@ static unsigned KPHash(unsigned x, unsigned y)
     free(copy);
 }
 
+- (void)engineEffectStroke:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
+{
+    long h = (long)_pixelSize.height;
+    int ax = (int)a.x, ay = (int)(h - 1 - (long)a.y), bx = (int)b.x, by = (int)(h - 1 - (long)b.y);
+    if (_engineStroke && (_engineX != ax || _engineY != ay || (ax == bx && ay == by))) [self endEngineStroke];
+    if (!_engineStroke) {
+        KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetPixelFx(&_enginePage, effect, _effectAlternate, (int)_brushSize);
+        KPEnginePageMouseDown(&_enginePage, ax, ay);
+        _engineStroke = YES;
+    }
+    if (bx != ax || by != ay) KPEnginePageMouseDragged(&_enginePage, bx, by);
+    _engineX = bx;
+    _engineY = by;
+}
+
 - (void)strokeEffect:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
 {
     [self bakeBackground];
+    if ([self engineCanDrawBrush]) {
+        // the effect runs as a base tool under the tool manager (RPixelFxTool); a stroke is one press with its own touched mask
+        [self engineEffectStroke:effect from:a to:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
     [self beginEffectStroke];
     CGFloat radius = _brushSize, dx = b.x - a.x, dy = b.y - a.y;
     int steps = (int)(sqrt(dx * dx + dy * dy) / (radius / 2)) + 1;
@@ -882,6 +904,7 @@ static unsigned KPHash(unsigned x, unsigned y)
 
 - (void)setTool:(KPTool)tool
 {
+    if (tool != _tool) [self endEngineStroke];   // a stroke on the engine path belongs to the tool that began it
     _tool = tool;
     if (_voiceInputHandler) _voiceInputHandler(_voiceAmplitudeBias > 0 && tool == KPToolCustomBrush);
 }
@@ -1066,7 +1089,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_engineStroke && (_engineX != ax || _engineY != ay || (ax == bx && ay == by))) [self endEngineStroke];
     if (!_engineStroke) {
         KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
-        if (kind >= 0) {
+        if (kind == RPadBrushExtrusion) {
+            int index = KPPadSizeIndex(_brushSize);
+            while (index > 0 && !_extPads[index]) index--;
+            KPEnginePageSetPadBrush(&_enginePage, RPadBrushExtrusion, _extPads[index], _extPadSizes[index][0], _extPadSizes[index][1]);
+            NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+            uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+            RPadBrushToolSetExtrusion(&_enginePage.padBrush, _extGlints[index], _extGlintSizes[index][0], _extGlintSizes[index][1], index > 0 ? 2 : 1, color);
+        } else if (kind >= 0) {
             int index = KPPadSizeIndex(_brushSize);
             while (index > 0 && !_blurPads[index]) index--;
             KPEnginePageSetPadBrush(&_enginePage, (RPadBrushKind)kind, _blurPads[index], _blurPadSizes[index][0], _blurPadSizes[index][1]);
@@ -1318,6 +1348,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         int steps = (int)(length / step) + 1;
         for (int i = 0; i <= steps; i++)
             [self customStampAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps)];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolExtrusion && [self engineCanDrawBrush] && [self loadExtrusionPads]) {
+        [self engineStrokeKind:RPadBrushExtrusion from:a to:b];
         [self setNeedsDisplay:YES];
         return;
     }
