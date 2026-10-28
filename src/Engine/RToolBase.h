@@ -45,7 +45,8 @@ struct RToolBase {
     uint16_t spacing;          // +0x60: how far a stroke travels between segments
     int16_t drawing;           // +0x62: set while a stroke is wrapped in the clip swap
     int16_t left, top, right, bottom;   // +0x64, +0x66, +0x68, +0x6a: the tool's rectangle
-    int32_t startArg;          // +0x20
+    int16_t lastX, lastY;      // +0x20, +0x22: the last point the tool was given (slot 8 sets it, slot 12 compares with it)
+    int16_t maxMovement;       // +0x24: [<Tool>] maxMovement, 0 when the section does not say (slot 1)
     int16_t continuous;        // +0x80: the tool's sound plays while it paints (slot 25, [<Tool>Snd] continuous)
     int16_t lingers;           // +0x82: the sound goes on after the stroke ends ([<Tool>Snd] lingers)
     int16_t soundId[14];       // +0x86...: startSoundID, stopSoundID, loopSoundID, specialFxID, directionNorth/East/South/West,
@@ -59,9 +60,9 @@ extern const RToolBaseOps kRToolBaseOps;
 // slot 0 (FUN_0013b1c6) and the constructor's defaults: the three pen sizes 5, 10 and 20, the base ops, scale 1
 void RToolBaseInit(RToolBase *tool);
 
-// slot 8 (FUN_0013b12a): starts a stroke unless one is in progress: records the five settings and `arg`, picks the pen
+// slot 8 (FUN_0013b12a): starts a stroke at the packed point `start` unless one is in progress: records the five settings, picks the pen
 // size index params[0] - 1, clears +0xdc...+0xe8 and calls `started`. Returns false when one was already in progress.
-bool RToolBaseBegin(RToolBase *tool, int32_t arg, const float *settings);
+bool RToolBaseBegin(RToolBase *tool, int32_t start, const float *settings);
 
 // slot 20 (FUN_0013b6be): walks a stroke from `from` to `to` (each {x, y}) in a Bresenham line, calling `segment` with the
 // distance travelled since the last call whenever it has reached `spacing` along the major axis, then once for the rest.
@@ -75,11 +76,18 @@ void RToolBaseRecenter(RToolBase *tool, int32_t packedPoint);
 // FUN_0011f308 returns, the display's scale factor.
 void RToolBaseSetPenSize(RToolBase *tool, int16_t size, float scale);
 
+// slot 12 (FUN_0013cb4a): a packed point arrived; when it differs from the last one it goes to slot 9 and becomes the last
+void RToolBaseMoveTo(RToolBase *tool, int32_t packedPoint, void *arg);
+
+// slot 1 (FUN_0013b37c): reads `maxMovement` from the tool's own section (`toolName`) into +0x24 when it is there and fits 16
+// bits (the field is left as it was otherwise). The real KPD3.cfg has no such key, so it stays 0. Returns 0x378.
+struct KPConfig;
+int RToolBaseLoadMaxMovement(RToolBase *tool, const struct KPConfig *config, const char *toolName);
+
 // slot 25, +0x64 (FUN_0013b416): reads the tool's sound settings from the [<ToolName>Snd] section of the config (the tool's
 // name is `toolName`, FUN_0013f011's string for its id; the section is that name followed by "Snd"): continuous and lingers
 // (yes/no), then the 14 sound ids, each stored only when it is nonzero and fits 16 bits, and a sound object made for every
 // nonzero id. `toolName` is cut at 0xf0 characters as the original's copy is. Returns 0x378 (the success code).
-struct KPConfig;
 int RToolBaseLoadSoundSettings(RToolBase *tool, const struct KPConfig *config, const char *toolName);
 
 // FUN_0013b262: grows the dirty rectangle {left, top, right, bottom} (the original's +0xa0...+0xa6 of the page) to hold the

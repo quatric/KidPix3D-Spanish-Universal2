@@ -34,12 +34,13 @@ void RToolBaseInit(RToolBase *tool)
     tool->displayScale = 1;
 }
 
-bool RToolBaseBegin(RToolBase *tool, int32_t arg, const float *settings)
+bool RToolBaseBegin(RToolBase *tool, int32_t start, const float *settings)
 {
     if (tool->active) return false;
     tool->active = 1;
     for (int i = 0; i < 5; i++) tool->params[i] = (int32_t)settings[i];
-    tool->startArg = arg;
+    tool->lastX = (int16_t)start;
+    tool->lastY = (int16_t)(start >> 16);
     tool->ops->setSizeIndex(tool, (uint16_t)(int16_t)((int16_t)tool->params[0] - 1));
     memset(tool->cleared, 0, sizeof tool->cleared);
     tool->ops->started(tool);
@@ -165,5 +166,26 @@ int RToolBaseLoadSoundSettings(RToolBase *tool, const struct KPConfig *config, c
     }
     for (int i = 0; i < 14; i++)
         if (tool->soundId[i] != 0) tool->sound[i] = tool->ops->newSound(tool, tool->soundId[i]);
+    return 0x378;
+}
+
+void RToolBaseMoveTo(RToolBase *tool, int32_t packedPoint, void *arg)
+{
+    int16_t x = (int16_t)packedPoint, y = (int16_t)(packedPoint >> 16);
+    if (tool->lastX != x || tool->lastY != y) {
+        tool->ops->pointMoved(tool, packedPoint, arg);
+        tool->lastY = y;
+        tool->lastX = x;
+    }
+}
+
+int RToolBaseLoadMaxMovement(RToolBase *tool, const struct KPConfig *config, const char *toolName)
+{
+    const char *v;
+    if (KPConfigGetString(config, toolName, "maxMovement", &v)) {
+        char *end;
+        long n = strtol(v, &end, 10);
+        if (end != v && n >= -32768 && n <= 32767) tool->maxMovement = (int16_t)n;
+    }
     return 0x378;
 }

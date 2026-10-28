@@ -92,6 +92,36 @@ static void realFileTests(void)
     KPConfigFree(cfg);
 }
 
+static void moveTests(void)
+{
+    RToolBase t;
+    // slot 12: only a point that differs from the last one becomes a segment, and is remembered
+    fresh(&t, 1);
+    float settings[5] = {1, 0, 0, 0, 0};
+    RToolBaseBegin(&t, (int32_t)((uint16_t)10 | ((uint32_t)20 << 16)), settings);
+    CHECK(t.lastX == 10 && t.lastY == 20);
+    RToolBaseMoveTo(&t, (int32_t)((uint16_t)10 | ((uint32_t)20 << 16)), 0);
+    CHECK(L.n == 0);
+    RToolBaseMoveTo(&t, (int32_t)((uint16_t)11 | ((uint32_t)20 << 16)), 0);
+    CHECK(L.n == 1 && L.dx[0] == 11 && L.dy[0] == 20 && t.lastX == 11 && t.lastY == 20);
+    RToolBaseMoveTo(&t, (int32_t)((uint16_t)11 | ((uint32_t)21 << 16)), 0);
+    CHECK(L.n == 2 && t.lastY == 21);
+    // slot 1: maxMovement
+    KPConfig *cfg = KPConfigCreateWithText("[Fast]\nmaxMovement = 300\n[Huge]\nmaxMovement = 99999\n[Neg]\nmaxMovement = -5\n[Word]\nmaxMovement = lots\n");
+    RToolBaseInit(&t);
+    CHECK(RToolBaseLoadMaxMovement(&t, cfg, "Fast") == 0x378 && t.maxMovement == 300);
+    RToolBaseLoadMaxMovement(&t, cfg, "Huge");
+    CHECK(t.maxMovement == 300);
+    RToolBaseLoadMaxMovement(&t, cfg, "Neg");
+    CHECK(t.maxMovement == -5);
+    RToolBaseLoadMaxMovement(&t, cfg, "Word");
+    CHECK(t.maxMovement == -5);
+    RToolBaseInit(&t);
+    RToolBaseLoadMaxMovement(&t, cfg, "Absent");
+    CHECK(t.maxMovement == 0);
+    KPConfigFree(cfg);
+}
+
 int main(void)
 {
     RToolBase t;
@@ -150,9 +180,9 @@ int main(void)
     ops.setSizeIndex = sizeIndex; ops.started = started;
     float settings[5] = {3.9f, 11, 12, 13, 14};
     CHECK(RToolBaseBegin(&t, 77, settings));
-    CHECK(t.active == 1 && t.startArg == 77 && t.params[0] == 3 && t.params[4] == 14);
+    CHECK(t.active == 1 && t.lastX == 77 && t.lastY == 0 && t.params[0] == 3 && t.params[4] == 14);
     CHECK(L.sizeCalls == 1 && L.lastIndex == 2 && L.started == 1);
-    CHECK(!RToolBaseBegin(&t, 1, settings) && L.started == 1 && t.startArg == 77);
+    CHECK(!RToolBaseBegin(&t, 1, settings) && L.started == 1 && t.lastX == 77);
 
     // slot 13: an index below 3 sets the pen size, others are ignored
     RToolBaseInit(&t);
@@ -187,6 +217,7 @@ int main(void)
     CHECK(wide[0] == 0 && wide[1] == 0 && wide[2] == 100 && wide[3] == 100);
 
     soundTests();
+    moveTests();
     realFileTests();
 
     printf(fails ? "%d failures\n" : "all passed\n", fails);
