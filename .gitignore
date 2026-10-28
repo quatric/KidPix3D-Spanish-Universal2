@@ -7,3 +7,4 @@ analysis/*.json
 analysis/*.log
 orig/
 __pycache__/
+build/
