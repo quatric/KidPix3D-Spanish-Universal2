@@ -43,6 +43,8 @@ typedef struct {
     // FUN_00228a8a / FUN_002283c9 / FUN_0022813b: the clip save and restore a stroke wraps itself in (a region swap)
     void (*clipSave)(RToolBase *self);
     void (*clipRestore)(RToolBase *self);
+    // slot 31, +0x7c (FUN_0013b25c): told that the enabled flag was set (slots 28 and 29), with its old value; empty in the base class
+    void (*enabledChanged)(RToolBase *self, int16_t old);
 } RToolBaseOps;
 
 struct RToolBase {
@@ -65,6 +67,9 @@ struct RToolBase {
     QDRegion *region;          // +0x18: the tool's region (a copy of the one it was given), NULL when it has none
     QDRegion *work;            // +0x1c: a second region the tool draws into, made by slot 5
     int16_t bTop, bLeft, bBottom, bRight;   // +0x6c...+0x72: the bounds of `region` (top, left, bottom, right, as QuickDraw has them)
+    int16_t enabled;           // +0x74: slots 28 and 29 set it to 1 and 0, slot 30 reads it
+    int32_t userData;          // +0x76: slot 15 sets it, slot 14 reads it (the page's pointer to the tool's own data)
+    int16_t field4, field6;    // +4 and +6: slot 47 sets the first, slot 17 reads the second (what they hold is not known)
     int16_t continuous;        // +0x80: the tool's sound plays while it paints (slot 25, [<Tool>Snd] continuous)
     int16_t lingers;           // +0x82: the sound goes on after the stroke ends ([<Tool>Snd] lingers)
     int16_t soundId[14];       // +0x86...: startSoundID, stopSoundID, loopSoundID, specialFxID, directionNorth/East/South/West,
@@ -146,6 +151,19 @@ int RToolBaseLoadMaxMovement(RToolBase *tool, const struct KPConfig *config, con
 // (yes/no), then the 14 sound ids, each stored only when it is nonzero and fits 16 bits, and a sound object made for every
 // nonzero id. `toolName` is cut at 0xf0 characters as the original's copy is. Returns 0x378 (the success code).
 int RToolBaseLoadSoundSettings(RToolBase *tool, const struct KPConfig *config, const char *toolName);
+
+// slots 28 and 29 (FUN_0013b20c, FUN_0013b22e): set the enabled flag (+0x74) to 1 or 0, then slot 31 is told the old value.
+void RToolBaseSetEnabled(RToolBase *tool, bool on);
+// slot 30 (FUN_0013b250): the enabled flag. Slot 27 (FUN_00015b68) reads maxMovement, slot 33 (FUN_00015b74) answers 1, slot 14 and 15
+// (FUN_00015b4e, FUN_00015b5a) read and set userData, slot 17 (FUN_0013b0e6) reads field6 and slot 47 (FUN_0013b2e4) sets field4;
+// slot 11 (FUN_00015b40) just calls slot 10 and slots 26, 31, 34, 36, 45 are empty in the base class.
+static inline int16_t RToolBaseEnabled(const RToolBase *tool) { return tool->enabled; }
+static inline int RToolBaseMaxMovement(const RToolBase *tool) { return tool->maxMovement; }
+static inline int RToolBaseSlot33(void) { return 1; }
+static inline int32_t RToolBaseUserData(const RToolBase *tool) { return tool->userData; }
+static inline void RToolBaseSetUserData(RToolBase *tool, int32_t value) { tool->userData = value; }
+static inline int RToolBaseField6(const RToolBase *tool) { return tool->field6; }
+static inline void RToolBaseSetField4(RToolBase *tool, int16_t value) { tool->field4 = value; }
 
 // FUN_0013b262: grows the dirty rectangle {left, top, right, bottom} (the original's +0xa0...+0xa6 of the page) to hold the
 // tool's rectangle with a one pixel margin.

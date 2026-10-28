@@ -24,11 +24,12 @@ static bool soundPlaying(void *sound) { (void)sound; return false; }
 static void soundDo(void *sound) { (void)sound; }
 static int soundSwitch(RToolBase *self) { (void)self; return 0; }
 static uint32_t now(void) { return 0; }
+static void enabledChanged(RToolBase *self, int16_t old) { (void)self; (void)old; }
 
 static void recenter(RToolBase *self, int32_t packedPoint) { RToolBaseRecenter(self, packedPoint); }
 static void setPenSize(RToolBase *self, int16_t size) { RToolBaseSetPenSize(self, size, self->displayScale); }
 
-const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, prepare, loadSettings, soundPlaying, soundDo, soundDo, soundSwitch, now, newSound, noClip, noClip};
+const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, prepare, loadSettings, soundPlaying, soundDo, soundDo, soundSwitch, now, newSound, noClip, noClip, enabledChanged};
 
 void RToolBaseInit(RToolBase *tool)
 {
@@ -347,4 +348,11 @@ void RToolBaseStopSounds(RToolBase *tool)
     }
     if (tool->sound[kSpecial]) tool->ops->soundStop(tool->sound[kSpecial]);
     if (tool->sound[kStop] && tool->ops->soundSwitch(tool) == 1) tool->ops->soundPlay(tool->sound[kStop]);
+}
+
+void RToolBaseSetEnabled(RToolBase *tool, bool on)
+{
+    int16_t old = tool->enabled;
+    tool->enabled = on ? 1 : 0;
+    tool->ops->enabledChanged(tool, old);
 }

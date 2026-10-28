@@ -5,6 +5,8 @@
 #include "../src/Effects/KPConfig.h"
 #include "../src/Engine/RToolNames.h"
 static int fails;
+static int lastEnabledOld = -1;
+static void enabledSpy(RToolBase *self, int16_t old) { (void)self; lastEnabledOld = old; }
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 typedef struct { int n, dx[64], dy[64], saves, restores, recenters, sizeCalls, started, lastIndex; int32_t lastCenter; int drawingDuring; RToolBase *tool; } Log;
@@ -441,6 +443,23 @@ int main(void)
     int16_t wide[4] = {0, 0, 100, 100};
     RToolBaseGrowDirty(&t, wide);
     CHECK(wide[0] == 0 && wide[1] == 0 && wide[2] == 100 && wide[3] == 100);
+
+    // slots 28 to 30, 14, 15, 17, 27, 33, 47: the small accessors
+    RToolBaseInit(&t);
+    static RToolBaseOps spyOps;
+    spyOps = kRToolBaseOps;
+    spyOps.enabledChanged = enabledSpy;
+    t.ops = &spyOps;
+    CHECK(RToolBaseEnabled(&t) == 0);
+    RToolBaseSetEnabled(&t, true);
+    CHECK(RToolBaseEnabled(&t) == 1 && lastEnabledOld == 0);
+    RToolBaseSetEnabled(&t, false);
+    CHECK(RToolBaseEnabled(&t) == 0);
+    RToolBaseSetUserData(&t, 0x12345678);
+    CHECK(RToolBaseUserData(&t) == 0x12345678);
+    t.field6 = -3; t.maxMovement = 40;
+    RToolBaseSetField4(&t, 9);
+    CHECK(RToolBaseField6(&t) == -3 && t.field4 == 9 && RToolBaseMaxMovement(&t) == 40 && RToolBaseSlot33() == 1);
 
     soundTests();
     soundDriverTests();
