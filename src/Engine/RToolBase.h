@@ -1,0 +1,75 @@
+// Reconstruction of the engine's tool base class (Rembrandt::RTool, vtable 0x3550c8, 48 slots), the root of every brush
+// and drawing tool. Only the slots whose decompiled code was read in full are here; each names its function and the
+// original i386 offsets. Virtual calls are function pointers in RToolBaseOps, filled with the base class's own slot
+// by RToolBaseInit; a tool class overrides the ones it needs, as the engine's subclasses override vtable slots.
+//
+// Points are two int16 (x, then y) as the engine passes them: packed in one 32-bit word, x in the low half.
+#ifndef RTOOLBASE_H
+#define RTOOLBASE_H
+#include <stdint.h>
+#include <stdbool.h>
+
+typedef struct RToolBase RToolBase;
+
+typedef struct {
+    // slot 9, +0x24 (FUN_0013b0f8): a point arrived; the base class turns it into a segment (x, y, arg)
+    void (*pointMoved)(RToolBase *self, int32_t packedPoint, void *arg);
+    // slot 13, +0x34 (FUN_0013b1e0): chooses a pen size by index; the base class forwards an index below 3 to slot 37
+    void (*setSizeIndex)(RToolBase *self, uint16_t index);
+    // slot 19, +0x4c (FUN_0013b0f2): one segment of a stroke, a step (dx, dy) from the last one; empty in the base class
+    void (*segment)(RToolBase *self, int16_t dx, int16_t dy, void *arg);
+    // slot 21, +0x54 (FUN_0013df30): moves the tool's rectangle so that its centre is at the point
+    void (*recenter)(RToolBase *self, int32_t packedPoint);
+    // slot 35, +0x8c (FUN_0013b1ba): called at the end of a stroke start; empty in the base class
+    void (*started)(RToolBase *self);
+    // slot 37, +0x94 (FUN_0013b66e): sets the pen size
+    void (*setPenSize)(RToolBase *self, int16_t size);
+    // FUN_00228a8a / FUN_002283c9 / FUN_0022813b: the clip save and restore a stroke wraps itself in (a region swap)
+    void (*clipSave)(RToolBase *self);
+    void (*clipRestore)(RToolBase *self);
+} RToolBaseOps;
+
+struct RToolBase {
+    const RToolBaseOps *ops;
+    int32_t toolId;            // +8
+    int16_t prepared;          // +0xc
+    int16_t sizeSmall, sizeMedium, sizeLarge;   // +0x3c, +0x3e, +0x40: 5, 10 and 20 (slot 0, FUN_0013b1c6)
+    float displayScale;        // what FUN_0011f308 returns, the display's scale factor (1 when nothing says otherwise)
+    float penScaled;           // +0x34: the pen size times the display scale
+    int16_t penCeil;           // +0x38: that, rounded up
+    int16_t penSize;           // +0x3a
+    int32_t params[5];         // +0x44...+0x54: the five settings a stroke start receives
+    int16_t active;            // +0x58: a stroke is in progress
+    uint16_t spacing;          // +0x60: how far a stroke travels between segments
+    int16_t drawing;           // +0x62: set while a stroke is wrapped in the clip swap
+    int16_t left, top, right, bottom;   // +0x64, +0x66, +0x68, +0x6a: the tool's rectangle
+    int32_t startArg;          // +0x20
+    int32_t cleared[4];        // +0xdc...+0xe8
+};
+
+// The base class's slots, for a subclass to start from and override.
+extern const RToolBaseOps kRToolBaseOps;
+// slot 0 (FUN_0013b1c6) and the constructor's defaults: the three pen sizes 5, 10 and 20, the base ops, scale 1
+void RToolBaseInit(RToolBase *tool);
+
+// slot 8 (FUN_0013b12a): starts a stroke unless one is in progress: records the five settings and `arg`, picks the pen
+// size index params[0] - 1, clears +0xdc...+0xe8 and calls `started`. Returns false when one was already in progress.
+bool RToolBaseBegin(RToolBase *tool, int32_t arg, const float *settings);
+
+// slot 20 (FUN_0013b6be): walks a stroke from `from` to `to` (each {x, y}) in a Bresenham line, calling `segment` with the
+// distance travelled since the last call whenever it has reached `spacing` along the major axis, then once for the rest.
+// `wrapClip` is the original's fifth argument: the walk is bracketed by clipSave and clipRestore.
+void RToolBaseStrokeLine(RToolBase *tool, const int16_t *from, const int16_t *to, void *arg, int16_t wrapClip);
+
+// slot 21 (FUN_0013df30): moves the rectangle so that its centre is at the point (the integer centre is kept as it was)
+void RToolBaseRecenter(RToolBase *tool, int32_t packedPoint);
+
+// slot 37 (FUN_0013b66e): the pen size, its scaled value (size * scale) and the scaled value rounded up. `scale` is what
+// FUN_0011f308 returns, the display's scale factor.
+void RToolBaseSetPenSize(RToolBase *tool, int16_t size, float scale);
+
+// FUN_0013b262: grows the dirty rectangle {left, top, right, bottom} (the original's +0xa0...+0xa6 of the page) to hold the
+// tool's rectangle with a one pixel margin.
+void RToolBaseGrowDirty(const RToolBase *tool, int16_t *dirty);
+
+#endif
