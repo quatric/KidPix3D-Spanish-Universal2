@@ -497,6 +497,47 @@ static BOOL KPIsWarpTool(KPTool tool)
     [self setNeedsDisplay:YES];
 }
 
+// Extrusion (RExtrusionBrush, FUN_0012597e): the brush's pad is an 8-bit mask. Each stamp does three passes over the
+// pad's rectangle: a shadow at (+3, +3) darkening by mask * 0.0001968504 (at most 5%); a highlight at (+1, +1)
+// ((+2, +2) for pads past the second size), limited to the upper left half of the pad plus two pixels, blending
+// towards white by mask * 0.001968504 (at most about half); then the pad in the brush colour with the weight
+// mask * 0.003937008 (full at 254). The engine loads its pads from resources `tBMP` 0x406 + size (BrushPads);
+// the shell uses a round pad with a soft edge, the same for all three passes.
+- (void)extrusionStampAtBitmapPoint:(CGPoint)center
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long size = MAX((long)(_brushSize / 2), 3);                 // pad diameter
+    long left = (long)center.x - size / 2, top = h - 1 - (long)center.y - size / 2;
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    uint8_t brush[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+    long offsets[3] = {3, size > 6 ? 2 : 1, 0};
+    for (int pass = 0; pass < 3; pass++)
+        for (long iy = 0; iy < size; iy++)
+            for (long ix = 0; ix < size; ix++) {
+                double dist = hypot(ix + 0.5 - size / 2.0, iy + 0.5 - size / 2.0);
+                double cover = fmin(fmax(size / 2.0 - dist + 0.5, 0), 1);
+                int mask = (int)lround(cover * 254);
+                if (!mask) continue;
+                if (pass == 1 && (iy >= size / 2 + 2 || ix >= size / 2 + 2)) continue;
+                long x = left + ix + offsets[pass], y = top + iy + offsets[pass];
+                if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+                if (pass == 0) {
+                    float f = 1.0f - mask * 0.0001968504f;
+                    for (int c = 0; c < 3; c++) px[c] = (uint8_t)(px[c] * f);
+                } else if (pass == 1) {
+                    float f = mask * 0.001968504f, g = 1 - f;
+                    for (int c = 0; c < 3; c++) px[c] = (uint8_t)(px[c] * g + f * 255 + 0.5f);
+                } else {
+                    float f = mask * 0.003937008f, g = 1 - f;
+                    for (int c = 0; c < 3; c++) px[c] = (uint8_t)fminf(brush[c] * f + px[c] * g + 0.5f, 255);
+                    px[3] = (uint8_t)fminf(255 * f + px[3] * g + 0.5f, 255);
+                }
+            }
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
@@ -533,6 +574,14 @@ static BOOL KPIsWarpTool(KPTool tool)
     }
     if (_tool == KPToolSplat) {
         [self splatAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolExtrusion) {
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / 2) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self extrusionStampAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps)];
         [self setNeedsDisplay:YES];
         return;
     }

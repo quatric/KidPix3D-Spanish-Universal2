@@ -431,6 +431,16 @@ int main(void)
             double a = [[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent];
             CHECK(a > 0.2 && a < 0.4);           // one stamp is 30% opaque
         }
+        // Extrusion: the brush colour in the middle, a lighter edge to the upper left and a faint shadow to the lower right.
+        {
+            [v clear];
+            v.color = [NSColor colorWithRed:0.2 green:0.4 blue:0.8 alpha:1]; v.tool = KPToolExtrusion; v.brushSize = 40;
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            NSColor *mid = [v paintColorAtPoint:NSMakePoint(150, 100)];
+            CHECK([mid alphaComponent] > 0.95 && fabs([mid blueComponent] - 0.8) < 0.03 && fabs([mid redComponent] - 0.2) < 0.03);
+            // the pad is 20 bitmap pixels (10 view points): nothing beyond its shadow
+            CHECK([[v paintColorAtPoint:NSMakePoint(150 + 12, 100)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
