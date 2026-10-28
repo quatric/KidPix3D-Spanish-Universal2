@@ -138,3 +138,6 @@ The shell's Pattern fills the dragged box with diagonal stripes in the brush col
 
 ## Scratchy pen
 `RScratchyPen` (`FUN_00137a18` start, `FUN_00137a8a` per move) shakes each pointer position by a random -j...j on both axes (j is at `this + 0x3a`, default unknown; the shell uses 3) and draws a round-capped line of the pen width from the previous shaken position to the new one, in the brush colour, or in a random colour when Shift is held (`FUN_00218f3e(4)` is non-zero when the key is down, which also settles the reading used for Splat and Spiral). The shell's tool does the same.
+
+## Garland
+`RGarland` (`FUN_00130706`; the constructor `FUN_001306c8` sets the pen width to 2) draws, at every pointer position, eleven lines from the point to `point + r (cos a, sin a)`, with a drawn as a random integer 0...360 passed to cosf and sinf as radians, each line in a random colour; with Shift held (`FUN_00218f3e(4)` non-zero) all lines take the brush colour. Unlike `RScratchyPen` (Shift gives random colours) the key reads the other way round here. r is at `this + 0x3a` (unknown; the shell uses 20). Slot `FUN_001306a4` doubles three settings at `this + 0x3c`, `+ 0x3e`, `+ 0x40` for the alternate size.

@@ -535,6 +535,34 @@ static BOOL KPIsWarpTool(KPTool tool)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolGarland) {
+        // RGarland (FUN_00130706): at every pointer position eleven lines of length r go out from the point at
+        // random angles (the engine passes the integer 0...360 to cosf and sinf as radians, and so does this),
+        // each in a random colour, or all in the brush colour with Shift held; the pen is 2 wide.
+        // r is a setting at this + 0x3a, unknown; the shell uses 20.
+        const int r = 20;
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        BOOL shift = [NSEvent modifierFlags] & NSEventModifierFlagShift;
+        CGContextSaveGState(_paint);
+        CGContextSetLineWidth(_paint, 2);
+        CGContextSetLineJoin(_paint, kCGLineJoinRound);
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        for (int i = 0; i < 11; i++) {
+            float angle = (float)KPRandomRange(0, 360);
+            CGPoint end = CGPointMake((int16_t)(cosf(angle) * r + (int)b.x), (int16_t)(r * sinf(angle) + (int)b.y));
+            if (shift)
+                CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+            else
+                CGContextSetRGBStrokeColor(_paint, KPRandomRange(0, 255) / 255.0, KPRandomRange(0, 255) / 255.0, KPRandomRange(0, 255) / 255.0, 1);
+            CGContextBeginPath(_paint);
+            CGContextMoveToPoint(_paint, (int)b.x, (int)b.y);
+            CGContextAddLineToPoint(_paint, end.x, end.y);
+            CGContextStrokePath(_paint);
+        }
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolScratchyPen) {
         // RScratchyPen (FUN_00137a8a): every pointer position is shaken by a random -j...j on both axes (j is a
         // setting at this + 0x3a, unknown; the shell uses 3), a line is drawn to it from the previous shaken

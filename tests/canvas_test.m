@@ -390,6 +390,24 @@ int main(void)
                 }
             CHECK(onPath > 10 && wander > 10 && far == 0);
         }
+        // Garland: a starburst of eleven lines no longer than 20 bitmap pixels (10 view points) around the click.
+        {
+            [v clear];
+            v.tool = KPToolGarland;
+            srand48(6);
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            int painted = 0, far = 0, hues = 0; BOOL seen[8] = {0};
+            for (int x = 100; x < 200; x++) for (int y = 50; y < 150; y++) {
+                NSColor *c = [v paintColorAtPoint:NSMakePoint(x, y)];
+                if ([c alphaComponent] > 0.5) {
+                    painted++;
+                    if (hypot(x - 150, y - 100) > 11.5) far++;
+                    int key = (int)([c redComponent] * 1.99) * 4 + (int)([c greenComponent] * 1.99) * 2 + (int)([c blueComponent] * 1.99);
+                    if (!seen[key]) { seen[key] = YES; hues++; }
+                }
+            }
+            CHECK(painted > 30 && far == 0 && hues >= 3);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
