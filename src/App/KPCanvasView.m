@@ -125,6 +125,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
     NSMutableString *_textBuffer;
     CGPoint _textPoint;
+    NSPoint _trailFrom, _trailTo;   // the segment the path tool's next step lays (view points, so the engine's integer vertices cost no precision)
+    BOOL _trailPending;
     KPEnginePage _transitionPage; // KP3D_ENGINE=1: the transition's frames come from a timer tool of the page
     BOOL _transitionPageLive;
     NSDate *_transitionStart;
@@ -877,6 +879,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
         }
         KPEnginePage page;
         KPEnginePageInit(&page, data, w, h, rowBytes);
+        if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: warp tool\n");
         KPEnginePageSetWarp(&page, kind, warp, strength, alternate, drand48);
         KPEnginePageMouseDown(&page, (int)point.x, h - 1 - (int)point.y);
         KPEnginePageMouseUp(&page, (int)point.x, h - 1 - (int)point.y);
@@ -1275,6 +1278,21 @@ static void KPEnginePathCommit(RPathTool *tool, void *context)
     [self finishPoly];
 }
 
+// The stroke tools whose paint stays the shell's own per-segment code: under KP3D_ENGINE=1 their press, moves and release still go
+// through the path tool of the page, whose per-vertex step lays each segment.
+static BOOL KPIsTrailTool(KPTool t)
+{
+    switch (t) {
+    case KPToolStamp: case KPToolABC: case KPToolPencil: case KPToolBrush: case KPToolEraser: case KPToolMosaic: case KPToolSpray:
+    case KPToolAirbrush: case KPToolSplat: case KPToolLeakyPen: case KPToolLoopingLine: case KPToolLoopingLine2: case KPToolScratchyPen:
+    case KPToolGarland: case KPToolWhispyCircle: case KPToolTriSpin: case KPToolMirror8: case KPToolColorTile: case KPToolBricks:
+    case KPToolLog: case KPToolTree: case KPToolDotToDot: case KPToolMadonna:
+        return YES;
+    default:
+        return NO;
+    }
+}
+
 static void KPEngineTrailStep(RPathTool *tool, void *context)
 {
     [(KPCanvasView *)context engineTrailStep:tool];
@@ -1284,13 +1302,10 @@ static void KPEngineTrailStep(RPathTool *tool, void *context)
 // one; the release's repeat of the last point is not a new vertex.
 - (void)engineTrailStep:(RPathTool *)tool
 {
-    long h = (long)_pixelSize.height;
-    int n = tool->count;
-    CGPoint b = CGPointMake(tool->x[n - 1], h - 1 - tool->y[n - 1]);
-    if (n == 1) { [self strokeFrom:_last to:_last]; return; }
-    if (tool->x[n - 1] == tool->x[n - 2] && tool->y[n - 1] == tool->y[n - 2]) return;
-    CGPoint a = CGPointMake(tool->x[n - 2], h - 1 - tool->y[n - 2]);
-    [self strokeFrom:[self viewPointFromBitmap:a] to:[self viewPointFromBitmap:b]];
+    if (tool->count == 1) { [self strokeFrom:_last to:_last]; return; }
+    if (!_trailPending) return;   // the release repeats the last vertex: not a new segment
+    _trailPending = NO;
+    [self strokeFrom:_trailFrom to:_trailTo];
 }
 
 static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
@@ -2629,7 +2644,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _engineStroke = YES;
         return;
     }
-    if ((_tool == KPToolStamp || _tool == KPToolABC) && [self engineCanDrawBrush]) {
+    if (KPIsTrailTool(_tool) && [self engineCanDrawBrush]) {
         // KP3D_ENGINE=1: a trail of stamps or letters is the path tool's vertices, each laying one segment through `step`
         [self endEngineStroke];
         long h = (long)_pixelSize.height;
@@ -2679,8 +2694,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
-    if (_engineStroke && (_tool == KPToolPoly || _tool == KPToolCutFree || _tool == KPToolStamp || _tool == KPToolABC)) {
+    if (_engineStroke && (_tool == KPToolPoly || _tool == KPToolCutFree || KPIsTrailTool(_tool))) {
         long h = (long)_pixelSize.height;
+        _trailFrom = _last; _trailTo = p; _trailPending = YES;
         CGPoint b = [self bitmapPoint:p];
         _engineX = (int)b.x; _engineY = (int)(h - 1 - (long)b.y);
         KPEnginePageMouseDragged(&_enginePage, _engineX, _engineY);

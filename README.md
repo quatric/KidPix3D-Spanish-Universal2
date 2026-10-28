@@ -33,6 +33,7 @@ lines, the colour and warp effects, gradients from the original's table, pattern
 and a QuickDraw shim are reconstructed in `src/Engine` and `src/QuickDraw` with their tests.
 
 ## Tests
+`tools/test_all.sh` runs everything (C tests on both architectures, `canvas_test` in its four modes; `BUNDLE=1` adds the click test).
 `tests/canvas_test.m` (build line in the commit history; run it with and without `KP3D_RESOURCES`
 pointing at the original's Resources folder), the C tests in `tests/` (`tools/test_quickdraw.sh` runs
 the QuickDraw ones on both architectures) and `KP3D_CLICKTEST=1` on the built app, which presses every

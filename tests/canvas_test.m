@@ -468,6 +468,21 @@ int main(void)
             [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(10, 10)] alphaComponent] == 0);
         }
+        // The plain stroke tools driven by real events (press, drags, release) lay a connected line, with or without the engine path: the
+        // pencil leaves ink at the press, between the drags and at the end.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.brushSize = 6; v.tool = KPToolPencil;
+            NSPoint pts[4] = {{40, 50}, {100, 50}, {160, 50}, {160, 50}};
+            NSEventType types[4] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseUp};
+            NSEvent *ev[4];
+            for (int i = 0; i < 4; i++)
+                ev[i] = [NSEvent mouseEventWithType:types[i] location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:90 + i clickCount:1 pressure:i < 3];
+            [v mouseDown:ev[0]]; [v mouseDragged:ev[1]]; [v mouseDragged:ev[2]]; [v mouseUp:ev[3]];
+            int gaps = 0;
+            for (int x = 40; x <= 160; x += 5) gaps += [[v paintColorAtPoint:NSMakePoint(x, 50)] alphaComponent] < 0.5;
+            CHECK(gaps == 0 && [[v paintColorAtPoint:NSMakePoint(100, 80)] alphaComponent] == 0);
+        }
         // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
         {
             [v clear];

@@ -1,0 +1,56 @@
+#!/bin/sh
+# Builds and runs the whole port's tests: the C tests of the effects, engine and QuickDraw layers as arm64 and x86_64, the canvas test
+# in its four modes (plain, with the original's resources, with KP3D_ENGINE=1, both) and, with BUNDLE=1, the built app's click test.
+# KP3D_ORIG is the original Resources folder (default: the one under kidpix3d-work).
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p build
+ORIG=${KP3D_ORIG:-/Volumes/SSD/larsen/kidpix3d-work/orig/Kid Pix 3D.app/Contents/Resources}
+fails=0
+note() { printf '%s\n' "$*"; }
+
+for f in tests/*_test.c; do
+    t=$(basename "$f" _test.c)
+    case $t in mhk_*) continue ;; esac
+    if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c \
+        -lz -framework CoreText -framework CoreGraphics -framework CoreFoundation 2>build/${t}_all.log; then
+        note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
+    fi
+    for a in arm64 x86_64; do
+        if ! arch -$a "build/${t}_all" >"build/${t}_$a.out" 2>&1; then note "FAIL $t $a"; fails=$((fails + 1)); fi
+    done
+done
+
+clang -fno-objc-arc -framework Cocoa -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreText -lz \
+    tests/canvas_test.m src/App/KPCanvasView.m src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/App/KPToonView.m \
+    src/App/KPSoundPlayer.m src/MHK/*.c src/MHK/*.m -o build/canvas_test 2>build/canvas_test.log || { note "BUILD FAIL canvas_test"; fails=$((fails + 1)); }
+if [ -x build/canvas_test ]; then
+    build/canvas_test >build/canvas_plain.out 2>&1 || { note "FAIL canvas plain"; fails=$((fails + 1)); }
+    KP3D_ENGINE=1 build/canvas_test >build/canvas_engine.out 2>&1 || { note "FAIL canvas engine"; fails=$((fails + 1)); }
+    if [ -d "$ORIG" ]; then
+        KP3D_RESOURCES="$ORIG" build/canvas_test >build/canvas_res.out 2>&1 || { note "FAIL canvas resources"; fails=$((fails + 1)); }
+        KP3D_RESOURCES="$ORIG" KP3D_ENGINE=1 build/canvas_test >build/canvas_res_engine.out 2>&1 || { note "FAIL canvas resources+engine"; fails=$((fails + 1)); }
+    else
+        note "skipped the resource modes: $ORIG not found"
+    fi
+fi
+
+# BUNDLE=1 builds the app and runs its click test with and without KP3D_ENGINE=1. The click test needs the original's data (stamps, toons,
+# movie), so it runs in a copy of the installed standalone app (KP3D_APP, default /Volumes/SSD/Applications/Kid Pix 3D.app) whose binary
+# is replaced by the fresh build; the installed app itself is not touched.
+if [ -n "$BUNDLE" ]; then
+    APP=${KP3D_APP:-/Volumes/SSD/Applications/Kid Pix 3D.app}
+    sh tools/mkbundle.sh >build/mkbundle.log 2>&1 || { note "BUILD FAIL bundle"; fails=$((fails + 1)); }
+    if [ -d "$APP" ]; then
+        rm -rf build/clicktest.app && ditto "$APP" build/clicktest.app
+        rm -f "build/clicktest.app/Contents/MacOS/Kid Pix 3D" && cp "build/Kid Pix 3D.app/Contents/MacOS/Kid Pix 3D" "build/clicktest.app/Contents/MacOS/Kid Pix 3D"
+        for e in "" 1; do
+            out=$(KP3D_ENGINE=$e KP3D_CLICKTEST=1 timeout 180 "build/clicktest.app/Contents/MacOS/Kid Pix 3D" 2>&1 | tail -1)
+            case $out in *"0 problems"*) ;; *) note "FAIL click test (engine='$e'): $out"; fails=$((fails + 1)) ;; esac
+        done
+    else
+        note "skipped the click test: $APP not found"
+    fi
+fi
+
+if [ $fails -eq 0 ]; then note "everything passed"; else note "$fails failure(s)"; fi
+exit $fails
