@@ -58,6 +58,15 @@ int main(void)
     KPWarpImage(src, dst, W, H, W, KPWarpPulse, 1, 0, 32, 24, 0);
     CHECK(dst[24 * W + 40] == src[24 * W + 43]); // x = 8: pi + 8 -> 11 right of the centre, on the centre row
 
+    // Kaleidoscope: phi = 2 n angle, r' = r / (n pi / 2); the point becomes ((cos + sin), (sin - cos)) * r'.
+    { float n = 3, px = 30, py = 40, r = 50, a = atan2f(40, 30), phi = a * n + a * n, rs = r / (n * 3.1415927f * 0.5f);
+      x = px; y = py; KPWarpPoint(KPWarpKaleidoscope, 3, 0, 100, &x, &y);
+      CHECK(fabsf(x - (cosf(phi) + sinf(phi)) * rs) < 1e-4 && fabsf(y - (sinf(phi) - cosf(phi)) * rs) < 1e-4);
+      float rt = r / ((n * 3.1415927f) / 3.0f);
+      x = px; y = py; KPWarpPoint(KPWarpKaleidoscope, 3, 1, 100, &x, &y);
+      CHECK(fabsf(x - (cosf(phi) - sinf(phi)) * rt) < 1e-4 && fabsf(y - (sinf(phi) + cosf(phi)) * rt) < 1e-4); }
+    x = 0; y = 0; KPWarpPoint(KPWarpKaleidoscope, 3, 0, 100, &x, &y); CHECK(x == 0 && y == 0);
+
     // Flip mirrors left to right, or top to bottom with the alternate mode.
     KPFlipImage(src, dst, W, H, W, 0); CHECK(dst[5 * W + 3] == src[5 * W + W - 1 - 3] && dst[5 * W + 3] == (uint32_t)(5 << 16 | 60));
     KPFlipImage(src, dst, W, H, W, 1); CHECK(dst[5 * W + 3] == src[(H - 1 - 5) * W + 3] && dst[5 * W + 3] == (uint32_t)(42 << 16 | 3));

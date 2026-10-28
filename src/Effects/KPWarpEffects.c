@@ -55,6 +55,22 @@ void KPWarpPoint(KPWarp warp, int strength, int alternate, float radius, float *
         *y = r * sinf(turned);
         break;
     }
+    case KPWarpKaleidoscope: {
+        // The angle is multiplied by 2n, the distance divided by n pi / 2 (alternate: n pi / 3), and the
+        // point is read from the rotated-and-scaled direction (cos + sin, sin - cos) (alternate: (cos - sin, sin + cos)).
+        float n = (float)strength;
+        float phi = angle * n + angle * n;
+        float scaled = alternate ? r / ((n * KP_PI) / 3.0f) : r / (n * KP_PI * 0.5f);
+        float c = cosf(phi), sn = sinf(phi);
+        if (alternate) {
+            *x = (c - sn) * scaled;
+            *y = scaled * (sn + c);
+        } else {
+            *x = (c + sn) * scaled;
+            *y = scaled * (sn - c);
+        }
+        break;
+    }
     case KPWarpPulse: {
         // Wavy bands: x moves by pi * cos(y / (x pi / k)), then y by pi * sin(x' / (y pi / k)), with k = 10 n
         // (alternate 100 n). Points on the vertical axis stay; a zero y makes the second step undefined,

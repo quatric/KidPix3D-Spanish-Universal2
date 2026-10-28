@@ -355,8 +355,8 @@
     } else {
         static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
         static const int strength[] = {1, 1, 2, 1};
-        KPWarp warp = tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
-        int n = tool == KPToolPulse ? 1 : strength[tool - KPToolPinch];
+        KPWarp warp = tool == KPToolKaleidoscope ? KPWarpKaleidoscope : tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
+        int n = tool == KPToolKaleidoscope ? 3 : tool == KPToolPulse ? 1 : strength[tool - KPToolPinch];
         KPWarpImage(copy, (uint32_t *)data, w, h, rowWords, warp, n, 0, (int)point.x, h - 1 - (int)point.y, 0);
     }
     free(copy);
@@ -393,7 +393,7 @@
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
     _effectAlternate = 0;
-    if (_tool >= KPToolPinch && _tool <= KPToolFlipV) {
+    if ((_tool >= KPToolPinch && _tool <= KPToolFlipV) || _tool == KPToolKaleidoscope) {
         if (CGPointEqualToPoint(a, b))
             [self applyWarpTool:_tool atBitmapPoint:b];
         return;
@@ -603,7 +603,7 @@
     }
     if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle)
         return; // drawn on mouse up
-    if (_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolFlipV))
+    if (_tool == KPToolFill || ((_tool >= KPToolPinch && _tool <= KPToolFlipV) || _tool == KPToolKaleidoscope))
         return;
     [self strokeFrom:_last to:p];
     _last = p;
@@ -616,7 +616,7 @@
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;
     }
-    if ((_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolFlipV)) && _dragging) {
+    if ((_tool == KPToolFill || ((_tool >= KPToolPinch && _tool <= KPToolFlipV) || _tool == KPToolKaleidoscope)) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:_lineStart];
         return;

@@ -177,6 +177,18 @@ int main(void)
             }
             CHECK(offsets > 20);
         }
+        // Kaleidoscope repeats the picture around the clicked point: a mark off to one side turns up elsewhere too.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(160, 100)];
+            int before = 0, after = 0;
+            for (int x = 0; x < 300; x += 3) for (int y = 0; y < 200; y += 3) before += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
+            v.tool = KPToolKaleidoscope;
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            for (int x = 0; x < 300; x += 3) for (int y = 0; y < 200; y += 3) after += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
+            CHECK(before > 0 && after > 0 && after != before);
+        }
         // Flip mirrors the whole canvas; Pointilize jitters colours along the stroke.
         {
             [v clear];
