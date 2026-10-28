@@ -12,8 +12,8 @@ clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fno-objc-arc -framewor
 	-Fbuild/Frameworks -Wl,-rpath,@executable_path/../Frameworks \
 	build/Frameworks/SMKFoundation.framework/Versions/A/SMKFoundation \
 	build/Frameworks/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
-	-lz -framework ImageIO -framework AVFoundation \
-	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/App/KPCanvasView.m src/Effects/KPColorEffects.c src/App/KPSoundPlayer.m src/MHK/MHK.c src/MHK/MHKImage.m src/MHK/MHKScript.c src/MHK/MHKPlayer.m
+	-lz -framework ImageIO -framework AVFoundation -framework AVKit -framework CoreMedia \
+	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/App/KPCanvasView.m src/Effects/KPColorEffects.c src/App/KPSoundPlayer.m src/MHK/MHK.c src/MHK/MHKImage.m src/MHK/MHKScript.c src/MHK/MHKPlayer.m src/MHK/MHKMovie.m
 for f in SMKFoundation SMKCoreAdditions SMKCheckForUpdates; do cp -R "build/Frameworks/$f.framework" "$APP/Contents/Frameworks/"; done
 ln -s "$ORIG/Contents/Resources" "$APP/Contents/Resources"
 python3 -I - "$ORIG/Contents/Info.plist" "$APP/Contents/Info.plist" <<'P'

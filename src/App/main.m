@@ -7,6 +7,8 @@
 #import "../MHK/MHK.h"
 #import "../MHK/MHKImage.h"
 #import "../MHK/MHKPlayer.h"
+#import <AVKit/AVKit.h>
+#import "../MHK/MHKMovie.h"
 #import "KPCanvasView.h"
 #import "KPSoundPlayer.h"
 
@@ -15,6 +17,9 @@
 @property (nonatomic, retain) KPCanvasView *canvas;
 @property (nonatomic, retain) KPSoundPlayer *sound;
 @property (nonatomic, assign) NSUInteger stampIndex;
+@property (nonatomic, assign) NSUInteger movieIndex;
+@property (nonatomic, retain) NSWindow *movieWindow;
+@property (nonatomic, retain) AVURLAsset *movieAsset;
 @end
 
 // The first large bitmap of the first background library under KP3D_LIBRARIES
@@ -123,8 +128,11 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *next = [NSButton buttonWithTitle:@"Next stamp" target:self action:@selector(nextStamp:)];
     [next setFrame:NSMakeRect(754, 38, 100, 24)];
     [content addSubview:next];
+    NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
+    [movie setFrame:NSMakeRect(764, 8, 90, 24)];
+    [content addSubview:movie];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
-    [label setFrame:NSMakeRect(10, 8, frame.size.width - 20, 20)];
+    [label setFrame:NSMakeRect(10, 8, frame.size.width - 120, 20)];
     [content addSubview:label];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
@@ -208,6 +216,57 @@ static NSImage *KPFirstLibraryImage(void)
     [self loadStampAtIndex:self.stampIndex + 1];
 }
 
+// Plays the next movie of the libraries under KP3D_LIBRARIES/Movies in a window.
+- (void)playMovie:(id)sender
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Movies"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *movies = [NSMutableArray array]; // {library path, id}
+    for (NSString *name in names) {
+        if (![[name pathExtension] isEqualToString:@"klb"])
+            continue;
+        NSString *path = [folder stringByAppendingPathComponent:name];
+        MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
+        if (!archive)
+            continue;
+        uint16_t ids[512];
+        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', 'M', 'O', 'V'), ids, 512);
+        for (uint32_t i = 0; i < count; i++)
+            [movies addObject:@[path, @(ids[i])]];
+        MHKArchiveClose(archive);
+    }
+    if (![movies count])
+        return;
+    NSArray *entry = movies[self.movieIndex++ % [movies count]];
+    MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    if (!archive)
+        return;
+    uint16_t movieID = [entry[1] unsignedShortValue];
+    if (self.movieAsset)
+        MHKMovieRemoveFile(self.movieAsset);
+    self.movieAsset = MHKMovieCreateAsset(archive, [entry[0] fileSystemRepresentation], movieID);
+    NSString *title = MHKMovieTitle(archive, movieID);
+    MHKArchiveClose(archive);
+    if (!self.movieAsset)
+        return;
+    if (!self.movieWindow) {
+        self.movieWindow = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 542) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        [self.movieWindow setReleasedWhenClosed:NO];
+        AVPlayerView *view = [[[AVPlayerView alloc] initWithFrame:NSMakeRect(0, 0, 720, 542)] autorelease];
+        [self.movieWindow setContentView:view];
+    }
+    AVPlayerView *view = (AVPlayerView *)[self.movieWindow contentView];
+    AVPlayer *player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:self.movieAsset]];
+    [view setPlayer:player];
+    [self.movieWindow setTitle:title ?: @"Movie"];
+    [self.movieWindow center];
+    [self.movieWindow makeKeyAndOrderFront:nil];
+    [player play];
+}
+
 - (void)toolChanged:(NSSegmentedControl *)sender
 {
     self.canvas.tool = (KPTool)[sender selectedSegment];
@@ -230,6 +289,8 @@ static NSImage *KPFirstLibraryImage(void)
     [_window release];
     [_canvas release];
     [_sound release];
+    [_movieWindow release];
+    [_movieAsset release];
     [super dealloc];
 }
 
