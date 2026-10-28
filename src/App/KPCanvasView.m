@@ -4,6 +4,8 @@
 #include "../Effects/KPConfig.h"
 #include "../Effects/KPPads.h"
 #include "../Effects/KPRealBrush.h"
+#include "../MHK/MHK.h"
+#import "../MHK/MHKImage.h"
 
 // The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
 static int KPRandomRange(int lo, int hi)
@@ -43,6 +45,9 @@ static BOOL KPIsWarpTool(KPTool tool)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     int _customPadSizes[3][2];
     CGPoint _customLast;
+    CGImageRef _bricks[6];   // RBricks: the six 40 x 20 brick bitmaps (tBMP 3613...3618 of en.lproj/Data/Tools/Icons.MHK)
+    CGPoint _brickOrigin, _brickLast;
+    BOOL _bricksLoaded;
     CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
@@ -710,6 +715,43 @@ static BOOL KPIsWarpTool(KPTool tool)
             }
         _triSpinAngle += 6;
         [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolBricks) {
+        // RBricks (FUN_0011ad72, grid FUN_0011acaa): the first click is the origin of a grid of bricks 40 x 20 (the size of
+        // the first brick bitmap); every other row is shifted left by half a brick unless Shift is held (FUN_0011b148), and
+        // when the pointer enters a new cell a random one of the six brick bitmaps is laid in it.
+        if (!_bricksLoaded) {
+            const char *root = getenv("KP3D_RESOURCES");
+            if (!root) return;
+            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
+            if (!archive) return;
+            for (int i = 0; i < 6; i++) {
+                size_t length;
+                const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3613 + i), &length);
+                _bricks[i] = data ? MHKImageCreate(data, length, NULL) : NULL;
+            }
+            MHKArchiveClose(archive);
+            _bricksLoaded = YES;
+        }
+        if (!_bricks[0]) return;
+        if (CGPointEqualToPoint(a, b)) {
+            _brickOrigin = b;
+            _brickLast = CGPointMake(-1e9, -1e9);
+        }
+        const int bw = (int)CGImageGetWidth(_bricks[0]), bh = (int)CGImageGetHeight(_bricks[0]);
+        long row = (long)floor((b.y - _brickOrigin.y) / bh);
+        long shift = (!(row & 1) && !([NSEvent modifierFlags] & NSEventModifierFlagShift)) ? -bw / 2 : 0;
+        long col = (long)floor((b.x - _brickOrigin.x - shift) / bw);
+        CGPoint cell = CGPointMake(_brickOrigin.x + shift + col * bw, _brickOrigin.y + row * bh);
+        if (!CGPointEqualToPoint(cell, _brickLast)) {
+            _brickLast = cell;
+            CGImageRef brick = _bricks[KPRandomRange(0, 5)];
+            if (!brick) brick = _bricks[0];
+            CGContextDrawImage(_paint, CGRectMake(cell.x, cell.y, bw, bh), brick);
+            [self setNeedsDisplay:YES];
+        }
         return;
     }
     if (_tool == KPToolColorTile) {

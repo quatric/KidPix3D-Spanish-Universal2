@@ -60,6 +60,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolChalk,
     KPToolMirror8,
     KPToolColorTile,
+    KPToolBricks,
 };
 
 @interface KPCanvasView : NSView
