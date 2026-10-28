@@ -120,6 +120,8 @@ size_t MHKSoundDecode(const uint8_t *data, size_t length, int16_t **samples, uns
                 if (index > 88) index = 88;
                 pcm[out++] = (int16_t)predictor;
             }
+        // Some files hold slightly fewer samples than their header declares.
+        total = out;
     } else {
         free(pcm);
         return 0;
