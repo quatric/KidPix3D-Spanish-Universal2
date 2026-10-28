@@ -103,7 +103,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
     BOOL _blurTried, _blurReady;
-    uint8_t *_extPads[3], *_extGlints[3];   // the extrusion brush's pads (brushID 1013 + size) and glint pads (1030 + size)
+    uint8_t *_extPads[3], *_extGlints[3];   // the extrusion brush's pads (brushID 1013 + size) and glint pads (1028 + size)
     int _extPadSizes[3][2], _extGlintSizes[3][2];
     BOOL _extTried, _extReady;
     CGPoint _customLast;
@@ -1022,7 +1022,7 @@ static unsigned KPHash(unsigned x, unsigned y)
     [self setNeedsDisplay:YES];
 }
 
-// The extrusion brush's pads: [ExtrusionBrush] brushID = 1013 (1013 to 1015) and the glint pads tBMP 0x406 + size (1030 to 1032).
+// The extrusion brush's pads: [ExtrusionBrush] brushID = 1013 (1013 to 1015) and the glint pads tBMP 0x406 + size with the engine's size 2...4 for our index 0...2 (1028 to 1030: 15, 19 and 25 pixels beside the pads' 12, 19 and 26; size above 2 moves the glint 2 pixels, else 1).
 // Needs KP3D_RESOURCES; without it the shell stamps a synthetic round pad.
 - (BOOL)loadExtrusionPads
 {
@@ -1040,7 +1040,7 @@ static unsigned KPHash(unsigned x, unsigned y)
             _extPadSizes[i][0] = pad.width;
             _extPadSizes[i][1] = pad.height;
         }
-        if (KPPadGet(0x406 + i, &pad) == 0) {
+        if (KPPadGet(0x406 - 2 + i, &pad) == 0) {
             _extGlints[i] = malloc((size_t)pad.width * pad.height);
             memcpy(_extGlints[i], pad.coverage, (size_t)pad.width * pad.height);
             _extGlintSizes[i][0] = pad.width;
@@ -1062,7 +1062,7 @@ static unsigned KPHash(unsigned x, unsigned y)
     uint8_t brush[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
     KPExtrusionBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
                           _extPads[index], pw, ph, _extGlints[index], _extGlintSizes[index][0], _extGlintSizes[index][1],
-                          index > 2 ? 2 : 1, brush, (int)center.x - pw / 2, (int)(h - 1 - center.y) - ph / 2);
+                          index > 0 ? 2 : 1, brush, (int)center.x - pw / 2, (int)(h - 1 - center.y) - ph / 2);
 }
 
 // Extrusion (RExtrusionBrush, FUN_0012597e): the brush's pad is an 8-bit mask. Each stamp does three passes over the
