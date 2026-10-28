@@ -5,6 +5,7 @@
 #include "../Effects/KPPads.h"
 #include "../Effects/KPRealBrush.h"
 #include "../Effects/KPBlurBrush.h"
+#include "../Effects/KPSmearBrush.h"
 #include "../MHK/MHK.h"
 #include "../Engine/RParticleSystem.h"
 #import "../MHK/MHKImage.h"
@@ -913,6 +914,31 @@ static unsigned KPHash(unsigned x, unsigned y)
     KPPadsClose();
     _blurReady = _blurPads[0] != NULL;
     return _blurReady;
+}
+
+// A smear stroke from a to b (the engine's RSmearBrush, see KPSmearBrush.h): the square carries the picture under it a step at a
+// time, one step every `spacing` = 2 pixels of [SmearBrush] in KPD3.cfg (brushID 1001, the round pads of the blur brush).
+- (void)smearStrokeFromBitmapPoint:(CGPoint)a to:(CGPoint)b
+{
+    int index = KPPadSizeIndex(_brushSize);
+    while (index > 0 && !_blurPads[index]) index--;
+    int pw = _blurPadSizes[index][0], ph = _blurPadSizes[index][1], pen = MAX(pw, ph);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    uint8_t *carry = malloc((size_t)pen * (size_t)pen * 4);
+    if (!carry) return;
+    KPSmearBrushReset(carry, pen);
+    long ax = lround(a.x), ay = h - 1 - lround(a.y), bx = lround(b.x), by = h - 1 - lround(b.y);
+    int left = (int)ax - pen / 2, top = (int)ay - pen / 2;
+    long longest = MAX(labs(bx - ax), labs(by - ay));
+    int steps = (int)(longest / 2) + 1;
+    long px = ax, py = ay;
+    for (int i = 1; i <= steps; i++) {
+        long tx = ax + (bx - ax) * i / steps, ty = ay + (by - ay) * i / steps;
+        KPSmearBrushStep(CGBitmapContextGetData(_paint), (int)w, (int)h, CGBitmapContextGetBytesPerRow(_paint),
+                         carry, _blurPads[index], pw, ph, pen, &left, &top, (int)(tx - px), (int)(ty - py));
+        px = tx; py = ty;
+    }
+    free(carry);
 }
 
 // One stamp of the blur brush (the engine's RBlurBrush slot 19, see KPBlurBrush.h).
@@ -1903,6 +1929,12 @@ static unsigned KPHash(unsigned x, unsigned y)
             [self applyMosaicAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
         if (!_dragging)
             [self endEffectStroke];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolSmear && [self loadBlurPads]) {
+        [self bakeBackground];
+        [self smearStrokeFromBitmapPoint:a to:b];
         [self setNeedsDisplay:YES];
         return;
     }
