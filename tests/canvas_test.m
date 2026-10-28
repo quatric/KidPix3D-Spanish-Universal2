@@ -320,6 +320,17 @@ int main(void)
             for (int x = 142; x < 200; x++) outside += [[v paintColorAtPoint:NSMakePoint(x, 80)] alphaComponent] > 0;
             CHECK(inked > 20 && gaps > 20 && outside == 0);
         }
+        // Wavelet turns the picture inside half the larger side around the click; a dot there moves, the far corner does not.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolSquare;
+            [v strokeFrom:NSMakePoint(190, 100) to:NSMakePoint(200, 110)];
+            [v strokeFrom:NSMakePoint(0, 0) to:NSMakePoint(4, 4)];
+            v.tool = KPToolWavelet;
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            BOOL stayed = [[v paintColorAtPoint:NSMakePoint(195, 105)] alphaComponent] > 0.9;
+            CHECK(!stayed && [[v paintColorAtPoint:NSMakePoint(2, 2)] alphaComponent] > 0.9);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

@@ -55,6 +55,16 @@ void KPWarpPoint(KPWarp warp, int strength, int alternate, float radius, float *
         *y = r * sinf(turned);
         break;
     }
+    case KPWarpWavelet: {
+        // RWavelet (FUN_0001bf30): inside the radius the angle is turned by n sin(2 pi r / R) / (2 pi), the
+        // other way in the alternate mode; the distance stays.
+        if (r < radius) {
+            float turned = angle + (float)strength * (sinf((r * 6.2831855f) / radius) / (alternate ? -6.2831855f : 6.2831855f));
+            *x = cosf(turned) * r;
+            *y = r * sinf(turned);
+        }
+        break;
+    }
     case KPWarpKaleidoscope: {
         // The angle is multiplied by 2n, the distance divided by n pi / 2 (alternate: n pi / 3), and the
         // point is read from the rotated-and-scaled direction (cos + sin, sin - cos) (alternate: (cos - sin, sin + cos)).

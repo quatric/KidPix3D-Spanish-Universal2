@@ -67,6 +67,13 @@ int main(void)
       CHECK(fabsf(x - (cosf(phi) - sinf(phi)) * rt) < 1e-4 && fabsf(y - (sinf(phi) + cosf(phi)) * rt) < 1e-4); }
     x = 0; y = 0; KPWarpPoint(KPWarpKaleidoscope, 3, 0, 100, &x, &y); CHECK(x == 0 && y == 0);
 
+    // Wavelet: turns by n sin(2 pi r / R) / (2 pi) inside the radius, leaves the distance, and does nothing outside.
+    { float n = 3, px = 30, py = 40, r = 50, a = atan2f(40, 30), t = n * (sinf(r * 6.2831855f / 100) / 6.2831855f);
+      x = px; y = py; KPWarpPoint(KPWarpWavelet, 3, 0, 100, &x, &y);
+      CHECK(fabsf(x - cosf(a + t) * r) < 1e-3 && fabsf(y - r * sinf(a + t)) < 1e-3 && fabsf(hypotf(x, y) - r) < 1e-3);
+      x = px; y = py; KPWarpPoint(KPWarpWavelet, 3, 1, 100, &x, &y);
+      CHECK(fabsf(x - cosf(a - t) * r) < 1e-3);
+      x = 120; y = 0; KPWarpPoint(KPWarpWavelet, 3, 0, 100, &x, &y); CHECK(x == 120 && y == 0); }
     // Flip mirrors left to right, or top to bottom with the alternate mode.
     KPFlipImage(src, dst, W, H, W, 0); CHECK(dst[5 * W + 3] == src[5 * W + W - 1 - 3] && dst[5 * W + 3] == (uint32_t)(5 << 16 | 60));
     KPFlipImage(src, dst, W, H, W, 1); CHECK(dst[5 * W + 3] == src[(H - 1 - 5) * W + 3] && dst[5 * W + 3] == (uint32_t)(42 << 16 | 3));
