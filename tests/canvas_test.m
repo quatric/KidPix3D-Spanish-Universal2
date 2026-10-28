@@ -308,18 +308,18 @@ int main(void)
             CHECK([far blueComponent] > 0.9 && [far greenComponent] > 0.9);
             CHECK([[v paintColorAtPoint:NSMakePoint(105, 105)] blueComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(105, 105)] redComponent] < 0.05);
         }
-        // Leaky pen: the line itself, and over many segments some paint hangs below it.
+        // Leaky pen: each stamp grows the blot by half a pixel (an ellipse 0.8 as tall as wide), so it is wider the farther the stroke runs.
         {
             [v clear];
             v.color = [NSColor redColor]; v.tool = KPToolLeakyPen; v.brushSize = 8;
-            srand48(3);
-            for (int i = 0; i < 40; i++)
-                [v strokeFrom:NSMakePoint(20 + i * 6, 150) to:NSMakePoint(26 + i * 6, 150)];
-            int below = 0;
-            for (int y = 0; y < 140; y++) if ([[v paintColorAtPoint:NSMakePoint(20 + 6 * 7, y)] alphaComponent] > 0.5) below++;
-            int drips = 0;
-            for (int x = 20; x < 260; x++) if ([[v paintColorAtPoint:NSMakePoint(x, 135)] alphaComponent] > 0.5) drips++;
-            CHECK([[v paintColorAtPoint:NSMakePoint(100, 150)] alphaComponent] > 0.9 && drips > 0 && below >= 0);
+            [v strokeFrom:NSMakePoint(20, 150) to:NSMakePoint(20, 150)];
+            double early = 0, late = 0;
+            for (int y = 100; y < 200; y++) early += [[v paintColorAtPoint:NSMakePoint(20, y)] alphaComponent] > 0.5;
+            [v clear];
+            [v strokeFrom:NSMakePoint(20, 150) to:NSMakePoint(20, 150)];
+            for (int i = 0; i < 40; i++) [v strokeFrom:NSMakePoint(20 + i * 2, 150) to:NSMakePoint(22 + i * 2, 150)];
+            for (int y = 100; y < 200; y++) late += [[v paintColorAtPoint:NSMakePoint(80, y)] alphaComponent] > 0.5;
+            CHECK(early > 0 && late > early);
         }
         // Looping line: loops reach both above and below the path.
         {

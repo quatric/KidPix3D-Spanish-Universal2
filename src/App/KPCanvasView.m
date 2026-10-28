@@ -86,6 +86,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     int _spiralColor;
     uint8_t _spiralPalette[2][16][3];
     NSTimer *_spiralTimer;
+    CGFloat _leakyRadius;   // RLeakyPen: the blot's radius, reset to the pen size at the start of each stroke
     float _triSpinAngle;    // RTriSpin: the stamp turns by 6 degrees each time (a global in the engine)
     KPRealBrushSettings _custom;
     int _voiceAmplitudeBias;
@@ -1821,6 +1822,26 @@ static unsigned KPHash(unsigned x, unsigned y)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolLeakyPen) {
+        // RLeakyPen slot 19 (FUN_00131ef6): each stamp grows the radius r by 0.5 (this + 0xfc; r starts at the pen size, slots 8 and 9)
+        // and fills an ellipse of x radius r and y radius 0.8 r in the pen colour at the point, so the stroke swells into a blot the
+        // longer it runs. The shell stamps once per pixel of travel, counts the pen size as the diameter, and stops growing at 40
+        // (the engine sets this + 0xf0 to 40; what it limits is not known).
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        if (_leakyRadius <= 0) _leakyRadius = MAX(_brushSize / 2, 1);
+        CGFloat length = hypot(b.x - a.x, b.y - a.y);
+        int steps = MAX((int)length, 1);
+        for (int i = 1; i <= steps; i++) {
+            CGPoint p = CGPointMake(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps);
+            if (_leakyRadius < 40) _leakyRadius += 0.5;
+            CGContextFillEllipseInRect(_paint, CGRectMake(p.x - _leakyRadius, p.y - _leakyRadius * 0.8, _leakyRadius * 2, _leakyRadius * 1.6));
+        }
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolLeakyPen || _tool == KPToolLoopingLine) {
         // Leaky pen: a pen line that sometimes (one segment in six) runs a drip of 10..40 pixels straight down.
         // Looping line: the pen point circles round the pointer as it moves, leaving a chain of loops.
@@ -2089,6 +2110,7 @@ static unsigned KPHash(unsigned x, unsigned y)
             if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);
         _customDry = 0;
     }
+    if (_tool == KPToolLeakyPen) _leakyRadius = 0;
     if (_tool == KPToolSpiral) {
         [self beginSpiralAt:_last];
         [_spiralTimer invalidate];
