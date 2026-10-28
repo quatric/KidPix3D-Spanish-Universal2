@@ -29,10 +29,16 @@ int main(void)
     QDFillPixRect(&d, &all, 0);
     QDCopyBits(&a, &d, &r, &r, QDNotSrcCopy, NULL);
     CHECK(*QDPixelAddr(&d, 0, 0) == ~0xff112233u);
-    // mode 8, the one the engine's pattern fill passes, copies the source as it is
+    // the engine's mode 8 is QuickDraw's transparent: source pixels equal to white are left alone
+    CHECK(QDEngineTransferMode(8) == QDTransparent && QDEngineTransferMode(0) == QDSrcCopy && QDEngineTransferMode(2) == QDSrcOr);
     QDFillPixRect(&d, &all, 0x00ff00ff);
-    QDCopyBits(&a, &d, &r, &r, 8, NULL);
+    QDCopyBits(&a, &d, &r, &r, QDEngineTransferMode(8), NULL);
     CHECK(*QDPixelAddr(&d, 0, 0) == 0xff112233u);
+    QDFillPixRect(&a, &r, 0xffffffff);
+    QDFillPixRect(&d, &all, 0x00ff00ff);
+    QDCopyBits(&a, &d, &r, &r, QDEngineTransferMode(8), NULL);
+    CHECK(*QDPixelAddr(&d, 0, 0) == 0x00ff00ffu);
+    QDFillPixRect(&a, &r, 0xff112233);
     // mask region: only one column is written
     QDRegion *m = QDNewRgn(); QDRect col = {0, 1, 4, 2}; QDRectRgn(m, &col);
     QDFillPixRect(&d, &all, 0);

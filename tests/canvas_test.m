@@ -350,6 +350,13 @@ int main(void)
             NSColor *p1 = [v paintColorAtPoint:NSMakePoint(60, 60)], *p2 = [v paintColorAtPoint:NSMakePoint(60 + 80, 60)];   // 80 view points = the tile's 160 bitmap pixels
             CHECK([p1 alphaComponent] > 0.99 && fabs([p1 redComponent] - [p2 redComponent]) < 0.02 && fabs([p1 greenComponent] - [p2 greenComponent]) < 0.02);
             CHECK([[v paintColorAtPoint:NSMakePoint(40, 60)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(190, 60)] alphaComponent] == 0);
+            // the tile's white is transparent (the engine's blit mode 8 is QuickDraw's transparent): the all-white grey tile 49 changes nothing
+            [v clear]; v.color = [NSColor redColor]; v.tool = KPToolSquare;
+            [v strokeFrom:NSMakePoint(50, 50) to:NSMakePoint(150, 100)];
+            CHECK([v selectPattern:49 resourcesPath:res]);
+            v.tool = KPToolPattern;
+            [v strokeFrom:NSMakePoint(60, 60) to:NSMakePoint(140, 90)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 75)] redComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(100, 75)] alphaComponent] > 0.99);
             CHECK([v selectPattern:90 resourcesPath:res] && ![v selectPattern:1000 resourcesPath:res]);
             [v selectPattern:-1 resourcesPath:res];
         }

@@ -1004,6 +1004,23 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     CGImageRef tile = data ? MHKImageCreate(data, length, NULL) : NULL;
     MHKArchiveClose(archive);
     if (!tile) return NO;
+    // The fill blits its tiles with the engine's mode 8, which the port's blit maps to QuickDraw's transparent mode (table at 0x296d16,
+    // entry 8 = 36): source pixels equal to the background colour (white) are not drawn, so the tile is keyed on white.
+    {
+        size_t tw = CGImageGetWidth(tile), th = CGImageGetHeight(tile);
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGContextRef cx = CGBitmapContextCreate(NULL, tw, th, 8, tw * 4, space, kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(space);
+        if (cx) {
+            CGContextDrawImage(cx, CGRectMake(0, 0, tw, th), tile);
+            uint8_t *px = CGBitmapContextGetData(cx);
+            for (size_t i = 0; i < tw * th; i++)
+                if (px[i * 4] == 255 && px[i * 4 + 1] == 255 && px[i * 4 + 2] == 255 && px[i * 4 + 3] == 255) memset(px + i * 4, 0, 4);
+            CGImageRef keyed = CGBitmapContextCreateImage(cx);
+            CGContextRelease(cx);
+            if (keyed) { CGImageRelease(tile); tile = keyed; }
+        }
+    }
     if (_patternTile) CGImageRelease(_patternTile);
     _patternTile = tile;
     return YES;
@@ -2312,12 +2329,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     }
     if (_tool == KPToolPattern && _patternTile) {
-        // RPatternFill (FUN_0013625c): the tile is copied at every step of its own size over the box, lined up with the first point.
+        // RPatternFill (FUN_0013625c): the tile is copied at every step of its own size over the box, lined up with the first point (white
+        // pixels of the tile are transparent, see selectPattern).
         CGRect box = CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
         CGFloat tw = CGImageGetWidth(_patternTile), th = CGImageGetHeight(_patternTile);
         CGContextSaveGState(_paint);
         CGContextClipToRect(_paint, box);
-        CGContextSetBlendMode(_paint, kCGBlendModeCopy);
         CGFloat x0 = a.x - ceil((a.x - box.origin.x) / tw) * tw, y0 = a.y - th - ceil((a.y - th - box.origin.y) / th) * th;
         for (CGFloat y = y0; y < box.origin.y + box.size.height; y += th)
             for (CGFloat x = x0; x < box.origin.x + box.size.width; x += tw)
