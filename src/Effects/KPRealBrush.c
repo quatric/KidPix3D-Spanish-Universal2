@@ -25,8 +25,9 @@ static int randomUpTo(int n, double (*random01)(void))
     return (int)((float)n * (float)random01() + 0.5f);
 }
 
-static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, const uint8_t *pad, int pw, int ph,
-                 int left, int top, float denominator, const uint8_t rgb[3], int spatter, double (*random01)(void))
+static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, uint8_t *pad, int pw, int ph,
+                 int left, int top, float denominator, const uint8_t rgb[3], int spatter, double (*random01)(void),
+                 int dryRate, int dryThreshold, unsigned *dryCounter)
 {
     for (int y = 0; y < ph; y++)
         for (int x = 0; x < pw; x++) {
@@ -41,20 +42,26 @@ static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, const 
             for (int k = 0; k < 3; k++)
                 p[k] = KPBlendBrushChannel(rgb[k], p[k], f);
             p[3] = KPBlendBrushChannel(255, p[3], f);
+            if (dryRate && dryCounter) {
+                if (*dryCounter % (unsigned)dryRate == 0 && dryThreshold < (int)c)
+                    pad[y * pw + x] = (uint8_t)(c - 1);
+                (*dryCounter)++;
+            }
         }
 }
 
 void KPRealBrushStamp(uint8_t *pixels, int width, int height, size_t rowBytes,
-                      const uint8_t *pad, int pw, int ph, int left, int top,
-                      const KPRealBrushSettings *s, const uint8_t rgb[3], double (*random01)(void))
+                      uint8_t *pad, int pw, int ph, int left, int top,
+                      const KPRealBrushSettings *s, const uint8_t rgb[3], double (*random01)(void), unsigned *dryCounter)
 {
     static const uint8_t black[3] = {0, 0, 0}, white[3] = {255, 255, 255};
     if (s->shadowOffset)
         pass(pixels, width, height, rowBytes, pad, pw, ph, left + s->shadowOffset, top + s->shadowOffset,
-             (float)s->shadowBias * 254.0f, black, s->spatter, random01);
+             (float)s->shadowBias * 254.0f, black, s->spatter, random01, 0, 0, NULL);
     if (s->glintOffset)
         pass(pixels, width, height, rowBytes, pad, pw, ph, left - s->glintOffset, top - s->glintOffset,
-             (float)s->glintBias * 254.0f, white, s->spatter, random01);
+             (float)s->glintBias * 254.0f, white, s->spatter, random01, 0, 0, NULL);
     pass(pixels, width, height, rowBytes, pad, pw, ph, left, top,
-         s->densityBias ? (float)s->densityBias * 254.0f : 254.0f, rgb, s->spatter, random01);
+         s->densityBias ? (float)s->densityBias * 254.0f : 254.0f, rgb, s->spatter, random01,
+         s->dryOutRate, s->dryOutThreshold, dryCounter);
 }

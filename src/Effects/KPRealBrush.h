@@ -28,9 +28,12 @@ void KPRealBrushSettingsFromConfig(const struct KPConfig *config, const char *se
 // Stamps the pad with its top-left corner at (left, top) of a premultiplied RGBA picture (width x height pixels, rows
 // rowBytes apart, row 0 on top, byte order R, G, B, A as Core Graphics' premultiplied-last). The paint is opaque
 // (r, g, b); random01 returns [0, 1).
+// Dry-out: while painting (dryOutRate != 0) every dryOutRate-th touched pixel of the paint pass whose pad coverage is
+// above dryOutThreshold loses 1 of its coverage, so the pad wears down; the pad is therefore changed in place (the
+// engine reloads it at the start of each stroke) and *dryCounter counts the touched pixels (reset it with the pad).
 void KPRealBrushStamp(uint8_t *pixels, int width, int height, size_t rowBytes,
-                      const uint8_t *pad, int padWidth, int padHeight, int left, int top,
-                      const KPRealBrushSettings *settings, const uint8_t rgb[3], double (*random01)(void));
+                      uint8_t *pad, int padWidth, int padHeight, int left, int top,
+                      const KPRealBrushSettings *settings, const uint8_t rgb[3], double (*random01)(void), unsigned *dryCounter);
 
 #ifdef __cplusplus
 }

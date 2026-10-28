@@ -23,20 +23,20 @@ int main(void)
 
     // plain stamp: full coverage, density 0 -> d = 254: the pad's rectangle turns the brush colour and is opaque
     fill(255);
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero, NULL);
     CHECK(px(5, 5)[0] == 200 && px(5, 5)[1] == 0 && px(8, 8)[3] == 255 && px(4, 5)[1] == 255 && px(9, 5)[1] == 255);
 
     // density bias 2: d = 508, half the paint
     fill(0);
     s.densityBias = 2;
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero, NULL);
     CHECK(px(6, 6)[0] == 100 && px(6, 6)[3] == 127);
 
     // shadow: black, offset right and down, mixed with 254 / (254 * bias) = 1 / bias
     fill(255);
     memset(&s, 0, sizeof s);
     s.shadowOffset = 2; s.shadowBias = 2;
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 4, 4, &s, red, zero);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 4, 4, &s, red, zero, NULL);
     CHECK(px(4, 4)[0] == 200);                         // the paint covers the pad itself
     CHECK(px(8, 8)[1] < 140 && px(8, 8)[1] > 120);     // the shadow shows below and right of the paint, half black
     CHECK(px(6, 8)[1] < 140 && px(9, 6)[1] < 140 && px(10, 10)[1] == 255);   // and nothing beyond the offset pad
@@ -46,7 +46,7 @@ int main(void)
     for (int i = 3; i < W * H * 4; i += 4) canvas[i] = 255;
     memset(&s, 0, sizeof s);
     s.glintOffset = 1; s.glintBias = 2;
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 6, 6, &s, red, zero);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 6, 6, &s, red, zero, NULL);
     CHECK(px(5, 5)[1] > 120 && px(5, 5)[1] < 135);     // the pad shifted by (-1, -1) lights this pixel half white
     CHECK(px(6, 6)[0] == 200 && px(6, 6)[1] == 0);     // the paint covers the middle
 
@@ -54,22 +54,42 @@ int main(void)
     fill(255);
     memset(&s, 0, sizeof s);
     s.shadowOffset = 3; s.shadowBias = 0;
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 2, 2, &s, red, zero);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 2, 2, &s, red, zero, NULL);
     CHECK(px(6, 6)[1] == 255);
 
     // clipping at the picture edge and spatter (a random number above 0 skips the pixel)
     fill(255);
     memset(&s, 0, sizeof s);
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, -2, -2, &s, red, zero);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, -2, -2, &s, red, zero, NULL);
     CHECK(px(0, 0)[0] == 200 && px(1, 1)[0] == 200 && px(2, 2)[0] == 255);
     fill(255);
     s.spatter = 1;
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero);   // random 0 -> 0: every pixel painted
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero, NULL);   // random 0 -> 0: every pixel painted
     CHECK(px(5, 5)[0] == 200);
     fill(255);
-    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, one);    // random 1 -> 1: no pixel painted
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, one, NULL);    // random 1 -> 1: no pixel painted
     CHECK(px(5, 5)[0] == 255);
 
+    // dry-out: every 2nd touched pixel above the threshold loses 1 coverage; a pixel at the threshold keeps it
+    {
+        uint8_t worn[16];
+        for (int i = 0; i < 16; i++) worn[i] = 100;
+        worn[15] = 10;                                   // at or below the threshold: never changes
+        memset(&s, 0, sizeof s);
+        s.dryOutRate = 2; s.dryOutThreshold = 10;
+        unsigned counter = 0;
+        fill(0);
+        KPRealBrushStamp(canvas, W, H, W * 4, worn, 4, 4, 0, 0, &s, red, zero, &counter);
+        CHECK(counter == 16);                            // every touched pixel counted
+        int lowered = 0;
+        for (int i = 0; i < 15; i++) lowered += worn[i] == 99;
+        CHECK(lowered == 8 && worn[15] == 10);          // pixels 0, 2, 4 ... 14 of the touched ones
+        // with no counter (shadow and glint passes, or plain use) the pad stays as it is
+        uint8_t keep[16];
+        for (int i = 0; i < 16; i++) keep[i] = 100;
+        KPRealBrushStamp(canvas, W, H, W * 4, keep, 4, 4, 0, 0, &s, red, zero, NULL);
+        CHECK(keep[0] == 100);
+    }
     // settings from a config section, missing keys 0, keys case-insensitive
     KPConfig *c = KPConfigCreateWithText("[CustomBrush12]\nbrushID = 1055\nspacing = 2\nshadowOffset = 4\nshadowBias = 20\nglintOffset = 4\nglintBias = 3\ndensityBias = 5\noscillation = 8\ndryOutRate = 10\n");
     KPRealBrushSettingsFromConfig(c, "CustomBrush12", &s);

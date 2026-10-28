@@ -37,7 +37,9 @@ static BOOL KPIsWarpTool(KPTool tool)
     KPRealBrushSettings _custom;
     BOOL _customReady;
     int _customPadWidth, _customPadHeight;
-    uint8_t *_customPads[3];      // copies of the pad at the three size indexes
+    uint8_t *_customPads[3];      // working copies of the pad at the three size indexes (dry-out wears them down)
+    uint8_t *_customOriginal[3];  // the pads as loaded, restored at the start of each stroke
+    unsigned _customDry;
     int _customPadSizes[3][2];
     CGPoint _customLast;
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
@@ -489,6 +491,9 @@ static BOOL KPIsWarpTool(KPTool tool)
             if (KPPadForBrush(_custom.brushID, i, &pad) == 0) {
                 _customPads[i] = malloc((size_t)pad.width * pad.height);
                 memcpy(_customPads[i], pad.coverage, (size_t)pad.width * pad.height);
+                free(_customOriginal[i]);
+                _customOriginal[i] = malloc((size_t)pad.width * pad.height);
+                memcpy(_customOriginal[i], pad.coverage, (size_t)pad.width * pad.height);
                 _customPadSizes[i][0] = pad.width;
                 _customPadSizes[i][1] = pad.height;
             }
@@ -514,7 +519,7 @@ static BOOL KPIsWarpTool(KPTool tool)
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
     KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
-                     _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48);
+                     _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48, &_customDry);
 }
 
 - (void)beginSpiralAt:(NSPoint)point
@@ -1021,6 +1026,12 @@ static BOOL KPIsWarpTool(KPTool tool)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
+    if (_tool == KPToolCustomBrush && _customReady) {
+        // The engine reloads the pad at the start of each stroke when the brush dries out.
+        for (int i = 0; i < 3; i++)
+            if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);
+        _customDry = 0;
+    }
     if (_tool == KPToolSpiral) {
         [self beginSpiralAt:_last];
         [_spiralTimer invalidate];
