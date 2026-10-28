@@ -1150,16 +1150,24 @@ static unsigned KPHash(unsigned x, unsigned y)
         [self setNeedsDisplay:YES];
         return;
     }
-    if (KPIsRealBrushTool(_tool) && _tool != KPToolCustomBrush) {
+    // The bristle brush (RBristleBrush) is a real brush with its own section ([BristleBrush]: brushID 1022, dry-out 20, spatter 0, so
+    // both of its hooks reduce to the plain blend); without the resources the shell keeps its synthetic bristles.
+    BOOL realBristle = NO;
+    if (_tool == KPToolBristle) {
+        const char *root = getenv("KP3D_RESOURCES");
+        realBristle = root && ([_customSection isEqualToString:@"BristleBrush"] ||
+                               [self selectRealBrushSection:@"BristleBrush" resourcesPath:[NSString stringWithUTF8String:root]]);
+    }
+    if ((KPIsRealBrushTool(_tool) && _tool != KPToolCustomBrush) || realBristle) {
         // The same real-brush machinery with the tool's own section; loaded on first use from KP3D_RESOURCES.
-        NSString *section = _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
+        NSString *section = _tool == KPToolBristle ? @"BristleBrush" : _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
         if (![_customSection isEqualToString:section]) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root || ![self selectRealBrushSection:section resourcesPath:[NSString stringWithUTF8String:root]])
                 return;
         }
     }
-    if (KPIsRealBrushTool(_tool)) {
+    if (KPIsRealBrushTool(_tool) || realBristle) {
         if (!_customReady)
             return;
         // Pads are laid down `spacing` pad-widths apart along the stroke (0: at every step, a constant spray).
@@ -2075,7 +2083,7 @@ static unsigned KPHash(unsigned x, unsigned y)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if (KPIsRealBrushTool(_tool) && _customReady) {
+    if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
             if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);
