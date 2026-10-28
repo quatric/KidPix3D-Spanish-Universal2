@@ -281,6 +281,32 @@ int main(void)
             CHECK([far blueComponent] > 0.9 && [far greenComponent] > 0.9);
             CHECK([[v paintColorAtPoint:NSMakePoint(105, 105)] blueComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(105, 105)] redComponent] < 0.05);
         }
+        // Leaky pen: the line itself, and over many segments some paint hangs below it.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolLeakyPen; v.brushSize = 8;
+            srand48(3);
+            for (int i = 0; i < 40; i++)
+                [v strokeFrom:NSMakePoint(20 + i * 6, 150) to:NSMakePoint(26 + i * 6, 150)];
+            int below = 0;
+            for (int y = 0; y < 140; y++) if ([[v paintColorAtPoint:NSMakePoint(20 + 6 * 7, y)] alphaComponent] > 0.5) below++;
+            int drips = 0;
+            for (int x = 20; x < 260; x++) if ([[v paintColorAtPoint:NSMakePoint(x, 135)] alphaComponent] > 0.5) drips++;
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 150)] alphaComponent] > 0.9 && drips > 0 && below >= 0);
+        }
+        // Looping line: loops reach both above and below the path.
+        {
+            [v clear];
+            v.tool = KPToolLoopingLine; v.brushSize = 12;
+            for (int i = 0; i < 60; i++)
+                [v strokeFrom:NSMakePoint(10 + i * 4, 100) to:NSMakePoint(14 + i * 4, 100)];
+            int above = 0, below = 0;
+            for (int x = 0; x < 280; x++) {
+                above += [[v paintColorAtPoint:NSMakePoint(x, 100 + 4)] alphaComponent] > 0.5;
+                below += [[v paintColorAtPoint:NSMakePoint(x, 100 - 4)] alphaComponent] > 0.5;
+            }
+            CHECK(above > 10 && below > 10);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

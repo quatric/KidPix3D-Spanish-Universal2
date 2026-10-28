@@ -2,6 +2,12 @@
 #include "../Effects/KPWarpEffects.h"
 #import "../Effects/KPColorEffects.h"
 
+// The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
+static int KPRandomRange(int lo, int hi)
+{
+    return (int)((float)(hi - lo) * (float)drand48() + 0.5f) + lo;
+}
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -396,11 +402,6 @@
         }
 }
 
-// The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
-static int KPRandomRange(int lo, int hi)
-{
-    return (int)((float)(hi - lo) * (float)drand48() + 0.5f) + lo;
-}
 
 // Splat (RSplat, FUN_00139dbe): six shapes per click. Each takes a random colour, or the brush colour when
 // Shift is held. Without Option the shape is a circle of radius 3s..8s (s is the brush size) centred up to
@@ -482,6 +483,38 @@ static int KPRandomRange(int lo, int hi)
     }
     if (_tool == KPToolSplat) {
         [self splatAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolLeakyPen || _tool == KPToolLoopingLine) {
+        // Leaky pen: a pen line that sometimes (one segment in six) runs a drip of 10..40 pixels straight down.
+        // Looping line: the pen point circles round the pointer as it moves, leaving a chain of loops.
+        // Both are the shell's reading of the names (RLeakyPen and RLoopingLine are not ported).
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        CGContextSetLineJoin(_paint, kCGLineJoinRound);
+        if (_tool == KPToolLeakyPen) {
+            CGContextMoveToPoint(_paint, a.x, a.y);
+            CGContextAddLineToPoint(_paint, b.x, b.y);
+            if (KPRandomRange(0, 5) == 0) {
+                CGContextMoveToPoint(_paint, b.x, b.y);
+                CGContextAddLineToPoint(_paint, b.x, b.y - KPRandomRange(10, 40));
+            }
+        } else {
+            CGFloat radius = _brushSize, length = hypot(b.x - a.x, b.y - a.y);
+            int steps = (int)(length / 2) + 1;
+            for (int i = 0; i <= steps; i++) {
+                CGFloat x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
+                CGFloat phase = (x + y) * 0.15;   // a function of position, so loops continue between segments
+                CGPoint pt = CGPointMake(x + radius * (cos(phase) - 1) , y + radius * sin(phase));
+                if (i == 0) CGContextMoveToPoint(_paint, pt.x, pt.y); else CGContextAddLineToPoint(_paint, pt.x, pt.y);
+            }
+        }
+        CGContextStrokePath(_paint);
+        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }

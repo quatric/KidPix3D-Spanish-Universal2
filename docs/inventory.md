@@ -114,3 +114,6 @@ The shell's Rainbow draws seven spectrum bands side by side along the stroke. It
 
 ## Gradient
 The shell's Gradient lays a linear gradient from the brush colour (first point) to white (second point) behind the existing paint. It is not `RGradientFill`, which draws through OpenGL.
+
+## Leaky pen and Looping line
+Both are the shell's own readings of the names. Leaky pen draws a pen line and, one segment in six, a 10..40 pixel drip downward. Looping line moves the pen point in a circle of one brush size around the pointer, with the phase taken from the position so loops continue between segments. The engine's `RLeakyPen` reads its settings (for example `maxMovement`) from a settings dictionary and draws through other classes; its behaviour was not recovered.
