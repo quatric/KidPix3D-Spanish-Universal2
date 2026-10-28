@@ -656,6 +656,20 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(42, 42)] blueComponent] > 0.95);         // the corner stays
         }
+        // Madonna: the side facing the pointer's main direction becomes a triangle reaching the pointer.
+        {
+            [v clear];
+            v.brushSize = 10;
+            v.tool = KPToolMadonna;
+            srand48(3);
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 160)];   // up
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 140)] alphaComponent] > 0.99);   // inside the spike
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 140)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 60)] alphaComponent] == 0);      // nothing below
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(80, 100)];    // left
+            CHECK([[v paintColorAtPoint:NSMakePoint(110, 100)] alphaComponent] > 0.99);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

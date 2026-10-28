@@ -228,3 +228,7 @@ Read this session and not ported: `RMadonna` (four polyline objects, one per sid
 ## Cut tools (shell version)
 
 `RCutSquare` and `RCutCircle` (modifier group) were not read. The shell's "Cut box" and "Cut oval" (70 segments) lift the picture inside a dragged box or ellipse out of the canvas (leaving it empty) and put the piece down centred on the next click.
+
+## Madonna (RMadonna) and the polyline object
+
+The polyline object shared by RPoly, RDotToDot and RMadonna (FUN_00141cc8 append, FUN_00141b52 push, FUN_00141b86 pop, FUN_00141aa8 set colour and width, FUN_00141d58 draw) renders through a CGBitmapContext on the port's pixels with its colour, round caps and joins and its line width; with 3 or more points and mode 0 it fills the path even-odd (`CGContextEOFillPath`), otherwise it strokes (fewer than 3 points always strokes). RPoly's fill is therefore even-odd (the shell now uses that). RMadonna (mouse down FUN_00132e74): four polylines, the corners of a square of half-size r (+0x3a, the brush size) around the click, one per side, each in a random colour; each pointer event (FUN_00132d0c) adds the pointer to the side chosen by the pointer's main direction from the click, draws it (a filled triangle, side corners plus pointer) and removes the point again. Shell: "Madona" (71 segments). The reference point at +0x104/+0x106 is taken to be the click.

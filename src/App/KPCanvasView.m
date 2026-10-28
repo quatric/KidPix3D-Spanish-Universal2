@@ -81,6 +81,8 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     CGImageRef _cutImage;   // the piece the cut tools lifted out of the picture, laid down by the next click
     uint8_t *_transitionSnapshot;
     NSTimer *_transitionTimer;
+    CGPoint _madonnaOrigin;
+    CGFloat _madonnaColors[4][3];
     int _abcIndex;
     CGPoint _abcLast;
     CGFloat _abcAdvance;
@@ -257,7 +259,7 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
             if (i == 0) CGContextMoveToPoint(_paint, p.x, p.y); else CGContextAddLineToPoint(_paint, p.x, p.y);
         }
         CGContextClosePath(_paint);
-        CGContextFillPath(_paint);
+        CGContextEOFillPath(_paint);   // FUN_00141d58 fills even-odd
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
     }
@@ -825,6 +827,34 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolMadonna) {
+        // RMadonna (FUN_00132e74 mouse down, FUN_00132d0c drag, FUN_00141d58 draws a polyline): four polylines, one per side of
+        // a square of half-size r (the brush size, +0x3a) around the click (top, right, bottom, left), each in a random colour.
+        // For every pointer event the side chosen by the pointer's main direction from the click (vertical movement when
+        // |dx| < |dy|: top when moving up, bottom when down; otherwise left when dx < 0, right) gets the pointer added as
+        // a third point and is filled (even-odd): a triangle from the side's two corners to the pointer.
+        if (CGPointEqualToPoint(a, b)) {
+            _madonnaOrigin = b;
+            for (int i = 0; i < 4; i++)
+                for (int k = 0; k < 3; k++) _madonnaColors[i][k] = KPRandomRange(0, 255) / 255.0;
+        }
+        CGFloat r = MAX(_brushSize, 2);
+        CGFloat dx = b.x - _madonnaOrigin.x, dyDown = -(b.y - _madonnaOrigin.y);
+        int side = fabs(dx) < fabs(dyDown) ? (dyDown >= 0 ? 2 : 0) : (dx < 0 ? 3 : 1);
+        CGFloat ox = _madonnaOrigin.x, oy = _madonnaOrigin.y;   // paint space: y up, so top is +r
+        CGPoint corners[4] = {{ox - r, oy + r}, {ox + r, oy + r}, {ox + r, oy - r}, {ox - r, oy - r}};   // top left, top right, bottom right, bottom left
+        CGPoint p1 = corners[side], p2 = corners[(side + 1) % 4];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBFillColor(_paint, _madonnaColors[side][0], _madonnaColors[side][1], _madonnaColors[side][2], 1);
+        CGContextBeginPath(_paint);
+        CGContextMoveToPoint(_paint, p1.x, p1.y);
+        CGContextAddLineToPoint(_paint, p2.x, p2.y);
+        CGContextAddLineToPoint(_paint, b.x, b.y);
+        CGContextEOFillPath(_paint);
+        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }
