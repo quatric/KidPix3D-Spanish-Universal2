@@ -17,3 +17,9 @@ rebuild as Objective-C/C++ source, build a Universal 2 bundle.
 Download the DMG from the vendor mirror, then run `tools/kp3d/split.py` and
 `tools/kp3d/align2.py` to rebuild the app bundle under `orig/`. The original
 app is not committed.
+
+## Build
+`make` builds the ported frameworks into `build/Frameworks/`.
+`tools/mkbundle.sh` assembles `build/Kid Pix 3D.app`, a Universal 2 host shell that loads
+the ported frameworks and the original resources. The drawing engine is not ported yet,
+so the shell only shows the About artwork.
