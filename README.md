@@ -21,5 +21,19 @@ app is not committed.
 ## Build
 `make` builds the ported frameworks into `build/Frameworks/`.
 `tools/mkbundle.sh` assembles `build/Kid Pix 3D.app`, a Universal 2 host shell that loads
-the ported frameworks and the original resources. The drawing engine is not ported yet,
-so the shell only shows the About artwork.
+the ported frameworks and the original resources (`STANDALONE=1 LIBS=<folder>` bundles them).
+
+## What runs
+The drawing engine is not ported as a whole (`docs/engine-port-plan.md`), but the shell is a working
+paint program: a Cocoa canvas with 78 tools whose paint code comes from the decompiled engine where it
+was read (real brushes with the original's pads, blur, smear, extrusion, bristle, leaky pen, looping
+lines, the colour and warp effects, gradients from the original's table, pattern tiles, the rainbow,
+16 transitions, voice brushes, toons, stamps) and from the class names where it was not
+(`docs/inventory.md` says which is which). The engine's base tool class, tool manager, particle system
+and a QuickDraw shim are reconstructed in `src/Engine` and `src/QuickDraw` with their tests.
+
+## Tests
+`tests/canvas_test.m` (build line in the commit history; run it with and without `KP3D_RESOURCES`
+pointing at the original's Resources folder), the C tests in `tests/` (`tools/test_quickdraw.sh` runs
+the QuickDraw ones on both architectures) and `KP3D_CLICKTEST=1` on the built app, which presses every
+button and tool.
