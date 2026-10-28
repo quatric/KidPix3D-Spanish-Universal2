@@ -586,6 +586,22 @@ int main(void)
             CHECK(above > 40);                                                                // the limbs
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 20)] alphaComponent] == 0);          // nothing below the click
         }
+        // DotToDot: a dot at each point, a number beside it.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolDotToDot;
+            [v strokeFrom:NSMakePoint(60, 100) to:NSMakePoint(60, 100)];
+            [v strokeFrom:NSMakePoint(60, 100) to:NSMakePoint(63, 100)];   // too close for a second dot
+            [v strokeFrom:NSMakePoint(63, 100) to:NSMakePoint(120, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(60, 100)] blueComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] blueComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 100)] alphaComponent] == 0);
+            int digits = 0;
+            for (int x = 62; x < 90; x++) for (int y = 60; y < 140; y++)
+                if (y < 98 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) digits++;   // the number is above the dot's row
+            CHECK(digits >= 3);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

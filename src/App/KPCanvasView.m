@@ -78,6 +78,8 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    int _dotNumber;
+    CGPoint _dotLast;
     NSMutableArray *_polyPoints;   // RPoly's vertex list (FUN_00141cc8: at most 1000 points)
     CGImageRef _windowImage, _roofImage;   // RWindow tBMP 3605 (613 x 613 frame), RRoof tBMP 3300 (64 x 32 tile)
     BOOL _frameImagesLoaded;
@@ -769,6 +771,30 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolDotToDot) {
+        // RDotToDot (mouse down FUN_001200c4 resets the counter to 1 and takes the colour from the event; FUN_0012014c draws
+        // each dot): a 5 x 5 dot in the brush colour at the pointer and its number (counting up from 1) in the rectangle
+        // from (x - 2, y - 2) to (x + 22, y + 22). The engine draws a dot for each pointer event once the previous one is
+        // done (flag at +0x32); the shell puts one down at least 10 pixels from the last.
+        if (CGPointEqualToPoint(a, b)) {
+            _dotNumber = 1;
+            _dotLast = CGPointMake(-1e9, -1e9);
+        }
+        if (hypot(b.x - _dotLast.x, b.y - _dotLast.y) < 10) return;
+        _dotLast = b;
+        NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBFillColor(_paint, [rgbColor redComponent], [rgbColor greenComponent], [rgbColor blueComponent], 1);
+        CGContextFillEllipseInRect(_paint, CGRectMake(b.x - 2, b.y - 2, 5, 5));
+        CGContextRestoreGState(_paint);
+        NSGraphicsContext *saved = [NSGraphicsContext currentContext];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
+        NSDictionary *attributes = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:12], NSForegroundColorAttributeName: rgbColor};
+        [[NSString stringWithFormat:@"%d", _dotNumber++] drawAtPoint:NSMakePoint(b.x + 4, b.y - 18) withAttributes:attributes];
+        [NSGraphicsContext setCurrentContext:saved];
         [self setNeedsDisplay:YES];
         return;
     }
