@@ -80,3 +80,8 @@ rectangles stored as four shorts (top, left, bottom, right) and a pixel-map hand
 There is no 64-bit QuickDraw, so these classes are not translated: the port re-implements the drawing
 layer on Core Graphics bitmaps (`src/App/KPCanvasView.m` is the first piece) and ports the engine's
 algorithms (colour effects, resource decoding) on top of it.
+
+## Resource formats read by the port
+- tMOV: complete QuickTime files; all 100 movies of the Movies libraries play through AVFoundation (src/MHK/MHKMovie, tests/mhk_movie.m).
+- t3DA: pre-rendered sprite frames of the 3D toons and picture frames, two PNGs per frame, not 3D geometry (src/MHK/MHK3DA, tests/mhk_3da.m: 126 resources, about 13,000 pictures decode).
+- tSWF (Stickers, Toons, 2D): not read yet; needs a Flash renderer.

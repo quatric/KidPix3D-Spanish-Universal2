@@ -9,6 +9,7 @@
 #import "../MHK/MHKPlayer.h"
 #import <AVKit/AVKit.h>
 #import "../MHK/MHKMovie.h"
+#import "../MHK/MHK3DA.h"
 #import "KPCanvasView.h"
 #import "KPSoundPlayer.h"
 
@@ -18,6 +19,7 @@
 @property (nonatomic, retain) KPSoundPlayer *sound;
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) NSUInteger movieIndex;
+@property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 @end
@@ -128,11 +130,14 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *next = [NSButton buttonWithTitle:@"Next stamp" target:self action:@selector(nextStamp:)];
     [next setFrame:NSMakeRect(754, 38, 100, 24)];
     [content addSubview:next];
+    NSButton *toon = [NSButton buttonWithTitle:@"3D toon" target:self action:@selector(nextToon:)];
+    [toon setFrame:NSMakeRect(664, 8, 90, 24)];
+    [content addSubview:toon];
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
-    [label setFrame:NSMakeRect(10, 8, frame.size.width - 120, 20)];
+    [label setFrame:NSMakeRect(10, 8, frame.size.width - 220, 20)];
     [content addSubview:label];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
@@ -265,6 +270,47 @@ static NSImage *KPFirstLibraryImage(void)
     [self.movieWindow center];
     [self.movieWindow makeKeyAndOrderFront:nil];
     [player play];
+}
+
+// Makes the next 3D toon (first frame of each t3DA resource of Toons/3D*.klb) the stamp.
+- (void)nextToon:(id)sender
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Toons"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *toons = [NSMutableArray array]; // {library path, id}
+    for (NSString *name in names) {
+        if (![[name pathExtension] isEqualToString:@"klb"] || ![name hasPrefix:@"3D"])
+            continue;
+        NSString *path = [folder stringByAppendingPathComponent:name];
+        MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
+        if (!archive)
+            continue;
+        uint16_t ids[512];
+        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', '3', 'D', 'A'), ids, 512);
+        for (uint32_t i = 0; i < count; i++)
+            [toons addObject:@[path, @(ids[i])]];
+        MHKArchiveClose(archive);
+    }
+    if (![toons count])
+        return;
+    NSArray *entry = toons[self.toonIndex++ % [toons count]];
+    MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    if (!archive)
+        return;
+    size_t length;
+    const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', '3', 'D', 'A'), [entry[1] unsignedShortValue], &length);
+    MHK3DA *toon = MHK3DACreate(data, length);
+    CGImageRef image = toon ? MHK3DACreateImage(toon, 0, 0) : NULL;
+    if (image) {
+        self.canvas.tool = KPToolStamp;
+        [self.canvas setStampImage:image];
+        CGImageRelease(image);
+    }
+    MHK3DAFree(toon);
+    MHKArchiveClose(archive);
 }
 
 - (void)toolChanged:(NSSegmentedControl *)sender
