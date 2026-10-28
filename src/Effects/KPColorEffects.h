@@ -24,6 +24,7 @@ typedef enum {
     KPEffectLighten,
     KPEffectPointilize,
     KPEffectColorize,
+    KPEffectStripColor,   // RStripColor: saturation to 0, or (alternate) down by 1
 } KPEffect;
 
 // Applies an effect to one pixel. alternate is the brush's second mode: posterize

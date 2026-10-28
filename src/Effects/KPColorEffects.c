@@ -77,6 +77,13 @@ void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8
     case KPEffectGreyscale:
         s = 0;
         break;
+    case KPEffectStripColor:
+        // FUN_0001aaae: saturation to 0, or in the alternate mode one step down when it is not 0.
+        if (!alternate)
+            s = 0;
+        else if (s != 0)
+            s = (int16_t)(s - 1);
+        break;
     case KPEffectSolarize:
         if (v > 127)
             v = (int16_t)(255 - v);

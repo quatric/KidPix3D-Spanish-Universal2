@@ -32,6 +32,10 @@ int main(void)
     r = 255; g = 0; b = 0; KPApplyEffect(KPEffectPosterize, 0, &r, &g, &b); CHECK(r == 255);
     r = 100; g = 100; b = 100; KPApplyEffect(KPEffectPosterize, 0, &r, &g, &b); CHECK(r == 128 && g == 128);
     r = 100; g = 100; b = 100; KPApplyEffect(KPEffectPosterize, 1, &r, &g, &b); CHECK(r == 112);
+    // StripColor: saturation to 0 (grey), or in the alternate mode one step less saturated; grey stays grey.
+    r = 200; g = 100; b = 50; KPApplyEffect(KPEffectStripColor, 0, &r, &g, &b); CHECK(r == g && g == b && r == 200);
+    r = 200; g = 100; b = 50; KPApplyEffect(KPEffectStripColor, 1, &r, &g, &b); CHECK(r == 200 && b > 50 && b <= 52 && g > 100);
+    r = 90; g = 90; b = 90; KPApplyEffect(KPEffectStripColor, 1, &r, &g, &b); CHECK(r == 90 && g == 90 && b == 90);
     r = 255; g = 0; b = 0; KPApplyEffect(KPEffectNuclear, 0, &r, &g, &b); CHECK(r == 0 && g == 255 && b == 255); // red to cyan
     r = 255; g = 0; b = 0; KPApplyEffect(KPEffectHueShift, 0, &r, &g, &b); CHECK(r == 255 && g == 128 && b == 0); // red +30 degrees
     r = 90; g = 90; b = 90; KPApplyNeighborEffect(KPNeighborEmboss, 90, 90, 90, &r, &g, &b); CHECK(r == 127 && g == 127 && b == 127);
