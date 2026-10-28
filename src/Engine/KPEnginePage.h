@@ -6,6 +6,7 @@
 #include "RRealBrushTool.h"
 #include "RPadBrushTool.h"
 #include "RPixelFxTool.h"
+#include "RWarpTool.h"
 
 typedef struct {
     uint8_t *pixels;                 // 4 bytes per pixel, not owned
@@ -13,6 +14,7 @@ typedef struct {
     size_t rowBytes;
     RToolMgr manager;
     RRealBrushTool brush;
+    RWarpTool warp;                  // a whole-picture effect tool when one is current
     RPixelFxTool pixelFx;            // a per-pixel effect brush when one is current
     RPadBrushTool padBrush;          // the blur or smear tool when one of them is current
     uint8_t *pad;                    // the brush pad in use (owned copy: the stamp wears it down) and the pristine one
@@ -29,6 +31,10 @@ void KPEnginePageSetRealBrush(KPEnginePage *page, const uint8_t *pad, int padWid
 void KPEnginePageSetPadBrush(KPEnginePage *page, RPadBrushKind kind, const uint8_t *pad, int padWidth, int padHeight);
 // Makes a per-pixel effect brush (KPEffect) the current tool; its radius is in pixels.
 void KPEnginePageSetPixelFx(KPEnginePage *page, KPEffect effect, int alternate, int radius);
+// Makes an emboss or edge brush (a KPNeighborEffect) the current tool.
+void KPEnginePageSetNeighborFx(KPEnginePage *page, KPNeighborEffect effect, int radius);
+// Makes a whole-picture effect tool (see RWarpTool.h) the current tool.
+void KPEnginePageSetWarp(KPEnginePage *page, RWarpKind kind, KPWarp warp, int strength, int alternate, double (*random01)(void));
 // The mouse: a press starts a stroke (the pad is restored first, as the engine reloads it per stroke), drags extend it, a release ends it.
 // The real brush tool of the page, for a host that wants to hook its per-stamp state (see RRealBrushTool.h).
 static inline RRealBrushTool *KPEnginePageBrush(KPEnginePage *page) { return &page->brush; }

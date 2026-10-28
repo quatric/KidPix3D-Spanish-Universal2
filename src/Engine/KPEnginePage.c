@@ -57,6 +57,19 @@ void KPEnginePageSetPixelFx(KPEnginePage *p, KPEffect effect, int alternate, int
     p->manager.tool = &p->pixelFx.rtool;
 }
 
+void KPEnginePageSetNeighborFx(KPEnginePage *p, KPNeighborEffect effect, int radius)
+{
+    KPEnginePageSetPixelFx(p, KPEffectGreyscale, 0, radius);
+    RPixelFxToolSetNeighbor(&p->pixelFx, effect);
+}
+
+void KPEnginePageSetWarp(KPEnginePage *p, RWarpKind kind, KPWarp warp, int strength, int alternate, double (*random01)(void))
+{
+    KPEnginePageFree(p);
+    RWarpToolInit(&p->warp, kind, warp, strength, alternate, p->pixels, p->width, p->height, p->rowBytes, random01);
+    p->manager.tool = &p->warp.rtool;
+}
+
 void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)
 {
     if (!p->manager.tool) return;

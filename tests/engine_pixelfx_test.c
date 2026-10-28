@@ -41,6 +41,20 @@ int main(void)
     CHECK(px(29, 20)[0] != 120 || px(31, 20)[0] != 120 || px(30, 21)[0] != 120);
     RPixelFxToolFree(&t);
 
+    // edge: a flat area stays flat-ish and a hard edge shows; the neighbour is read from the picture as it was at the press
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { uint8_t v = x < 30 ? 40 : 220; px(x, y)[0] = px(x, y)[1] = px(x, y)[2] = v; px(x, y)[3] = 255; }
+    uint8_t before[H * RB];
+    memcpy(before, img, sizeof img);
+    RPixelFxToolInit(&t, KPEffectGreyscale, 0, 5, img, W, H, RB);
+    RPixelFxToolSetNeighbor(&t, KPNeighborEdge);
+    m.tool = &t.rtool;
+    RToolMgr_MouseDown(&m, pt(10, 20), 0);
+    RToolMgr_MouseDragged(&m, pt(50, 20));
+    RToolMgr_MouseUp(&m, pt(50, 20));
+    CHECK(memcmp(px(29, 20), &before[(20 * W + 29) * 4], 4) != 0 || memcmp(px(28, 20), &before[(20 * W + 28) * 4], 4) != 0);   // changed near the edge
+    CHECK(memcmp(px(10, 35), &before[(35 * W + 10) * 4], 4) == 0);                                                                // not away from the stroke
+    RPixelFxToolFree(&t);
+
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
 }

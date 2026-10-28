@@ -638,14 +638,15 @@ static unsigned KPHash(unsigned x, unsigned y)
     free(copy);
 }
 
-- (void)engineEffectStroke:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
+- (void)engineEffectStroke:(KPEffect)effect neighbor:(int)neighbor from:(CGPoint)a to:(CGPoint)b
 {
     long h = (long)_pixelSize.height;
     int ax = (int)a.x, ay = (int)(h - 1 - (long)a.y), bx = (int)b.x, by = (int)(h - 1 - (long)b.y);
     if (_engineStroke && (_engineX != ax || _engineY != ay || (ax == bx && ay == by))) [self endEngineStroke];
     if (!_engineStroke) {
         KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
-        KPEnginePageSetPixelFx(&_enginePage, effect, _effectAlternate, (int)_brushSize);
+        if (neighbor >= 0) KPEnginePageSetNeighborFx(&_enginePage, (KPNeighborEffect)neighbor, (int)_brushSize);
+        else KPEnginePageSetPixelFx(&_enginePage, effect, _effectAlternate, (int)_brushSize);
         KPEnginePageMouseDown(&_enginePage, ax, ay);
         _engineStroke = YES;
     }
@@ -659,7 +660,7 @@ static unsigned KPHash(unsigned x, unsigned y)
     [self bakeBackground];
     if ([self engineCanDrawBrush]) {
         // the effect runs as a base tool under the tool manager (RPixelFxTool); a stroke is one press with its own touched mask
-        [self engineEffectStroke:effect from:a to:b];
+        [self engineEffectStroke:effect neighbor:-1 from:a to:b];
         [self setNeedsDisplay:YES];
         return;
     }
@@ -759,6 +760,28 @@ static unsigned KPHash(unsigned x, unsigned y)
     uint8_t *data = CGBitmapContextGetData(_paint);
     size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
     int w = (int)_pixelSize.width, h = (int)_pixelSize.height;
+    if ([self engineCanDrawBrush]) {
+        // the effect runs as a base tool under the tool manager (RWarpTool): a press applies it to the whole picture around the point
+        [self endEngineStroke];
+        RWarpKind kind = tool == KPToolShear ? RWarpShear : (tool == KPToolFlip || tool == KPToolFlipV) ? RWarpFlip : RWarpGeometric;
+        KPWarp warp = KPWarpPinch;
+        int strength = 1, alternate = tool == KPToolFlipV;
+        if (kind == RWarpShear) { strength = 2; }
+        else if (kind == RWarpGeometric) {
+            static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
+            static const int strengths[] = {1, 1, 2, 1};
+            warp = tool == KPToolBubbles ? KPWarpBubbles : tool == KPToolBurlap ? KPWarpBurlap : tool == KPToolWavelet ? KPWarpWavelet : tool == KPToolKaleidoscope ? KPWarpKaleidoscope : tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
+            strength = tool == KPToolBubbles ? 6 : tool == KPToolBurlap ? 2 : (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strengths[tool - KPToolPinch];
+        }
+        KPEnginePage page;
+        KPEnginePageInit(&page, data, w, h, rowBytes);
+        KPEnginePageSetWarp(&page, kind, warp, strength, alternate, drand48);
+        KPEnginePageMouseDown(&page, (int)point.x, h - 1 - (int)point.y);
+        KPEnginePageMouseUp(&page, (int)point.x, h - 1 - (int)point.y);
+        KPEnginePageFree(&page);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     size_t rowWords = rowBytes / 4;
     uint32_t *copy = malloc(rowBytes * (size_t)h);
     memcpy(copy, data, rowBytes * (size_t)h);
@@ -2262,6 +2285,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGFloat dx = b.x - a.x, dy = b.y - a.y;
         if (dx != 0 || dy != 0)
             [self applySmearAtBitmapPoint:b radius:_brushSize offset:CGPointMake(dx, dy)];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if ((_tool == KPToolEmboss || _tool == KPToolEdge) && [self engineCanDrawBrush]) {
+        [self bakeBackground];
+        [self engineEffectStroke:KPEffectGreyscale neighbor:_tool == KPToolEmboss ? KPNeighborEmboss : KPNeighborEdge from:a to:b];
         [self setNeedsDisplay:YES];
         return;
     }

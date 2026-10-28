@@ -17,10 +17,14 @@ typedef struct {
     int width, height;
     size_t rowBytes;
     uint8_t *touched;                // width * height, owned: pixels this stroke has already changed
+    int neighbor;                    // -1, or a KPNeighborEffect: emboss and edge read the pixel two right and two below from the picture as the stroke began
+    uint8_t *snapshot;               // that picture, owned, taken at the press when neighbor >= 0
     int x, y;
     RTool rtool;
 } RPixelFxTool;
 
 void RPixelFxToolInit(RPixelFxTool *tool, KPEffect effect, int alternate, int radius, uint8_t *pixels, int width, int height, size_t rowBytes);
+// Makes the tool an emboss or edge brush (a KPNeighborEffect) instead of a plain per-pixel effect.
+void RPixelFxToolSetNeighbor(RPixelFxTool *tool, KPNeighborEffect effect);
 void RPixelFxToolFree(RPixelFxTool *tool);
 #endif
