@@ -231,6 +231,22 @@ int main(void)
                 }
             CHECK(painted > 20 && gaps > 20 && far == 0);
         }
+        // Filled shapes cover the box between the two points; the circle leaves the corners empty.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(42, 42)] blueComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(98, 98)] blueComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(110, 70)] alphaComponent] == 0);
+            v.color = [NSColor redColor];
+            v.tool = KPToolCircle; [v strokeFrom:NSMakePoint(140, 40) to:NSMakePoint(200, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(170, 70)] redComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(142, 42)] alphaComponent] == 0);   // the corner of the box
+            CHECK([[v paintColorAtPoint:NSMakePoint(170, 42)] redComponent] > 0.9);    // the middle of an edge
+            // Dragging order does not matter.
+            v.tool = KPToolSquare; v.color = [NSColor greenColor]; [v strokeFrom:NSMakePoint(260, 180) to:NSMakePoint(220, 140)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(240, 160)] greenComponent] > 0.95);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

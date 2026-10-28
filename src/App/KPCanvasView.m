@@ -453,6 +453,20 @@
         [self strokeEffect:KPEffectXRay from:a to:b];
         return;
     }
+    if (_tool == KPToolSquare || _tool == KPToolCircle) {
+        // A filled rectangle or ellipse spanning the two points (drawn when the mouse is released).
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGRect box = CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
+        if (_tool == KPToolSquare)
+            CGContextFillRect(_paint, box);
+        else
+            CGContextFillEllipseInRect(_paint, box);
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolLine) {
         // A straight line in the brush colour: on screen it is drawn when the mouse is released.
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
@@ -572,7 +586,7 @@
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if (_tool != KPToolLine)
+    if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle)
         [self strokeFrom:_last to:_last];
 }
 
@@ -587,7 +601,7 @@
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
-    if (_tool == KPToolLine)
+    if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle)
         return; // drawn on mouse up
     if (_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolFlipV))
         return;
@@ -597,7 +611,7 @@
 
 - (void)mouseUp:(NSEvent *)event
 {
-    if (_tool == KPToolLine && _dragging) {
+    if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;
