@@ -616,7 +616,14 @@ static NSImage *KPFirstLibraryImage(void)
     }
     if (![toons count])
         return;
+    // The toons panel keeps its selected toon in the preferences (slots 20 and 21 of RToonsPanel load and save the 'TOON' record, id 10:
+    // a 32 bit id and a 16 bit index); the shell keeps the position of the last toon played, except while testing.
+    BOOL testing = getenv("KP3D_SELFTEST") || getenv("KP3D_CLICKTEST");
+    if (!testing && self.playIndex == 0)
+        self.playIndex = (NSUInteger)[[NSUserDefaults standardUserDefaults] integerForKey:@"KPLastToon"];
     NSArray *entry = toons[self.playIndex++ % [toons count]];
+    if (!testing)
+        [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)self.playIndex forKey:@"KPLastToon"];
     BOOL is3D = [entry[2] boolValue];
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
     if (!archive)
