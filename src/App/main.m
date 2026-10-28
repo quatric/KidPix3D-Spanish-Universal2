@@ -24,6 +24,7 @@
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
 @property (nonatomic, assign) NSUInteger playIndex;
+@property (nonatomic, assign) NSUInteger templateIndex;
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
@@ -112,7 +113,7 @@ static NSImage *KPFirstLibraryImage(void)
     if (!logo)
         logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
-    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 970), size.height + 100);
+    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 1070), size.height + 100);
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
     [self.window setTitle:@"Kid Pix 3D"];
     NSView *content = [self.window contentView];
@@ -137,6 +138,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *next = [NSButton buttonWithTitle:@"Next stamp" target:self action:@selector(nextStamp:)];
     [next setFrame:NSMakeRect(754, 38, 100, 24)];
     [content addSubview:next];
+    NSButton *templateButton = [NSButton buttonWithTitle:@"Template" target:self action:@selector(nextTemplate:)];
+    [templateButton setFrame:NSMakeRect(970, 38, 90, 24)];
+    [content addSubview:templateButton];
     NSButton *playToonButton = [NSButton buttonWithTitle:@"Play toon" target:self action:@selector(playToon:)];
     [playToonButton setFrame:NSMakeRect(864, 38, 96, 24)];
     [content addSubview:playToonButton];
@@ -206,7 +210,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Next stamp", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -222,6 +226,10 @@ static NSImage *KPFirstLibraryImage(void)
         if ([title isEqualToString:@"Movie"]) {
             EXPECT([self.movieWindow isVisible] && self.movieAsset != nil);
             printf("movie window: %s\n", [[self.movieWindow title] UTF8String]);
+        }
+        if ([title isEqualToString:@"Template"]) {
+            EXPECT(self.canvas.backgroundImage != nil);
+            printf("template window: %s\n", [[self.window title] UTF8String]);
         }
         if ([title isEqualToString:@"Clear"])
             EXPECT([[self.canvas paintColorAtPoint:NSMakePoint(100, 60)] alphaComponent] == 0);
@@ -350,6 +358,35 @@ static NSImage *KPFirstLibraryImage(void)
     [self.movieWindow center];
     [self.movieWindow makeKeyAndOrderFront:nil];
     [player play];
+}
+
+// The "Idea Machine" templates of the app's resources (en.lproj/Idea Machine/*.kpt, archives whose first
+// picture is a line-art page): the next one becomes the canvas background and the paint is cleared.
+- (void)nextTemplate:(id)sender
+{
+    NSString *folder = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Idea Machine"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *templates = [NSMutableArray array];
+    for (NSString *name in names)
+        if ([[name pathExtension] isEqualToString:@"kpt"])
+            [templates addObject:name];
+    for (NSUInteger tries = 0; tries < [templates count]; tries++) {
+        NSString *name = templates[(self.templateIndex + tries) % [templates count]];
+        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        size_t length = 0;
+        const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 1, &length) : NULL;
+        CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+        if (archive)
+            MHKArchiveClose(archive);
+        if (image) {
+            [self.canvas clear];
+            self.canvas.backgroundImage = [[[NSImage alloc] initWithCGImage:image size:NSZeroSize] autorelease];
+            CGImageRelease(image);
+            [self.window setTitle:[NSString stringWithFormat:@"Kid Pix 3D - %@", [name stringByDeletingPathExtension]]];
+            self.templateIndex = (self.templateIndex + tries + 1) % [templates count];
+            return;
+        }
+    }
 }
 
 // Plays the next toon of Toons/*.klb in a window: the 2D (Flash) toons, then the 3D ones.

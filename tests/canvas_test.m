@@ -259,6 +259,24 @@ int main(void)
             v.tool = KPToolSquare; v.color = [NSColor greenColor]; [v strokeFrom:NSMakePoint(260, 180) to:NSMakePoint(220, 140)];
             CHECK([[v paintColorAtPoint:NSMakePoint(240, 160)] greenComponent] > 0.95);
         }
+        // Fill respects a background picture's line art: the inside of a drawn frame fills, the outside does not.
+        {
+            [v clear];
+            size_t bw = 600, bh = 400;
+            CGColorSpaceRef bs = CGColorSpaceCreateDeviceRGB();
+            CGContextRef bc = CGBitmapContextCreate(NULL, bw, bh, 8, 0, bs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGContextSetRGBFillColor(bc, 1, 1, 1, 1); CGContextFillRect(bc, CGRectMake(0, 0, bw, bh));
+            CGContextSetRGBStrokeColor(bc, 0, 0, 0, 1); CGContextSetLineWidth(bc, 6); CGContextStrokeRect(bc, CGRectMake(150, 100, 300, 200));
+            CGImageRef bi = CGBitmapContextCreateImage(bc);
+            v.backgroundImage = [[[NSImage alloc] initWithCGImage:bi size:NSZeroSize] autorelease];
+            v.tool = KPToolFill; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];   // the middle of the frame
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] redComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(20, 20)] redComponent] < 0.05 || [[v paintColorAtPoint:NSMakePoint(20, 20)] alphaComponent] < 0.05 || [[v paintColorAtPoint:NSMakePoint(20, 20)] greenComponent] > 0.9); // white outside stays white
+            CHECK([[v paintColorAtPoint:NSMakePoint(75, 100)] redComponent] < 0.1 && [[v paintColorAtPoint:NSMakePoint(75, 100)] greenComponent] < 0.1); // the black frame line
+            CGImageRelease(bi); CGContextRelease(bc); CGColorSpaceRelease(bs);
+            v.backgroundImage = nil;
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

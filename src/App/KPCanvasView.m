@@ -400,6 +400,7 @@
     }
     if (_tool == KPToolFill) {
         if (CGPointEqualToPoint(a, b)) {
+            [self bakeBackground]; // a template's line art bounds the fill
             [self floodFillAtBitmapPoint:b];
             [self setNeedsDisplay:YES];
         }
