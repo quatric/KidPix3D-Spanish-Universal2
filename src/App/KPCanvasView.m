@@ -78,6 +78,9 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    int _abcIndex;
+    CGPoint _abcLast;
+    CGFloat _abcAdvance;
     int _dotNumber;
     CGPoint _dotLast;
     NSMutableArray *_polyPoints;   // RPoly's vertex list (FUN_00141cc8: at most 1000 points)
@@ -771,6 +774,32 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolABC) {
+        // RABC (FUN_0011a510 start: the letters come from the typed string, start at its first; FUN_0011a6f2 stamps one):
+        // the next letter of the string (cycling) is drawn at the pointer in the brush colour in the "Jester" font at the
+        // brush size, and the pointer must then move on by the width of the letter before the next one is laid. The shell
+        // has no Jester, so it uses Marker Felt (or the bold system font) at 4 times the brush size.
+        NSString *text = self.abcText.length ? self.abcText : @"ABC";
+        if (CGPointEqualToPoint(a, b)) {
+            _abcIndex = 0;
+            _abcLast = CGPointMake(-1e9, -1e9);
+            _abcAdvance = 0;
+        }
+        if (hypot(b.x - _abcLast.x, b.y - _abcLast.y) < _abcAdvance) return;
+        NSString *letter = [text substringWithRange:NSMakeRange((NSUInteger)_abcIndex % [text length], 1)];
+        _abcIndex++;
+        NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        NSFont *font = [NSFont fontWithName:@"Marker Felt" size:MAX(_brushSize * 4, 12)] ?: [NSFont boldSystemFontOfSize:MAX(_brushSize * 4, 12)];
+        NSDictionary *attributes = @{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor};
+        NSGraphicsContext *saved = [NSGraphicsContext currentContext];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
+        [letter drawAtPoint:NSMakePoint(b.x, b.y - [font ascender] / 2) withAttributes:attributes];
+        [NSGraphicsContext setCurrentContext:saved];
+        _abcAdvance = MAX([letter sizeWithAttributes:attributes].width, 4);
+        _abcLast = b;
         [self setNeedsDisplay:YES];
         return;
     }

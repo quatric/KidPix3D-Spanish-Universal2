@@ -71,12 +71,16 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolPoly,
     KPToolTree,
     KPToolDotToDot,
+    KPToolABC,
 };
 
 @interface KPCanvasView : NSView
 @property (nonatomic, assign) KPTool tool;
 @property (nonatomic, retain) NSColor *color;
 @property (nonatomic, assign) CGFloat brushSize;
+// ABC: the string whose letters are laid along the stroke, one per step, cycling (default "ABC"; the environment variable
+// KP3D_ABC_TEXT sets it at launch of the app).
+@property (nonatomic, copy) NSString *abcText;
 // The picture the paint sits on, drawn under the canvas and shown again by the eraser.
 @property (nonatomic, retain) NSImage *backgroundImage;
 // The picture the stamp tool puts down. White that touches the picture's edge

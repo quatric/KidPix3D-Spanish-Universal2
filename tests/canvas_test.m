@@ -602,6 +602,24 @@ int main(void)
                 if (y < 98 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) digits++;   // the number is above the dot's row
             CHECK(digits >= 3);
         }
+        // ABC: a letter at the click, the next one only after the pointer has moved on by its width.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.brushSize = 6;
+            v.abcText = @"HI";
+            v.tool = KPToolABC;
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(40, 100)];
+            int first = 0, near = 0, far = 0;
+            for (int x = 36; x < 76; x++) for (int y = 85; y < 125; y++) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3) first++;
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(42, 100)];
+            for (int x = 36; x < 76; x++) for (int y = 85; y < 125; y++) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3) near++;
+            [v strokeFrom:NSMakePoint(42, 100) to:NSMakePoint(120, 100)];
+            for (int x = 110; x < 160; x++) for (int y = 85; y < 125; y++) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3) far++;
+            CHECK(first > 20);
+            CHECK(near == first);
+            CHECK(far > 20);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
