@@ -1,0 +1,23 @@
+// The painting surface of the port: a bitmap that tools draw into, shown over
+// an optional background picture.
+#import <Cocoa/Cocoa.h>
+
+typedef NS_ENUM(NSInteger, KPTool) {
+    KPToolPencil,
+    KPToolBrush,
+    KPToolEraser,
+};
+
+@interface KPCanvasView : NSView
+@property (nonatomic, assign) KPTool tool;
+@property (nonatomic, retain) NSColor *color;
+@property (nonatomic, assign) CGFloat brushSize;
+// The picture the paint sits on, drawn under the canvas and shown again by the eraser.
+@property (nonatomic, retain) NSImage *backgroundImage;
+- (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize;
+- (void)clear;
+// Draws a stroke segment from one point to the next, in view coordinates.
+- (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
+// The RGBA value of the paint at a view point (alpha 0 where nothing is painted).
+- (NSColor *)paintColorAtPoint:(NSPoint)point;
+@end

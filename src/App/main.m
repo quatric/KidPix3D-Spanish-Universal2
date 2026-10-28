@@ -7,9 +7,11 @@
 #import "../MHK/MHK.h"
 #import "../MHK/MHKImage.h"
 #import "../MHK/MHKPlayer.h"
+#import "KPCanvasView.h"
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, retain) NSWindow *window;
+@property (nonatomic, retain) KPCanvasView *canvas;
 @end
 
 // The first large bitmap of the first background library under KP3D_LIBRARIES
@@ -93,24 +95,48 @@ static NSImage *KPFirstLibraryImage(void)
     if (!logo)
         logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
-    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 420), size.height + 60);
+    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 480), size.height + 70);
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
     [self.window setTitle:@"Kid Pix 3D"];
     NSView *content = [self.window contentView];
-    NSImageView *view = [[[NSImageView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 60, size.width, size.height)] autorelease];
-    [view setImage:logo];
-    [content addSubview:view];
+    self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 70, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
+    self.canvas.backgroundImage = logo;
+    [content addSubview:self.canvas];
+    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    [tools setSelectedSegment:1];
+    [tools setFrame:NSMakeRect(10, 38, 220, 24)];
+    [content addSubview:tools];
+    NSColorWell *well = [[[NSColorWell alloc] initWithFrame:NSMakeRect(240, 38, 44, 24)] autorelease];
+    [well setColor:self.canvas.color];
+    [well setTarget:self];
+    [well setAction:@selector(colorChanged:)];
+    [content addSubview:well];
+    NSButton *clear = [NSButton buttonWithTitle:@"Clear" target:self.canvas action:@selector(clear)];
+    [clear setFrame:NSMakeRect(294, 38, 70, 24)];
+    [content addSubview:clear];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
-    [label setFrame:NSMakeRect(10, 20, frame.size.width - 20, 24)];
-    [label setAlignment:NSTextAlignmentCenter];
+    [label setFrame:NSMakeRect(10, 8, frame.size.width - 20, 20)];
     [content addSubview:label];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     if (getenv("KP3D_SELFTEST")) {
+        [self.canvas strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(100, 20)];
+        BOOL painted = [[self.canvas paintColorAtPoint:NSMakePoint(60, 20)] alphaComponent] > 0.5;
+        NSLog(@"selftest canvas paint %@", painted ? @"ok" : @"FAILED");
         NSLog(@"selftest ok: bundle id %@, FourCC %@", [EXBundleID identifier], [NSString stringWithFourCharCode:'KPXD']);
         [NSApp terminate:nil];
     }
+}
+
+- (void)toolChanged:(NSSegmentedControl *)sender
+{
+    self.canvas.tool = (KPTool)[sender selectedSegment];
+}
+
+- (void)colorChanged:(NSColorWell *)sender
+{
+    self.canvas.color = [sender color];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender
@@ -121,6 +147,7 @@ static NSImage *KPFirstLibraryImage(void)
 - (void)dealloc
 {
     [_window release];
+    [_canvas release];
     [super dealloc];
 }
 
