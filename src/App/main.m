@@ -162,6 +162,67 @@ static NSImage *KPFirstLibraryImage(void)
         NSLog(@"selftest ok: bundle id %@, FourCC %@", [EXBundleID identifier], [NSString stringWithFourCharCode:'KPXD']);
         [NSApp terminate:nil];
     }
+    if (getenv("KP3D_CLICKTEST"))
+        [self performSelector:@selector(clickTest) withObject:nil afterDelay:0.5];
+}
+
+// KP3D_CLICKTEST=1: presses every button and every tool of the window, draws with each tool and
+// prints what happened, then quits. The exit status is the number of problems.
+- (void)clickTest
+{
+    int problems = 0;
+#define EXPECT(c) do { BOOL ok_ = (c); printf("%s %s\n", ok_ ? "ok  " : "FAIL", #c); problems += !ok_; } while (0)
+    NSView *content = [self.window contentView];
+    NSSegmentedControl *tools = nil;
+    NSMutableDictionary *buttons = [NSMutableDictionary dictionary];
+    for (NSView *v in [content subviews]) {
+        if ([v isKindOfClass:[NSSegmentedControl class]]) tools = (NSSegmentedControl *)v;
+        if ([v isKindOfClass:[NSButton class]]) [buttons setObject:v forKey:[(NSButton *)v title]];
+    }
+    EXPECT(tools != nil && [tools segmentCount] == 13);
+    for (NSInteger i = 0; i < (NSInteger)[tools segmentCount]; i++) {
+        [self.canvas clear];
+        [tools setSelectedSegment:i];
+        [self toolChanged:tools];
+        if (self.canvas.tool == KPToolStamp)
+            [(NSButton *)buttons[@"Sticker"] performClick:nil];
+        [self.canvas setTool:KPToolBrush];
+        [self.canvas setBrushSize:12];
+        [self.canvas strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(160, 60)];
+        [self.canvas setTool:(KPTool)i];
+        [self.canvas strokeFrom:NSMakePoint(100, 60) to:NSMakePoint(130, 60)];
+        [self.canvas strokeFrom:NSMakePoint(100, 60) to:NSMakePoint(100, 60)];
+        NSColor *c = [self.canvas paintColorAtPoint:NSMakePoint(100, 60)];
+        printf("tool %ld %s: colour at stroke %.2f %.2f %.2f a=%.2f\n", (long)i, [[tools labelForSegment:i] UTF8String], c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent);
+        // The eraser takes the stroke away again; every other tool leaves paint.
+        if (i == KPToolEraser)
+            EXPECT(c.alphaComponent == 0);
+        else
+            EXPECT(c.alphaComponent > 0);
+    }
+    for (NSString *title in @[@"Next stamp", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+        NSButton *b = buttons[title];
+        EXPECT(b != nil);
+        [b performClick:nil];
+        if ([title isEqualToString:@"Sticker"] || [title isEqualToString:@"3D toon"])
+            EXPECT(self.canvas.tool == KPToolStamp);
+        if ([title isEqualToString:@"Play toon"]) {
+            EXPECT([self.toonWindow isVisible] && [self.toonView frameCount] > 1);
+            size_t before = [self.toonView currentFrame];
+            [self.toonView advance];
+            EXPECT([self.toonView currentFrame] != before);
+            printf("toon window: %s, %zu frames\n", [[self.toonWindow title] UTF8String], [self.toonView frameCount]);
+        }
+        if ([title isEqualToString:@"Movie"]) {
+            EXPECT([self.movieWindow isVisible] && self.movieAsset != nil);
+            printf("movie window: %s\n", [[self.movieWindow title] UTF8String]);
+        }
+        if ([title isEqualToString:@"Clear"])
+            EXPECT([[self.canvas paintColorAtPoint:NSMakePoint(100, 60)] alphaComponent] == 0);
+    }
+    printf("click test: %d problems\n", problems);
+    fflush(stdout);
+    exit(problems);
 }
 
 // Plays the first sound of the first sound library under KP3D_LIBRARIES.
