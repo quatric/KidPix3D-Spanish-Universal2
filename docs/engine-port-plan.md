@@ -26,3 +26,5 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 `src/QuickDraw/QDEvent` adds the Event Manager queue (post, get, avail, flush with stop mask, 64 entries), tested in `tests/qdevent_test.c`. Still to do: PicHandles, the Control and Window Manager layers, and feeding the queue from the shell.
 
 `src/QuickDraw/QDWindow` adds the Window Manager core (z-ordered list, show, hide, select, send behind, move, FindWindow hit parts with title bar and go-away box, per-window update regions that grow when a window above moves away), tested in `tests/qdwindow_test.c`. Still to do: PicHandles, the Control Manager, and feeding the event queue and windows from the shell.
+
+`src/QuickDraw/QDControl` adds the Control Manager core (push button, check box, radio button, scroll bar; value and range with clamping, show, hide, dim, FindControl and TestControl part codes, simulated clicks with exclusive radio buttons and scroll steps), tested in `tests/qdcontrol_test.c`. Still to do: PicHandles, and feeding the event queue, windows and controls from the shell.
