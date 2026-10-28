@@ -4,10 +4,46 @@
 #import <Cocoa/Cocoa.h>
 #import "../SMKFoundation/SMKFoundation.h"
 #import "../SMKCheckForUpdates/SMKCheckForUpdates.h"
+#import "../MHK/MHK.h"
+#import "../MHK/MHKImage.h"
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @end
+
+// The first large bitmap of the first background library under KP3D_LIBRARIES
+// (the folder holding Backgrounds, Frames and so on), or nil.
+static NSImage *KPFirstLibraryImage(void)
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return nil;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Backgrounds"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *name in names) {
+        if (![[name pathExtension] isEqualToString:@"klb"])
+            continue;
+        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        if (!archive)
+            continue;
+        uint16_t ids[4096];
+        uint32_t tag = MHK_TYPE('t', 'B', 'M', 'P');
+        uint32_t count = MHKArchiveResourceIDs(archive, tag, ids, 4096);
+        NSImage *result = nil;
+        for (uint32_t i = 0; i < count && i < 4096 && !result; i++) {
+            size_t length;
+            const uint8_t *data = MHKArchiveResourceData(archive, tag, ids[i], &length);
+            CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+            if (image && CGImageGetWidth(image) >= 300)
+                result = [[[NSImage alloc] initWithCGImage:image size:NSZeroSize] autorelease];
+            CGImageRelease(image);
+        }
+        MHKArchiveClose(archive);
+        if (result)
+            return result;
+    }
+    return nil;
+}
 
 @implementation KPAppDelegate
 
@@ -15,7 +51,9 @@
 {
     NSBundle *bundle = [NSBundle mainBundle];
     NSString *version = [[bundle infoDictionary] objectForKey:@"CFBundleShortVersionString"];
-    NSImage *logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
+    NSImage *logo = KPFirstLibraryImage();
+    if (!logo)
+        logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
     NSRect frame = NSMakeRect(0, 0, MAX(size.width, 420), size.height + 60);
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
@@ -24,7 +62,7 @@
     NSImageView *view = [[[NSImageView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 60, size.width, size.height)] autorelease];
     [view setImage:logo];
     [content addSubview:view];
-    NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress (engine not ported yet)", version ?: @"?"]];
+    NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 20, frame.size.width - 20, 24)];
     [label setAlignment:NSTextAlignmentCenter];
     [content addSubview:label];

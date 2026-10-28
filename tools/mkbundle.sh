@@ -12,7 +12,8 @@ clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fno-objc-arc -framewor
 	-Fbuild/Frameworks -Wl,-rpath,@executable_path/../Frameworks \
 	build/Frameworks/SMKFoundation.framework/Versions/A/SMKFoundation \
 	build/Frameworks/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
-	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m
+	-lz -framework ImageIO \
+	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/MHK/MHK.c src/MHK/MHKImage.m
 for f in SMKFoundation SMKCoreAdditions SMKCheckForUpdates; do cp -R "build/Frameworks/$f.framework" "$APP/Contents/Frameworks/"; done
 ln -s "$ORIG/Contents/Resources" "$APP/Contents/Resources"
 python3 -I - "$ORIG/Contents/Info.plist" "$APP/Contents/Info.plist" <<'P'
