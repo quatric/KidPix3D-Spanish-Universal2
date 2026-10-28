@@ -9,6 +9,7 @@
     // Effect brushes touch each pixel once per stroke and read neighbours from the picture as it was when the stroke began.
     uint8_t *_snapshot;
     uint8_t *_touched;
+    CGImageRef _stamp;
 }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
@@ -31,6 +32,7 @@
 - (void)dealloc
 {
     [self endEffectStroke];
+    CGImageRelease(_stamp);
     CGContextRelease(_paint);
     [_color release];
     [_backgroundImage release];
@@ -53,6 +55,51 @@
 {
     NSSize size = [self bounds].size;
     return CGPointMake(p.x * _pixelSize.width / size.width, p.y * _pixelSize.height / size.height);
+}
+
+- (void)setStampImage:(CGImageRef)image
+{
+    CGImageRelease(_stamp);
+    _stamp = NULL;
+    if (!image)
+        return;
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(NULL, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextDrawImage(context, CGRectMake(0, 0, w, h), image);
+    uint8_t *px = CGBitmapContextGetData(context);
+    // Flood from every edge pixel through white pixels, clearing them.
+    size_t *stack = malloc(w * h * sizeof(size_t));
+    size_t top = 0;
+    uint8_t *seen = calloc(w * h, 1);
+    #define IS_WHITE(i) (px[(i) * 4] == 255 && px[(i) * 4 + 1] == 255 && px[(i) * 4 + 2] == 255 && px[(i) * 4 + 3] == 255)
+    for (size_t i = 0; i < w * h; i++) {
+        size_t x = i % w, y = i / w;
+        if ((x == 0 || y == 0 || x == w - 1 || y == h - 1) && IS_WHITE(i) && !seen[i]) {
+            seen[i] = 1;
+            stack[top++] = i;
+        }
+    }
+    while (top) {
+        size_t i = stack[--top], x = i % w, y = i / w;
+        memset(px + i * 4, 0, 4);
+        size_t neighbours[4]; int n = 0;
+        if (x > 0) neighbours[n++] = i - 1;
+        if (x + 1 < w) neighbours[n++] = i + 1;
+        if (y > 0) neighbours[n++] = i - w;
+        if (y + 1 < h) neighbours[n++] = i + w;
+        for (int k = 0; k < n; k++)
+            if (!seen[neighbours[k]] && IS_WHITE(neighbours[k])) {
+                seen[neighbours[k]] = 1;
+                stack[top++] = neighbours[k];
+            }
+    }
+    #undef IS_WHITE
+    free(stack);
+    free(seen);
+    _stamp = CGBitmapContextCreateImage(context);
+    CGContextRelease(context);
 }
 
 - (void)beginEffectStroke
@@ -162,6 +209,17 @@
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
+    if (_tool == KPToolStamp) {
+        // The stamp is drawn about brushSize * 3 pixels wide, centred on the end of the segment.
+        if (_stamp) {
+            CGFloat scale = _brushSize * 3 / (CGFloat)CGImageGetWidth(_stamp);
+            CGFloat w = CGImageGetWidth(_stamp) * scale, h = CGImageGetHeight(_stamp) * scale;
+            CGContextSetInterpolationQuality(_paint, kCGInterpolationNone);
+            CGContextDrawImage(_paint, CGRectMake(b.x - w / 2, b.y - h / 2, w, h), _stamp);
+            [self setNeedsDisplay:YES];
+        }
+        return;
+    }
     if (_tool == KPToolEmboss || _tool == KPToolEdge) {
         [self bakeBackground];
         [self beginEffectStroke];
@@ -243,6 +301,12 @@
     if (!_dragging)
         return;
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
+    if (_tool == KPToolStamp) {
+        // A drag leaves a trail of stamps, one every few brush widths.
+        CGFloat spacing = _brushSize * 2;
+        if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
+            return;
+    }
     [self strokeFrom:_last to:p];
     _last = p;
 }

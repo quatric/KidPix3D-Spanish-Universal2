@@ -13,6 +13,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolNuclear,
     KPToolEmboss,
     KPToolEdge,
+    KPToolStamp,
 };
 
 @interface KPCanvasView : NSView
@@ -21,6 +22,9 @@ typedef NS_ENUM(NSInteger, KPTool) {
 @property (nonatomic, assign) CGFloat brushSize;
 // The picture the paint sits on, drawn under the canvas and shown again by the eraser.
 @property (nonatomic, retain) NSImage *backgroundImage;
+// The picture the stamp tool puts down. White that touches the picture's edge
+// becomes transparent; white inside the artwork stays.
+- (void)setStampImage:(CGImageRef)image;
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize;
 - (void)clear;
 // Draws a stroke segment from one point to the next, in view coordinates.

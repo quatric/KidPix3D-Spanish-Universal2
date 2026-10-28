@@ -35,6 +35,22 @@ int main(void)
         CHECK(fabs([embossed redComponent] - 127.0 / 255) < 0.03);
         [v clear];
         CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
+        // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
+        {
+            uint8_t px[5 * 5 * 4];
+            for (int i = 0; i < 25; i++) { int x = i % 5, y = i / 5; BOOL ring = x >= 1 && x <= 3 && y >= 1 && y <= 3; BOOL mid = x == 2 && y == 2;
+                uint8_t c[4] = {255, mid || !ring ? 255 : 0, mid || !ring ? 255 : 0, 255}; memcpy(px + i * 4, c, 4); }
+            CGColorSpaceRef sp = CGColorSpaceCreateDeviceRGB();
+            CGContextRef cx = CGBitmapContextCreate(px, 5, 5, 8, 20, sp, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGImageRef img = CGBitmapContextCreateImage(cx);
+            [v clear]; v.tool = KPToolStamp; v.brushSize = 10; // 30 bitmap px wide at scale 6 per source pixel
+            [v setStampImage:img];
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] > 0.9); // the white middle stays
+            CHECK([[v paintColorAtPoint:NSMakePoint(100 - 4, 100)] alphaComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(100 - 4, 100)] greenComponent] < 0.1); // red ring
+            CHECK([[v paintColorAtPoint:NSMakePoint(100 - 8, 100)] alphaComponent] == 0); // the white border is transparent
+            CGImageRelease(img); CGContextRelease(cx); CGColorSpaceRelease(sp);
+        }
         printf(fails ? "%d failures\n" : "all passed\n", fails);
         return fails;
     }
