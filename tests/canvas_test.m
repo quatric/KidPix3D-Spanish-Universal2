@@ -340,16 +340,16 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] redComponent] < 0.05 && [[v paintColorAtPoint:NSMakePoint(5, 5)] redComponent] > 0.9);
             CHECK(![v selectGradient:5000 resourcesPath:res]);
         }
-        // Pattern tile (needs the resources): the box is filled with the 48 x 48 tile, so a colour tile (21400 + 0) covers it opaquely and
+        // Pattern tile (needs the resources): the box is filled with the full tile (20400 + 0 is 160 x 160; 21400 + 0 is its 48 x 48 swatch), so a colour tile covers it opaquely and
         // the same pixel one tile over matches; outside the box nothing is touched.
         if (getenv("KP3D_RESOURCES")) {
             NSString *res = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
             CHECK([v selectPattern:0 resourcesPath:res]);
             [v clear]; v.tool = KPToolPattern;
-            [v strokeFrom:NSMakePoint(50, 50) to:NSMakePoint(150, 100)];
-            NSColor *p1 = [v paintColorAtPoint:NSMakePoint(60, 60)], *p2 = [v paintColorAtPoint:NSMakePoint(60 + 24, 60)];   // 24 view points = 48 bitmap pixels
+            [v strokeFrom:NSMakePoint(50, 50) to:NSMakePoint(180, 100)];
+            NSColor *p1 = [v paintColorAtPoint:NSMakePoint(60, 60)], *p2 = [v paintColorAtPoint:NSMakePoint(60 + 80, 60)];   // 80 view points = the tile's 160 bitmap pixels
             CHECK([p1 alphaComponent] > 0.99 && fabs([p1 redComponent] - [p2 redComponent]) < 0.02 && fabs([p1 greenComponent] - [p2 greenComponent]) < 0.02);
-            CHECK([[v paintColorAtPoint:NSMakePoint(40, 60)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(160, 60)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 60)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(190, 60)] alphaComponent] == 0);
             CHECK([v selectPattern:90 resourcesPath:res] && ![v selectPattern:1000 resourcesPath:res]);
             [v selectPattern:-1 resourcesPath:res];
         }

@@ -996,7 +996,11 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     MHKArchive *archive = MHKArchiveOpen([file fileSystemRepresentation]);
     if (!archive) return NO;
     size_t length = 0;
-    const uint8_t *data = MHKArchiveResourceData(archive, 'tBMP', (uint16_t)(index < 49 ? 21400 + index : 21500 + index - 49), &length);
+    // The palette (FUN_000f3b98) lists the 48 x 48 swatches tBMP 21400 + i (colour) and 21500 + i (grey); the fill takes the pattern id
+    // minus 1000 (the same function lowers it by 1000 after listing), i.e. the full tiles 20400 + i and 20500 + i.
+    uint16_t base = index < 49 ? 20400 + index : 20500 + index - 49;
+    const uint8_t *data = MHKArchiveResourceData(archive, 'tBMP', base, &length);
+    if (!data) data = MHKArchiveResourceData(archive, 'tBMP', (uint16_t)(base + 1000), &length);
     CGImageRef tile = data ? MHKImageCreate(data, length, NULL) : NULL;
     MHKArchiveClose(archive);
     if (!tile) return NO;
