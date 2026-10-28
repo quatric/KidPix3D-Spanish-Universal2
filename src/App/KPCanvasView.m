@@ -1932,12 +1932,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (!CGPointEqualToPoint(a, b)) return;
         if (_te) {
             // a click inside the text being edited puts the caret there; elsewhere it settles the text and opens another
-            long row = (long)(_pixelSize.height - 1 - b.y);
-            if (b.x >= _te->destRect.left && b.x < _te->destRect.right && row >= _te->destRect.top && row < _te->destRect.top + QDTEGetHeight(_te)) {
+            if ([self textBoxContains:b]) {
                 QDPoint at;
                 at.h = (int16_t)b.x;
-                at.v = (int16_t)row;
+                at.v = (int16_t)(_pixelSize.height - 1 - b.y);
                 QDTEClick(_te, at, ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0);
+                [self setNeedsDisplay:YES];
                 return;
             }
         }
@@ -2767,6 +2767,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], NSRectToCGRect(bounds), paint);
     CGImageRelease(paint);
+    if (_te && _te->selStart == _te->selEnd) {
+        // the caret: a line from the baseline's ascent to its descent at the insertion point, in the brush colour, never in the picture
+        QDPoint at = QDTEGetPoint(_te, _te->selEnd);
+        NSPoint top = [self viewPointFromBitmap:CGPointMake(at.h, _pixelSize.height - 1 - (at.v - QDFontAscent()))];
+        NSPoint bottom = [self viewPointFromBitmap:CGPointMake(at.h, _pixelSize.height - 1 - (at.v + QDFontDescent()))];
+        [[NSColor blackColor] set];
+        NSRectFill(NSMakeRect(top.x, bottom.y, 1, top.y - bottom.y));
+    }
 }
 
 - (BOOL)acceptsFirstResponder
@@ -2774,9 +2782,19 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     return YES;
 }
 
+// Whether a bitmap point lies in the box of the text being edited.
+- (BOOL)textBoxContains:(CGPoint)b
+{
+    if (!_te) return NO;
+    long row = (long)(_pixelSize.height - 1 - b.y);
+    return b.x >= _te->destRect.left && b.x < _te->destRect.right && row >= _te->destRect.top && row < _te->destRect.top + QDTEGetHeight(_te);
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
-    [self endTextEdit];
+    // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it
+    if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]]))
+        [self endTextEdit];
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;

@@ -1001,6 +1001,24 @@ int main(void)
             press('\r');
             CHECK(v.editingText == nil);
         }
+        // The same with real mouse events: a press inside the open text keeps it and the caret goes there; a press elsewhere settles it.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"ab"; v.tool = KPToolText;
+            void (^click)(CGFloat, CGFloat) = ^(CGFloat x, CGFloat y) {
+                NSPoint at = [v convertPoint:NSMakePoint(x, y) toView:nil];
+                [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:90 clickCount:1 pressure:1]];
+                [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:91 clickCount:1 pressure:0]];
+            };
+            click(30, 100);
+            CHECK([v.editingText isEqualToString:@"ab"]);
+            click(31, 100);                                   // inside the box, left of the first letter
+            CHECK([v.editingText isEqualToString:@"ab"]);
+            [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"Z" charactersIgnoringModifiers:@"Z" isARepeat:NO keyCode:0]];
+            CHECK([v.editingText isEqualToString:@"Zab"]);
+            click(30, 20);                                    // elsewhere: a new text
+            CHECK([v.editingText isEqualToString:@"ab"]);
+        }
         // Text: the whole string at the click.
         {
             [v clear];
