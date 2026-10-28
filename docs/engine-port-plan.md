@@ -10,3 +10,5 @@ Order of work:
 5. Bring up the tool manager (message codes `tclk`, `tulk`, `tfst`, `chng`, `born`, `acct`, `dact`, `kild`) and the page class, after which each tool class can run as it is, replacing the shell's own tools.
 
 Nothing in steps 1 to 5 exists yet beyond the pieces listed in `docs/inventory.md`.
+
+Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and Point calls (prefixed QD; vertical-first Point as in QuickDraw), tested in `tests/qdrect_test.c`. GrafPort, PixMap, Region and CopyBits are next.
