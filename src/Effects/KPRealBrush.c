@@ -4,10 +4,12 @@
 
 void KPRealBrushSettingsFromConfig(const KPConfig *config, const char *section, KPRealBrushSettings *s)
 {
-    s->brushID = KPConfigGetInt(config, section, "brushID", 0);
-    s->spacing = KPConfigGetInt(config, section, "spacing", 0);
+    s->brushID = KPConfigGetInt(config, section, "brushID", 1001);
+    s->spacing = KPConfigGetInt(config, section, "spacing", 1);
     s->spatter = KPConfigGetInt(config, section, "spatter", 0);
-    s->densityBias = KPConfigGetInt(config, section, "densityBias", 0);
+    s->densityBias = KPConfigGetInt(config, section, "densityBias", 1);
+    s->textureBias = KPConfigGetInt(config, section, "textureBias", 1);
+    s->smearBias = KPConfigGetInt(config, section, "smearBias", 0);
     s->oscillation = KPConfigGetInt(config, section, "oscillation", 0);
     s->shadowOffset = KPConfigGetInt(config, section, "shadowOffset", 0);
     s->shadowBias = KPConfigGetInt(config, section, "shadowBias", 0);

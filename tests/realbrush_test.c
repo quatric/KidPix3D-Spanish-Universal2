@@ -73,7 +73,12 @@ int main(void)
     // settings from a config section, missing keys 0, keys case-insensitive
     KPConfig *c = KPConfigCreateWithText("[CustomBrush12]\nbrushID = 1055\nspacing = 2\nshadowOffset = 4\nshadowBias = 20\nglintOffset = 4\nglintBias = 3\ndensityBias = 5\noscillation = 8\ndryOutRate = 10\n");
     KPRealBrushSettingsFromConfig(c, "CustomBrush12", &s);
+    CHECK(s.textureBias == 1 && s.smearBias == 0);
     CHECK(s.brushID == 1055 && s.spacing == 2 && s.spatter == 0 && s.shadowOffset == 4 && s.shadowBias == 20 && s.glintBias == 3 && s.densityBias == 5 && s.oscillation == 8 && s.dryOutRate == 10 && s.dryOutThreshold == 0);
+    KPConfigFree(c);
+    c = KPConfigCreateWithText("[Empty]\n");
+    KPRealBrushSettingsFromConfig(c, "Empty", &s);
+    CHECK(s.brushID == 1001 && s.spacing == 1 && s.densityBias == 1 && s.textureBias == 1 && s.spatter == 0 && s.shadowOffset == 0 && s.oscillation == 0);
     KPConfigFree(c);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;

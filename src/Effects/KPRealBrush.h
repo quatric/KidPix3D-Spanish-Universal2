@@ -16,12 +16,12 @@ extern "C" {
 #endif
 
 typedef struct {
-    int brushID, spacing, spatter, densityBias, oscillation;
+    int brushID, spacing, spatter, densityBias, textureBias, smearBias, oscillation;
     int shadowOffset, shadowBias, glintOffset, glintBias;
     int dryOutRate, dryOutThreshold;
 } KPRealBrushSettings;
 
-// Reads the settings of the tool section from a KPD3.cfg (missing keys are 0, the engine's default).
+// Reads the settings of the tool section from a KPD3.cfg (missing keys take the constructor's defaults of FUN_00129368: brushID 1001, spacing 1, densityBias 1, textureBias 1, everything else 0).
 struct KPConfig;
 void KPRealBrushSettingsFromConfig(const struct KPConfig *config, const char *section, KPRealBrushSettings *settings);
 
