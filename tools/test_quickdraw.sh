@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p build
 status=0
-for t in qdrect qdregion qdpixmap qdgrafport qdgworld qdtext qdpicture qdevent qdwindow qdcontrol; do
+for t in qdrect qdregion qdpixmap qdgrafport qdgworld qdtext qdpicture qdevent qdwindow qdcontrol qdtextedit; do
     clang -arch arm64 -arch x86_64 -Wall -o build/${t}_test tests/${t}_test.c src/QuickDraw/*.c \
         -framework CoreText -framework CoreGraphics -framework CoreFoundation || status=1
     for a in arm64 x86_64; do

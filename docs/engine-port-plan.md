@@ -33,3 +33,5 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 
 ## Engine reconstruction
 `src/Engine/RToolMgr` is the first reconstructed engine class: the tool manager message handler (`FUN_0013e5d8`), with the original i386 offsets noted in the header and a dispatch test in `tests/rtoolmgr_test.c`. The page and tool classes it talks to (vtable calls at +0x10, +0x14, +0x38, +0x70, +0x74) are represented by function pointers until they are reconstructed too.
+
+`src/QuickDraw/QDTextEdit` is the TextEdit shim the text page object needs (see the `RTextPageObject` note in `docs/inventory.md`): a record of MacRoman text in a destination rectangle with word wrap at spaces (and inside a word wider than the box), insert, delete, Backspace and forward delete, the arrow keys, click and shift-click selection, offset to point and point to offset, left, center and right justification, and `QDTEUpdate` drawing the lines with the selection inverted; tested in `tests/qdtextedit_test.c` on both architectures. One font and size per record; style runs (the `tSTL` data) and the editing frame are not done, and the shell's text tool does not use it yet.
