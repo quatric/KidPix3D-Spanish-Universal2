@@ -20,7 +20,7 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 static BOOL KPIsRectTool(KPTool t)
 {
-    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain;
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof;
 }
 
 @implementation KPCanvasView {
@@ -54,6 +54,8 @@ static BOOL KPIsRectTool(KPTool t)
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    CGImageRef _windowImage, _roofImage;   // RWindow tBMP 3605 (613 x 613 frame), RRoof tBMP 3300 (64 x 32 tile)
+    BOOL _frameImagesLoaded;
     CGImageRef _doors[5];   // RDoor tBMP 3600/3601, RDoorPlain tBMP 3602...3604
     BOOL _doorsLoaded;
     CGImageRef _logs[7];   // RLog: the seven 40 x 20 log bitmaps (tBMP 3606...3612)
@@ -723,6 +725,56 @@ static BOOL KPIsRectTool(KPTool t)
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolWindow || _tool == KPToolRoof) {
+        // RWindow draws its 613 x 613 frame (tBMP 3605, FUN_001406f0) scaled into the dragged rectangle. RRoof (FUN_00137528)
+        // fills the trapezoid whose top edge is inset by a quarter of the width on each side, with the 64 x 32 roof tile
+        // (tBMP 3300, repeated from the rectangle's top left corner), then outlines it in black.
+        if (!_frameImagesLoaded) {
+            const char *root = getenv("KP3D_RESOURCES");
+            if (!root) return;
+            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
+            if (!archive) return;
+            size_t length;
+            const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 3605, &length);
+            _windowImage = data ? MHKImageCreate(data, length, NULL) : NULL;
+            data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 3300, &length);
+            _roofImage = data ? MHKImageCreate(data, length, NULL) : NULL;
+            MHKArchiveClose(archive);
+            _frameImagesLoaded = YES;
+        }
+        CGRect box = CGRectMake(floor(MIN(a.x, b.x)), floor(MIN(a.y, b.y)), floor(fabs(b.x - a.x)), floor(fabs(b.y - a.y)));
+        if (box.size.width < 1 || box.size.height < 1) return;
+        CGContextSaveGState(_paint);
+        if (_tool == KPToolWindow) {
+            if (_windowImage) {
+                CGContextSetInterpolationQuality(_paint, kCGInterpolationHigh);
+                CGContextDrawImage(_paint, box, _windowImage);
+            }
+        } else if (_roofImage) {
+            CGFloat inset = floor(box.size.width / 4);
+            CGMutablePathRef path = CGPathCreateMutable();
+            CGPathMoveToPoint(path, NULL, box.origin.x + inset, CGRectGetMaxY(box));
+            CGPathAddLineToPoint(path, NULL, CGRectGetMaxX(box) - inset, CGRectGetMaxY(box));
+            CGPathAddLineToPoint(path, NULL, CGRectGetMaxX(box), box.origin.y);
+            CGPathAddLineToPoint(path, NULL, box.origin.x, box.origin.y);
+            CGPathCloseSubpath(path);
+            CGContextSaveGState(_paint);
+            CGContextAddPath(_paint, path);
+            CGContextClip(_paint);
+            CGFloat tw = CGImageGetWidth(_roofImage), th = CGImageGetHeight(_roofImage);
+            CGContextDrawTiledImage(_paint, CGRectMake(box.origin.x, CGRectGetMaxY(box) - th, tw, th), _roofImage);
+            CGContextRestoreGState(_paint);
+            CGContextAddPath(_paint, path);
+            CGContextSetRGBStrokeColor(_paint, 0, 0, 0, 1);
+            CGContextSetLineWidth(_paint, 1);
+            CGContextStrokePath(_paint);
+            CGPathRelease(path);
+        }
+        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }

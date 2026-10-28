@@ -534,6 +534,19 @@ int main(void)
                 CHECK([[v paintColorAtPoint:NSMakePoint(100, 230)] alphaComponent] == 0);
             }
         }
+        // Window frame and roof inside the dragged box.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.tool = KPToolWindow;
+            [v strokeFrom:NSMakePoint(50, 40) to:NSMakePoint(170, 200)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(52, 100)] alphaComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(30, 100)] alphaComponent] == 0);
+            [v clear];
+            v.tool = KPToolRoof;
+            [v strokeFrom:NSMakePoint(50, 40) to:NSMakePoint(170, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(110, 70)] alphaComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(110, 130)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
