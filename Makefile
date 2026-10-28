@@ -5,7 +5,7 @@ CFLAGS = $(ARCHS) -mmacosx-version-min=11.0 -fno-objc-arc -fobjc-exceptions -Wal
 
 FWDIR = build/Frameworks
 
-all: $(FWDIR)/SMKFoundation.framework/Versions/A/SMKFoundation $(FWDIR)/SMKCoreAdditions.framework/Versions/D/SMKCoreAdditions $(FWDIR)/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates
+all: build/libMHK.a $(FWDIR)/SMKFoundation.framework/Versions/A/SMKFoundation $(FWDIR)/SMKCoreAdditions.framework/Versions/D/SMKCoreAdditions $(FWDIR)/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates
 
 $(FWDIR)/SMKFoundation.framework/Versions/A/SMKFoundation: src/SMKFoundation/SMKFoundation.m src/SMKFoundation/SMKFoundation.h
 	@mkdir -p $(dir $@)
@@ -24,6 +24,11 @@ $(FWDIR)/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates: src/SMKChec
 	$(CC) $(CFLAGS) -dynamiclib -framework Foundation \
 		-install_name @rpath/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
 		-o $@ src/SMKCheckForUpdates/SMKCheckForUpdates.m
+
+build/libMHK.a: src/MHK/MHK.c src/MHK/MHK.h
+	@mkdir -p build/obj
+	$(CC) $(CFLAGS) -c src/MHK/MHK.c -o build/obj/MHK.o
+	libtool -static -o $@ build/obj/MHK.o
 
 clean:
 	rm -rf build
