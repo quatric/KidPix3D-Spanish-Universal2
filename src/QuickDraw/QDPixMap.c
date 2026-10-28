@@ -34,6 +34,7 @@ void QDFillPixRect(QDPixMap *pm, const QDRect *r, uint32_t color)
 
 static uint32_t transfer(uint32_t s, uint32_t d, int mode)
 {
+    mode &= 7;   // the engine blits its pattern tiles with mode 8 (FUN_00135fbe) and they come out as plain copies, so the pattern modes 8 to 15 act as 0 to 7
     if (mode >= QDNotSrcCopy) s = ~s;
     switch (mode & 3) {
         case 0: return s;

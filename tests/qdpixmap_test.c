@@ -29,6 +29,10 @@ int main(void)
     QDFillPixRect(&d, &all, 0);
     QDCopyBits(&a, &d, &r, &r, QDNotSrcCopy, NULL);
     CHECK(*QDPixelAddr(&d, 0, 0) == ~0xff112233u);
+    // mode 8, the one the engine's pattern fill passes, copies the source as it is
+    QDFillPixRect(&d, &all, 0x00ff00ff);
+    QDCopyBits(&a, &d, &r, &r, 8, NULL);
+    CHECK(*QDPixelAddr(&d, 0, 0) == 0xff112233u);
     // mask region: only one column is written
     QDRegion *m = QDNewRgn(); QDRect col = {0, 1, 4, 2}; QDRectRgn(m, &col);
     QDFillPixRect(&d, &all, 0);
