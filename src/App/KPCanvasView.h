@@ -75,6 +75,8 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolTree,
     KPToolDotToDot,
     KPToolABC,
+    KPToolCutSquare,
+    KPToolCutCircle,
 };
 
 @interface KPCanvasView : NSView

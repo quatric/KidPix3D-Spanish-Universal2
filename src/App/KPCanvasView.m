@@ -20,7 +20,7 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 static BOOL KPIsRectTool(KPTool t)
 {
-    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline;
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle;
 }
 
 // RTree's recursive branch (FUN_0013f3bc), in the engine's top-down coordinates with y mapped up: two limbs leave (x, y)
@@ -78,6 +78,7 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    CGImageRef _cutImage;   // the piece the cut tools lifted out of the picture, laid down by the next click
     uint8_t *_transitionSnapshot;
     NSTimer *_transitionTimer;
     int _abcIndex;
@@ -920,6 +921,44 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
             [_polyPoints addObject:[NSValue valueWithPoint:a]];
         if ([_polyPoints count] < 1000)
             [_polyPoints addObject:[NSValue valueWithPoint:b]];
+        return;
+    }
+    if (_tool == KPToolCutSquare || _tool == KPToolCutCircle) {
+        // The cut tools of the modifier group (RCutSquare, RCutCircle; their code was not read): a drag over a box lifts the
+        // picture inside it (the ellipse for the circle) out of the canvas, leaving it empty, and a click without a drag
+        // puts the piece down centred on the click.
+        if (CGPointEqualToPoint(a, b) && _cutImage) {
+            CGFloat cw = CGImageGetWidth(_cutImage), ch = CGImageGetHeight(_cutImage);
+            CGContextDrawImage(_paint, CGRectMake(b.x - cw / 2, b.y - ch / 2, cw, ch), _cutImage);
+            CGImageRelease(_cutImage);
+            _cutImage = NULL;
+            [self setNeedsDisplay:YES];
+            return;
+        }
+        CGRect box = CGRectIntegral(CGRectIntersection(CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y)), CGRectMake(0, 0, _pixelSize.width, _pixelSize.height)));
+        if (box.size.width < 1 || box.size.height < 1) return;
+        CGImageRef whole = CGBitmapContextCreateImage(_paint);
+        CGImageRef piece = CGImageCreateWithImageInRect(whole, CGRectMake(box.origin.x, _pixelSize.height - CGRectGetMaxY(box), box.size.width, box.size.height));
+        CGImageRelease(whole);
+        if (!piece) return;
+        CGContextRef mask = CGBitmapContextCreate(NULL, (size_t)box.size.width, (size_t)box.size.height, 8, 0, CGColorSpaceCreateDeviceRGB(), kCGImageAlphaPremultipliedLast);
+        if (_tool == KPToolCutCircle) {
+            CGContextAddEllipseInRect(mask, CGRectMake(0, 0, box.size.width, box.size.height));
+            CGContextClip(mask);
+        }
+        CGContextDrawImage(mask, CGRectMake(0, 0, box.size.width, box.size.height), piece);
+        CGImageRelease(piece);
+        if (_cutImage) CGImageRelease(_cutImage);
+        _cutImage = CGBitmapContextCreateImage(mask);
+        CGContextRelease(mask);
+        CGContextSaveGState(_paint);
+        if (_tool == KPToolCutCircle) {
+            CGContextAddEllipseInRect(_paint, box);
+            CGContextClip(_paint);
+        }
+        CGContextClearRect(_paint, box);
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
         return;
     }
     if (_tool == KPToolSquareOutline || _tool == KPToolCircleOutline) {

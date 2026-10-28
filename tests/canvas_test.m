@@ -639,6 +639,23 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);
             [v endTransition];
         }
+        // Cut tools: lift a box out, put it down elsewhere with a click.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(80, 80)];
+            v.tool = KPToolCutSquare; [v strokeFrom:NSMakePoint(30, 30) to:NSMakePoint(90, 90)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] == 0);
+            [v strokeFrom:NSMakePoint(200, 150) to:NSMakePoint(200, 150)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] blueComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150 + 25)] alphaComponent] == 0);   // outside the 20 point square
+            CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] == 0);
+            [v clear];
+            v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
+            v.tool = KPToolCutCircle; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(42, 42)] blueComponent] > 0.95);         // the corner stays
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
