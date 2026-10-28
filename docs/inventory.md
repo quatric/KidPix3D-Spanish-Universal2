@@ -72,3 +72,11 @@ effect brushes (greyscale, solarize, posterize, hue shift, nuclear) are ported i
   (`RSimpleBitmap`, `RPixelMapBGAIterator`, `RCanvas`) first.
 - The loop that calls the per-pixel hook has not been located yet; the vtable slot 0x108 callers found by
   searching the decompiled output belong to other classes.
+
+## Graphics layer
+`RSimpleBitmap` and `RAlphaSimpleBitmap` (50 vtable slots each, code around `0x137e00-0x13e000`) wrap
+QuickDraw GWorlds and pixel maps: their methods call small QuickDraw helpers (`0x22xxxx-0x24xxxx`) with
+rectangles stored as four shorts (top, left, bottom, right) and a pixel-map handle at `this + 0xf0`.
+There is no 64-bit QuickDraw, so these classes are not translated: the port re-implements the drawing
+layer on Core Graphics bitmaps (`src/App/KPCanvasView.m` is the first piece) and ports the engine's
+algorithms (colour effects, resource decoding) on top of it.
