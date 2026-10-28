@@ -384,12 +384,12 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 // Airbrush: a real brush whose hooks make it grainy. A pixel under the brush is painted with probability
 // 1 / (m + 1) and then with the factor 254 / (255 * k), k random in 1...n + 1. The engine keeps m and n
-// in the brush (this + 0x186 and + 0x188); their defaults are not known, the shell uses m = 2 and n = 3.
+// in the brush (this + 0x186 and + 0x188); their defaults are not known, the shell uses m = 1 (spatter) and n = 4 (densityBias) from KPD3.cfg.
 // Bristle (RBristleBrush) has the same two hooks: it paints a pixel when a random number in 0...m is 0 and
 // uses the denominator 254 * k; the shell guesses m = 1, k = 1 (the hooks read this + 0x19c and + 0x188).
 - (void)airbrushAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius
 {
-    [self brushAtBitmapPoint:center radius:radius skip:2 spread:3 bristle:NO];
+    [self brushAtBitmapPoint:center radius:radius skip:1 spread:4 bristle:NO];
 }
 
 - (void)brushAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius skip:(int)m spread:(int)n bristle:(BOOL)bristle
