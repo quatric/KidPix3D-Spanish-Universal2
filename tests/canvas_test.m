@@ -374,6 +374,22 @@ int main(void)
             CHECK(painted > 100 && far == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.5);   // the middle is inked too
         }
+        // Scratchy pen: a drag leaves a line that wanders within a few pixels of the straight path.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolScratchyPen; v.brushSize = 4;
+            srand48(2);
+            NSPoint prev = NSMakePoint(40, 100);
+            [v strokeFrom:prev to:prev];
+            for (int i = 1; i <= 40; i++) { NSPoint p = NSMakePoint(40 + i * 5, 100); [v strokeFrom:prev to:p]; prev = p; }
+            int onPath = 0, wander = 0, far = 0;
+            for (int x = 45; x < 235; x++) for (int y = 80; y < 120; y++)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) {
+                    if (y == 100) onPath++; else wander++;
+                    if (abs(y - 100) > 6) far++;
+                }
+            CHECK(onPath > 10 && wander > 10 && far == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

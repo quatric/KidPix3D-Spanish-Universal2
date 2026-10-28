@@ -30,6 +30,7 @@ static BOOL KPIsWarpTool(KPTool tool)
     int _spiralColor;
     uint8_t _spiralPalette[2][16][3];
     NSTimer *_spiralTimer;
+    CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
@@ -531,6 +532,34 @@ static BOOL KPIsWarpTool(KPTool tool)
     }
     if (_tool == KPToolSplat) {
         [self splatAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolScratchyPen) {
+        // RScratchyPen (FUN_00137a8a): every pointer position is shaken by a random -j...j on both axes (j is a
+        // setting at this + 0x3a, unknown; the shell uses 3), a line is drawn to it from the previous shaken
+        // position in the brush colour (a random colour with Shift held), width = pen size. A click only sets the
+        // start position (which is not shaken) and draws its first line from there.
+        const int jitter = 3;
+        CGPoint to = CGPointMake(b.x + KPRandomRange(-jitter, jitter), b.y + KPRandomRange(-jitter, jitter));
+        if (CGPointEqualToPoint(a, b)) _scratchLast = a;
+        CGFloat rgbv[3];
+        if ([NSEvent modifierFlags] & NSEventModifierFlagShift) {
+            for (int c = 0; c < 3; c++) rgbv[c] = KPRandomRange(0, 255) / 255.0;
+        } else {
+            NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+            rgbv[0] = [rgb redComponent]; rgbv[1] = [rgb greenComponent]; rgbv[2] = [rgb blueComponent];
+        }
+        CGContextSaveGState(_paint);
+        CGContextSetRGBStrokeColor(_paint, rgbv[0], rgbv[1], rgbv[2], 1);
+        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        CGContextSetLineJoin(_paint, kCGLineJoinRound);
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        CGContextMoveToPoint(_paint, _scratchLast.x, _scratchLast.y);
+        CGContextAddLineToPoint(_paint, to.x, to.y);
+        CGContextStrokePath(_paint);
+        CGContextRestoreGState(_paint);
+        _scratchLast = to;
         [self setNeedsDisplay:YES];
         return;
     }
