@@ -86,6 +86,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     int _spiralColor;
     uint8_t _spiralPalette[2][16][3];
     NSTimer *_spiralTimer;
+    CGFloat _loopAngle;     // RLoopingLine: the angle of the pen point round the pointer, and the last point drawn
+    CGPoint _loopPoint;
+    BOOL _loopHavePoint;
     CGFloat _leakyRadius;   // RLeakyPen: the blot's radius, reset to the pen size at the start of each stroke
     float _triSpinAngle;    // RTriSpin: the stamp turns by 6 degrees each time (a global in the engine)
     KPRealBrushSettings _custom;
@@ -1842,34 +1845,30 @@ static unsigned KPHash(unsigned x, unsigned y)
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool == KPToolLeakyPen || _tool == KPToolLoopingLine) {
-        // Leaky pen: a pen line that sometimes (one segment in six) runs a drip of 10..40 pixels straight down.
-        // Looping line: the pen point circles round the pointer as it moves, leaving a chain of loops.
-        // Both are the shell's reading of the names (RLeakyPen and RLoopingLine are not ported).
+    if (_tool == KPToolLoopingLine) {
+        // RLoopingLine slot 19 (FUN_00132774): the pen point sits on a circle of the pen size round the pointer; each stamp moves it on by
+        // 0.4 radians (3 for LoopingLine2) and joins the old and new points with a line 2 pixels wide in the pen colour, so a drag leaves
+        // a chain of loops. The engine counts the angle from 0 at the start of a stroke and starts without a line (a flag set at start).
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGContextSaveGState(_paint);
         CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
-        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        CGContextSetLineWidth(_paint, 2);
         CGContextSetLineCap(_paint, kCGLineCapRound);
-        CGContextSetLineJoin(_paint, kCGLineJoinRound);
-        if (_tool == KPToolLeakyPen) {
-            CGContextMoveToPoint(_paint, a.x, a.y);
-            CGContextAddLineToPoint(_paint, b.x, b.y);
-            if (KPRandomRange(0, 5) == 0) {
-                CGContextMoveToPoint(_paint, b.x, b.y);
-                CGContextAddLineToPoint(_paint, b.x, b.y - KPRandomRange(10, 40));
+        CGFloat length = hypot(b.x - a.x, b.y - a.y);
+        int steps = MAX((int)length, 1);
+        for (int i = 1; i <= steps; i++) {
+            CGFloat x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
+            CGPoint pt = CGPointMake(x + cos(_loopAngle) * _brushSize, y + sin(_loopAngle) * _brushSize);
+            _loopAngle += 0.4;
+            if (_loopAngle > 6.2831855) _loopAngle -= 6.2831855;
+            if (_loopHavePoint) {
+                CGContextMoveToPoint(_paint, _loopPoint.x, _loopPoint.y);
+                CGContextAddLineToPoint(_paint, pt.x, pt.y);
+                CGContextStrokePath(_paint);
             }
-        } else {
-            CGFloat radius = _brushSize, length = hypot(b.x - a.x, b.y - a.y);
-            int steps = (int)(length / 2) + 1;
-            for (int i = 0; i <= steps; i++) {
-                CGFloat x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
-                CGFloat phase = (x + y) * 0.15;   // a function of position, so loops continue between segments
-                CGPoint pt = CGPointMake(x + radius * (cos(phase) - 1) , y + radius * sin(phase));
-                if (i == 0) CGContextMoveToPoint(_paint, pt.x, pt.y); else CGContextAddLineToPoint(_paint, pt.x, pt.y);
-            }
+            _loopPoint = pt;
+            _loopHavePoint = YES;
         }
-        CGContextStrokePath(_paint);
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
@@ -2111,6 +2110,7 @@ static unsigned KPHash(unsigned x, unsigned y)
         _customDry = 0;
     }
     if (_tool == KPToolLeakyPen) _leakyRadius = 0;
+    if (_tool == KPToolLoopingLine) { _loopAngle = 0; _loopHavePoint = NO; }
     if (_tool == KPToolSpiral) {
         [self beginSpiralAt:_last];
         [_spiralTimer invalidate];
