@@ -980,6 +980,22 @@ int main(void)
                 if (hypot(x - 150, y - 100) > 40 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) far++;
             CHECK(far > 3);   // it has wandered away from the click
         }
+        // Touchless driven by real events: after the release the timer keeps laying the brush down, with or without the engine path.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.color = [NSColor blueColor];
+            CHECK([v selectRealBrushSection:@"Touchless1" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]]);
+            v.tool = KPToolTouchless;
+            NSPoint inWindow = [v convertPoint:NSMakePoint(150, 100) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:70 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:71 clickCount:1 pressure:0]];
+            int atRelease = 0, later = 0;
+            for (int x = 0; x < 300; x += 2) for (int y = 0; y < 200; y += 2) atRelease += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05;
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
+            for (int x = 0; x < 300; x += 2) for (int y = 0; y < 200; y += 2) later += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05;
+            CHECK(later > atRelease);
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:3.0]];   // let the 180 frames run out before the next test
+        }
         // Texture maps: a brush stroke with a texture differs from one without.
         if (getenv("KP3D_RESOURCES")) {
             NSString *root = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];

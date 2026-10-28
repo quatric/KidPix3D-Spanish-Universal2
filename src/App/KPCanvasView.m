@@ -1101,8 +1101,10 @@ static bool KPEngineLingers(void *context)
 
 // KP3D_ENGINE=1: the particle emitter and the touchless brushes are a timer tool of the page that goes on ticking after the release
 // (`lingers`) until the shell's own step says it is done.
-- (void)engineLingerBeginAt:(CGPoint)b
+- (void)engineLingerBeginAt:(CGPoint)b ending:(BOOL)particles
 {
+    if (particles) { [_touchlessTimer invalidate]; _touchlessTimer = nil; }
+    else { [_particleTimer invalidate]; _particleTimer = nil; if (_particlesLive) { RParticleSystem_Free(&_particles); _particlesLive = NO; } }
     if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: lingering timer tool\n");
     if (_lingerLive) KPEnginePageFree(&_lingerPage);
     long h = (long)_pixelSize.height;
@@ -1562,7 +1564,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             _particleEmitting = YES;
             [_particleTimer invalidate];
             if ([self engineCanDrawBrush]) {
-                [self engineLingerBeginAt:b];
+                [self engineLingerBeginAt:b ending:YES];
                 _particleTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(engineLingerIdle) userInfo:nil repeats:YES];
             } else
                 _particleTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(particleStep) userInfo:nil repeats:YES];
@@ -1583,7 +1585,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _touchlessFrames = 0;
         [_touchlessTimer invalidate];
         if ([self engineCanDrawBrush]) {
-            [self engineLingerBeginAt:b];
+            [self engineLingerBeginAt:b ending:NO];
             _touchlessTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(engineLingerIdle) userInfo:nil repeats:YES];
         } else
             _touchlessTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(touchlessStep) userInfo:nil repeats:YES];
