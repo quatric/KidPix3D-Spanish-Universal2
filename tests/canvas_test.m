@@ -1,4 +1,5 @@
 #import "../src/App/KPCanvasView.h"
+#include "../src/QuickDraw/QDEvent.h"
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 int main(void)
 {
@@ -1018,6 +1019,24 @@ int main(void)
             CHECK([v.editingText isEqualToString:@"Zab"]);
             click(30, 20);                                    // elsewhere: a new text
             CHECK([v.editingText isEqualToString:@"ab"]);
+        }
+        // The Event Manager shim is fed from the shell's own events: press, release and key reach QDEvent with the point in pixels (row 0
+        // on top), the Mac modifiers and the key's MacRoman character.
+        {
+            [v clear];
+            v.tool = KPToolPencil;
+            QDFlushEvents(QDEveryEvent, 0);
+            NSPoint at = [v convertPoint:NSMakePoint(50, 30) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:NSEventModifierFlagShift timestamp:1.0 windowNumber:0 context:nil eventNumber:70 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:1.5 windowNumber:0 context:nil eventNumber:71 clickCount:1 pressure:0]];
+            [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand timestamp:2.0 windowNumber:0 context:nil characters:@"k" charactersIgnoringModifiers:@"k" isARepeat:NO keyCode:40]];
+            QDEventRecord e;
+            CHECK(QDGetNextEvent(QDEveryEvent, &e) && e.what == QDMouseDown && e.modifiers == 0x200 && e.when == 60);
+            CHECK(abs(e.where.h - 100) <= 1);
+            CHECK(abs(e.where.v - (399 - 60)) <= 1);   // view y 30 from the bottom is bitmap y 60, row 399 - 60 from the top
+            CHECK(QDGetNextEvent(QDEveryEvent, &e) && e.what == QDMouseUp && e.modifiers == 0 && e.when == 90);
+            CHECK(QDGetNextEvent(QDEveryEvent, &e) && e.what == QDKeyDown && (e.message & 0xff) == 'k' && (e.message >> 8) == 40 && e.modifiers == 0x100);
+            CHECK(!QDGetNextEvent(QDEveryEvent, &e));
         }
         // Text: the whole string at the click.
         {

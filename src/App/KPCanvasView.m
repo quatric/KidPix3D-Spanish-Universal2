@@ -1,5 +1,7 @@
 #import "KPCanvasView.h"
 #include "../QuickDraw/QDTextEdit.h"
+#include "../QuickDraw/QDEvent.h"
+#include "../QuickDraw/QDWindow.h"
 #include "../Effects/KPWarpEffects.h"
 #import "../Effects/KPColorEffects.h"
 #include "../Effects/KPConfig.h"
@@ -277,6 +279,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 // the ABC tool edits the string its letters are taken from.
 - (void)keyDown:(NSEvent *)event
 {
+    [self postQDEvent:event];
     NSString *chars = [event characters];
     unichar k = [chars length] ? [chars characterAtIndex:0] : 0;
     BOOL editingText = _tool == KPToolText && _te;
@@ -2791,8 +2794,41 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     return b.x >= _te->destRect.left && b.x < _te->destRect.right && row >= _te->destRect.top && row < _te->destRect.top + QDTEGetHeight(_te);
 }
 
+// The shell feeds the Event Manager shim (QDEvent) from its own events, as the original's Carbon event loop does for the engine: a
+// press, a release and a key go into the queue with the point (the canvas's pixels, row 0 on top, as QuickDraw's local coordinates),
+// the Mac modifier bits (command 0x100, shift 0x200, caps lock 0x400, option 0x800, control 0x1000) and ticks (1/60 s); a key's
+// message is its MacRoman character with the key code above it (0xff00 mask). The queue keeps the last 64.
+- (void)postQDEvent:(NSEvent *)event
+{
+    uint16_t what;
+    switch ([event type]) {
+    case NSEventTypeLeftMouseDown: what = QDMouseDown; break;
+    case NSEventTypeLeftMouseUp: what = QDMouseUp; break;
+    case NSEventTypeKeyDown: what = [event isARepeat] ? QDAutoKey : QDKeyDown; break;
+    case NSEventTypeKeyUp: what = QDKeyUp; break;
+    default: return;
+    }
+    NSEventModifierFlags f = [event modifierFlags];
+    uint16_t mods = (uint16_t)(((f & NSEventModifierFlagCommand) ? 0x100 : 0) | ((f & NSEventModifierFlagShift) ? 0x200 : 0) |
+                               ((f & NSEventModifierFlagCapsLock) ? 0x400 : 0) | ((f & NSEventModifierFlagOption) ? 0x800 : 0) |
+                               ((f & NSEventModifierFlagControl) ? 0x1000 : 0));
+    QDPoint where = {0, 0};
+    uint32_t message = 0;
+    if (what == QDMouseDown || what == QDMouseUp) {
+        CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        where.h = (int16_t)b.x;
+        where.v = (int16_t)(_pixelSize.height - 1 - b.y);
+    } else {
+        NSString *chars = [event characters];
+        NSData *data = [chars length] ? [chars dataUsingEncoding:NSMacOSRomanStringEncoding allowLossyConversion:YES] : nil;
+        message = ([data length] ? ((const uint8_t *)[data bytes])[0] : 0) | ((uint32_t)([event keyCode] & 0xff) << 8);
+    }
+    QDPostEvent(what, message, where, mods, (uint32_t)([event timestamp] * 60.0));
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
+    [self postQDEvent:event];
     // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it
     if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]]))
         [self endTextEdit];
@@ -2888,6 +2924,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseUp:(NSEvent *)event
 {
+    [self postQDEvent:event];
     [_spiralTimer invalidate];
     _spiralTimer = nil;
     _particleEmitting = NO;
