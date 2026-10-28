@@ -21,6 +21,7 @@
 @property (nonatomic, retain) KPSoundPlayer *sound;
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) int customBrush;
+@property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
@@ -155,6 +156,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *customButton = [NSButton buttonWithTitle:@"Custom brush" target:self action:@selector(nextCustomBrush:)];
     [customButton setFrame:NSMakeRect(864, 8, 110, 24)];
     [content addSubview:customButton];
+    NSButton *voiceButton = [NSButton buttonWithTitle:@"Voice brush" target:self action:@selector(nextVoiceBrush:)];
+    [voiceButton setFrame:NSMakeRect(984, 68, 100, 24)];
+    [content addSubview:voiceButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -221,7 +225,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -328,6 +332,18 @@ static NSImage *KPFirstLibraryImage(void)
 
 - (void)fadeOut:(id)sender { [self.canvas runTransition:KPTransitionFade duration:1.0]; }
 - (void)wipeOut:(id)sender { [self.canvas runTransition:KPTransitionWipeRight duration:1.0]; }
+
+// Steps through the 10 custom voice brushes. The original's strokes follow the microphone level (amplitudeBias and
+// frequencyBias of the section); the shell has no microphone and paints them like the custom brushes.
+- (void)nextVoiceBrush:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root)
+        return;
+    self.voiceBrush = self.voiceBrush % 10 + 1;
+    if ([self.canvas selectRealBrushSection:[NSString stringWithFormat:@"CustomVoiceBrush%d", self.voiceBrush] resourcesPath:[NSString stringWithUTF8String:root]])
+        self.canvas.tool = KPToolCustomBrush;
+}
 
 - (void)nextStamp:(id)sender
 {

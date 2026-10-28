@@ -725,6 +725,20 @@ int main(void)
             CHECK(inked > 60);
             CHECK([[v paintColorAtPoint:NSMakePoint(20, 100)] alphaComponent] == 0);
         }
+        // Voice brushes: the CustomVoiceBrush sections run through the real brush machinery (no microphone).
+        if (getenv("KP3D_RESOURCES")) {
+            for (int n = 1; n <= 10; n++) {
+                [v clear];
+                v.color = [NSColor blueColor];
+                BOOL selected = [v selectRealBrushSection:[NSString stringWithFormat:@"CustomVoiceBrush%d", n] resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+                CHECK(selected);
+                v.tool = KPToolCustomBrush;
+                for (int x = 40; x < 100; x += 2) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 2, 100)];
+                int inked = 0;   // the oscillation moves the pad about the stroke, so look at the whole band
+                for (int x = 40; x < 100; x++) for (int y = 70; y < 130; y++) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) inked++;
+                CHECK(inked > 20);
+            }
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

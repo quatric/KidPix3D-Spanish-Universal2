@@ -252,3 +252,7 @@ A modifier that wraps another tool (+0x114) and draws it along a curve in two dr
 ## Text tool (RText, shell version)
 
 `RText`'s mouse down (`FUN_0013ae70`) only posts an event (0xeb) with the click point to the document, which opens an editable text object in `RTextEditFrame` (70 slots, not read). The shell's "Text" (75 segments) puts the `abcText` string (default "Text") down at the click in the brush colour, size 4 times the brush size; there is no editing.
+
+## Voice brushes (shell version)
+
+`KPD3.cfg` has `CustomVoiceBrush1` to `CustomVoiceBrush10` (spacing 0, oscillation 100 down to 48 and lower, amplitudeBias 100 to 144, frequencyBias 1256), plus `VoiceBrush` (oscillation 60, amplitudeBias 100, frequencyBias 300) and `SimpleVoiceBrush`. The engine takes the microphone's level and frequency (the two bias settings scale them) to drive the stamp's size and oscillation; that needs audio input, which the shell does not use. The "Voice brush" button steps through the ten sections and paints with them through the same real brush stamp as the custom brushes, with the settings' fixed oscillation and without the microphone.
