@@ -15,6 +15,9 @@
 #import "KPToonView.h"
 #import "KPSoundPlayer.h"
 
+// The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
+_Static_assert(KPToolText == 74 && KPToolText + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
+
 @interface KPAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;

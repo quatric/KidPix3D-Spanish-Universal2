@@ -57,7 +57,6 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolWhispyCircle,
     KPToolTriSpin,
     KPToolExtrusion,
-    KPToolCustomBrush,
     KPToolMarker,
     KPToolCrayon,
     KPToolChalk,
@@ -75,14 +74,16 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolTree,
     KPToolDotToDot,
     KPToolABC,
-    KPToolTouchless,
-    KPToolText,
-    KPToolCurve,
-    KPToolCutFree,
-    KPToolParticle,
     KPToolMadonna,
+    KPToolParticle,
     KPToolCutSquare,
     KPToolCutCircle,
+    KPToolCutFree,
+    KPToolCurve,
+    KPToolText,
+    // not in the tool strip: reached from the custom brush, voice brush and touchless buttons
+    KPToolCustomBrush,
+    KPToolTouchless,
 };
 
 @interface KPCanvasView : NSView
