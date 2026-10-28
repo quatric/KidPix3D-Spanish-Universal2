@@ -18,6 +18,11 @@ static BOOL KPIsWarpTool(KPTool tool)
     return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap || tool == KPToolBubbles;
 }
 
+static BOOL KPIsRectTool(KPTool t)
+{
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain;
+}
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -49,6 +54,8 @@ static BOOL KPIsWarpTool(KPTool tool)
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    CGImageRef _doors[5];   // RDoor tBMP 3600/3601, RDoorPlain tBMP 3602...3604
+    BOOL _doorsLoaded;
     CGImageRef _logs[7];   // RLog: the seven 40 x 20 log bitmaps (tBMP 3606...3612)
     CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
@@ -719,6 +726,70 @@ static BOOL KPIsWarpTool(KPTool tool)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolDoor || _tool == KPToolDoorPlain) {
+        // RDoor (FUN_0011f674 gradient, FUN_0011f7e6 panels) and RDoorPlain (FUN_0011fc00): dragged over a rectangle.
+        // The door is a cream-to-white gradient (RDoorPlain: flat 204, 102, 51) with panel bitmaps tiled in it; the door adds
+        // a knob (tBMP 3601) on the right edge at mid height. The plain door lays rows of panels of the three heights
+        // 3602, 3603, 3604 in turn.
+        if (!_doorsLoaded) {
+            const char *root = getenv("KP3D_RESOURCES");
+            if (!root) return;
+            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
+            if (!archive) return;
+            for (int i = 0; i < 5; i++) {
+                size_t length;
+                const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3600 + i), &length);
+                _doors[i] = data ? MHKImageCreate(data, length, NULL) : NULL;
+            }
+            MHKArchiveClose(archive);
+            _doorsLoaded = YES;
+        }
+        CGRect box = CGRectMake(floor(MIN(a.x, b.x)), floor(MIN(a.y, b.y)), floor(fabs(b.x - a.x)), floor(fabs(b.y - a.y)));
+        const long W = (long)box.size.width, H = (long)box.size.height;
+        const CGFloat top = box.origin.y + box.size.height;   // paint space has y up; the engine's offsets run down from the top
+        CGContextSaveGState(_paint);
+        if (_tool == KPToolDoor) {
+            CGColorSpaceRef rgbSpace = CGColorSpaceCreateDeviceRGB();
+            CGFloat colors[8] = {1, 1, 207 / 255.0, 1, 1, 1, 1, 1};
+            CGGradientRef gradient = CGGradientCreateWithColorComponents(rgbSpace, colors, NULL, 2);
+            CGContextClipToRect(_paint, box);
+            CGContextDrawLinearGradient(_paint, gradient, CGPointMake(box.origin.x, top), CGPointMake(box.origin.x, box.origin.y), 0);
+            CGGradientRelease(gradient);
+            CGColorSpaceRelease(rgbSpace);
+            CGContextResetClip(_paint);
+            if (_doors[0] && _doors[1]) {
+                const long bw = (long)CGImageGetWidth(_doors[0]), bh = (long)CGImageGetHeight(_doors[0]);
+                const long kw = (long)CGImageGetWidth(_doors[1]), kh = (long)CGImageGetHeight(_doors[1]);
+                CGContextDrawImage(_paint, CGRectMake(box.origin.x + W - kw - 2, top - (H / 2 - bh) - kh, kw, kh), _doors[1]);
+                long cols = (W - 18) / (bw + 2), rows = (H - 40) / (bh + 2);
+                long slack = W - (cols * (bw + 2) - 2);
+                for (long c = 0; c < cols; c++)
+                    for (long r = 0; r < rows; r++)
+                        CGContextDrawImage(_paint, CGRectMake(box.origin.x + slack / 2 + c * (bw + 2), top - (10 + r * (bh + 2)) - bh, bw, bh), _doors[0]);
+            }
+        } else {
+            CGContextSetRGBFillColor(_paint, 204 / 255.0, 102 / 255.0, 51 / 255.0, 1);
+            CGContextFillRect(_paint, box);
+            if (_doors[2] && _doors[3] && _doors[4]) {
+                const long bw = (long)CGImageGetWidth(_doors[2]);
+                long cols = (W - 12) / (bw + 8);
+                long slack = W - (cols * (bw + 8) - 8);
+                long idx = 0, y = 10;
+                for (;;) {
+                    const long ph = (long)CGImageGetHeight(_doors[2 + idx]);
+                    if (ph + y >= H - 20) break;
+                    for (long c = 0; c < cols; c++)
+                        CGContextDrawImage(_paint, CGRectMake(box.origin.x + slack / 2 + c * (bw + 8), top - y - ph, bw, ph), _doors[2 + idx]);
+                    y += 8 + ph;
+                    idx = (idx + 1) % 3;
+                }
+            }
+        }
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolLog) {
         // RLog shares RBricks' grid (FUN_0011acaa) and stamp (FUN_0011ad72) with its own seven bitmaps (slots 49/50 return
         // tBMP 3606 to 3612) and no half-brick shift on alternate rows (slot 51 FUN_0011b042 returns 0).
@@ -1188,7 +1259,7 @@ static BOOL KPIsWarpTool(KPTool tool)
         _spiralTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(spiralStep) userInfo:nil repeats:YES];
         return;
     }
-    if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle && _tool != KPToolGradient && _tool != KPToolPattern)
+    if (!KPIsRectTool(_tool))
         [self strokeFrom:_last to:_last];
 }
 
@@ -1203,7 +1274,7 @@ static BOOL KPIsWarpTool(KPTool tool)
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
-    if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient || _tool == KPToolPattern)
+    if (KPIsRectTool(_tool))
         return; // drawn on mouse up
     if (_tool == KPToolFill || KPIsWarpTool(_tool))
         return;
@@ -1215,7 +1286,7 @@ static BOOL KPIsWarpTool(KPTool tool)
 {
     [_spiralTimer invalidate];
     _spiralTimer = nil;
-    if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient || _tool == KPToolPattern) && _dragging) {
+    if (KPIsRectTool(_tool) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;

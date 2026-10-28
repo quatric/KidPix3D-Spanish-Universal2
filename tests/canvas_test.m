@@ -523,6 +523,17 @@ int main(void)
                 if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.9) inked++;
             CHECK(inked > 400);
         }
+        // Doors: gradient and panels inside the dragged box, nothing outside it.
+        if (getenv("KP3D_RESOURCES")) {
+            for (int plain = 0; plain < 2; plain++) {
+                [v clear];
+                v.tool = plain ? KPToolDoorPlain : KPToolDoor;
+                [v strokeFrom:NSMakePoint(50, 40) to:NSMakePoint(170, 200)];
+                CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] > 0.9);
+                CHECK([[v paintColorAtPoint:NSMakePoint(30, 60)] alphaComponent] == 0);
+                CHECK([[v paintColorAtPoint:NSMakePoint(100, 230)] alphaComponent] == 0);
+            }
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

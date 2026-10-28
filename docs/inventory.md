@@ -190,3 +190,7 @@ Marker (`KPD3.cfg` brushID 1010, spacing 2, densityBias 1), Crayon (brushID 1001
 ## Log tool (RLog)
 
 RLog shares RBricks' grid (FUN_0011acaa) and stamp (FUN_0011ad72). Its slots 49/50 return tBMP 3606 and 3612 (seven 40 x 20 ARGB bitmaps in `en.lproj/Data/Tools/Icons.MHK`), and slot 51 (FUN_0011b042) returns 0, so alternate rows are not shifted by half a log. Shell: `KPToolLog`, segment "Log".
+
+## Door tools (RDoor, RDoorPlain)
+
+Dragged over a rectangle. RDoor: FUN_0011f674 fills a gradient (255,255,207 at the top to white at the bottom); FUN_0011f7e6 tiles the panel bitmap (tBMP 3600, 19 x 24) in a grid with 2 pixel gaps (columns `(W-18)/(w+2)`, rows `(H-40)/(h+2)`, centred, first row 10 below the top) and puts the knob (tBMP 3601, 8 x 25) 2 pixels from the right edge at mid height. RDoorPlain: flat colour 204,102,51 (slot 51), FUN_0011fc00 lays rows of the panels tBMP 3602/3603/3604 (25 wide, 25/39/49 high) in turn, 8 pixel gaps, until a row would reach within 20 of the bottom. Shell: `KPToolDoor`, `KPToolDoorPlain`, segments "Door", "Door 2".
