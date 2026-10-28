@@ -37,6 +37,19 @@ int main(void)
     QDClosePicture(p2);
     QDEraseRect(&w->port, &world); QDDrawPicture(p2, &w->port, &same);
     CHECK(px(w, 1, 1) == 0xff112233 && px(w, 5, 5) == 0xff112233 && px(w, 9, 9) == 0xffffffff);
+    // CopyBits keeps its own copy of the pixels, so later changes to the source do not alter the picture
+    QDGWorld *srcw = QDNewGWorld(&frame);
+    QDFillPixRect(QDGetGWorldPixMap(srcw), &frame, 0xff445566);
+    QDPicture *p3 = QDOpenPicture(&frame);
+    QDPicCopyBits(p3, QDGetGWorldPixMap(srcw), &frame, &frame, QDSrcCopy);
+    QDPicDrawString(p3, (QDPoint){9, 0}, "MM", "Helvetica", 9);
+    QDClosePicture(p3);
+    QDFillPixRect(QDGetGWorldPixMap(srcw), &frame, 0);
+    QDEraseRect(&w->port, &world); w->port.foreColor = 0xff000000; QDDrawPicture(p3, &w->port, &same);
+    int blue = 0; for (int v = 0; v < 10; v++) for (int h = 0; h < 10; h++) blue += px(w, h, v) == 0xff445566;
+    int dark = 0; for (int v = 0; v < 10; v++) for (int h = 0; h < 10; h++) dark += px(w, h, v) == 0xff000000;
+    CHECK(blue > 50 && dark > 5);
+    QDKillPicture(p3); QDDisposeGWorld(srcw);
     QDKillPicture(pic); QDKillPicture(p2); QDDisposeGWorld(w);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
