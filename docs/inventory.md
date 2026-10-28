@@ -299,3 +299,7 @@ All 21 slots after the 48 inherited from `RTool` (the brush subclasses add up to
 
 The brush's own parts that are not in the shell: nothing is missing from the three passes; what the engine has and the shell does not is the offscreen worlds around them (the pad, texture and colour squares), because the shell stamps straight onto its bitmap.
 
+## RPage, RPageData and the limits of the vtable route
+
+`RPage` (vtable 0x34b7b8) and `RPageData` (0x34b7d0) have four slots each and every one is a constructor-side or teardown function: slots 0 and 1 are the two-step destructors, FUN_000b99d0 (RPage: releases its entry in a global list at 0x371824, then FUN_001871f4 and FUN_0014cdcf) and FUN_000b8330 / FUN_000b8bc8 (RPageData: releases the movie task (code 'tMOV'), the object at +0x290 (index 0xa4), the two layer objects at +0x70 and +0x74, the object at +0x2ac, the one at +4, and the sub-structures at +8, +0x14, +0x20, +0x2c, +0x294 with FUN_000bff7a, FUN_001ae77a and FUN_0000a68c). The page's real work (its bitmap, its objects, how a stroke reaches it) is in non-virtual member functions that a vtable does not list, so the vtable route stops being useful for the page classes. To go on, find their callers: the tool classes call the page through `RToolMgr`'s message codes (see RToolMgr.h), so tracing `tclk`, `tulk` and `tfst` from FUN_0013e5d8 into the page's functions is the next step, as is the `RCanvas` vtable (23 slots from FUN_00035be0, which has real event-handling code).
+
