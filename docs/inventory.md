@@ -62,3 +62,13 @@ namespace (tools `RTool`, `RToolMgr`, brushes such as `RPixelFXBrush`, `RGreysca
 `RSolarizeBrush`). `tools/kp3d/vtables.py` maps each class to its vtable and the decompiled functions
 of its slots; the slots a brush overrides lead to its pixel function. The colour effects of the
 effect brushes (greyscale, solarize, posterize, hue shift, nuclear) are ported in `src/Effects/`.
+
+## Effect brush notes
+- `RPixelFXBrush` (75 vtable slots): slot 66 is the per-pixel hook `(this, ?, uint32 *pixel)`; the pixel word has
+  the alpha-like byte in the low 8 bits and the colour bytes above it. The base version inverts the colour.
+  Greyscale, Solarize, Posterize, Hue Shift, Nuclear, Emboss and Edge override slot 66 or slot 74 and are
+  ported in `src/Effects/`. Mosaic overrides slot 66 too but derives its source pixel from raw buffer
+  addresses and the buffer's row length (`this + 0x100`), so porting it needs the buffer classes
+  (`RSimpleBitmap`, `RPixelMapBGAIterator`, `RCanvas`) first.
+- The loop that calls the per-pixel hook has not been located yet; the vtable slot 0x108 callers found by
+  searching the decompiled output belong to other classes.
