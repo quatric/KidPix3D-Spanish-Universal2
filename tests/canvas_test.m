@@ -699,6 +699,19 @@ int main(void)
             [v strokeFrom:NSMakePoint(250, 150) to:NSMakePoint(250, 150)];
             CHECK([[v paintColorAtPoint:NSMakePoint(235, 135)] blueComponent] > 0.95);
         }
+        // Curve: the ends first, then the control point; the curve bends towards it.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.brushSize = 3;
+            v.tool = KPToolCurve;
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(200, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);        // nothing drawn yet
+            [v strokeFrom:NSMakePoint(120, 100) to:NSMakePoint(120, 160)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 100)] blueComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 130)] blueComponent] > 0.9);        // the apex of a quadratic is halfway to the control point
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

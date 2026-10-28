@@ -244,3 +244,7 @@ The constructor `FUN_00135242` fills the emitter embedded at +0x108: origin (400
 ## Cut free (shell version)
 
 `RCutFree` and `RCutPoly` were not read. "Cut free" (73 segments) records the pointer path like Poly, and when the stroke ends lifts the picture inside the closed path (even-odd) out of the canvas; a click puts the piece down centred, as with Cut box and Cut oval.
+
+## Curve (RCurve)
+
+A modifier that wraps another tool (+0x114) and draws it along a curve in two drags: `FUN_0011ccbe` (the release handlers, slots 0x11d29a and 0x11d270): on the first release it stores the end point (+0x128/+0x12c) and sets the flag at +0x13c, on the next it clears the flag and finishes; `FUN_0011cdc0` (mouse move) draws the preview, with the pointer as control point (+0x130/+0x134) in phase two; `FUN_0011cbb4` turns start, end, control and a flatness threshold (+0x138) into tangents 0.75 (control - end point) and `FUN_0011c934` subdivides recursively (halving, tangents times 0.25) until the tangents are below the threshold, then calls the wrapped tool's line slot (0x50) for each piece. Shell: "Curve" (74 segments), a quadratic Bezier through the two ends with the second drag's release as control point, brush colour and width; no preview and no wrapped tool.

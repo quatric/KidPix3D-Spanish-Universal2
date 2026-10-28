@@ -21,7 +21,7 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 static BOOL KPIsRectTool(KPTool t)
 {
-    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle;
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle || t == KPToolCurve;
 }
 
 // RTree's recursive branch (FUN_0013f3bc), in the engine's top-down coordinates with y mapped up: two limbs leave (x, y)
@@ -98,6 +98,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    int _curvePhase;
+    CGPoint _curveStart, _curveEnd;
     CGPoint _madonnaOrigin;
     CGFloat _madonnaColors[4][3];
     int _abcIndex;
@@ -920,6 +922,32 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
             _particles.emitter.origin[0] = (float)b.x;
             _particles.emitter.origin[1] = (float)(h - b.y);
         }
+        return;
+    }
+    if (_tool == KPToolCurve) {
+        // RCurve (FUN_0011ccbe, the curve FUN_0011cbb4 / FUN_0011c934): the first drag only fixes the two ends (the first
+        // release sets the end point and the tool's flag at +0x13c), the second drag moves the control point, and its release
+        // draws the curve: the engine subdivides a spline with tangents 0.75 (control - end) until the tangents are below its
+        // threshold and draws the pieces as lines with the wrapped tool. The shell draws a quadratic Bezier through the ends
+        // with the pointer as control point, in the brush colour, as wide as the brush.
+        if (_curvePhase == 0) {
+            _curveStart = a;
+            _curveEnd = b;
+            _curvePhase = 1;
+            return;
+        }
+        NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBStrokeColor(_paint, [rgbColor redComponent], [rgbColor greenComponent], [rgbColor blueComponent], 1);
+        CGContextSetLineWidth(_paint, MAX(_brushSize, 1));
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        CGContextBeginPath(_paint);
+        CGContextMoveToPoint(_paint, _curveStart.x, _curveStart.y);
+        CGContextAddQuadCurveToPoint(_paint, b.x, b.y, _curveEnd.x, _curveEnd.y);
+        CGContextStrokePath(_paint);
+        CGContextRestoreGState(_paint);
+        _curvePhase = 0;
+        [self setNeedsDisplay:YES];
         return;
     }
     if (_tool == KPToolMadonna) {
