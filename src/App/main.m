@@ -65,6 +65,7 @@ static void KPVoiceRun(void)
 
 static void KPVoiceWanted(BOOL wanted)
 {
+    if (getenv("KP3D_NOMIC")) { if (!wanted) KPVoiceStop(); return; }   // tests and people who want no microphone
     if (!wanted) { KPVoiceStop(); return; }
     switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
     case AVAuthorizationStatusAuthorized: KPVoiceRun(); break;
@@ -263,6 +264,7 @@ static NSImage *KPFirstLibraryImage(void)
 - (void)clickTest
 {
     int problems = 0;
+    setenv("KP3D_NOMIC", "1", 1);   // the voice brushes would ask for the microphone
 #define EXPECT(c) do { BOOL ok_ = (c); printf("%s %s\n", ok_ ? "ok  " : "FAIL", #c); problems += !ok_; } while (0)
     NSView *content = [self.window contentView];
     NSSegmentedControl *tools = nil;
@@ -321,7 +323,22 @@ static NSImage *KPFirstLibraryImage(void)
         }
         if ([title isEqualToString:@"Clear"])
             EXPECT([[self.canvas paintColorAtPoint:NSMakePoint(100, 60)] alphaComponent] == 0);
+        if ([title isEqualToString:@"Voice brush"] && getenv("KP3D_RESOURCES"))
+            EXPECT(self.canvas.voiceAmplitudeBias > 0 && self.canvas.tool == KPToolCustomBrush);
     }
+    // the Transition button steps through all sixteen, naming the next one on itself, and comes back round to the first
+    NSButton *transition = buttons[@"Transition"];
+    EXPECT(transition != nil);
+    NSMutableSet *names = [NSMutableSet set];
+    for (int i = 0; i < KPTransitionCount; i++) {
+        [self.canvas setTool:KPToolBrush];
+        [self.canvas strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(160, 60)];
+        [transition performClick:nil];
+        [self.canvas endTransition];
+        [names addObject:[transition title]];
+    }
+    EXPECT([names count] == (NSUInteger)KPTransitionCount);
+    EXPECT([[transition title] isEqualToString:KPTransitionName(KPTransitionFade)]);
     printf("click test: %d problems\n", problems);
     fflush(stdout);
     exit(problems);
