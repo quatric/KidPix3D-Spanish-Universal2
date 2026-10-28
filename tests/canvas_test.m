@@ -138,6 +138,45 @@ int main(void)
             CHECK([dark redComponent] < [plain redComponent] - 0.02);
             CHECK([sepia redComponent] > [sepia blueComponent] + 0.1); // brown, no longer grey
         }
+        // The warp tools move paint around the clicked point and leave the centre where it is.
+        {
+            for (KPTool t = KPToolPinch; t <= KPToolWhirl; t++) {
+                [v clear];
+                v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+                [v strokeFrom:NSMakePoint(60, 100) to:NSMakePoint(140, 100)];
+                v.color = [NSColor blueColor];
+                [v strokeFrom:NSMakePoint(100, 60) to:NSMakePoint(100, 140)];
+                v.tool = t;
+                CGFloat sampleX = t == KPToolSpherize ? 150 : 75; // spherize pulls the arm's end outwards, pinch pushes it in
+                NSColor *c0 = [v paintColorAtPoint:NSMakePoint(sampleX, 100)];
+                [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+                NSColor *c1 = [v paintColorAtPoint:NSMakePoint(sampleX, 100)];
+                CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] > 0.5); // the centre stays painted
+                CHECK(fabs([c0 redComponent] - [c1 redComponent]) + fabs([c0 alphaComponent] - [c1 alphaComponent]) + fabs([c0 blueComponent] - [c1 blueComponent]) > 0.05 || t == KPToolWhirl || t == KPToolRipple);
+            }
+            // Whirl and ripple change the cross: it no longer lies along the axes.
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 4; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
+            NSColor *onAxis = [v paintColorAtPoint:NSMakePoint(140, 100)];
+            v.tool = KPToolWhirl;
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            CHECK([onAxis alphaComponent] > 0.5 && [[v paintColorAtPoint:NSMakePoint(140, 100)] alphaComponent] < [onAxis alphaComponent]);
+            // Shear moves rows sideways: a vertical line is no longer straight.
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 4; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(100, 20) to:NSMakePoint(100, 180)];
+            srand48(3);
+            v.tool = KPToolShear;
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            int offsets = 0;
+            for (int y = 30; y < 170; y += 2) {
+                int left = -1;
+                for (int x = 70; x < 130; x++) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) { left = x; break; }
+                if (left >= 0 && abs(left - 98) > 1) offsets++;
+            }
+            CHECK(offsets > 20);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

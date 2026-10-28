@@ -1,4 +1,5 @@
 #import "KPCanvasView.h"
+#include "../Effects/KPWarpEffects.h"
 #import "../Effects/KPColorEffects.h"
 
 @implementation KPCanvasView {
@@ -336,10 +337,38 @@
     }
 }
 
+// The picture effects of the engine work on the whole canvas: a click makes the paint warp around the
+// clicked point (Shear moves each row by chance instead).
+- (void)applyWarpTool:(KPTool)tool atBitmapPoint:(CGPoint)point
+{
+    [self bakeBackground];
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    int w = (int)_pixelSize.width, h = (int)_pixelSize.height;
+    size_t rowWords = rowBytes / 4;
+    uint32_t *copy = malloc(rowBytes * (size_t)h);
+    memcpy(copy, data, rowBytes * (size_t)h);
+    if (tool == KPToolShear) {
+        KPShearImage(copy, (uint32_t *)data, w, h, rowWords, 2, 0, drand48);
+    } else {
+        static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
+        static const int strength[] = {1, 1, 2, 1};
+        int i = (int)(tool - KPToolPinch);
+        KPWarpImage(copy, (uint32_t *)data, w, h, rowWords, warps[i], strength[i], 0, (int)point.x, h - 1 - (int)point.y, 0);
+    }
+    free(copy);
+    [self setNeedsDisplay:YES];
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
     _effectAlternate = 0;
+    if (_tool >= KPToolPinch && _tool <= KPToolShear) {
+        if (CGPointEqualToPoint(a, b))
+            [self applyWarpTool:_tool atBitmapPoint:b];
+        return;
+    }
     if (_tool == KPToolFill) {
         if (CGPointEqualToPoint(a, b)) {
             [self floodFillAtBitmapPoint:b];
@@ -513,7 +542,7 @@
     }
     if (_tool == KPToolLine)
         return; // drawn on mouse up
-    if (_tool == KPToolFill)
+    if (_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolShear))
         return;
     [self strokeFrom:_last to:p];
     _last = p;
@@ -526,7 +555,7 @@
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;
     }
-    if (_tool == KPToolFill && _dragging) {
+    if ((_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolShear)) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:_lineStart];
         return;
