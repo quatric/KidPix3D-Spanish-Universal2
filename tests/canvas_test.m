@@ -975,6 +975,32 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 130)] blueComponent] > 0.9);        // the apex of a quadratic is halfway to the control point
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);
         }
+        // Text editing keys and a click inside the text: the caret moves with the arrows and the click, letters go in at the caret.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"ab"; v.tool = KPToolText;
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            void (^press)(unichar) = ^(unichar c) {
+                NSString *k = [NSString stringWithCharacters:&c length:1];
+                [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:k charactersIgnoringModifiers:k isARepeat:NO keyCode:0]];
+            };
+            CHECK([v.editingText isEqualToString:@"ab"]);
+            press(NSLeftArrowFunctionKey); press('X');
+            CHECK([v.editingText isEqualToString:@"aXb"]);
+            press(NSLeftArrowFunctionKey); press(NSDeleteFunctionKey);
+            CHECK([v.editingText isEqualToString:@"ab"]);
+            press(NSRightArrowFunctionKey); press(NSRightArrowFunctionKey); press(0x7f);
+            CHECK([v.editingText isEqualToString:@"a"]);
+            // a click at the left of the text puts the caret first, a click elsewhere opens a new text
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            CHECK([v.editingText isEqualToString:@"a"]);
+            press('Z');
+            CHECK([v.editingText isEqualToString:@"Za"]);
+            [v strokeFrom:NSMakePoint(30, 40) to:NSMakePoint(30, 40)];
+            CHECK([v.editingText isEqualToString:@"ab"]);
+            press('\r');
+            CHECK(v.editingText == nil);
+        }
         // Text: the whole string at the click.
         {
             [v clear];

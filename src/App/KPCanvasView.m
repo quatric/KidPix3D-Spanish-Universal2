@@ -1,4 +1,5 @@
 #import "KPCanvasView.h"
+#include "../QuickDraw/QDTextEdit.h"
 #include "../Effects/KPWarpEffects.h"
 #import "../Effects/KPColorEffects.h"
 #include "../Effects/KPConfig.h"
@@ -125,8 +126,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
     uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
-    NSMutableString *_textBuffer;
-    CGPoint _textPoint;
+    QDTERec *_te;                 // the text being edited (QDTextEdit, the shim of the original's TextEdit), drawn offscreen into _tePix
+    QDPixMap _tePix;
+    QDGrafPort _tePort;
     NSPoint _trailFrom, _trailTo;   // the segment the path tool's next step lays (view points, so the engine's integer vertices cost no precision)
     BOOL _trailPending;
     KPEnginePage _transitionPage; // KP3D_ENGINE=1: the transition's frames come from a timer tool of the page
@@ -203,34 +205,81 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     return NO;
 }
 
+- (NSString *)editingText
+{
+    if (!_te) return nil;
+    return [[[NSString alloc] initWithBytes:_te->text length:(NSUInteger)_te->length encoding:NSMacOSRomanStringEncoding] autorelease];
+}
+
 - (void)endTextEdit
 {
     free(_textSnapshot);
     _textSnapshot = NULL;
-    [_textBuffer release];
-    _textBuffer = nil;
+    if (_te) {
+        QDTEDispose(_te);
+        _te = NULL;
+        QDDisposePixMap(&_tePix);
+    }
+}
+
+// Opens the text record at a click (RText only posts the click, see mouseDown; the shell's frame is the QDTextEdit record): the box
+// runs from the click to the right edge of the picture, the first line centred on the click, the size 4 times the brush size.
+- (void)beginTextEditAt:(CGPoint)p string:(NSString *)string
+{
+    int w = (int)_pixelSize.width, h = (int)_pixelSize.height;
+    QDRect bounds;
+    QDSetRect(&bounds, 0, 0, (int16_t)w, (int16_t)h);
+    if (!QDNewPixMap(&_tePix, &bounds)) return;
+    QDOpenPort(&_tePort, &_tePix);
+    double size = MAX(_brushSize * 4, 12);
+    QDTextSize(size);
+    int left = (int)p.x, row = (int)(h - 1 - p.y);
+    QDRect dest;
+    QDSetRect(&dest, (int16_t)left, (int16_t)row, (int16_t)MAX(w - 4, left + 40), (int16_t)(row + 1));
+    _te = QDTENew(&_tePort, &dest);
+    QDTESetStyle(_te, NULL, size);
+    dest.top = (int16_t)(row - _te->lineHeight / 2);
+    dest.bottom = (int16_t)(dest.top + 1);
+    QDTESetDestRect(_te, &dest);
+    NSData *data = [string dataUsingEncoding:NSMacOSRomanStringEncoding allowLossyConversion:YES];
+    NSMutableData *z = [NSMutableData dataWithData:data];
+    [z appendBytes:"" length:1];
+    QDTESetText(_te, (const char *)[z bytes]);
 }
 
 // Puts the text being edited down over the picture as it was before the edit began.
 - (void)drawTextBuffer
 {
-    if (!_textBuffer) return;
+    if (!_te) return;
     if (_textSnapshot) memcpy(CGBitmapContextGetData(_paint), _textSnapshot, CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height);
+    QDEraseRect(&_tePort, &_tePix.bounds);
+    int a = _te->selStart, b = _te->selEnd;
+    _te->selStart = _te->selEnd = 0;   // the picture takes the letters, not the inverted selection
+    QDTEUpdate(_te);
+    _te->selStart = a;
+    _te->selEnd = b;
     NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-    NSFont *font = [NSFont systemFontOfSize:MAX(_brushSize * 4, 12)];
-    NSGraphicsContext *saved = [NSGraphicsContext currentContext];
-    [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
-    [_textBuffer drawAtPoint:NSMakePoint(_textPoint.x, _textPoint.y - [font ascender] / 2) withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor}];
-    [NSGraphicsContext setCurrentContext:saved];
+    uint8_t r = (uint8_t)lround([rgbColor redComponent] * 255), g = (uint8_t)lround([rgbColor greenComponent] * 255), bl = (uint8_t)lround([rgbColor blueComponent] * 255);
+    uint8_t *pixels = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    int top = MAX(_te->destRect.top, 0), bottom = MIN(_te->destRect.top + QDTEGetHeight(_te) + QDFontDescent() + 2, (int)_pixelSize.height);
+    int left = MAX(_te->destRect.left, 0), right = MIN((int)_te->destRect.right + 2, (int)_pixelSize.width);
+    for (int y = top; y < bottom; y++)
+        for (int x = left; x < right; x++) {
+            if (*QDPixelAddr(&_tePix, (int16_t)x, (int16_t)y) == 0xffffffff) continue;
+            uint8_t *px = pixels + (size_t)y * rowBytes + (size_t)x * 4;
+            px[0] = r; px[1] = g; px[2] = bl; px[3] = 255;
+        }
     [self setNeedsDisplay:YES];
 }
 
-// Typing: the Text tool edits the string it just put down; the ABC tool edits the string its letters are taken from.
+// Typing: the Text tool edits the record it just opened (letters, Backspace, forward delete, the arrow keys; Return settles it);
+// the ABC tool edits the string its letters are taken from.
 - (void)keyDown:(NSEvent *)event
 {
     NSString *chars = [event characters];
     unichar k = [chars length] ? [chars characterAtIndex:0] : 0;
-    BOOL editingText = _tool == KPToolText && _textBuffer;
+    BOOL editingText = _tool == KPToolText && _te;
     if (!editingText && _tool != KPToolABC) { [super keyDown:event]; return; }
     if (editingText && k == 27) {   // Escape takes the text back
         if (_textSnapshot) memcpy(CGBitmapContextGetData(_paint), _textSnapshot, CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height);
@@ -239,7 +288,28 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         return;
     }
     if (editingText && (k == '\r' || k == '\n' || k == 3)) { [self endTextEdit]; return; }
-    NSMutableString *target = editingText ? _textBuffer : [[(self.abcText ?: @"") mutableCopy] autorelease];
+    if (editingText) {
+        char control = 0;
+        switch (k) {
+        case 0x7f: case 8: control = 8; break;
+        case NSDeleteFunctionKey: control = 127; break;
+        case NSLeftArrowFunctionKey: control = 28; break;
+        case NSRightArrowFunctionKey: control = 29; break;
+        case NSUpArrowFunctionKey: control = 30; break;
+        case NSDownArrowFunctionKey: control = 31; break;
+        }
+        if (control) {
+            QDTEKey(_te, control);
+        } else if ([chars length] && [chars rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location == NSNotFound) {
+            NSData *data = [chars dataUsingEncoding:NSMacOSRomanStringEncoding allowLossyConversion:YES];
+            QDTEInsert(_te, (const char *)[data bytes], (int)[data length]);
+        } else {
+            return;
+        }
+        [self drawTextBuffer];
+        return;
+    }
+    NSMutableString *target = [[(self.abcText ?: @"") mutableCopy] autorelease];
     if (k == 0x7f || k == 8) {
         if ([target length]) [target deleteCharactersInRange:NSMakeRange([target length] - 1, 1)];
     } else if ([chars length] && [chars rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location == NSNotFound) {
@@ -247,7 +317,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     } else {
         return;
     }
-    if (editingText) [self drawTextBuffer]; else self.abcText = target;
+    self.abcText = target;
 }
 
 - (void)clear
@@ -1860,12 +1930,22 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // keeps the picture from before it so that typing (keyDown:) changes the text in place until Return, a click elsewhere or
         // another tool settles it, and Escape takes it back.
         if (!CGPointEqualToPoint(a, b)) return;
+        if (_te) {
+            // a click inside the text being edited puts the caret there; elsewhere it settles the text and opens another
+            long row = (long)(_pixelSize.height - 1 - b.y);
+            if (b.x >= _te->destRect.left && b.x < _te->destRect.right && row >= _te->destRect.top && row < _te->destRect.top + QDTEGetHeight(_te)) {
+                QDPoint at;
+                at.h = (int16_t)b.x;
+                at.v = (int16_t)row;
+                QDTEClick(_te, at, ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0);
+                return;
+            }
+        }
         [self endTextEdit];
         size_t bytes = CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height;
         _textSnapshot = malloc(bytes);
         if (_textSnapshot) memcpy(_textSnapshot, CGBitmapContextGetData(_paint), bytes);
-        _textPoint = b;
-        _textBuffer = [(self.abcText.length ? self.abcText : @"Text") mutableCopy];
+        [self beginTextEditAt:b string:(self.abcText.length ? self.abcText : @"Text")];
         [self drawTextBuffer];
         return;
     }

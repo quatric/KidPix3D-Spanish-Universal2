@@ -110,6 +110,8 @@ typedef NS_ENUM(NSInteger, KPTool) {
 // The brush colour a voice stamp is painted with (the hue turned by the pitch); `rgb` goes in as the brush colour and comes back turned.
 - (void)voiceTurnColor:(uint8_t *)rgb;
 @property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
+// The text being edited by the Text tool (nil when none): the QDTextEdit record's string.
+@property (nonatomic, readonly) NSString *editingText;
 @property (nonatomic, retain) NSColor *color;
 @property (nonatomic, assign) CGFloat brushSize;
 // ABC: the string whose letters are laid along the stroke, one per step, cycling (default "ABC"; the environment variable
