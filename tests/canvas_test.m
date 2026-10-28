@@ -773,6 +773,15 @@ int main(void)
             CHECK(sums[0] > 0 && sums[1] > 0 && sums[0] != sums[1]);
             [v selectTexture:0 resourcesPath:root];
         }
+        // Drippy: the real brush with the [Drippy] section (pads 1013 to 1015).
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.brushSize = 12;
+            v.tool = KPToolDrippy;
+            for (int x = 40; x < 120; x += 2) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 2, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 100)] alphaComponent] > 0.3);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

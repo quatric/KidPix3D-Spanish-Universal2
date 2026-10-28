@@ -19,6 +19,11 @@ static BOOL KPIsWarpTool(KPTool tool)
     return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap || tool == KPToolBubbles;
 }
 
+static BOOL KPIsRealBrushTool(KPTool t)
+{
+    return t == KPToolCustomBrush || t == KPToolMarker || t == KPToolCrayon || t == KPToolChalk || t == KPToolDrippy;
+}
+
 static BOOL KPIsRectTool(KPTool t)
 {
     return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle || t == KPToolCurve;
@@ -882,16 +887,16 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool == KPToolMarker || _tool == KPToolCrayon || _tool == KPToolChalk) {
+    if (KPIsRealBrushTool(_tool) && _tool != KPToolCustomBrush) {
         // The same real-brush machinery with the tool's own section; loaded on first use from KP3D_RESOURCES.
-        NSString *section = _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : @"Chalk";
+        NSString *section = _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
         if (![_customSection isEqualToString:section]) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root || ![self selectRealBrushSection:section resourcesPath:[NSString stringWithUTF8String:root]])
                 return;
         }
     }
-    if (_tool == KPToolCustomBrush || _tool == KPToolMarker || _tool == KPToolCrayon || _tool == KPToolChalk) {
+    if (KPIsRealBrushTool(_tool)) {
         if (!_customReady)
             return;
         // Pads are laid down `spacing` pad-widths apart along the stroke (0: at every step, a constant spray).
@@ -1793,7 +1798,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if ((_tool == KPToolCustomBrush || _tool == KPToolMarker || _tool == KPToolCrayon || _tool == KPToolChalk) && _customReady) {
+    if (KPIsRealBrushTool(_tool) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
             if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);
