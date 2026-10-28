@@ -1890,7 +1890,7 @@ static unsigned KPHash(unsigned x, unsigned y)
     if (_tool == KPToolLoopingLine || _tool == KPToolLoopingLine2) {
         // RLoopingLine slot 19 (FUN_00132774): the pen point sits on a circle of the pen size round the pointer; each stamp moves it on by
         // 0.4 radians (3 for LoopingLine2, the 'Loops 2' tool) and joins the old and new points with a line 2 pixels wide in the pen colour, so a drag leaves
-        // a chain of loops. The engine counts the angle from 0 at the start of a stroke and starts without a line (a flag set at start).
+        // a chain of loops (with Shift held each stamp takes a random colour). The engine counts the angle from 0 at the start of a stroke and starts without a line (a flag set at start).
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGContextSaveGState(_paint);
         CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
@@ -1903,6 +1903,8 @@ static unsigned KPHash(unsigned x, unsigned y)
             CGPoint pt = CGPointMake(x + cos(_loopAngle) * _brushSize, y + sin(_loopAngle) * _brushSize);
             _loopAngle += _tool == KPToolLoopingLine ? 0.4 : 3.0;
             if (_loopAngle > 6.2831855) _loopAngle -= 6.2831855;
+            if ([NSEvent modifierFlags] & NSEventModifierFlagShift)   // FUN_00218f3e(4) is the Shift key: a random colour per stamp
+                CGContextSetRGBStrokeColor(_paint, drand48(), drand48(), drand48(), 1);
             if (_loopHavePoint) {
                 CGContextMoveToPoint(_paint, _loopPoint.x, _loopPoint.y);
                 CGContextAddLineToPoint(_paint, pt.x, pt.y);
