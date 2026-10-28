@@ -1030,6 +1030,21 @@ int main(void)
                 for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) sums[i] += (long)([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] * 255);
             }
             CHECK(sums[0] > 0 && sums[1] > sums[0] && sums[2] > 0);
+            // pitch: a loud voice at bin 2 turns blue (240) by 2 * 10 * 1256 / 100 = 251 degrees to green; no pitch leaves it blue
+            CHECK(v.voiceFrequencyBias > 0);
+            double greens[2];
+            int bins[2] = {-1, 2};
+            for (int i = 0; i < 2; i++) {
+                [v clear];
+                v.color = [NSColor blueColor];
+                v.voiceLevel = 1.0;
+                v.voicePitchBin = bins[i];
+                for (int x = 40; x < 200; x += 2) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 2, 100)];
+                greens[i] = 0;
+                for (int x = 40; x < 200; x++) for (int y = 90; y < 110; y++) greens[i] += [[v paintColorAtPoint:NSMakePoint(x, y)] greenComponent];
+            }
+            CHECK(greens[1] > greens[0] + 1);
+            v.voicePitchBin = -1;
             v.voiceLevel = -1;
             v.voiceInputHandler = nil;
         }

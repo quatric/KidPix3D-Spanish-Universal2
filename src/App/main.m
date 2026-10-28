@@ -33,6 +33,7 @@ static void KPVoiceStop(void)
         KPVoiceEngine = nil;
     }
     [KPVoiceCanvas setVoiceLevel:-1];
+    [KPVoiceCanvas setVoicePitchBin:-1];
 }
 
 static void KPVoiceRun(void)
@@ -52,7 +53,19 @@ static void KPVoiceRun(void)
         double now = MIN(MAX((db + 50) / 40, 0), 1);
         level = now > level ? now : level * 0.85;
         double shown = level;
-        dispatch_async(dispatch_get_main_queue(), ^{ if (KPVoiceEngine) [KPVoiceCanvas setVoiceLevel:shown]; });
+        // the pitch: the strongest of the bins 1...64 of a 43 Hz grid (the engine takes the peak bin of its spectrum, FUN_001021d6)
+        int bin = -1;
+        if (now > 0.1) {
+            double best = 0;
+            AVAudioFrameCount n = MIN(buffer.frameLength, (AVAudioFrameCount)2048);
+            for (int k = 1; k <= 64; k++) {
+                double w = 2 * M_PI * k * 43.066 / format.sampleRate, re = 0, im = 0;
+                for (AVAudioFrameCount i = 0; i < n; i++) { re += samples[i] * cos(w * i); im += samples[i] * sin(w * i); }
+                double mag = re * re + im * im;
+                if (mag > best) { best = mag; bin = k; }
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ if (KPVoiceEngine) { [KPVoiceCanvas setVoiceLevel:shown]; [KPVoiceCanvas setVoicePitchBin:bin]; } });
     }];
     NSError *error = nil;
     if (![engine startAndReturnError:&error]) {

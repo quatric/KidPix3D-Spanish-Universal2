@@ -103,6 +103,12 @@ typedef NS_ENUM(NSInteger, KPTool) {
 // voiceInputHandler is told whether the microphone is wanted (a voice brush is the tool in hand).
 @property (nonatomic, assign) double voiceLevel;
 @property (nonatomic, readonly) int voiceAmplitudeBias;
+// The pitch (FUN_0012d79e): voicePitchBin is the peak bin of the voice's spectrum on a 43 Hz grid (negative while unknown); with
+// the section's frequencyBias (percent) it turns the brush colour's hue by bin * 10 * frequencyBias / 100 degrees while the voice is loud enough.
+@property (nonatomic, assign) int voicePitchBin;
+@property (nonatomic, readonly) int voiceFrequencyBias;
+// The brush colour a voice stamp is painted with (the hue turned by the pitch); `rgb` goes in as the brush colour and comes back turned.
+- (void)voiceTurnColor:(uint8_t *)rgb;
 @property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
 @property (nonatomic, retain) NSColor *color;
 @property (nonatomic, assign) CGFloat brushSize;

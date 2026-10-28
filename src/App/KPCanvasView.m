@@ -96,6 +96,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     float _triSpinAngle;    // RTriSpin: the stamp turns by 6 degrees each time (a global in the engine)
     KPRealBrushSettings _custom;
     int _voiceAmplitudeBias;
+    int _voiceFrequencyBias;
     BOOL _customReady;
     int _customPadWidth, _customPadHeight;
     uint8_t *_customPads[3];      // working copies of the pad at the three size indexes (dry-out wears them down)
@@ -170,6 +171,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         return nil;
     _pixelSize = pixelSize;
     _voiceLevel = -1;
+    _voicePitchBin = -1;
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     _paint = CGBitmapContextCreate(NULL, (size_t)pixelSize.width, (size_t)pixelSize.height, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
@@ -992,6 +994,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 {
     _customReady = NO;
     _voiceAmplitudeBias = 0;
+    _voiceFrequencyBias = 0;
     [_customSection release];
     _customSection = nil;
     NSString *cfg = [path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"];
@@ -1004,6 +1007,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     if (ok) {
         KPRealBrushSettingsFromConfig(config, section, &_custom);
         _voiceAmplitudeBias = KPConfigGetInt(config, section, "amplitudeBias", 0);
+        _voiceFrequencyBias = KPConfigGetInt(config, section, "frequencyBias", 0);
         for (int i = 0; i < 3; i++) {
             free(_customPads[i]);
             _customPads[i] = NULL;
@@ -1029,6 +1033,25 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 }
 
 - (int)voiceAmplitudeBias { return _voiceAmplitudeBias; }
+- (int)voiceFrequencyBias { return _voiceFrequencyBias; }
+
+- (void)voiceTurnColor:(uint8_t *)rgb
+{
+    // FUN_0012d79e: the level (peak magnitude times amplitudeBias) must reach 5 on the engine's scale and the shifted pitch exceed 10,
+    // else the colour stays; the shell's level is 0...1, so 5 on its scale is taken as 0.1
+    if (_voiceAmplitudeBias <= 0 || _voiceFrequencyBias <= 0 || _voiceLevel < 0 || _voicePitchBin < 0) return;
+    if (_voiceLevel * _voiceAmplitudeBias / 100.0 < 0.1) return;
+    double shift = _voicePitchBin * 10.0 * _voiceFrequencyBias / 100.0;
+    if (shift <= 10) return;
+    NSColor *base = [NSColor colorWithDeviceRed:rgb[0] / 255.0 green:rgb[1] / 255.0 blue:rgb[2] / 255.0 alpha:1];
+    CGFloat hue, sat, bri, alpha;
+    [base getHue:&hue saturation:&sat brightness:&bri alpha:&alpha];
+    double degrees = fmod(hue * 360.0 + shift, 360.0);
+    NSColor *turned = [NSColor colorWithDeviceHue:degrees / 360.0 saturation:sat brightness:bri alpha:1];
+    rgb[0] = (uint8_t)lround([turned redComponent] * 255);
+    rgb[1] = (uint8_t)lround([turned greenComponent] * 255);
+    rgb[2] = (uint8_t)lround([turned blueComponent] * 255);
+}
 
 - (void)setTool:(KPTool)tool
 {
@@ -1329,6 +1352,13 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     tool->padHeight = _customPadSizes[index][1];
     tool->offsetX = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     tool->offsetY = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
+    {
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        tool->rgb[0] = (uint8_t)lround([rgb redComponent] * 255);
+        tool->rgb[1] = (uint8_t)lround([rgb greenComponent] * 255);
+        tool->rgb[2] = (uint8_t)lround([rgb blueComponent] * 255);
+        [self voiceTurnColor:tool->rgb];
+    }
     tool->texture = _texture;
     tool->textureWidth = _textureWidth;
     tool->textureHeight = _textureHeight;
@@ -1405,6 +1435,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     int dy = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+    [self voiceTurnColor:color];
     KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)
     KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
                      _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48, &_customDry);
