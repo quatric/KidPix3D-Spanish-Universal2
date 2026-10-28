@@ -80,3 +80,24 @@ void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8
     }
     KPHSVToRGB((int16_t)(h % 360), s, v, r, g, b);
 }
+
+void KPApplyNeighborEffect(KPNeighborEffect effect, uint8_t nr, uint8_t ng, uint8_t nb, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    int16_t h, s, v, nh, ns, nv;
+    KPRGBToHSV(*r, *g, *b, &h, &s, &v);
+    KPRGBToHSV(nr, ng, nb, &nh, &ns, &nv);
+    int d = v + 0x7f - nv;
+    int out;
+    if (effect == KPNeighborEmboss) {
+        out = clampByte(d);
+    } else if (d < 0) {
+        out = 0;
+    } else {
+        if (d > 255)
+            d = 255;
+        if (d > 127)
+            d = 255 - d;
+        out = d * 2;
+    }
+    *r = *g = *b = (uint8_t)out;
+}

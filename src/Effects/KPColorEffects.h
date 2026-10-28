@@ -25,6 +25,18 @@ typedef enum {
 // uses 16 levels instead of 4, hue shift turns the other way (330 instead of 30 degrees).
 void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8_t *b);
 
+typedef enum {
+    KPNeighborEmboss,
+    KPNeighborEdge,
+} KPNeighborEffect;
+
+// Effects that compare a pixel with the pixel two to the right and two below it
+// (clamped to the picture; the caller supplies that neighbour). The result is a
+// grey level written to r, g and b. Emboss gives the pixel's value plus 127 minus
+// the neighbour's, clamped; edge folds that around the middle and doubles it, so
+// flat areas come out light and changes dark.
+void KPApplyNeighborEffect(KPNeighborEffect effect, uint8_t nr, uint8_t ng, uint8_t nb, uint8_t *r, uint8_t *g, uint8_t *b);
+
 #ifdef __cplusplus
 }
 #endif

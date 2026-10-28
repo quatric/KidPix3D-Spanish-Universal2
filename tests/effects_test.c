@@ -30,6 +30,11 @@ int main(void)
     r = 100; g = 100; b = 100; KPApplyEffect(KPEffectPosterize, 1, &r, &g, &b); CHECK(r == 112);
     r = 255; g = 0; b = 0; KPApplyEffect(KPEffectNuclear, 0, &r, &g, &b); CHECK(r == 0 && g == 255 && b == 255); // red to cyan
     r = 255; g = 0; b = 0; KPApplyEffect(KPEffectHueShift, 0, &r, &g, &b); CHECK(r == 255 && g == 128 && b == 0); // red +30 degrees
+    r = 90; g = 90; b = 90; KPApplyNeighborEffect(KPNeighborEmboss, 90, 90, 90, &r, &g, &b); CHECK(r == 127 && g == 127 && b == 127);
+    r = 200; g = 200; b = 200; KPApplyNeighborEffect(KPNeighborEmboss, 100, 100, 100, &r, &g, &b); CHECK(r == 227);
+    r = 90; g = 90; b = 90; KPApplyNeighborEffect(KPNeighborEdge, 90, 90, 90, &r, &g, &b); CHECK(r == 254);
+    r = 255; g = 255; b = 255; KPApplyNeighborEffect(KPNeighborEdge, 0, 0, 0, &r, &g, &b); CHECK(r == 0); // a sharp change goes dark
+    r = 0; g = 0; b = 0; KPApplyNeighborEffect(KPNeighborEdge, 255, 255, 255, &r, &g, &b); CHECK(r == 0);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails;
 }

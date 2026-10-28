@@ -94,6 +94,43 @@
     }
 }
 
+// The emboss and edge brushes read each pixel's neighbour two to the right and
+// two below from the picture as it was before the stroke segment.
+- (void)applyNeighborEffect:(KPNeighborEffect)effect atBitmapPoint:(CGPoint)center radius:(CGFloat)radius
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
+    long x0 = MAX(cx - r, 0), x1 = MIN(cx + r + 2, w - 1), y0 = MAX(cy - r, 0), y1 = MIN(cy + r + 2, h - 1);
+    if (x0 > x1 || y0 > y1)
+        return;
+    size_t regionRow = (size_t)(x1 - x0 + 1) * 4;
+    uint8_t *source = malloc(regionRow * (size_t)(y1 - y0 + 1));
+    for (long y = y0; y <= y1; y++)
+        memcpy(source + (size_t)(y - y0) * regionRow, data + (size_t)y * rowBytes + (size_t)x0 * 4, regionRow);
+    for (long y = MAX(cy - r, 0); y <= MIN(cy + r, h - 1); y++) {
+        for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++) {
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
+                continue;
+            uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+            if (px[3] == 0)
+                continue;
+            long nx = MIN(x + 2, w - 1), ny = MIN(y + 2, h - 1);
+            const uint8_t *n = source + (size_t)(ny - y0) * regionRow + (size_t)(nx - x0) * 4;
+            const uint8_t *own = source + (size_t)(y - y0) * regionRow + (size_t)(x - x0) * 4;
+            if (!n[3] || !own[3])
+                continue;
+            uint8_t red = (uint8_t)(own[0] * 255 / own[3]), green = (uint8_t)(own[1] * 255 / own[3]), blue = (uint8_t)(own[2] * 255 / own[3]);
+            KPApplyNeighborEffect(effect, (uint8_t)(n[0] * 255 / n[3]), (uint8_t)(n[1] * 255 / n[3]), (uint8_t)(n[2] * 255 / n[3]), &red, &green, &blue);
+            px[0] = (uint8_t)(red * px[3] / 255);
+            px[1] = (uint8_t)(green * px[3] / 255);
+            px[2] = (uint8_t)(blue * px[3] / 255);
+        }
+    }
+    free(source);
+}
+
 - (void)strokeEffect:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
 {
     [self bakeBackground];
@@ -107,6 +144,15 @@
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
+    if (_tool == KPToolEmboss || _tool == KPToolEdge) {
+        [self bakeBackground];
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 2)) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self applyNeighborEffect:_tool == KPToolEmboss ? KPNeighborEmboss : KPNeighborEdge atBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool >= KPToolGreyscale) {
         // An effect only needs to touch a pixel once per stroke segment, but repeated passes are harmless for the greyscale tool.
         static const KPEffect effects[] = {KPEffectGreyscale, KPEffectSolarize, KPEffectPosterize, KPEffectHueShift, KPEffectNuclear};

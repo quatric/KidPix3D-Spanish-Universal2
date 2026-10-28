@@ -25,6 +25,14 @@ int main(void)
         CHECK(fabs([grey redComponent] - [grey blueComponent]) < 0.02 && [grey redComponent] > 0.7);
         NSColor *untouched = [v paintColorAtPoint:NSMakePoint(180, 40)];
         CHECK([untouched blueComponent] > [untouched redComponent] + 0.3);
+        // Emboss on a flat colour gives mid grey (value + 127 - value).
+        [v clear];
+        v.tool = KPToolBrush; v.color = [NSColor colorWithDeviceRed:0.4 green:0.4 blue:0.4 alpha:1]; v.brushSize = 20;
+        [v strokeFrom:NSMakePoint(20, 60) to:NSMakePoint(280, 60)];
+        v.tool = KPToolEmboss; v.brushSize = 6;
+        [v strokeFrom:NSMakePoint(140, 60) to:NSMakePoint(160, 60)];
+        NSColor *embossed = [v paintColorAtPoint:NSMakePoint(150, 60)];
+        CHECK(fabs([embossed redComponent] - 127.0 / 255) < 0.03);
         [v clear];
         CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
         printf(fails ? "%d failures\n" : "all passed\n", fails);
