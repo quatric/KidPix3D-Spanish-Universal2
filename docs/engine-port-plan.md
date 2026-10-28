@@ -20,3 +20,5 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 `src/QuickDraw/QDGrafPort` adds the port (pixel map, fore and back colours, clip region, pen position, size and mode) with MoveTo, LineTo, Paint, Erase, Invert and Frame for rects and Paint, Erase and Frame for ovals, tested in `tests/qdgrafport_test.c`. Still to do: text, polygons and round rects, PicHandles, GWorlds, the Control, Event and Window Manager layers.
 
 `src/QuickDraw/QDGWorld` adds offscreen worlds (new, dispose, pixmap, update bounds) and even-odd polygons, polygon frames and round rects, tested in `tests/qdgworld_test.c`. Still to do: text, PicHandles, the Control, Event and Window Manager layers.
+
+`src/QuickDraw/QDText` adds TextFont, TextSize, StringWidth, FontAscent/Descent and DrawString over Core Text (MacRoman strings, pen at the baseline, clip and pen mode honoured, no antialiasing as in QuickDraw), tested in `tests/qdtext_test.c`. Still to do: PicHandles, the Control, Event and Window Manager layers.
