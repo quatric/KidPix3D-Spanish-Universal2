@@ -2,6 +2,9 @@
 // an optional background picture.
 #import <Cocoa/Cocoa.h>
 
+// Screen transitions that clear the picture (the engine's tool table 122 to 137 names sixteen; the shell has the two simplest).
+typedef NS_ENUM(NSInteger, KPTransition) { KPTransitionFade, KPTransitionWipeRight };
+
 typedef NS_ENUM(NSInteger, KPTool) {
     KPToolPencil,
     KPToolBrush,
@@ -92,6 +95,12 @@ typedef NS_ENUM(NSInteger, KPTool) {
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
 // Poly: the points of the strokes since the last finish are closed into a polygon filled in the brush colour.
 - (void)finishPoly;
+// Transitions: begin keeps the picture, progress (0...1) shows it Faded (alpha times 1 - t) or wiped away from the left
+// edge, end leaves the last state (a finished transition leaves the canvas empty). runTransition animates all three.
+- (void)beginTransition;
+- (void)setTransitionProgress:(double)t kind:(KPTransition)kind;
+- (void)endTransition;
+- (void)runTransition:(KPTransition)kind duration:(NSTimeInterval)seconds;
 // Spiral: begin at a point (view coordinates), then every spiralStep draws the next segment of the spiral.
 // Custom brushes 1...16 of the original app: the shell reads the brush's section of KPD3.cfg and its pad from
 // Brushes.MHK under the app's Resources folder (the path of `Kid Pix 3D.app/Contents/Resources`). Returns NO when

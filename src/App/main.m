@@ -131,6 +131,12 @@ static NSImage *KPFirstLibraryImage(void)
     [well setTarget:self];
     [well setAction:@selector(colorChanged:)];
     [content addSubview:well];
+    NSButton *fadeButton = [NSButton buttonWithTitle:@"Fade" target:self action:@selector(fadeOut:)];
+    [fadeButton setFrame:NSMakeRect(984, 8, 60, 24)];
+    [content addSubview:fadeButton];
+    NSButton *wipeButton = [NSButton buttonWithTitle:@"Wipe" target:self action:@selector(wipeOut:)];
+    [wipeButton setFrame:NSMakeRect(984, 38, 60, 24)];
+    [content addSubview:wipeButton];
     NSButton *clear = [NSButton buttonWithTitle:@"Clear" target:self.canvas action:@selector(clear)];
     [clear setFrame:NSMakeRect(574, 38, 60, 24)];
     [content addSubview:clear];
@@ -319,6 +325,9 @@ static NSImage *KPFirstLibraryImage(void)
     if ([self.canvas selectCustomBrush:self.customBrush resourcesPath:[NSString stringWithUTF8String:root]])
         self.canvas.tool = KPToolCustomBrush;
 }
+
+- (void)fadeOut:(id)sender { [self.canvas runTransition:KPTransitionFade duration:1.0]; }
+- (void)wipeOut:(id)sender { [self.canvas runTransition:KPTransitionWipeRight duration:1.0]; }
 
 - (void)nextStamp:(id)sender
 {

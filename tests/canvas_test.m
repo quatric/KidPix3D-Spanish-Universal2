@@ -620,6 +620,25 @@ int main(void)
             CHECK(near == first);
             CHECK(far > 20);
         }
+        // Transitions: fade halves the alpha at 0.5, the wipe clears from the left edge; both end empty.
+        {
+            [v clear];
+            v.color = [NSColor blackColor];
+            v.tool = KPToolSquare;
+            [v strokeFrom:NSMakePoint(0, 0) to:NSMakePoint(300, 200)];
+            [v beginTransition];
+            [v setTransitionProgress:0.5 kind:KPTransitionFade];
+            CHECK(fabs([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] - 0.5) < 0.02);
+            [v setTransitionProgress:0 kind:KPTransitionWipeRight];
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] > 0.99);
+            NSSize b = [v bounds].size;
+            [v setTransitionProgress:0.5 kind:KPTransitionWipeRight];
+            CHECK([[v paintColorAtPoint:NSMakePoint(b.width * 0.25, 100)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(b.width * 0.25 + b.width / 2 - 2, 100)] alphaComponent] > 0.99 || b.width * 0.75 > 300);
+            [v setTransitionProgress:1 kind:KPTransitionWipeRight];
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);
+            [v endTransition];
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

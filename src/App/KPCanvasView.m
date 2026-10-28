@@ -78,6 +78,8 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    uint8_t *_transitionSnapshot;
+    NSTimer *_transitionTimer;
     int _abcIndex;
     CGPoint _abcLast;
     CGFloat _abcAdvance;
@@ -192,6 +194,54 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     _snapshot = malloc(bytes);
     memcpy(_snapshot, CGBitmapContextGetData(_paint), bytes);
     _touched = calloc((size_t)_pixelSize.width * (size_t)_pixelSize.height, 1);
+}
+
+- (void)beginTransition
+{
+    free(_transitionSnapshot);
+    size_t bytes = CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height;
+    _transitionSnapshot = malloc(bytes);
+    memcpy(_transitionSnapshot, CGBitmapContextGetData(_paint), bytes);
+}
+
+- (void)setTransitionProgress:(double)t kind:(KPTransition)kind
+{
+    if (!_transitionSnapshot) return;
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    t = MIN(MAX(t, 0), 1);
+    long wipe = (long)floor(t * w);
+    for (long y = 0; y < h; y++)
+        for (long x = 0; x < w; x++) {
+            const uint8_t *from = _transitionSnapshot + (size_t)y * rowBytes + (size_t)x * 4;
+            uint8_t *to = data + (size_t)y * rowBytes + (size_t)x * 4;
+            if (kind == KPTransitionFade)
+                for (int k = 0; k < 4; k++) to[k] = (uint8_t)lround(from[k] * (1 - t));
+            else
+                for (int k = 0; k < 4; k++) to[k] = x < wipe ? 0 : from[k];
+        }
+    [self setNeedsDisplay:YES];
+}
+
+- (void)endTransition
+{
+    [_transitionTimer invalidate];
+    _transitionTimer = nil;
+    free(_transitionSnapshot);
+    _transitionSnapshot = NULL;
+}
+
+- (void)runTransition:(KPTransition)kind duration:(NSTimeInterval)seconds
+{
+    [self endTransition];
+    [self beginTransition];
+    NSDate *start = [NSDate date];
+    _transitionTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 repeats:YES block:^(NSTimer *timer) {
+        double t = [[NSDate date] timeIntervalSinceDate:start] / seconds;
+        [self setTransitionProgress:t kind:kind];
+        if (t >= 1) [self endTransition];
+    }];
 }
 
 - (void)finishPoly
