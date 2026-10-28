@@ -1,0 +1,26 @@
+#!/bin/sh
+# Assembles build/Kid Pix 3D.app: the Universal 2 host, the ported frameworks
+# and the original Info.plist and resources (linked, not copied).
+set -e
+cd "$(dirname "$0")/.."
+ORIG=${ORIG:-/Volumes/SSD/larsen/kidpix3d-work/orig/Kid Pix 3D.app}
+APP="build/Kid Pix 3D.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
+make >/dev/null
+clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fno-objc-arc -framework Cocoa \
+	-Fbuild/Frameworks -Wl,-rpath,@executable_path/../Frameworks \
+	build/Frameworks/SMKFoundation.framework/Versions/A/SMKFoundation \
+	build/Frameworks/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
+	-lz -framework ImageIO -framework AVFoundation -framework AVKit -framework CoreMedia \
+	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/App/KPCanvasView.m src/Effects/KPColorEffects.c src/Effects/KPWarpEffects.c src/Effects/KPConfig.c src/Effects/KPPads.c src/Effects/KPRealBrush.c src/Engine/RParticleSystem.c src/App/KPSoundPlayer.m src/App/KPToonView.m src/MHK/MHK.c src/MHK/MHKImage.m src/MHK/MHKScript.c src/MHK/MHKPlayer.m src/MHK/MHKMovie.m src/MHK/MHK3DA.m src/MHK/MHKSWF.m
+for f in SMKFoundation SMKCoreAdditions SMKCheckForUpdates; do cp -R "build/Frameworks/$f.framework" "$APP/Contents/Frameworks/"; done
+ln -s "$ORIG/Contents/Resources" "$APP/Contents/Resources"
+python3 -I - "$ORIG/Contents/Info.plist" "$APP/Contents/Info.plist" <<'P'
+import plistlib,sys
+p=plistlib.load(open(sys.argv[1],'rb'))
+p['LSMinimumSystemVersion']='11.0'
+p.pop('NSPrincipalClass',None)
+plistlib.dump(p,open(sys.argv[2],'wb'))
+P
+echo built "$APP"
