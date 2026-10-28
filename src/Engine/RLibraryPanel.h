@@ -10,6 +10,8 @@
 #include "../QuickDraw/QDWindow.h"
 #include "../QuickDraw/QDControl.h"
 #include "../QuickDraw/QDEvent.h"
+#include "../QuickDraw/QDGrafPort.h"
+#include "../QuickDraw/QDText.h"
 
 enum { RLibraryPanelTabHeight = 24, RLibraryPanelRowHeight = 16, RLibraryPanelScrollWidth = 16 };
 
@@ -23,6 +25,7 @@ typedef struct RLibraryPanel {
     int visibleRows;
     void (*onChoose)(void *user, int itemIndex);   // an item was chosen (double press or Return)
     void *user;
+    char tabTitles[2][32];
     int lastRow;                   // the row of the last press and its time, for the double press
     uint32_t lastWhen;
 } RLibraryPanel;
@@ -39,4 +42,9 @@ int RLibraryPanelRowCount(const RLibraryPanel *panel);
 int RLibraryPanelFirstRow(const RLibraryPanel *panel);    // the scroll bar's value
 // Returns whether the event was for the panel (a press in its window, or a key while its window is in front).
 bool RLibraryPanelHandleEvent(RLibraryPanel *panel, const QDEventRecord *event);
+// Draws the panel into a port whose pixel map is at least as large as the content, in the window's local coordinates (0, 0 at its
+// top-left): a frame, the two tab titles (the current tab inverted), the visible rows' names (the selected row inverted) and the
+// scroll bar (a frame with a black thumb sized and placed by the rows shown and the first row).
+void RLibraryPanelSetTabTitles(RLibraryPanel *panel, const char *first, const char *second);
+void RLibraryPanelDraw(const RLibraryPanel *panel, QDGrafPort *port);
 #endif

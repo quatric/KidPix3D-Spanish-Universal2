@@ -60,6 +60,25 @@ int main(void)
     QDWindow *w2 = QDNewWindow(&other, "x", true, false, NULL);
     e = key(13); CHECK(!RLibraryPanelHandleEvent(p, &e));
     QDDisposeWindow(w2);
+    // drawing: tab titles, row names, the inverted selection, the scroll thumb
+    {
+        RLibraryPanelSetTabTitles(p, "Toons", "3D toons");
+        QDRect bounds; QDSetRect(&bounds, 0, 0, 200, 88);
+        QDPixMap pm; QDGrafPort port;
+        QDNewPixMap(&pm, &bounds); QDOpenPort(&port, &pm);
+        list.selection[0] = 1; list.tab = 0; RLibraryPanelRefresh(p); QDSetControlValue(p->scroll, 0);
+        RLibraryPanelDraw(p, &port);
+        #define INK(l, t, r, b) ({ int n_ = 0; for (int v_ = (t); v_ < (b); v_++) for (int h_ = (l); h_ < (r); h_++) n_ += *QDPixelAddr(&pm, h_, v_) != 0xffffffff; n_; })
+        #define DARK(l, t, r, b) ({ int n_ = 0; for (int v_ = (t); v_ < (b); v_++) for (int h_ = (l); h_ < (r); h_++) n_ += *QDPixelAddr(&pm, h_, v_) == 0xff000000; n_; })
+        CHECK(DARK(2, 2, 98, 22) > 96 * 20 * 8 / 10);                      // the current tab is inverted (mostly black)
+        CHECK(DARK(102, 2, 198, 22) < 96 * 20 / 4 && INK(104, 4, 190, 20) > 20);   // the other has a title in black on white
+        CHECK(INK(4, 24, 100, 40) > 20 && DARK(2, 24, 180, 40) < 178 * 16 / 3);      // row 0 is text on white, not inverted
+        CHECK(DARK(2, 40, 180, 56) > 178 * 16 * 8 / 10);                   // row 1, the selection, is inverted
+        CHECK(DARK(185, 40, 197, 60) > 10 * 4 && DARK(185, 80, 197, 87) < 5);   // the thumb is near the top
+        QDSetControlValue(p->scroll, 6); QDEraseRect(&port, &bounds); RLibraryPanelDraw(p, &port);
+        CHECK(DARK(185, 66, 197, 86) > 10 * 4 && DARK(185, 40, 197, 46) < 5);   // and near the bottom after scrolling
+        QDDisposePixMap(&pm);
+    }
     RLibraryPanelDispose(p);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;

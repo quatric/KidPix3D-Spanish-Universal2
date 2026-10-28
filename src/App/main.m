@@ -13,6 +13,7 @@
 #import "../MHK/MHKSWF.h"
 #import "KPCanvasView.h"
 #import "KPToonView.h"
+#import "KPLibraryPanelView.h"
 #include "../Engine/RLibraryList.h"
 #import "KPSoundPlayer.h"
 
@@ -117,6 +118,10 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSSegmentedControl *pickerTabs;
 @property (nonatomic, retain) NSMutableDictionary *pickerEntries;   // item name -> the toon entry
 @property (nonatomic, assign) RLibraryList *pickerList;
+@property (nonatomic, retain) NSWindow *panelWindow;      // the toon panel on the QuickDraw shim (RLibraryPanel)
+@property (nonatomic, retain) KPLibraryPanelView *panelView;
+@property (nonatomic, assign) RLibraryList *panelList;
+@property (nonatomic, retain) NSMutableDictionary *panelEntries;
 @property (nonatomic, assign) BOOL pickerStamps;     // the picker lists the stamp pictures (one list, no tabs)
 @property (nonatomic, assign) BOOL pickerStickers;   // the picker lists stickers (tab 1: the flags) instead of toons
 @property (nonatomic, retain) NSWindow *toonWindow;
@@ -277,6 +282,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *stampList = [NSButton buttonWithTitle:@"Stamp list" target:self action:@selector(showStampPicker:)];
     [stampList setFrame:NSMakeRect(1074, 8, 90, 24)];
     [content addSubview:stampList];
+    NSButton *toonPanel = [NSButton buttonWithTitle:@"Toon panel" target:self action:@selector(showToonPanel:)];
+    [toonPanel setFrame:NSMakeRect(1174, 8, 90, 24)];
+    [content addSubview:toonPanel];
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
@@ -338,7 +346,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Toon panel", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -394,6 +402,35 @@ static NSImage *KPFirstLibraryImage(void)
             printf("stamp list: %ld stamps\n", (long)[self.pickerTable numberOfRows]);
             self.pickerStamps = NO;
             [self.pickerWindow orderOut:nil];
+        }
+        if ([title isEqualToString:@"Toon panel"]) {
+            // the toon panel on the shell's QDEvent queue: a press on a row selects it, a second press chooses it and plays the toon,
+            // a press on the second tab shows the 3D toons, and the panel's pixels are drawn
+            EXPECT([self.panelWindow isVisible] && self.panelView.panel->list->tab == 0);
+            QDEventRecord ev;
+            QDFlushEvents(QDEveryEvent, 0);
+            QDPoint row0 = {(int16_t)(40 + 24 + 4), (int16_t)(40 + 20)};
+            QDPostEvent(QDMouseDown, 0, row0, 0, 100);
+            QDPostEvent(QDMouseDown, 0, row0, 0, 110);
+            EXPECT([self.panelView drainEvents] == 2);
+            EXPECT(![[self.toonWindow title] length] || [self.toonWindow isVisible]);
+            EXPECT([self.toonView frameCount] > 1);
+            QDPoint tab1 = {(int16_t)(40 + 5), (int16_t)(40 + 200)};
+            QDPostEvent(QDMouseDown, 0, tab1, 0, 300);
+            EXPECT([self.panelView drainEvents] == 1 && self.panelView.panel->list->tab == 1);
+            QDPoint nowhere = {0, 0};
+            QDPostEvent(QDKeyDown, 31, nowhere, 0, 400);
+            EXPECT([self.panelView drainEvents] == 1);
+            QDPostEvent(QDKeyDown, 13, nowhere, 0, 500);
+            EXPECT([self.panelView drainEvents] == 1 && [[self.toonWindow title] containsString:@"(3D)"]);
+            NSBitmapImageRep *rep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];
+            [self.panelView cacheDisplayInRect:[self.panelView bounds] toBitmapImageRep:rep];
+            int dark = 0;
+            for (NSInteger y = 0; y < [rep pixelsHigh]; y++) for (NSInteger x = 0; x < [rep pixelsWide]; x++) dark += [[rep colorAtX:x y:y] brightnessComponent] < 0.3;
+            EXPECT(dark > 500);
+            printf("toon panel: %d dark pixels, tab %d, played %s\n", dark, self.panelView.panel->list->tab, [[self.toonWindow title] UTF8String]);
+            (void)ev;
+            [self.panelWindow orderOut:nil];
         }
         if ([title isEqualToString:@"Movie"]) {
             EXPECT([self.movieWindow isVisible] && self.movieAsset != nil);
@@ -870,6 +907,41 @@ static NSImage *KPFirstLibraryImage(void)
     NSArray *rows = [self pickerRows];
     if (row >= 0 && (NSUInteger)row < [rows count])
         RLibraryListSelect(self.pickerList, [rows[(NSUInteger)row] intValue]);   // remembered for this tab
+}
+
+// The toon panel: the same tabs and list as the toon list window, but on the QuickDraw shim (RLibraryPanel on QDWindow and QDControl),
+// its presses and keys going through the QDEvent queue.
+- (void)showToonPanel:(id)sender
+{
+    NSArray *toons = [self toonEntries];
+    if (![toons count])
+        return;
+    if (!self.panelList)
+        self.panelList = malloc(sizeof(RLibraryList));
+    RLibraryListInit(self.panelList);
+    self.panelEntries = [NSMutableDictionary dictionary];
+    for (NSArray *entry in toons) {
+        NSString *name = [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
+        self.panelEntries[name] = entry;
+        RLibraryListAdd(self.panelList, [name UTF8String], ![entry[2] boolValue]);
+    }
+    RLibraryListSort(self.panelList);
+    static const int categories[2] = {1, 0};
+    KPAppDelegate *me = self;
+    self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:categories tabTitles:@[@"Toons", @"3D toons"] onChoose:^(int item) {
+        NSArray *entry = me.panelEntries[[NSString stringWithUTF8String:me.panelList->items[item].name]];
+        if (entry)
+            [me playToonEntry:entry];
+    }] autorelease];
+    if (!self.panelWindow) {
+        self.panelWindow = [[[NSWindow alloc] initWithContentRect:[self.panelView frame] styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        [self.panelWindow setReleasedWhenClosed:NO];
+        [self.panelWindow setTitle:@"Toon panel"];
+    }
+    [self.panelWindow setContentView:self.panelView];
+    [self.panelWindow center];
+    [self.panelWindow makeKeyAndOrderFront:nil];
+    [self.panelWindow makeFirstResponder:self.panelView];
 }
 
 // Makes the next sticker (the SWF of Stickers/*.klb, drawn at twice its stage size) the stamp.

@@ -147,3 +147,58 @@ bool RLibraryPanelHandleEvent(RLibraryPanel *p, const QDEventRecord *e)
     }
     return false;
 }
+
+void RLibraryPanelSetTabTitles(RLibraryPanel *p, const char *first, const char *second)
+{
+    strncpy(p->tabTitles[0], first, 31);
+    strncpy(p->tabTitles[1], second, 31);
+}
+
+void RLibraryPanelDraw(const RLibraryPanel *p, QDGrafPort *port)
+{
+    QDRect content, all;
+    QDGetWindowContent(p->window, &content);
+    int width = content.right - content.left, height = content.bottom - content.top;
+    QDSetRect(&all, 0, 0, (int16_t)width, (int16_t)height);
+    QDEraseRect(port, &all);
+    QDFrameRect(port, &all);
+    QDTextFont("Helvetica");
+    QDTextSize(11);
+    int ascent = QDFontAscent();
+    // the tabs
+    for (int t = 0; t < 2; t++) {
+        QDRect r;
+        QDSetRect(&r, (int16_t)(t * (width / 2)), 0, (int16_t)(t ? width : width / 2), RLibraryPanelTabHeight);
+        QDFrameRect(port, &r);
+        QDMoveTo(port, (int16_t)(r.left + 6), (int16_t)(RLibraryPanelTabHeight / 2 + ascent / 2));
+        QDDrawString(port, p->tabTitles[t]);
+        if (p->list->tab == t) QDInvertRect(port, &r);
+    }
+    // the rows
+    int first = RLibraryPanelFirstRow(p), rowsWide = width - RLibraryPanelScrollWidth;
+    for (int row = 0; row < p->visibleRows; row++) {
+        int item = RLibraryPanelItemAtRow(p, first + row);
+        if (item < 0) break;
+        int top = RLibraryPanelTabHeight + row * RLibraryPanelRowHeight;
+        QDMoveTo(port, 4, (int16_t)(top + (RLibraryPanelRowHeight + ascent) / 2 - 1));
+        QDDrawString(port, p->list->items[item].name);
+        if (item == p->list->selection[p->list->tab]) {
+            QDRect r;
+            QDSetRect(&r, 1, (int16_t)top, (int16_t)rowsWide, (int16_t)(top + RLibraryPanelRowHeight));
+            QDInvertRect(port, &r);
+        }
+    }
+    // the scroll bar: a track and a thumb in proportion to the rows shown
+    QDRect track;
+    QDSetRect(&track, (int16_t)rowsWide, RLibraryPanelTabHeight, (int16_t)width, (int16_t)height);
+    QDFrameRect(port, &track);
+    int rows = RLibraryPanelRowCount(p), trackHeight = track.bottom - track.top - 2 * RLibraryPanelScrollWidth;
+    if (rows > p->visibleRows && trackHeight > 0) {
+        int max = rows - p->visibleRows, thumb = trackHeight * p->visibleRows / rows;
+        if (thumb < 8) thumb = 8;
+        int top = track.top + RLibraryPanelScrollWidth + (trackHeight - thumb) * first / max;
+        QDRect r;
+        QDSetRect(&r, (int16_t)(track.left + 2), (int16_t)top, (int16_t)(track.right - 2), (int16_t)(top + thumb));
+        QDPaintRect(port, &r);
+    }
+}
