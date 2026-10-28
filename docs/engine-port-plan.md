@@ -12,3 +12,5 @@ Order of work:
 Nothing in steps 1 to 5 exists yet beyond the pieces listed in `docs/inventory.md`.
 
 Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and Point calls (prefixed QD; vertical-first Point as in QuickDraw), tested in `tests/qdrect_test.c`. GrafPort, PixMap, Region and CopyBits are next.
+
+`src/QuickDraw/QDRegion` adds regions as disjoint rectangle sets (new, dispose, rect, copy, offset, union, intersection, difference, xor, point and rect tests, bounds, area), tested in `tests/qdregion_test.c`. Still to do in the shim: GrafPort, PixMap, CopyBits, pen and text calls.
