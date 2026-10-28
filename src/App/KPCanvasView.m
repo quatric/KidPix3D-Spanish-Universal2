@@ -10,7 +10,7 @@ static int KPRandomRange(int lo, int hi)
 
 static BOOL KPIsWarpTool(KPTool tool)
 {
-    return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet;
+    return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap;
 }
 
 @implementation KPCanvasView {
@@ -366,8 +366,8 @@ static BOOL KPIsWarpTool(KPTool tool)
     } else {
         static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
         static const int strength[] = {1, 1, 2, 1};
-        KPWarp warp = tool == KPToolWavelet ? KPWarpWavelet : tool == KPToolKaleidoscope ? KPWarpKaleidoscope : tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
-        int n = (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strength[tool - KPToolPinch];
+        KPWarp warp = tool == KPToolBurlap ? KPWarpBurlap : tool == KPToolWavelet ? KPWarpWavelet : tool == KPToolKaleidoscope ? KPWarpKaleidoscope : tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
+        int n = tool == KPToolBurlap ? 2 : (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strength[tool - KPToolPinch];
         KPWarpImage(copy, (uint32_t *)data, w, h, rowWords, warp, n, 0, (int)point.x, h - 1 - (int)point.y, 0);
     }
     free(copy);

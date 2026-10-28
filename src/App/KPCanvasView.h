@@ -46,6 +46,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolLoopingLine,
     KPToolPattern,
     KPToolWavelet,
+    KPToolBurlap,
 };
 
 @interface KPCanvasView : NSView

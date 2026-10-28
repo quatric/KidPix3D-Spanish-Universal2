@@ -126,3 +126,6 @@ The shell's Pattern fills the dragged box with diagonal stripes in the brush col
 
 ## Wavelet
 `RWavelet` slot 53 (`FUN_0001bcec`) is another warp-driver effect; its mapping (`FUN_0001bf30`) is in `KPWarpPoint` as `KPWarpWavelet`: inside the radius (half the larger side) the angle turns by n sin(2 pi r / R) / (2 pi) (the other way in the alternate mode), the distance stays. The shell uses n = 3; the engine stores n at `this + 0x1c8`. `RStripColor` (slot 53 `FUN_0001a944`, per pixel `FUN_0001ab6e` and `FUN_0001aaae`) is ported as `KPEffectStripColor`: saturation to 0, or one step down in the alternate mode. It is the Greyscale effect in its normal mode, so the shell has no separate tool for it.
+
+## Burlap
+`RBurlap` slot 53 (`FUN_00015cf0`) is the same warp driver again; its mapping (`FUN_00015f34`) is `KPWarpBurlap`: x moves by (x mod m) cos(x mod m) and y by (y mod m) sin(y mod m) + n / 2, with m = 6 n (24 n in the alternate mode) on truncated 16-bit coordinates. The shell uses n = 2; the engine keeps n at `this + 0x1c8`.

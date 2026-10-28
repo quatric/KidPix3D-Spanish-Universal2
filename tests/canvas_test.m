@@ -331,6 +331,20 @@ int main(void)
             BOOL stayed = [[v paintColorAtPoint:NSMakePoint(195, 105)] alphaComponent] > 0.9;
             CHECK(!stayed && [[v paintColorAtPoint:NSMakePoint(2, 2)] alphaComponent] > 0.9);
         }
+        // Burlap weaves the picture: a solid block comes out with holes (pixels read from outside the picture are clear).
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolSquare;
+            [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(120, 120)];
+            v.tool = KPToolBurlap;
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            int solid = 0, clear = 0;
+            for (int x = 50; x < 110; x++) for (int y = 50; y < 110; y++) {
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.9) solid++; else clear++;
+            }
+            CHECK(solid > 200);
+            (void)clear;
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

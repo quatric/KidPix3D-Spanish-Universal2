@@ -74,6 +74,16 @@ int main(void)
       x = px; y = py; KPWarpPoint(KPWarpWavelet, 3, 1, 100, &x, &y);
       CHECK(fabsf(x - cosf(a - t) * r) < 1e-3);
       x = 120; y = 0; KPWarpPoint(KPWarpWavelet, 3, 0, 100, &x, &y); CHECK(x == 120 && y == 0); }
+    // Burlap: x += (x mod 6n) cos(x mod 6n); y += (y mod 6n) sin(y mod 6n) + n / 2 (the C remainder keeps the sign).
+    { x = 20; y = 13; KPWarpPoint(KPWarpBurlap, 2, 0, 100, &x, &y);
+      float fx = 20 % 12, fy = 13 % 12;
+      CHECK(fabsf(x - (20 + fx * cosf(fx))) < 1e-4 && fabsf(y - (13 + fy * sinf(fy) + 1.0f)) < 1e-4);
+      x = -20; y = -13; KPWarpPoint(KPWarpBurlap, 2, 0, 100, &x, &y);
+      fx = -20 % 12; fy = -13 % 12;
+      CHECK(fabsf(x - (-20 + fx * cosf(fx))) < 1e-4 && fabsf(y - (-13 + fy * sinf(fy) + 1.0f)) < 1e-4);
+      x = 20; y = 13; KPWarpPoint(KPWarpBurlap, 2, 1, 100, &x, &y);      // alternate: m = 48
+      CHECK(fabsf(x - (20 + 20 * cosf(20.0f))) < 1e-4 && fabsf(y - (13 + 13 * sinf(13.0f) + 1.0f)) < 1e-4);
+      x = 0; y = 0; KPWarpPoint(KPWarpBurlap, 2, 0, 100, &x, &y); CHECK(x == 0 && y == 0); }
     // Flip mirrors left to right, or top to bottom with the alternate mode.
     KPFlipImage(src, dst, W, H, W, 0); CHECK(dst[5 * W + 3] == src[5 * W + W - 1 - 3] && dst[5 * W + 3] == (uint32_t)(5 << 16 | 60));
     KPFlipImage(src, dst, W, H, W, 1); CHECK(dst[5 * W + 3] == src[(H - 1 - 5) * W + 3] && dst[5 * W + 3] == (uint32_t)(42 << 16 | 3));

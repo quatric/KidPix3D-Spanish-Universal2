@@ -55,6 +55,18 @@ void KPWarpPoint(KPWarp warp, int strength, int alternate, float radius, float *
         *y = r * sinf(turned);
         break;
     }
+    case KPWarpBurlap: {
+        // RBurlap (FUN_00015f34): a weave. With m = 6 n (alternate 24 n; n of 0 counts as 1 here), x moves by
+        // (x mod m) * cos(x mod m), and y by (y mod m) * sin(y mod m) + n / 2, the remainders taken on the
+        // truncated 16-bit coordinates like C does (the sign follows the dividend).
+        int n = strength ? strength : 1;
+        short m = (short)(n * (alternate ? 24 : 6));
+        float fx = (float)((int)(short)(int)px % (int)m);
+        *x = px + fx * cosf(fx);
+        float fy = (float)((int)(short)(int)py % (int)m);
+        *y = py + fy * sinf(fy) + (float)strength * 0.5f;
+        break;
+    }
     case KPWarpWavelet: {
         // RWavelet (FUN_0001bf30): inside the radius the angle is turned by n sin(2 pi r / R) / (2 pi), the
         // other way in the alternate mode; the distance stays.
