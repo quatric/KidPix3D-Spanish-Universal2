@@ -10,6 +10,8 @@ struct MHKPlayer {
     uint32_t *frameStarts; // index into script->commands of each frame's first command
     uint32_t frameCount;
     uint32_t tempo;
+    BOOL sequential;       // cel references name the library, not a cel: the n-th reference is cel n
+    uint32_t *celOrdinals; // per command, how many cel references come before it
 };
 
 static int16_t signedWord(const uint8_t *p) { return (int16_t)(p[0] << 8 | p[1]); }
@@ -35,25 +37,39 @@ MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID)
     MHKScript *script = data ? MHKScriptCreate(data, length) : NULL;
     if (!script)
         return NULL;
+    // Scripts of the 3D scene libraries name cel set 1 in every script and use
+    // 0x8001 for every cel; their cels are the 'tBMH' with the script's own id,
+    // taken in order. Those archives have no 'REGS' hot spots.
+    BOOL sequential = MHKArchiveResourceCount(archive, MHK_TYPE('R', 'E', 'G', 'S')) == 0
+        && MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), scriptID, NULL) != NULL;
+    uint16_t setID = sequential ? scriptID : script->celSet;
     size_t setLength;
-    const uint8_t *set = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), script->celSet, &setLength);
+    const uint8_t *set = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), setID, &setLength);
     if (!set || setLength < 8) {
         MHKScriptFree(script);
         return NULL;
     }
     MHKPlayer *p = calloc(1, sizeof(*p));
     p->script = script;
+    p->sequential = sequential;
     p->celCount = (size_t)(set[0] << 8 | set[1]);
     p->cels = calloc(p->celCount + 1, sizeof(CGImageRef));
     p->hotX = calloc(p->celCount + 1, sizeof(int16_t));
     p->hotY = calloc(p->celCount + 1, sizeof(int16_t));
     size_t paletteLength;
-    const uint8_t *paletteData = MHKArchiveResourceData(archive, MHK_TYPE('t', 'P', 'A', 'L'), script->celSet, &paletteLength);
+    const uint8_t *paletteData = MHKArchiveResourceData(archive, MHK_TYPE('t', 'P', 'A', 'L'), setID, &paletteLength);
     uint8_t palette[768];
     if (paletteData)
         MHKPaletteExpand(paletteData, paletteLength, palette);
     MHKImageCreateCels(set, setLength, paletteData ? palette : NULL, p->cels, p->celCount);
-    loadRegistration(archive, script->celSet, p);
+    loadRegistration(archive, setID, p);
+    p->celOrdinals = calloc(script->commandCount + 1, sizeof(uint32_t));
+    uint32_t ordinal = 0;
+    for (uint32_t i = 0; i < script->commandCount; i++) {
+        p->celOrdinals[i] = ordinal;
+        if (script->commands[i].op == MHKScriptCommandCels)
+            ordinal += script->commands[i].itemCount;
+    }
     p->frameStarts = calloc(script->commandCount + 1, sizeof(uint32_t));
     uint32_t start = 0;
     for (uint32_t i = 0; i < script->commandCount; i++) {
@@ -77,6 +93,7 @@ void MHKPlayerFree(MHKPlayer *p)
     free(p->hotX);
     free(p->hotY);
     free(p->frameStarts);
+    free(p->celOrdinals);
     MHKScriptFree(p->script);
     free(p);
 }
@@ -109,12 +126,13 @@ void MHKPlayerDrawFrame(const MHKPlayer *p, uint32_t index, CGContextRef context
             continue;
         for (uint32_t k = 0; k < command->itemCount; k++) {
             const MHKScriptCel *ref = &p->script->cels[command->firstItem + k];
-            if (ref->cel < 1 || ref->cel > p->celCount || !p->cels[ref->cel - 1])
+            uint32_t cel = p->sequential ? p->celOrdinals[c] + k + 1 : ref->cel;
+            if (cel < 1 || cel > p->celCount || !p->cels[cel - 1])
                 continue;
-            CGImageRef image = p->cels[ref->cel - 1];
+            CGImageRef image = p->cels[cel - 1];
             CGFloat w = (CGFloat)CGImageGetWidth(image), h = (CGFloat)CGImageGetHeight(image);
-            CGFloat left = ref->x - p->hotX[ref->cel - 1];
-            CGFloat top = ref->y - p->hotY[ref->cel - 1];
+            CGFloat left = ref->x - p->hotX[cel - 1];
+            CGFloat top = ref->y - p->hotY[cel - 1];
             CGContextDrawImage(context, CGRectMake(left, size.height - top - h, w, h), image);
         }
     }
