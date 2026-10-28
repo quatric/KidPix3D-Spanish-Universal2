@@ -51,6 +51,12 @@ int main(void)
     // Value 255 + 127 does not fit a byte and wraps, as in the engine (382 - 256 = 126); hue 0 + 60 = 60.
     r = 255; g = 0; b = 0; KPApplyEffect(KPEffectPointilize, 0, &r, &g, &b); { int16_t h, sat, v; KPRGBToHSV(r, g, b, &h, &sat, &v); CHECK(h >= 59 && h <= 61 && v == 126); }
     KPSetRandom(0);
+    // Colorize: brush hue and saturation with the pixel's value.
+    KPSetBrushColor(0, 0, 255);   // pure blue: hue 240, saturation 255
+    r = 100; g = 100; b = 100; KPApplyEffect(KPEffectColorize, 0, &r, &g, &b); CHECK(b == 100 && r == 0 && g == 0);
+    r = 200; g = 50; b = 20; { int16_t h, sat, v; KPRGBToHSV(r, g, b, &h, &sat, &v); KPApplyEffect(KPEffectColorize, 0, &r, &g, &b); CHECK(b == v && r == 0 && g == 0); }
+    KPSetBrushColor(128, 128, 128); // grey brush: saturation 0 turns the pixel grey
+    r = 200; g = 50; b = 20; KPApplyEffect(KPEffectColorize, 0, &r, &g, &b); CHECK(r == 200 && g == 200 && b == 200);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails;
 }

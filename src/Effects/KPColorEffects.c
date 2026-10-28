@@ -5,6 +5,10 @@ static double (*kpRandom)(void) = drand48;
 
 void KPSetRandom(double (*random01)(void)) { kpRandom = random01 ? random01 : drand48; }
 
+static uint8_t kpBrush[3] = {255, 0, 0};
+
+void KPSetBrushColor(uint8_t r, uint8_t g, uint8_t b) { kpBrush[0] = r; kpBrush[1] = g; kpBrush[2] = b; }
+
 // The engine's random number in lo...hi: round-half-up of lo + (hi - lo) * u.
 static int randomRange(int lo, int hi)
 {
@@ -120,6 +124,13 @@ void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8
             h = (int16_t)(h + 360);
         KPHSVToRGB(h, s, v, r, g, b);
         return;
+    case KPEffectColorize: {
+        // The colorize brush: hue and saturation of the brush colour, value of the pixel.
+        int16_t bh, bs, bv;
+        KPRGBToHSV(kpBrush[0], kpBrush[1], kpBrush[2], &bh, &bs, &bv);
+        KPHSVToRGB(bh, bs, v, r, g, b);
+        return;
+    }
     case KPEffectNuclear:
         h = (int16_t)(h + 180);
         break;

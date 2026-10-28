@@ -33,6 +33,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolFlip,
     KPToolFlipV,
     KPToolPointilize,
+    KPToolColorize,
 };
 
 @interface KPCanvasView : NSView

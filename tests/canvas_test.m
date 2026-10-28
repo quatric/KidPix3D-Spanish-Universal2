@@ -204,6 +204,17 @@ int main(void)
             NSColor *plain = [v paintColorAtPoint:NSMakePoint(115, 100)];
             CHECK([plain redComponent] > 0.95 && [plain greenComponent] < 0.05);
         }
+        // Colorize turns a grey stroke the brush colour while keeping its brightness.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 12; v.color = [NSColor colorWithDeviceWhite:0.6 alpha:1];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
+            v.tool = KPToolColorize; v.color = [NSColor blueColor]; v.brushSize = 8;
+            [v strokeFrom:NSMakePoint(70, 100) to:NSMakePoint(110, 100)];
+            NSColor *tinted = [v paintColorAtPoint:NSMakePoint(90, 100)], *grey = [v paintColorAtPoint:NSMakePoint(140, 100)];
+            CHECK([tinted blueComponent] > 0.5 && [tinted redComponent] < 0.1 && [tinted greenComponent] < 0.1);
+            CHECK(fabs([grey redComponent] - [grey blueComponent]) < 0.02);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

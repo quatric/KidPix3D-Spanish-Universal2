@@ -396,6 +396,12 @@
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolColorize) {
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        KPSetBrushColor((uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255));
+        [self strokeEffect:KPEffectColorize from:a to:b];
+        return;
+    }
     if (_tool == KPToolPointilize) {
         [self strokeEffect:KPEffectPointilize from:a to:b];
         return;

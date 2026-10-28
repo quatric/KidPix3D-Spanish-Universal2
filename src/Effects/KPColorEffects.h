@@ -23,6 +23,7 @@ typedef enum {
     KPEffectSepia,
     KPEffectLighten,
     KPEffectPointilize,
+    KPEffectColorize,
 } KPEffect;
 
 // Applies an effect to one pixel. alternate is the brush's second mode: posterize
@@ -30,6 +31,10 @@ typedef enum {
 // lighten darkens (adds 8 to each channel, or takes 8 away).
 // The random numbers (in [0, 1)) of the pointilize effect come from this function, drand48 by default.
 void KPSetRandom(double (*random01)(void));
+
+// The colour the colorize effect paints with (the brush colour): pixels keep their value but take
+// this colour's hue and saturation.
+void KPSetBrushColor(uint8_t r, uint8_t g, uint8_t b);
 
 void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8_t *b);
 
