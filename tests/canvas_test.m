@@ -1029,7 +1029,8 @@ int main(void)
                 sums[i] = 0;
                 for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) sums[i] += (long)([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] * 255);
             }
-            CHECK(sums[0] > 0 && sums[1] > sums[0] && sums[2] > 0);
+            // silent: tiny dots in a line; loud: the same dots scattered; no microphone: the section's pad
+            CHECK(sums[0] > 0 && sums[1] > 0 && sums[2] > sums[0]);
             // pitch: a loud voice at bin 2 turns blue (240) by 2 * 10 * 1256 / 100 = 251 degrees to green; no pitch leaves it blue
             CHECK(v.voiceFrequencyBias > 0);
             double greens[2];
@@ -1044,6 +1045,19 @@ int main(void)
                 for (int x = 40; x < 200; x++) for (int y = 90; y < 110; y++) greens[i] += [[v paintColorAtPoint:NSMakePoint(x, y)] greenComponent];
             }
             CHECK(greens[1] > greens[0] + 1);
+            // the pitch also widens the dots: half size up to (pitch term + 100) / 100
+            long dots[2];
+            int pbins[2] = {-1, 3};
+            for (int i = 0; i < 2; i++) {
+                [v clear];
+                v.voiceLevel = 1.0;
+                v.voicePitchBin = pbins[i];
+                srandom(7); srand48(7);
+                for (int x = 40; x < 200; x += 2) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 2, 100)];
+                dots[i] = 0;
+                for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) dots[i] += (long)([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] * 255);
+            }
+            CHECK(dots[1] > dots[0]);
             v.voicePitchBin = -1;
             v.voiceLevel = -1;
             v.voiceInputHandler = nil;

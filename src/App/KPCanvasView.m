@@ -97,6 +97,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     KPRealBrushSettings _custom;
     int _voiceAmplitudeBias;
     int _voiceFrequencyBias;
+    uint8_t _voiceDotPad[25 * 25];
     BOOL _customReady;
     int _customPadWidth, _customPadHeight;
     uint8_t *_customPads[3];      // working copies of the pad at the three size indexes (dry-out wears them down)
@@ -1035,12 +1036,48 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 - (int)voiceAmplitudeBias { return _voiceAmplitudeBias; }
 - (int)voiceFrequencyBias { return _voiceFrequencyBias; }
 
+// The engine's level (this + 0x5ac): the spectrum's peak times amplitudeBias / 100. The shell's loudness 0...1 stands for a peak of 100.
+- (double)voiceEngineLevel
+{
+    return _voiceLevel < 0 ? 0 : _voiceLevel * 100.0 * _voiceAmplitudeBias / 100.0;
+}
+
+// A voice stamp as the engine lays it (CustomVoiceBrush slot 19, FUN_00123c7c): not the pad but a PaintOval of the hue-turned colour,
+// its half size random up to (pitch term + 100) / 100 (at most 4 times the size index 1...3), the place scattered by the slot 65
+// jitter (FUN_0012d372: a radius random below min(level * size index, oscillation), a random direction) once the level is not 0.
+// Returns the oval as a pad in _voiceDotPad and its offset from the stroke point.
+- (void)voiceDotPad:(uint8_t **)pad width:(int *)width height:(int *)height offsetX:(int *)dx offsetY:(int *)dy
+{
+    int sizeIndex = KPPadSizeIndex(_brushSize) + 1;
+    double level = [self voiceEngineLevel];
+    if (level < 5) level = 0;
+    double pitch = (level > 0 && _voicePitchBin >= 0) ? _voicePitchBin * 10.0 * _voiceFrequencyBias / 100.0 : 0;
+    int range = MAX((int)((pitch + 100.0) / 100.0), 1);
+    int half = MIN((int)(random() % range) + 1, sizeIndex * 4);
+    int side = 2 * half + 1;
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++) {
+            double ox = (x - half) / (half + 0.5), oy = (y - half) / (half + 0.5);
+            _voiceDotPad[y * side + x] = (ox * ox + oy * oy <= 1) ? 255 : 0;
+        }
+    int radius = MIN((int)level * sizeIndex, _custom.oscillation);
+    *dx = *dy = 0;
+    if (level > 0 && radius > 0) {
+        int r = (int)(random() % radius);
+        double angle = (random() % 360) * 0.017453292;
+        *dx = (int)(cos(angle) * r);
+        *dy = (int)(sin(angle) * r);
+    }
+    *pad = _voiceDotPad;
+    *width = *height = side;
+}
+
 - (void)voiceTurnColor:(uint8_t *)rgb
 {
     // FUN_0012d79e: the level (peak magnitude times amplitudeBias) must reach 5 on the engine's scale and the shifted pitch exceed 10,
-    // else the colour stays; the shell's level is 0...1, so 5 on its scale is taken as 0.1
+    // else the colour stays
     if (_voiceAmplitudeBias <= 0 || _voiceFrequencyBias <= 0 || _voiceLevel < 0 || _voicePitchBin < 0) return;
-    if (_voiceLevel * _voiceAmplitudeBias / 100.0 < 0.1) return;
+    if ([self voiceEngineLevel] < 5) return;
     double shift = _voicePitchBin * 10.0 * _voiceFrequencyBias / 100.0;
     if (shift <= 10) return;
     NSColor *base = [NSColor colorWithDeviceRed:rgb[0] / 255.0 green:rgb[1] / 255.0 blue:rgb[2] / 255.0 alpha:1];
@@ -1338,27 +1375,30 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)engineBeforeStamp:(RRealBrushTool *)tool
 {
-    double size = _brushSize;
-    int oscillation = _custom.oscillation;
     if (_voiceAmplitudeBias > 0 && _voiceLevel >= 0) {
-        double level = MIN(MAX(_voiceLevel * _voiceAmplitudeBias / 100.0, 0), 1);
-        size = _brushSize * (0.4 + 1.2 * level);
-        oscillation = (int)lround(_custom.oscillation * level);
+        // a voice brush with a microphone: the engine's oval dot, without the pad's shadow, glint or spatter, nor a texture
+        uint8_t *dot;
+        [self voiceDotPad:&dot width:&tool->padWidth height:&tool->padHeight offsetX:&tool->offsetX offsetY:&tool->offsetY];
+        tool->pad = dot;
+        memset(&tool->settings, 0, sizeof tool->settings);
+        tool->settings.spacing = _custom.spacing;
+        tool->settings.textureBias = 1;
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        tool->rgb[0] = (uint8_t)lround([rgb redComponent] * 255);
+        tool->rgb[1] = (uint8_t)lround([rgb greenComponent] * 255);
+        tool->rgb[2] = (uint8_t)lround([rgb blueComponent] * 255);
+        [self voiceTurnColor:tool->rgb];
+        tool->texture = NULL;
+        return;
     }
-    int index = KPPadSizeIndex(size);
+    int oscillation = _custom.oscillation;
+    int index = KPPadSizeIndex(_brushSize);
     while (index > 0 && !_customPads[index]) index--;
     tool->pad = _customPads[index];
     tool->padWidth = _customPadSizes[index][0];
     tool->padHeight = _customPadSizes[index][1];
     tool->offsetX = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     tool->offsetY = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
-    {
-        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-        tool->rgb[0] = (uint8_t)lround([rgb redComponent] * 255);
-        tool->rgb[1] = (uint8_t)lround([rgb greenComponent] * 255);
-        tool->rgb[2] = (uint8_t)lround([rgb blueComponent] * 255);
-        [self voiceTurnColor:tool->rgb];
-    }
     tool->texture = _texture;
     tool->textureWidth = _textureWidth;
     tool->textureHeight = _textureHeight;
@@ -1418,24 +1458,29 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)customStampAtBitmapPoint:(CGPoint)center
 {
-    // a voice brush: the louder the voice the bigger the pad and the wilder its scatter (the engine's own mapping of level and
-    // frequency to size and oscillation was not read, this is the shell's)
-    double size = _brushSize;
-    int oscillation = _custom.oscillation;
-    if (_voiceAmplitudeBias > 0 && _voiceLevel >= 0) {
-        double level = MIN(MAX(_voiceLevel * _voiceAmplitudeBias / 100.0, 0), 1);
-        size = _brushSize * (0.4 + 1.2 * level);
-        oscillation = (int)lround(_custom.oscillation * level);
-    }
-    int index = KPPadSizeIndex(size);
-    while (index > 0 && !_customPads[index]) index--;
-    int pw = _customPadSizes[index][0], ph = _customPadSizes[index][1];
     long h = (long)_pixelSize.height;
-    int dx = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
-    int dy = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
-    [self voiceTurnColor:color];
+    if (_voiceAmplitudeBias > 0 && _voiceLevel >= 0) {
+        // a voice brush with a microphone lays the engine's oval dot (see voiceDotPad), not the section's pad
+        uint8_t *dot;
+        int pw, ph, dx, dy;
+        [self voiceDotPad:&dot width:&pw height:&ph offsetX:&dx offsetY:&dy];
+        [self voiceTurnColor:color];
+        KPRealBrushSettings plain;
+        memset(&plain, 0, sizeof plain);
+        plain.textureBias = 1;
+        unsigned dry = 0;
+        KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
+                         dot, pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &plain, color, drand48, &dry);
+        return;
+    }
+    int oscillation = _custom.oscillation;
+    int index = KPPadSizeIndex(_brushSize);
+    while (index > 0 && !_customPads[index]) index--;
+    int pw = _customPadSizes[index][0], ph = _customPadSizes[index][1];
+    int dx = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
+    int dy = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)
     KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
                      _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48, &_customDry);
