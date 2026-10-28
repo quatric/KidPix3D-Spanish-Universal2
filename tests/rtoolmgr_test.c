@@ -14,6 +14,62 @@ static void releaseTool(RToolMgr *m) { m->tool = 0; released++; }
 
 static RMessage msg(uint32_t code, const void *data) { RMessage r = {0}; r.code = code; r.data = data; return r; }
 
+
+// mouse handlers (slots 4, 5, 7, 9)
+static int begins, ends, sounds, stops, cancels, moves, updates, commits, captured, releasedCaptures, afterEnds, notifies, redraws, lastNotify;
+static bool wants(RTool *t) { (void)t; return true; }
+static int prepares;
+static void prepare(RTool *t) { (void)t; prepares++; }
+static void begin(RTool *t, int32_t p, void *port, const int32_t s5[5]) { (void)t; (void)p; (void)port; begins += s5[0] == 7; }
+static void startSound(RTool *t, int32_t p) { (void)t; (void)p; sounds++; }
+static bool endTool(RTool *t, int32_t p, void *port) { (void)t; (void)p; (void)port; ends++; return ends > 1; }
+static void stopSound(RTool *t, int32_t p) { (void)t; (void)p; stops++; }
+static void afterEnd(RTool *t) { (void)t; afterEnds++; }
+static void updateSound(RTool *t, int32_t p) { (void)t; (void)p; updates++; }
+static void moved(RTool *t, int32_t p, void *port) { (void)t; (void)p; (void)port; moves++; }
+static void cancel(RTool *t, int32_t p, void *port) { (void)t; (void)p; (void)port; cancels++; }
+static int32_t take(RToolMgr *m) { (void)m; captured++; return 99; }
+static void releaseCap(RToolMgr *m, int32_t c) { (void)m; releasedCaptures += c == 99; }
+static void commit(RToolMgr *m) { (void)m; commits++; }
+static void notify(RToolMgr *m, int32_t code) { (void)m; notifies++; lastNotify = code; }
+static void redraw(RToolMgr *m) { (void)m; redraws++; }
+static int32_t pt(int x, int y) { return (int32_t)((uint16_t)x | ((uint32_t)y << 16)); }
+
+static void mouseTests(void)
+{
+    RToolMgr m = {invalidate, refresh, releaseTool, 0};
+    RTool tool = {click, unclick, rect, 0, wants, prepare, begin, startSound, endTool, stopSound, afterEnd, updateSound, moved, cancel};
+    m.tool = &tool;
+    m.settings[0] = 7;
+    m.takeCapture = take; m.releaseCapture = releaseCap; m.commit = commit; m.notify = notify; m.refreshRect = redraw;
+    RToolMgr_SetArea(&m, 10, 20, 110, 220);
+    // not active: nothing
+    CHECK(RToolMgr_MouseDown(&m, pt(50, 50), 0) == 0 && begins == 0);
+    CHECK(RToolMgr_KeyDown(&m, pt(0, 0), 'a') == 1);
+    m.active = 1;
+    // a press outside the area refreshes and starts nothing, but still takes the capture
+    int r0 = refreshes;
+    CHECK(RToolMgr_MouseDown(&m, pt(5, 50), 0) == 1 && begins == 0 && refreshes == r0 + 1 && !RToolMgr_StrokeInProgress(&m));
+    // inside: the stroke starts, with the settings, the sound and the flag
+    CHECK(RToolMgr_MouseDown(&m, pt(50, 50), 1) == 1);
+    CHECK(begins == 1 && sounds == 1 && prepares == 1 && RToolMgr_StrokeInProgress(&m) && (m.flags & 1) && m.capture == 99);
+    // the right and bottom edges are outside
+    CHECK(m.area[2] == 110);
+    // dragging updates the sound and moves the tool
+    RToolMgr_MouseDragged(&m, pt(60, 60));
+    CHECK(updates == 1 && moves == 1);
+    // the first release does not end the stroke (the tool says no), the second does
+    CHECK(RToolMgr_MouseUp(&m, pt(60, 60)) == 1 && stops == 0 && RToolMgr_StrokeInProgress(&m) && afterEnds == 1 && lastNotify == 0x15ce);
+    CHECK(RToolMgr_MouseUp(&m, pt(60, 60)) == 1 && stops == 1 && commits == 1 && !RToolMgr_StrokeInProgress(&m) && releasedCaptures >= 1 && m.capture == 0);
+    CHECK(RToolMgr_MouseUp(&m, pt(60, 60)) == 0);                 // no stroke any more
+    // Escape cancels a stroke; other keys give 0
+    RToolMgr_MouseDown(&m, pt(50, 50), 0);
+    CHECK(RToolMgr_KeyDown(&m, pt(50, 50), 'x') == 0 && cancels == 0);
+    CHECK(RToolMgr_KeyDown(&m, pt(50, 50), 0x1b) == 1 && cancels == 1 && !RToolMgr_StrokeInProgress(&m));
+    m.tool = 0;
+    CHECK(RToolMgr_KeyDown(&m, pt(0, 0), 0x1b) == 0 && RToolMgr_MouseDown(&m, pt(50, 50), 0) == 0);
+}
+
 int main(void)
 {
     int16_t pageFlag = 0;
@@ -51,6 +107,7 @@ int main(void)
     CHECK(m.tool == 0 && released == 2);
     RToolMgr_HandleMessage(&m, &c);
     CHECK(clicks == 1);
+    mouseTests();
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
 }
