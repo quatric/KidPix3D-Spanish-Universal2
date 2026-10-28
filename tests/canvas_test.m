@@ -1038,6 +1038,39 @@ int main(void)
             CHECK(QDGetNextEvent(QDEveryEvent, &e) && e.what == QDKeyDown && (e.message & 0xff) == 'k' && (e.message >> 8) == 40 && e.modifiers == 0x100);
             CHECK(!QDGetNextEvent(QDEveryEvent, &e));
         }
+        // Text style: Command-B, -I, plus and minus change the selection (all the text when none), Command-A selects all.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"Hello"; v.tool = KPToolText;
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            void (^cmd)(NSString *) = ^(NSString *k) {
+                [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil characters:k charactersIgnoringModifiers:k isARepeat:NO keyCode:0]];
+            };
+            int (^ink)(void) = ^int { int n = 0; for (int x = 0; x < 300; x++) for (int y = 60; y < 140; y++) n += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3; return n; };
+            double size = v.editingSize;
+            int plain = ink();
+            CHECK(!v.editingBold && !v.editingItalic && size >= 24);
+            cmd(@"b");
+            CHECK(v.editingBold && !v.editingItalic && ink() > plain);
+            cmd(@"i");
+            CHECK(v.editingBold && v.editingItalic);
+            cmd(@"b"); cmd(@"i");
+            CHECK(!v.editingBold && !v.editingItalic);
+            int before = ink();
+            cmd(@"+");
+            CHECK(v.editingSize == size + 4 && ink() > before);
+            cmd(@"-"); cmd(@"-");
+            CHECK(v.editingSize == size - 4 && ink() < before);
+            cmd(@"+");
+            // Command-A selects all; an arrow collapses it to a caret, and a style key then acts on all the text again
+            cmd(@"a");
+            CHECK([v.editingText isEqualToString:@"Hello"]);
+            [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:[NSString stringWithFormat:@"%C", (unichar)NSLeftArrowFunctionKey] charactersIgnoringModifiers:@"" isARepeat:NO keyCode:0]];
+            [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:[NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey] charactersIgnoringModifiers:@"" isARepeat:NO keyCode:0]];
+            cmd(@"b");   // caret, so all the text again
+            CHECK(v.editingBold);
+            [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x1b" charactersIgnoringModifiers:@"\x1b" isARepeat:NO keyCode:0]];
+        }
         // Text: the whole string at the click.
         {
             [v clear];

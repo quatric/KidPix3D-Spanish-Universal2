@@ -112,6 +112,12 @@ typedef NS_ENUM(NSInteger, KPTool) {
 @property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
 // The text being edited by the Text tool (nil when none): the QDTextEdit record's string.
 @property (nonatomic, readonly) NSString *editingText;
+// The style of the character before the caret in that text (the first when the caret is at the start): Command-B and Command-I toggle
+// bold and italic, Command-plus and Command-minus step the size, Command-A selects all; each acts on the selection, or on all the text
+// when nothing is selected (runs of QDTextEdit, the shape of the original's tSTL data).
+@property (nonatomic, readonly) BOOL editingBold;
+@property (nonatomic, readonly) BOOL editingItalic;
+@property (nonatomic, readonly) double editingSize;
 @property (nonatomic, retain) NSColor *color;
 @property (nonatomic, assign) CGFloat brushSize;
 // ABC: the string whose letters are laid along the stroke, one per step, cycling (default "ABC"; the environment variable

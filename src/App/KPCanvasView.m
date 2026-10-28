@@ -207,6 +207,57 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     return NO;
 }
 
+- (int)styleRunBeforeCaret
+{
+    return _te ? QDTERunAt(_te, _te->selEnd > 0 ? _te->selEnd - 1 : 0) : 0;
+}
+
+- (BOOL)editingBold { return _te && strstr(_te->runFonts[[self styleRunBeforeCaret]][0] ? _te->runFonts[[self styleRunBeforeCaret]] : _te->baseFont, "Bold") != NULL; }
+- (BOOL)editingItalic
+{
+    if (!_te) return NO;
+    const char *f = _te->runFonts[[self styleRunBeforeCaret]][0] ? _te->runFonts[[self styleRunBeforeCaret]] : _te->baseFont;
+    return strstr(f, "Oblique") != NULL || strstr(f, "Italic") != NULL;
+}
+- (double)editingSize
+{
+    if (!_te) return 0;
+    double size = _te->runSizes[[self styleRunBeforeCaret]];
+    return size > 0 ? size : _te->baseSize;
+}
+
+// Applies a change to the style of the selection (all the text when nothing is selected), run by run: bold and italic are the
+// Helvetica variants Helvetica-Bold, -Oblique and -BoldOblique; the size steps by `sizeStep` points (never below 8).
+- (void)changeTextStyleBold:(int)bold italic:(int)italic sizeStep:(double)sizeStep
+{
+    if (!_te) return;
+    int from = _te->selStart, to = _te->selEnd;
+    if (from == to) { from = 0; to = _te->length; }
+    if (from >= to) return;
+    // collect the pieces first: setting a run's style splits the runs under the loop
+    int count = 0;
+    int starts[64], ends[64];
+    char fonts[64][64];
+    double sizes[64];
+    for (int run = QDTERunAt(_te, from); run < _te->runCount && _te->runStarts[run] < to && count < 64; run++) {
+        int a = MAX(from, _te->runStarts[run]);
+        int b = MIN(to, run + 1 < _te->runCount ? _te->runStarts[run + 1] : _te->length);
+        if (b <= a) continue;
+        const char *font = _te->runFonts[run][0] ? _te->runFonts[run] : _te->baseFont;
+        BOOL isBold = strstr(font, "Bold") != NULL, isItalic = strstr(font, "Oblique") != NULL || strstr(font, "Italic") != NULL;
+        if (bold) isBold = !isBold;
+        if (italic) isItalic = !isItalic;
+        snprintf(fonts[count], 64, "Helvetica%s%s%s", (isBold || isItalic) ? "-" : "", isBold ? "Bold" : "", isItalic ? "Oblique" : "");
+        double size = _te->runSizes[run] > 0 ? _te->runSizes[run] : _te->baseSize;
+        sizes[count] = MAX(size + sizeStep, 8);
+        starts[count] = a;
+        ends[count] = b;
+        count++;
+    }
+    for (int i = 0; i < count; i++) QDTESetRunStyle(_te, starts[i], ends[i], fonts[i], sizes[i]);
+    [self drawTextBuffer];
+}
+
 - (NSString *)editingText
 {
     if (!_te) return nil;
@@ -291,6 +342,14 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         return;
     }
     if (editingText && (k == '\r' || k == '\n' || k == 3)) { [self endTextEdit]; return; }
+    if (editingText && ([event modifierFlags] & NSEventModifierFlagCommand)) {
+        NSString *plain = [[event charactersIgnoringModifiers] lowercaseString];
+        if ([plain isEqualToString:@"b"]) { [self changeTextStyleBold:1 italic:0 sizeStep:0]; return; }
+        if ([plain isEqualToString:@"i"]) { [self changeTextStyleBold:0 italic:1 sizeStep:0]; return; }
+        if ([plain isEqualToString:@"+"] || [plain isEqualToString:@"="]) { [self changeTextStyleBold:0 italic:0 sizeStep:4]; return; }
+        if ([plain isEqualToString:@"-"]) { [self changeTextStyleBold:0 italic:0 sizeStep:-4]; return; }
+        if ([plain isEqualToString:@"a"]) { QDTESetSelect(_te, 0, _te->length); return; }
+    }
     if (editingText) {
         char control = 0;
         switch (k) {
