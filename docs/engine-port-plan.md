@@ -24,3 +24,5 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 `src/QuickDraw/QDText` adds TextFont, TextSize, StringWidth, FontAscent/Descent and DrawString over Core Text (MacRoman strings, pen at the baseline, clip and pen mode honoured, no antialiasing as in QuickDraw), tested in `tests/qdtext_test.c`. Still to do: PicHandles, the Control, Event and Window Manager layers.
 
 `src/QuickDraw/QDEvent` adds the Event Manager queue (post, get, avail, flush with stop mask, 64 entries), tested in `tests/qdevent_test.c`. Still to do: PicHandles, the Control and Window Manager layers, and feeding the queue from the shell.
+
+`src/QuickDraw/QDWindow` adds the Window Manager core (z-ordered list, show, hide, select, send behind, move, FindWindow hit parts with title bar and go-away box, per-window update regions that grow when a window above moves away), tested in `tests/qdwindow_test.c`. Still to do: PicHandles, the Control Manager, and feeding the event queue and windows from the shell.
