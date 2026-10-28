@@ -195,9 +195,15 @@ static NSImage *KPFirstLibraryImage(void)
         NSColor *c = [self.canvas paintColorAtPoint:NSMakePoint(100, 60)];
         printf("tool %ld %s: colour at stroke %.2f %.2f %.2f a=%.2f\n", (long)i, [[tools labelForSegment:i] UTF8String], c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent);
         // The eraser takes the stroke away again; every other tool leaves paint.
+        // The eraser takes the stroke away; the flips move it to the other side of the canvas; every other
+        // tool leaves paint where it was.
         if (i == KPToolEraser)
             EXPECT(c.alphaComponent == 0);
-        else
+        else if (i == KPToolFlip || i == KPToolFlipV) {
+            NSColor *mirrored = [self.canvas paintColorAtPoint:i == KPToolFlip ? NSMakePoint(self.canvas.bounds.size.width - 100, 60) : NSMakePoint(100, self.canvas.bounds.size.height - 60)];
+            EXPECT(c.alphaComponent == 0 || mirrored.alphaComponent > 0);
+            EXPECT(mirrored.alphaComponent > 0);
+        } else
             EXPECT(c.alphaComponent > 0);
     }
     for (NSString *title in @[@"Next stamp", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
