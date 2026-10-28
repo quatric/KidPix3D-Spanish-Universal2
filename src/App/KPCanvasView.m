@@ -193,6 +193,56 @@
     }
 }
 
+// Mosaic: every pixel under the brush takes the average of its 8x8 block, so the picture
+// turns into flat tiles. Blocks are aligned to the bitmap, not to the brush.
+- (void)applyMosaicAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius
+{
+    enum { Block = 8 };
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
+    for (long y = MAX(cy - r, 0); y <= MIN(cy + r, h - 1); y++) {
+        for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++) {
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r || _touched[y * w + x])
+                continue;
+            long bx = x / Block * Block, by = y / Block * Block;
+            unsigned long sum[4] = {0, 0, 0, 0}, n = 0;
+            for (long yy = by; yy < MIN(by + Block, h); yy++)
+                for (long xx = bx; xx < MIN(bx + Block, w); xx++, n++)
+                    for (int c = 0; c < 4; c++)
+                        sum[c] += _snapshot[(size_t)yy * rowBytes + (size_t)xx * 4 + c];
+            _touched[y * w + x] = 1;
+            uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+            for (int c = 0; c < 4; c++)
+                px[c] = (uint8_t)((sum[c] + n / 2) / n);
+        }
+    }
+}
+
+// Smear: pixels under the brush take the colour the pixel one segment behind had, which drags
+// the picture along the stroke.
+- (void)applySmearAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius offset:(CGPoint)offset
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
+    long ox = (long)offset.x, oy = -(long)offset.y;
+    size_t side = (size_t)(2 * r + 1);
+    uint8_t *copy = malloc(side * side * 4);
+    for (long y = cy - r; y <= cy + r; y++)
+        for (long x = cx - r; x <= cx + r; x++) {
+            long sx = MIN(MAX(x - ox, 0), w - 1), sy = MIN(MAX(y - oy, 0), h - 1);
+            memcpy(copy + ((size_t)(y - cy + r) * side + (size_t)(x - cx + r)) * 4, data + (size_t)sy * rowBytes + (size_t)sx * 4, 4);
+        }
+    for (long y = MAX(cy - r, 0); y <= MIN(cy + r, h - 1); y++)
+        for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++)
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r)
+                memcpy(data + (size_t)y * rowBytes + (size_t)x * 4, copy + ((size_t)(y - cy + r) * side + (size_t)(x - cx + r)) * 4, 4);
+    free(copy);
+}
+
 - (void)strokeEffect:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
 {
     [self bakeBackground];
@@ -220,6 +270,26 @@
         }
         return;
     }
+    if (_tool == KPToolMosaic) {
+        [self bakeBackground];
+        [self beginEffectStroke];
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 2)) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self applyMosaicAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
+        if (!_dragging)
+            [self endEffectStroke];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolSmear) {
+        [self bakeBackground];
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        if (dx != 0 || dy != 0)
+            [self applySmearAtBitmapPoint:b radius:_brushSize offset:CGPointMake(dx, dy)];
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolEmboss || _tool == KPToolEdge) {
         [self bakeBackground];
         [self beginEffectStroke];
@@ -232,7 +302,7 @@
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool >= KPToolGreyscale) {
+    if (_tool >= KPToolGreyscale && _tool <= KPToolNuclear) {
         // An effect only needs to touch a pixel once per stroke segment, but repeated passes are harmless for the greyscale tool.
         static const KPEffect effects[] = {KPEffectGreyscale, KPEffectSolarize, KPEffectPosterize, KPEffectHueShift, KPEffectNuclear};
         [self strokeEffect:effects[_tool - KPToolGreyscale] from:a to:b];

@@ -35,6 +35,33 @@ int main(void)
         CHECK(fabs([embossed redComponent] - 127.0 / 255) < 0.03);
         [v clear];
         CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
+        // Mosaic: a straight edge inside a block becomes a mix of the two colours.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 30; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(100, 100)];
+            v.color = [NSColor blueColor];
+            [v strokeFrom:NSMakePoint(101, 100) to:NSMakePoint(160, 100)];
+            v.tool = KPToolMosaic; v.brushSize = 10;
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            NSColor *mix = [v paintColorAtPoint:NSMakePoint(100, 100)];
+            CHECK([mix alphaComponent] > 0.9);
+            CHECK([mix redComponent] > 0.05 && [mix blueComponent] > 0.05 && [mix redComponent] < 0.95);
+            NSColor *far = [v paintColorAtPoint:NSMakePoint(60, 100)];
+            CHECK([far redComponent] > 0.95 && [far blueComponent] < 0.05);
+        }
+        // Smear: paint is dragged along the stroke into clear pixels.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 10; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);
+            v.tool = KPToolSmear; v.brushSize = 6;
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(112, 100)];
+            [v strokeFrom:NSMakePoint(112, 100) to:NSMakePoint(120, 100)];
+            NSColor *dragged = [v paintColorAtPoint:NSMakePoint(120, 100)];
+            CHECK([dragged alphaComponent] > 0.7 && [dragged redComponent] > 0.9);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

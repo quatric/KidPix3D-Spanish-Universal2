@@ -104,7 +104,7 @@ static NSImage *KPFirstLibraryImage(void)
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 70, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
-    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
     [tools setSelectedSegment:1];
     [tools setFrame:NSMakeRect(10, 38, 500, 24)];
     [content addSubview:tools];
