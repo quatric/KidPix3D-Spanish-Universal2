@@ -303,3 +303,19 @@ The brush's own parts that are not in the shell: nothing is missing from the thr
 
 `RPage` (vtable 0x34b7b8) and `RPageData` (0x34b7d0) have four slots each and every one is a constructor-side or teardown function: slots 0 and 1 are the two-step destructors, FUN_000b99d0 (RPage: releases its entry in a global list at 0x371824, then FUN_001871f4 and FUN_0014cdcf) and FUN_000b8330 / FUN_000b8bc8 (RPageData: releases the movie task (code 'tMOV'), the object at +0x290 (index 0xa4), the two layer objects at +0x70 and +0x74, the object at +0x2ac, the one at +4, and the sub-structures at +8, +0x14, +0x20, +0x2c, +0x294 with FUN_000bff7a, FUN_001ae77a and FUN_0000a68c). The page's real work (its bitmap, its objects, how a stroke reaches it) is in non-virtual member functions that a vtable does not list, so the vtable route stops being useful for the page classes. To go on, find their callers: the tool classes call the page through `RToolMgr`'s message codes (see RToolMgr.h), so tracing `tclk`, `tulk` and `tfst` from FUN_0013e5d8 into the page's functions is the next step, as is the `RCanvas` vtable (23 slots from FUN_00035be0, which has real event-handling code).
 
+## RCanvas (vtable 0x34... from FUN_00035be0, 23 slots)
+
+Read: the small slots are glue to the application singleton (PTR_DAT_003840cc, FUN_0000db5e) and the current page; slot 4 FUN_00034010 stores a value at +0x7c, slot 7 returns 0, slots 5 and 6 forward to FUN_0003ae8c, slot 3 FUN_00033ff0 calls slot 21 (+0x54) when its argument is 0, slots 12 and 13 add and remove the canvas in a global list at 0x3717f4. The slot that matters is **slot 14, FUN_0003af76 (1,540 lines): the canvas's menu command handler**, whose last part is a switch on the command id at message +0x20 that imports things into the picture through FUN_00039276 (generic file import: kind, file, type) and FUN_000aa668 (asks the user for the file; the number before the last four arguments is the kind):
+
+| command | what | kind | notes |
+| --- | --- | --- | --- |
+| 0x6f | a 3D toon (`t3DA`) | 6 | only when the current object is a 3D toon page object (FUN_0005922c with 't3DA'); then FUN_00039676 |
+| 0x70 | a picture | 8 | |
+| 0x71 | a movie (`tMOV`) | 7 | only on a movie page object; a file over 0x9000000 bytes (144 MiB) is refused with FileStrings "CantImportFile_TooBigResource" |
+| 0x73 | a sound or sticker kind | 5 | via FUN_00038072 |
+| 0x79 | from iTunes (the 'RMAP' record) | 7 | FileStrings "CantImportFromITunes_LibraryIsMissing", and "iTunesNotFound" offers to open com.apple.iTunes |
+| 0x7a | from iPhoto | 5, 6, 7 or 8 by what the iPhoto picker returns | "CantImportFromIPhoto_LibraryIsMissing" / "iPhotoNotFound" (com.apple.iPhoto) |
+| 0x86 | another kind | 9 | |
+
+The resource type codes the rest of the function tests for are `tBMP` (picture), `tMOV` (movie), `t3DA` (3D toon), `tSWF` and `tSWA` (Flash), `tWAV` (sound) and `tTXT` (text); `tclk` and `tulk` are the tool click and release messages the manager forwards, and 'hook', 'pach', 'crap' and 'caap' are private message codes. None of this is needed by the shell, which opens its libraries itself (`KP3D_LIBRARIES`) and has no import commands; it is the map for an import feature (Photos and Music import are what the Deluxe 3X port has).
+
