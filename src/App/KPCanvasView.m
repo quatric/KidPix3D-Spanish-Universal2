@@ -85,6 +85,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_spiralTimer;
     float _triSpinAngle;    // RTriSpin: the stamp turns by 6 degrees each time (a global in the engine)
     KPRealBrushSettings _custom;
+    int _voiceAmplitudeBias;
     BOOL _customReady;
     int _customPadWidth, _customPadHeight;
     uint8_t *_customPads[3];      // working copies of the pad at the three size indexes (dry-out wears them down)
@@ -133,6 +134,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     if (!self)
         return nil;
     _pixelSize = pixelSize;
+    _voiceLevel = -1;
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     _paint = CGBitmapContextCreate(NULL, (size_t)pixelSize.width, (size_t)pixelSize.height, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
@@ -814,6 +816,7 @@ static unsigned KPHash(unsigned x, unsigned y)
 - (BOOL)selectRealBrushSection:(NSString *)sectionName resourcesPath:(NSString *)path
 {
     _customReady = NO;
+    _voiceAmplitudeBias = 0;
     [_customSection release];
     _customSection = nil;
     NSString *cfg = [path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"];
@@ -825,6 +828,7 @@ static unsigned KPHash(unsigned x, unsigned y)
     BOOL ok = KPConfigHasSection(config, section) && KPPadsOpen([pads fileSystemRepresentation]) == 0;
     if (ok) {
         KPRealBrushSettingsFromConfig(config, section, &_custom);
+        _voiceAmplitudeBias = KPConfigGetInt(config, section, "amplitudeBias", 0);
         for (int i = 0; i < 3; i++) {
             free(_customPads[i]);
             _customPads[i] = NULL;
@@ -845,7 +849,16 @@ static unsigned KPHash(unsigned x, unsigned y)
         _customSection = [sectionName copy];
     }
     KPConfigFree(config);
+    if (_voiceInputHandler) _voiceInputHandler(_customReady && _voiceAmplitudeBias > 0 && _tool == KPToolCustomBrush);
     return _customReady;
+}
+
+- (int)voiceAmplitudeBias { return _voiceAmplitudeBias; }
+
+- (void)setTool:(KPTool)tool
+{
+    _tool = tool;
+    if (_voiceInputHandler) _voiceInputHandler(_voiceAmplitudeBias > 0 && tool == KPToolCustomBrush);
 }
 
 // One stamp of the custom brush: the pad is picked by size, shifted by a random amount up to `oscillation` pixels
@@ -875,12 +888,21 @@ static unsigned KPHash(unsigned x, unsigned y)
 
 - (void)customStampAtBitmapPoint:(CGPoint)center
 {
-    int index = KPPadSizeIndex(_brushSize);
+    // a voice brush: the louder the voice the bigger the pad and the wilder its scatter (the engine's own mapping of level and
+    // frequency to size and oscillation was not read, this is the shell's)
+    double size = _brushSize;
+    int oscillation = _custom.oscillation;
+    if (_voiceAmplitudeBias > 0 && _voiceLevel >= 0) {
+        double level = MIN(MAX(_voiceLevel * _voiceAmplitudeBias / 100.0, 0), 1);
+        size = _brushSize * (0.4 + 1.2 * level);
+        oscillation = (int)lround(_custom.oscillation * level);
+    }
+    int index = KPPadSizeIndex(size);
     while (index > 0 && !_customPads[index]) index--;
     int pw = _customPadSizes[index][0], ph = _customPadSizes[index][1];
     long h = (long)_pixelSize.height;
-    int dx = _custom.oscillation ? KPRandomRange(-_custom.oscillation, _custom.oscillation) : 0;
-    int dy = _custom.oscillation ? KPRandomRange(-_custom.oscillation, _custom.oscillation) : 0;
+    int dx = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
+    int dy = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
     KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)

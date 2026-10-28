@@ -18,6 +18,68 @@
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
 _Static_assert(KPToolDrippy == 75 && KPToolDrippy + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
 
+// The voice brushes' microphone: an input tap that turns the loudness (RMS, mapped from -50...-10 dB to 0...1, with a slow
+// fall) into canvas.voiceLevel. It runs only while a voice brush is the tool in hand; without permission or a microphone
+// the level stays negative and the brushes paint with their fixed settings.
+static AVAudioEngine *KPVoiceEngine;
+static KPCanvasView *KPVoiceCanvas;
+
+static void KPVoiceStop(void)
+{
+    if (KPVoiceEngine) {
+        [[KPVoiceEngine inputNode] removeTapOnBus:0];
+        [KPVoiceEngine stop];
+        [KPVoiceEngine release];
+        KPVoiceEngine = nil;
+    }
+    [KPVoiceCanvas setVoiceLevel:-1];
+}
+
+static void KPVoiceRun(void)
+{
+    if (KPVoiceEngine || !KPVoiceCanvas) return;
+    AVAudioEngine *engine = [[AVAudioEngine alloc] init];
+    AVAudioFormat *format = [[engine inputNode] outputFormatForBus:0];
+    if (format.sampleRate <= 0 || format.channelCount == 0) { [engine release]; return; }
+    __block double level = 0;
+    [[engine inputNode] installTapOnBus:0 bufferSize:2048 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
+        (void)when;
+        const float *samples = buffer.floatChannelData ? buffer.floatChannelData[0] : NULL;
+        if (!samples || !buffer.frameLength) return;
+        double sum = 0;
+        for (AVAudioFrameCount i = 0; i < buffer.frameLength; i++) sum += samples[i] * samples[i];
+        double db = 20 * log10(sqrt(sum / buffer.frameLength) + 1e-9);
+        double now = MIN(MAX((db + 50) / 40, 0), 1);
+        level = now > level ? now : level * 0.85;
+        double shown = level;
+        dispatch_async(dispatch_get_main_queue(), ^{ if (KPVoiceEngine) [KPVoiceCanvas setVoiceLevel:shown]; });
+    }];
+    NSError *error = nil;
+    if (![engine startAndReturnError:&error]) {
+        [[engine inputNode] removeTapOnBus:0];
+        [engine release];
+        return;
+    }
+    KPVoiceEngine = engine;
+}
+
+static void KPVoiceWanted(BOOL wanted)
+{
+    if (!wanted) { KPVoiceStop(); return; }
+    switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
+    case AVAuthorizationStatusAuthorized: KPVoiceRun(); break;
+    case AVAuthorizationStatusNotDetermined:
+        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                // still wanted: a voice brush is still the tool in hand
+                if (granted && [KPVoiceCanvas voiceAmplitudeBias] > 0 && [KPVoiceCanvas tool] == KPToolCustomBrush) KPVoiceRun();
+            });
+        }];
+        break;
+    default: break;
+    }
+}
+
 @interface KPAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
@@ -126,6 +188,8 @@ static NSImage *KPFirstLibraryImage(void)
     [self.window setTitle:@"Kid Pix 3D"];
     NSView *content = [self.window contentView];
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 100, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
+    KPVoiceCanvas = self.canvas;
+    [self.canvas setVoiceInputHandler:^(BOOL wanted) { KPVoiceWanted(wanted); }];
     if (getenv("KP3D_ABC_TEXT")) self.canvas.abcText = [NSString stringWithUTF8String:getenv("KP3D_ABC_TEXT")];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];

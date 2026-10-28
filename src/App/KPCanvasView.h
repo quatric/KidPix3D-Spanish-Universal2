@@ -96,6 +96,12 @@ typedef NS_ENUM(NSInteger, KPTool) {
 
 @interface KPCanvasView : NSView
 @property (nonatomic, assign) KPTool tool;
+// The voice brushes (CustomVoiceBrushN) follow the microphone: voiceLevel is the loudness 0...1 (negative while there is no
+// microphone, and the brush then paints with the section's fixed settings); the section's amplitudeBias (percent) scales it.
+// voiceInputHandler is told whether the microphone is wanted (a voice brush is the tool in hand).
+@property (nonatomic, assign) double voiceLevel;
+@property (nonatomic, readonly) int voiceAmplitudeBias;
+@property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
 @property (nonatomic, retain) NSColor *color;
 @property (nonatomic, assign) CGFloat brushSize;
 // ABC: the string whose letters are laid along the stroke, one per step, cycling (default "ABC"; the environment variable

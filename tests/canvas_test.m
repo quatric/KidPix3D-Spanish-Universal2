@@ -758,6 +758,37 @@ int main(void)
                 CHECK(inked > 20);
             }
         }
+        // Voice brushes follow the microphone level: the louder, the bigger the pad; no microphone (negative level) paints with the
+        // section's fixed settings; the microphone is asked for only while a voice brush is the tool in hand.
+        if (getenv("KP3D_RESOURCES")) {
+            NSString *res = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
+            __block int wanted = -1;
+            v.voiceInputHandler = ^(BOOL w) { wanted = w; };
+            CHECK([v selectRealBrushSection:@"CustomBrush1" resourcesPath:res]);
+            CHECK(v.voiceAmplitudeBias == 0);
+            CHECK(wanted == 0);
+            CHECK([v selectRealBrushSection:@"CustomVoiceBrush1" resourcesPath:res]);
+            CHECK(v.voiceAmplitudeBias > 0);
+            v.tool = KPToolCustomBrush;
+            CHECK(wanted == 1);
+            v.tool = KPToolPencil;
+            CHECK(wanted == 0);
+            v.tool = KPToolCustomBrush;
+            v.brushSize = 20;
+            long sums[3];
+            double levels[3] = {0.0, 1.0, -1.0};
+            for (int i = 0; i < 3; i++) {
+                [v clear];
+                v.color = [NSColor blueColor];
+                v.voiceLevel = levels[i];
+                for (int x = 40; x < 200; x += 2) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 2, 100)];
+                sums[i] = 0;
+                for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) sums[i] += (long)([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] * 255);
+            }
+            CHECK(sums[0] > 0 && sums[1] > sums[0] && sums[2] > 0);
+            v.voiceLevel = -1;
+            v.voiceInputHandler = nil;
+        }
         // Touchless: the brush keeps painting by itself after the click.
         if (getenv("KP3D_RESOURCES")) {
             [v clear];

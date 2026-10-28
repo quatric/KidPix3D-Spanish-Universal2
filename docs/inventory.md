@@ -272,3 +272,8 @@ The `[Drippy]` section is just `brushID = 1013` (the spacing, shadow and glint l
 ### Transitions: all sixteen (shell versions)
 
 The shell now has all sixteen of the tool table's transitions behind one "Transition" button, which steps through them and names the next one: Fade, WipeRight, ClockFace, IrisHeart, IrisStar, Windmill, SquareSpiral, Waterfall, Vanish, MarchingAnts, Firecracker, PageTear, Engulf, Implode, Explode, Kaleidoscope (`KPTransition`, `setTransitionProgress:kind:`). They are drawn from what the names say, not from the engine's code, which was not found. `tests/canvas_test.m` checks each is the whole picture at 0, partly gone halfway and empty at 1.
+
+### Voice brushes follow the microphone (shell version)
+
+`CustomVoiceBrush1` to `10` now take the microphone's loudness. `main.m` runs an `AVAudioEngine` input tap only while a voice brush is the tool in hand (the canvas tells it through `voiceInputHandler`), maps the RMS level from -50...-10 dB to 0...1 with a slow fall and sets `canvas.voiceLevel`; the section's `amplitudeBias` (percent) scales it. The shell's mapping: the pad is 0.4 to 1.6 times the brush size and the section's `oscillation` is multiplied by the level. The engine's own mapping, and the use of `frequencyBias` (pitch), were not read and are not done. Without permission or a microphone the level stays negative and the brushes paint with their fixed settings as before. The bundle's `Info.plist` gets `NSMicrophoneUsageDescription` from `tools/mkbundle.sh`.
+
