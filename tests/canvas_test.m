@@ -286,7 +286,7 @@ int main(void)
             int painted = 0, gaps = 0, far = 0;
             for (int dx = -12; dx <= 12; dx++)
                 for (int dy = -12; dy <= 12; dy++) {
-                    BOOL inked = [[v paintColorAtPoint:NSMakePoint(100 + dx * 0.5, 100 + dy * 0.5)] alphaComponent] > 0.9;
+                    BOOL inked = [[v paintColorAtPoint:NSMakePoint(100 + dx * 0.5, 100 + dy * 0.5)] alphaComponent] > (getenv("KP3D_ENGINE") ? 0.5 : 0.9);   // the engine stamps once for a click, the shell twice
                     double d = hypot(dx * 0.5, dy * 0.5);
                     if (d < 4) { painted += inked; gaps += !inked; }
                     if (d > 6.5 && inked) far++;

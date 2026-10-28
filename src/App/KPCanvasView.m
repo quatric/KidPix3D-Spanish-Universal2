@@ -11,6 +11,7 @@
 #include "../Effects/KPRainbow.h"
 #include "../MHK/MHK.h"
 #include "../Engine/RParticleSystem.h"
+#include "../Engine/KPEnginePage.h"
 #import "../MHK/MHKImage.h"
 
 // The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
@@ -119,6 +120,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    KPEnginePage _enginePage;   // KP3D_ENGINE=1: plain real brushes run on the reconstructed engine path (see engineStrokeFromBitmapPoint:)
+    BOOL _engineStroke;
+    int _engineX, _engineY;
     CGImageRef _patternTile;   // the Pattern tool's tile (RPatternFill), NULL for the shell's stripes
     KPGradient _gradient;   // the picked gradient of the Gradient tool, when _gradientReady
     BOOL _gradientReady;
@@ -167,6 +171,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 - (void)dealloc
 {
     [self endEffectStroke];
+    [self endEngineStroke];
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
@@ -1003,6 +1008,43 @@ static unsigned KPHash(unsigned x, unsigned y)
                      _blurPads[index], pw, ph, (int)center.x - pw / 2, (int)(h - 1 - center.y) - ph / 2);
 }
 
+// KP3D_ENGINE=1: a plain real brush (no texture, oscillation or voice sizing: the engine tool does not carry them yet) is drawn by the
+// reconstructed engine: the page turns the host's press, drags and release into the tool manager's messages and the real brush tool
+// (src/Engine) stamps the pads. A stroke goes on while each segment starts where the last one ended; otherwise a new one starts.
+- (BOOL)engineCanDrawBrush
+{
+    return getenv("KP3D_ENGINE") && !_texture && _custom.oscillation == 0 && !(_voiceAmplitudeBias > 0 && _voiceLevel >= 0);
+}
+
+- (void)endEngineStroke
+{
+    if (!_engineStroke) return;
+    KPEnginePageMouseUp(&_enginePage, _engineX, _engineY);
+    KPEnginePageFree(&_enginePage);
+    _engineStroke = NO;
+}
+
+- (void)engineStrokeFromBitmapPoint:(CGPoint)a to:(CGPoint)b
+{
+    long h = (long)_pixelSize.height;
+    int ax = (int)a.x, ay = (int)(h - 1 - (long)a.y), bx = (int)b.x, by = (int)(h - 1 - (long)b.y);
+    // a click (a segment of no length) is a press of its own, as repeated clicks at one place pile up
+    if (_engineStroke && (_engineX != ax || _engineY != ay || (ax == bx && ay == by))) [self endEngineStroke];
+    if (!_engineStroke) {
+        int index = KPPadSizeIndex(_brushSize);
+        while (index > 0 && !_customPads[index]) index--;
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+        KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetRealBrush(&_enginePage, _customOriginal[index], _customPadSizes[index][0], _customPadSizes[index][1], &_custom, color, drand48);
+        KPEnginePageMouseDown(&_enginePage, ax, ay);
+        _engineStroke = YES;
+    }
+    if (bx != ax || by != ay) KPEnginePageMouseDragged(&_enginePage, bx, by);
+    _engineX = bx;
+    _engineY = by;
+}
+
 - (void)customStampAtBitmapPoint:(CGPoint)center
 {
     // a voice brush: the louder the voice the bigger the pad and the wilder its scatter (the engine's own mapping of level and
@@ -1217,6 +1259,11 @@ static unsigned KPHash(unsigned x, unsigned y)
     if (KPIsRealBrushTool(_tool) || realBristle) {
         if (!_customReady)
             return;
+        if ([self engineCanDrawBrush]) {
+            [self engineStrokeFromBitmapPoint:a to:b];
+            [self setNeedsDisplay:YES];
+            return;
+        }
         // Pads are laid down `spacing` pad-widths apart along the stroke (0: at every step, a constant spray).
         CGFloat dx = b.x - a.x, dy = b.y - a.y, length = sqrt(dx * dx + dy * dy);
         CGFloat step = _custom.spacing > 0 ? _custom.spacing : 1;
@@ -2256,6 +2303,7 @@ static unsigned KPHash(unsigned x, unsigned y)
         return;
     }
     _dragging = NO;
+    [self endEngineStroke];
     if (_tool == KPToolPoly || _tool == KPToolCutFree) [self finishPoly];
     [self endEffectStroke];
 }
