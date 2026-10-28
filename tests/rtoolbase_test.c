@@ -182,6 +182,108 @@ static void regionTests(void)
     QDDisposeRgn(src2);
 }
 
+typedef struct { int playing, plays, stops; } Snd;
+static Snd snd[14];
+static int enabled;
+static uint32_t clockNow;
+static bool sPlaying(void *s) { return ((Snd *)s)->playing; }
+static void sPlay(void *s) { ((Snd *)s)->playing = 1; ((Snd *)s)->plays++; }
+static void sStop(void *s) { ((Snd *)s)->playing = 0; ((Snd *)s)->stops++; }
+static bool sEnabled(RToolBase *t) { (void)t; return enabled; }
+static uint32_t sNow(void) { return clockNow; }
+static int32_t pt(int x, int y) { return (int32_t)((uint16_t)(int16_t)x | ((uint32_t)(uint16_t)(int16_t)y << 16)); }
+
+static void soundDriverTests(void)
+{
+    RToolBase t;
+    enum { kStart, kStop, kLoop, kSpecial, kN, kE, kS, kW };
+    memset(snd, 0, sizeof snd);
+    RToolBaseInit(&t);
+    ops = kRToolBaseOps;
+    ops.soundPlaying = sPlaying; ops.soundPlay = sPlay; ops.soundStop = sStop; ops.soundsEnabled = sEnabled; ops.now = sNow;
+    t.ops = &ops;
+    for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
+    enabled = 1; clockNow = 1000;
+    RToolBaseResetSoundClock();
+
+    // not continuous: the loop starts when the point moves, once
+    t.lastX = 0; t.lastY = 0;
+    RToolBaseUpdateSounds(&t, pt(5, 0));
+    CHECK(snd[kLoop].plays == 1 && snd[kLoop].playing && t.soundStopped == 0);
+    CHECK(t.moveDx == 5 && t.moveDy == 0);
+    RToolBaseUpdateSounds(&t, pt(9, 0));
+    CHECK(snd[kLoop].plays == 1);                          // already playing: not started again
+    // east: dx > 0 and the larger step plays the east sound once, and notes it
+    CHECK(snd[kE].plays == 1 && t.dirX == 5);
+    // standing still for 50 ticks or less does not stop the loop; more does
+    t.lastX = 9; t.lastY = 0;
+    clockNow = 1040;
+    RToolBaseUpdateSounds(&t, pt(9, 0));
+    CHECK(snd[kLoop].playing && !t.soundStopped);
+    clockNow = 1100;
+    RToolBaseUpdateSounds(&t, pt(9, 0));
+    CHECK(!snd[kLoop].playing && t.soundStopped == 1 && snd[kLoop].stops == 1);
+    RToolBaseUpdateSounds(&t, pt(9, 0));
+    CHECK(snd[kLoop].stops == 1);                          // stopped already
+    // moving again starts it again and clears the flag
+    RToolBaseUpdateSounds(&t, pt(12, 0));
+    CHECK(snd[kLoop].plays == 2 && snd[kLoop].playing && t.soundStopped == 0);
+    // west replaces east
+    t.lastX = 12;
+    RToolBaseUpdateSounds(&t, pt(2, 5));
+    CHECK(snd[kW].plays == 1 && t.dirX == 7 && snd[kE].stops == 1 && !snd[kE].playing);
+    // vertical: the larger step is dy
+    t.lastX = 2; t.lastY = 5;
+    RToolBaseUpdateSounds(&t, pt(3, 30));
+    CHECK(snd[kN].plays == 1 && t.dirY == 4 && snd[kW].stops == 1);
+    t.lastX = 3; t.lastY = 30;
+    RToolBaseUpdateSounds(&t, pt(3, 20));
+    CHECK(snd[kS].plays == 1 && t.dirY == 6 && snd[kN].stops == 1);
+    RToolBaseUpdateSounds(&t, pt(3, 10));
+    CHECK(snd[kS].plays == 1);                            // the same direction is not started again
+    // a stop sound that is playing is stopped
+    snd[kStop].playing = 1;
+    RToolBaseUpdateSounds(&t, pt(3, 10));
+    CHECK(!snd[kStop].playing && snd[kStop].stops == 1);
+
+    // a start sound still playing ends the call before the step is worked out
+    snd[kStart].playing = 1;
+    t.moveDx = 77;
+    RToolBaseUpdateSounds(&t, pt(100, 100));
+    CHECK(t.moveDx == 77);
+    snd[kStart].playing = 0;
+
+    // continuous: the loop plays whether or not the point moves
+    memset(snd, 0, sizeof snd);
+    RToolBaseInit(&t); t.ops = &ops;
+    for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
+    t.continuous = 1;
+    RToolBaseUpdateSounds(&t, pt(0, 0));
+    CHECK(snd[kLoop].plays == 1);
+    RToolBaseUpdateSounds(&t, pt(0, 0));
+    CHECK(snd[kLoop].plays == 1);
+    clockNow += 1000;
+    RToolBaseUpdateSounds(&t, pt(0, 0));
+    CHECK(snd[kLoop].playing && snd[kLoop].stops == 0);    // never stopped for stillness
+
+    // sounds switched off: nothing plays and no direction is noted
+    memset(snd, 0, sizeof snd);
+    RToolBaseInit(&t); t.ops = &ops;
+    for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
+    enabled = 0;
+    RToolBaseUpdateSounds(&t, pt(20, 0));
+    CHECK(snd[kLoop].plays == 0 && snd[kE].plays == 0 && t.dirX == 0 && t.moveDx == 20);
+    enabled = 1;
+
+    // no loop sound: only the step and the direction sounds
+    memset(snd, 0, sizeof snd);
+    RToolBaseInit(&t); t.ops = &ops;
+    for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
+    t.sound[kLoop] = NULL;
+    RToolBaseUpdateSounds(&t, pt(0, -15));
+    CHECK(t.moveDy == -15 && snd[kS].plays == 1 && t.dirY == 6);
+}
+
 int main(void)
 {
     RToolBase t;
@@ -277,6 +379,7 @@ int main(void)
     CHECK(wide[0] == 0 && wide[1] == 0 && wide[2] == 100 && wide[3] == 100);
 
     soundTests();
+    soundDriverTests();
     regionTests();
     moveTests();
     realFileTests();

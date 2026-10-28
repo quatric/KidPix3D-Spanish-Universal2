@@ -30,6 +30,13 @@ typedef struct {
     void (*prepare)(RToolBase *self);
     // slots 25 and 1 as slot 5 calls them for the tool's own id: the sound settings and the movement limit
     void (*loadSettings)(RToolBase *self, int32_t toolId);
+    // the sound objects: vtable +0x14 plays one (argument 0), +0x18 stops it, +0xc is its playing flag
+    bool (*soundPlaying)(void *sound);
+    void (*soundPlay)(void *sound);
+    void (*soundStop)(void *sound);
+    // the application's sound switch (FUN_0000dee2's object, +4) and its tick clock (FUN_0023e2ac)
+    bool (*soundsEnabled)(RToolBase *self);
+    uint32_t (*now)(void);
     // FUN_00101d4c: makes the sound object for a sound id (0x44 bytes in the original), then slot 2 of it runs
     void *(*newSound)(RToolBase *self, int16_t id);
     // FUN_00228a8a / FUN_002283c9 / FUN_0022813b: the clip save and restore a stroke wraps itself in (a region swap)
@@ -62,7 +69,9 @@ struct RToolBase {
     int16_t soundId[14];       // +0x86...: startSoundID, stopSoundID, loopSoundID, specialFxID, directionNorth/East/South/West,
                                // fastSound, cruiseSound, slowSound, bigSound, mediumSound, smallSound
     void *sound[14];           // +0xa4...: the sound objects made for the nonzero ids
-    int32_t cleared[4];        // +0xdc...+0xe8
+    int16_t soundStopped;      // +0x84: the loop sound was stopped for lack of movement (slot 24)
+    int32_t moveDx, moveDy;    // +0xdc, +0xe0: the last step (slot 24; slot 8 clears them)
+    int32_t dirX, dirY;        // +0xe4, +0xe8: the direction sound playing: 5 east or 7 west, 4 north or 6 south (0 none)
 };
 
 // The base class's slots, for a subclass to start from and override.
@@ -101,6 +110,17 @@ int RToolBaseInitialize(RToolBase *tool, int32_t owner, const QDRegion *region);
 
 // slot 6 (FUN_0013bade): makes a region of the rectangle, runs slot 5 with it, disposes it
 int RToolBaseInitializeRect(RToolBase *tool, int32_t owner, const QDRect *rect);
+
+// slot 24 (FUN_0013bdc8): the sounds that go with a moving point. sound[1] (stop) is stopped if playing. Without a loop sound
+// (sound[2]) only the step is worked out. A start sound (sound[0]) still playing ends the call there. A `continuous` tool
+// starts its loop sound when it is not playing; otherwise the loop starts when the point moves and stops when it has stood
+// still for more than 50 ticks (soundStopped says so). The step (+0xdc, +0xe0) then decides the direction sound: the larger
+// axis wins, dx > 0 plays sound[5] (east), dx < 0 sound[7] (west), dy > 0 sound[4] (north), dy < 0 sound[6] (south), each
+// only when it is not already the one playing (dirX, dirY) and after stopping the other three. Two function-local statics of
+// the original, the tick of the last start of the loop sound and of the last call, are shared by every tool.
+void RToolBaseUpdateSounds(RToolBase *tool, int32_t packedPoint);
+// forgets the two statics (for tests): the next RToolBaseUpdateSounds starts them again
+void RToolBaseResetSoundClock(void);
 
 // slot 12 (FUN_0013cb4a): a packed point arrived; when it differs from the last one it goes to slot 9 and becomes the last
 void RToolBaseMoveTo(RToolBase *tool, int32_t packedPoint, void *arg);
