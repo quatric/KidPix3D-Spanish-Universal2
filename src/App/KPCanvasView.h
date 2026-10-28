@@ -48,6 +48,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolWavelet,
     KPToolBurlap,
     KPToolBubbles,
+    KPToolSpiral,
 };
 
 @interface KPCanvasView : NSView
@@ -63,6 +64,9 @@ typedef NS_ENUM(NSInteger, KPTool) {
 - (void)clear;
 // Draws a stroke segment from one point to the next, in view coordinates.
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
+// Spiral: begin at a point (view coordinates), then every spiralStep draws the next segment of the spiral.
+- (void)beginSpiralAt:(NSPoint)point;
+- (void)spiralStep;
 // The RGBA value of the paint at a view point (alpha 0 where nothing is painted).
 - (NSColor *)paintColorAtPoint:(NSPoint)point;
 @end

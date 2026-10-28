@@ -24,6 +24,12 @@ static BOOL KPIsWarpTool(KPTool tool)
     CGImageRef _stamp;
     NSPoint _lineStart;
     int _effectAlternate;
+    // Spiral (RSpiral, FUN_001391e8 / FUN_0013996e): the pen circles the click point on a growing radius.
+    float _spiralAngle, _spiralRadius;
+    CGPoint _spiralCentre, _spiralPen;
+    int _spiralColor;
+    uint8_t _spiralPalette[2][16][3];
+    NSTimer *_spiralTimer;
 }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
@@ -452,6 +458,43 @@ static BOOL KPIsWarpTool(KPTool tool)
     }
 }
 
+- (void)beginSpiralAt:(NSPoint)point
+{
+    CGPoint b = [self bitmapPoint:point];
+    _spiralAngle = 0; _spiralRadius = 1.5f;
+    _spiralCentre = b; _spiralPen = b; _spiralColor = 0;
+    for (int p = 0; p < 2; p++)
+        for (int i = 0; i < 16; i++)
+            for (int c = 0; c < 3; c++) _spiralPalette[p][i][c] = (uint8_t)KPRandomRange(0, 255);
+}
+
+// One step of the spiral, from the pen position to the next point (see the comment on _spiralAngle).
+- (void)spiralStep
+{
+    NSEventModifierFlags flags = [NSEvent modifierFlags];
+    BOOL control = flags & NSEventModifierFlagControl, shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption;
+    int palette = (!control && shift) ? 1 : 0;
+    float growth = control ? 0.2f : shift ? 0.075f : 0.08f;
+    if (!option)
+        _spiralColor = (_spiralColor + 1) % 16;
+    CGPoint next = CGPointMake(_spiralCentre.x + cosf(_spiralAngle) * _spiralRadius, _spiralCentre.y + sinf(_spiralAngle) * _spiralRadius);
+    const uint8_t *rgb = _spiralPalette[palette][_spiralColor];
+    CGContextSaveGState(_paint);
+    CGContextSetLineWidth(_paint, MAX(_brushSize / 3, 1));
+    CGContextSetLineJoin(_paint, kCGLineJoinRound);
+    CGContextSetLineCap(_paint, kCGLineCapRound);
+    CGContextSetRGBStrokeColor(_paint, rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, 1);
+    CGContextBeginPath(_paint);
+    CGContextMoveToPoint(_paint, _spiralPen.x, _spiralPen.y);
+    CGContextAddLineToPoint(_paint, next.x, next.y);
+    CGContextStrokePath(_paint);
+    CGContextRestoreGState(_paint);
+    _spiralAngle = _spiralAngle >= 6.2831855f ? 0 : _spiralAngle + 0.19634955f;
+    _spiralRadius += growth;
+    _spiralPen = next;
+    [self setNeedsDisplay:YES];
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
@@ -747,13 +790,19 @@ static BOOL KPIsWarpTool(KPTool tool)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
+    if (_tool == KPToolSpiral) {
+        [self beginSpiralAt:_last];
+        [_spiralTimer invalidate];
+        _spiralTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(spiralStep) userInfo:nil repeats:YES];
+        return;
+    }
     if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle && _tool != KPToolGradient && _tool != KPToolPattern)
         [self strokeFrom:_last to:_last];
 }
 
 - (void)mouseDragged:(NSEvent *)event
 {
-    if (!_dragging)
+    if (!_dragging || _tool == KPToolSpiral)
         return;
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
     if (_tool == KPToolStamp) {
@@ -772,6 +821,8 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 - (void)mouseUp:(NSEvent *)event
 {
+    [_spiralTimer invalidate];
+    _spiralTimer = nil;
     if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient || _tool == KPToolPattern) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];

@@ -132,3 +132,6 @@ The shell's Pattern fills the dragged box with diagonal stripes in the brush col
 
 ## Bubbles
 `RBubbles` slot 53 (`FUN_000158fc`) uses the warp driver with the mapping `FUN_00015b9a` (`KPWarpBubbles`): only y moves, by 4 n sin(y / n) cos(x / n); in the alternate mode p = 4 n and the shift is 4 p sin(y / p) cos(x / p). The shell uses n = 6 (the engine keeps n at `this + 0x1c8`).
+
+## Spiral
+`RSpiral` (`FUN_001391e8` start, `FUN_0013996e` per step, `FUN_00139284` polar offset, `FUN_001393a9` the CoreGraphics line, `FUN_00139820` the palettes) is read completely. On mouse down: angle 0, radius 1.5, centre and pen at the click. Each step moves the pen to centre + radius (cos angle, sin angle), strokes a round-capped line of the pen width from the old pen position in the colour at the current palette index, turns the angle by pi / 16 (to 0 once it has reached 2 pi) and grows the radius by 0.08 (Control held: 0.2; Shift held: 0.075 and the second palette). The colour index advances modulo 16 before drawing unless Option is held. Both palettes are 16 random colours (each channel `FUN_00018659(0, 255)`) made when the tool is created; the engine's step rate is not known, the shell steps at 60 Hz while the mouse is down.

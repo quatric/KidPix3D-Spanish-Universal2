@@ -357,6 +357,23 @@ int main(void)
                 if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) { found++; if (x < 98 || x > 106) offColumn++; }
             CHECK(found > 0 && offColumn == 0);
         }
+        // Spiral: steps grow outwards from the click, a full turn takes 33 steps and the radius never shrinks.
+        {
+            [v clear];
+            v.tool = KPToolSpiral; v.brushSize = 6;
+            srand48(11);
+            [v beginSpiralAt:NSMakePoint(150, 100)];
+            for (int i = 0; i < 400; i++) [v spiralStep];
+            // 400 steps: radius 1.5 + 0.08 * 400 = 33.5 bitmap pixels, i.e. 16.75 view points; nothing beyond ~18
+            int painted = 0, far = 0;
+            for (int x = 100; x < 200; x++) for (int y = 50; y < 150; y++)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) {
+                    painted++;
+                    if (hypot(x - 150, y - 100) > 19) far++;
+                }
+            CHECK(painted > 100 && far == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.5);   // the middle is inked too
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
