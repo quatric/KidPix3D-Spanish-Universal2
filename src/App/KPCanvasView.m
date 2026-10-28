@@ -122,6 +122,11 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    KPEnginePage _transitionPage; // KP3D_ENGINE=1: the transition's frames come from a timer tool of the page
+    BOOL _transitionPageLive;
+    NSDate *_transitionStart;
+    NSTimeInterval _transitionSeconds;
+    KPTransition _transitionKind;
     KPEnginePage _enginePage;   // KP3D_ENGINE=1: plain real brushes run on the reconstructed engine path (see engineStrokeFromBitmapPoint:)
     BOOL _engineStroke;
     NSPoint _engineDragEnd;   // the release point of a drag-box tool, for its commit
@@ -419,10 +424,46 @@ static unsigned KPHash(unsigned x, unsigned y)
     _transitionSnapshot = NULL;
 }
 
+static void KPEngineTransitionTick(void *context) { [(KPCanvasView *)context transitionFrame]; }
+static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)context transitionRunning]; }
+- (BOOL)transitionRunning { return _transitionTimer != nil; }
+
+- (void)transitionFrame
+{
+    double t = [[NSDate date] timeIntervalSinceDate:_transitionStart] / _transitionSeconds;
+    [self setTransitionProgress:t kind:_transitionKind];
+    if (t >= 1) [self endTransition];
+}
+
+- (void)engineTransitionIdle
+{
+    if (!_transitionPageLive) return;
+    KPEnginePageIdle(&_transitionPage);
+    if (!_transitionTimer) { KPEnginePageFree(&_transitionPage); _transitionPageLive = NO; }
+}
+
 - (void)runTransition:(KPTransition)kind duration:(NSTimeInterval)seconds
 {
     [self endTransition];
     [self beginTransition];
+    if ([self engineCanDrawBrush]) {
+        // KP3D_ENGINE=1: the frames are the ticks of a timer tool that lingers until the transition is over
+        if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: transition timer tool\n");
+        if (_transitionPageLive) KPEnginePageFree(&_transitionPage);
+        long h = (long)_pixelSize.height;
+        KPEnginePageInit(&_transitionPage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetTimer(&_transitionPage, NULL, KPEngineTransitionTick, NULL, self);
+        KPEnginePageSetLingers(&_transitionPage, KPEngineTransitionLingers);
+        KPEnginePageMouseDown(&_transitionPage, 0, 0);
+        KPEnginePageMouseUp(&_transitionPage, 0, 0);
+        _transitionPageLive = YES;
+        [_transitionStart release];
+        _transitionStart = [[NSDate date] retain];
+        _transitionSeconds = seconds;
+        _transitionKind = kind;
+        _transitionTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 target:self selector:@selector(engineTransitionIdle) userInfo:nil repeats:YES];
+        return;
+    }
     NSDate *start = [NSDate date];
     _transitionTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 repeats:YES block:^(NSTimer *timer) {
         double t = [[NSDate date] timeIntervalSinceDate:start] / seconds;

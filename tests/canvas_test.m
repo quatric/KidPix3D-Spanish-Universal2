@@ -415,6 +415,17 @@ int main(void)
             for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) later += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.1;
             CHECK(later > atRelease && later > 5);
         }
+        // A transition run by its timer: halfway the picture is partly cleared, and a finished transition leaves the canvas empty, with or
+        // without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolSquare;
+            [v strokeFrom:NSMakePoint(0, 0) to:NSMakePoint(300, 200)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.9);
+            [v runTransition:KPTransitionEngulf duration:0.5];
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(10, 10)] alphaComponent] == 0);
+        }
         // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
         {
             [v clear];
