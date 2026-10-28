@@ -366,7 +366,14 @@
 // Airbrush: a real brush whose hooks make it grainy. A pixel under the brush is painted with probability
 // 1 / (m + 1) and then with the factor 254 / (255 * k), k random in 1...n + 1. The engine keeps m and n
 // in the brush (this + 0x186 and + 0x188); their defaults are not known, the shell uses m = 2 and n = 3.
+// Bristle (RBristleBrush) has the same two hooks: it paints a pixel when a random number in 0...m is 0 and
+// uses the denominator 254 * k; the shell guesses m = 1, k = 1 (the hooks read this + 0x19c and + 0x188).
 - (void)airbrushAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius
+{
+    [self brushAtBitmapPoint:center radius:radius skip:2 spread:3 bristle:NO];
+}
+
+- (void)brushAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius skip:(int)m spread:(int)n bristle:(BOOL)bristle
 {
     uint8_t *data = CGBitmapContextGetData(_paint);
     size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
@@ -378,9 +385,9 @@
         for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++) {
             if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
                 continue;
-            if ((int)((float)(2 - 0) * (float)drand48() + 0.5f) != 0)
+            if ((int)((float)(m - 1 + 1 - 0) * (float)drand48() + 0.5f) != 0)
                 continue;
-            float denominator = (float)((int)(3.0f * (float)drand48() + 0.5f) + 1) * 255.0f;
+            float denominator = bristle ? 254.0f * n : (float)((int)((float)n * (float)drand48() + 0.5f) + 1) * 255.0f;
             float f = KPBrushFactor(254, denominator);
             uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
             for (int c = 0; c < 3; c++)
@@ -475,6 +482,14 @@ static int KPRandomRange(int lo, int hi)
     }
     if (_tool == KPToolSplat) {
         [self splatAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolBristle) {
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 4)) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self brushAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize skip:1 spread:1 bristle:YES];
         [self setNeedsDisplay:YES];
         return;
     }

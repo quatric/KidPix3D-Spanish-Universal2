@@ -243,6 +243,22 @@ int main(void)
                 }
             CHECK(painted > 20 && gaps > 20 && far == 0);
         }
+        // Bristle: opaque specks inside one brush size, about half of the pixels, nothing farther.
+        {
+            [v clear];
+            v.tool = KPToolBristle; v.brushSize = 10; v.color = [NSColor redColor];
+            srand48(9);
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            int painted = 0, gaps = 0, far = 0;
+            for (int dx = -12; dx <= 12; dx++)
+                for (int dy = -12; dy <= 12; dy++) {
+                    BOOL inked = [[v paintColorAtPoint:NSMakePoint(100 + dx * 0.5, 100 + dy * 0.5)] alphaComponent] > 0.9;
+                    double d = hypot(dx * 0.5, dy * 0.5);
+                    if (d < 4) { painted += inked; gaps += !inked; }
+                    if (d > 6.5 && inked) far++;
+                }
+            CHECK(painted > 20 && gaps > 20 && far == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

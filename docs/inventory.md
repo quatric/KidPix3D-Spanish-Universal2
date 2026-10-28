@@ -105,3 +105,6 @@ Ported from the decompiled code: Greyscale, Solarize, Posterize, Hue Shift, Nucl
 
 ## Splat
 `RSplat` (`FUN_00139dbe`) reads the keyboard through `GetKeys` (`FUN_00218f3e(1, 2, 4, 8)` test Control, Command, Shift and Option). Per click it draws six shapes: with Shift up the colour is random per shape, otherwise the brush colour; with Option up the shape is a circle of radius 3..8 times the brush size, centred up to twice that radius away in each axis, otherwise a polygon through points scattered 5, 11 and 17 sizes around the click; with Command up it is filled (even-odd), otherwise stroked with the brush size as line width. The shell's Splat does this (a triangle for the polygon, brush size / 3 as the engine's size) and reads the modifiers from `NSEvent`.
+
+## Bristle
+The shell's Bristle uses the shared real-brush blend with the `RBristleBrush` hooks (paint when a random number in 0...m is 0; denominator 254 k) and the guessed m = 1, k = 1 along the stroke, radius one brush size.
