@@ -40,6 +40,7 @@ static BOOL KPIsWarpTool(KPTool tool)
     uint8_t *_customPads[3];      // working copies of the pad at the three size indexes (dry-out wears them down)
     uint8_t *_customOriginal[3];  // the pads as loaded, restored at the start of each stroke
     unsigned _customDry;
+    NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     int _customPadSizes[3][2];
     CGPoint _customLast;
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
@@ -473,14 +474,20 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 - (BOOL)selectCustomBrush:(int)number resourcesPath:(NSString *)path
 {
+    return [self selectRealBrushSection:[NSString stringWithFormat:@"CustomBrush%d", number] resourcesPath:path];
+}
+
+- (BOOL)selectRealBrushSection:(NSString *)sectionName resourcesPath:(NSString *)path
+{
     _customReady = NO;
+    [_customSection release];
+    _customSection = nil;
     NSString *cfg = [path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"];
     NSString *pads = [path stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
     KPConfig *config = KPConfigCreateWithFile([cfg fileSystemRepresentation]);
     if (!config)
         return NO;
-    char section[32];
-    snprintf(section, sizeof section, "CustomBrush%d", number);
+    const char *section = [sectionName UTF8String];
     BOOL ok = KPConfigHasSection(config, section) && KPPadsOpen([pads fileSystemRepresentation]) == 0;
     if (ok) {
         KPRealBrushSettingsFromConfig(config, section, &_custom);
@@ -500,6 +507,8 @@ static BOOL KPIsWarpTool(KPTool tool)
         }
         KPPadsClose();
         _customReady = _customPads[0] != NULL;
+        [_customSection release];
+        _customSection = [sectionName copy];
     }
     KPConfigFree(config);
     return _customReady;
@@ -639,7 +648,16 @@ static BOOL KPIsWarpTool(KPTool tool)
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool == KPToolCustomBrush) {
+    if (_tool == KPToolMarker || _tool == KPToolCrayon || _tool == KPToolChalk) {
+        // The same real-brush machinery with the tool's own section; loaded on first use from KP3D_RESOURCES.
+        NSString *section = _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : @"Chalk";
+        if (![_customSection isEqualToString:section]) {
+            const char *root = getenv("KP3D_RESOURCES");
+            if (!root || ![self selectRealBrushSection:section resourcesPath:[NSString stringWithUTF8String:root]])
+                return;
+        }
+    }
+    if (_tool == KPToolCustomBrush || _tool == KPToolMarker || _tool == KPToolCrayon || _tool == KPToolChalk) {
         if (!_customReady)
             return;
         // Pads are laid down `spacing` pad-widths apart along the stroke (0: at every step, a constant spray).
@@ -1026,7 +1044,7 @@ static BOOL KPIsWarpTool(KPTool tool)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if (_tool == KPToolCustomBrush && _customReady) {
+    if ((_tool == KPToolCustomBrush || _tool == KPToolMarker || _tool == KPToolCrayon || _tool == KPToolChalk) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
             if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);

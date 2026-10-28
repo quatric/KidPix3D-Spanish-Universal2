@@ -55,6 +55,9 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolTriSpin,
     KPToolExtrusion,
     KPToolCustomBrush,
+    KPToolMarker,
+    KPToolCrayon,
+    KPToolChalk,
 };
 
 @interface KPCanvasView : NSView
@@ -75,6 +78,8 @@ typedef NS_ENUM(NSInteger, KPTool) {
 // Brushes.MHK under the app's Resources folder (the path of `Kid Pix 3D.app/Contents/Resources`). Returns NO when
 // the data is missing.
 - (BOOL)selectCustomBrush:(int)number resourcesPath:(NSString *)path;
+// Any tool section of KPD3.cfg that is a real brush (Marker, Crayon, Chalk, CustomBrush5, ...).
+- (BOOL)selectRealBrushSection:(NSString *)section resourcesPath:(NSString *)path;
 - (void)beginSpiralAt:(NSPoint)point;
 - (void)spiralStep;
 // The RGBA value of the paint at a view point (alpha 0 where nothing is painted).

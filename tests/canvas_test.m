@@ -458,6 +458,20 @@ int main(void)
                 CHECK(painted > 0);
             }
         }
+        // Marker, Crayon and Chalk are real brushes of their own sections (need the original resources).
+        if (getenv("KP3D_RESOURCES")) {
+            KPTool tools[] = {KPToolMarker, KPToolCrayon, KPToolChalk};
+            for (int t = 0; t < 3; t++) {
+                [v clear];
+                v.color = [NSColor redColor]; v.tool = tools[t]; v.brushSize = 40;
+                srand48(40 + t);
+                for (int k = 0; k < 20; k++) [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150 + k, 100)];
+                int painted = 0;
+                for (int x = 100; x < 220; x++) for (int y = 50; y < 150; y++)
+                    if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0) painted++;
+                CHECK(painted > 20);
+            }
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
