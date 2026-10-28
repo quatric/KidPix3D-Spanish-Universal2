@@ -25,12 +25,13 @@ $(FWDIR)/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates: src/SMKChec
 		-install_name @rpath/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
 		-o $@ src/SMKCheckForUpdates/SMKCheckForUpdates.m
 
-build/libMHK.a: src/MHK/MHK.c src/MHK/MHK.h src/MHK/MHKScript.c src/MHK/MHKScript.h src/MHK/MHKImage.m src/MHK/MHKImage.h
+build/libMHK.a: src/MHK/MHK.c src/MHK/MHK.h src/MHK/MHKScript.c src/MHK/MHKScript.h src/MHK/MHKImage.m src/MHK/MHKImage.h src/MHK/MHKPlayer.m src/MHK/MHKPlayer.h
 	@mkdir -p build/obj
 	$(CC) $(CFLAGS) -c src/MHK/MHK.c -o build/obj/MHK.o
 	$(CC) $(CFLAGS) -c src/MHK/MHKScript.c -o build/obj/MHKScript.o
 	$(CC) $(CFLAGS) -c src/MHK/MHKImage.m -o build/obj/MHKImage.o
-	libtool -static -o $@ build/obj/MHK.o build/obj/MHKScript.o build/obj/MHKImage.o
+	$(CC) $(CFLAGS) -c src/MHK/MHKPlayer.m -o build/obj/MHKPlayer.o
+	libtool -static -o $@ build/obj/MHK.o build/obj/MHKScript.o build/obj/MHKImage.o build/obj/MHKPlayer.o
 
 clean:
 	rm -rf build
