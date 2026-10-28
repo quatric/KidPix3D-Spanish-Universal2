@@ -277,6 +277,26 @@ int main(void)
             CGImageRelease(bi); CGContextRelease(bc); CGColorSpaceRelease(bs);
             v.backgroundImage = nil;
         }
+        // Splat: six blobs of random colours around the click, none farther than 3 * 8 * size from it.
+        {
+            [v clear];
+            v.tool = KPToolSplat; v.brushSize = 6; // size 2 in the engine's units: radius 6..16, centre up to 32 away
+            srand48(21);
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            int painted = 0, far = 0;
+            NSMutableSet *hues = [NSMutableSet set];
+            for (int x = 0; x < 300; x += 2)
+                for (int y = 0; y < 200; y += 2) {
+                    NSColor *c = [v paintColorAtPoint:NSMakePoint(x, y)];
+                    if ([c alphaComponent] > 0.5) {
+                        painted++;
+                        [hues addObject:@((int)([c redComponent] * 3) * 16 + (int)([c greenComponent] * 3) * 4 + (int)([c blueComponent] * 3))];
+                        // Radius 16 plus an offset of 32 in each axis, in bitmap pixels (half that in the view).
+                        if (abs(x - 150) > 24 || abs(y - 100) > 24) far++;
+                    }
+                }
+            CHECK(painted > 50 && far == 0 && [hues count] >= 3);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

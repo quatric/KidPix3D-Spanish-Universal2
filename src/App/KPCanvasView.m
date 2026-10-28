@@ -389,6 +389,56 @@
         }
 }
 
+// The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
+static int KPRandomRange(int lo, int hi)
+{
+    return (int)((float)(hi - lo) * (float)drand48() + 0.5f) + lo;
+}
+
+// Splat (RSplat, FUN_00139dbe): six shapes per click. Each takes a random colour, or the brush colour when
+// Shift is held. Without Option the shape is a circle of radius 3s..8s (s is the brush size) centred up to
+// twice its radius away from the click, filled, or outlined with line width s when Command is held. With
+// Option it is a triangle of points scattered up to 5s, 11s and 17s around the click.
+- (void)splatAtBitmapPoint:(CGPoint)click
+{
+    NSEventModifierFlags flags = [NSEvent modifierFlags];
+    BOOL shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption, command = flags & NSEventModifierFlagCommand;
+    int size = MAX((int)(_brushSize / 3), 1);
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    for (int i = 0; i < 6; i++) {
+        CGFloat color[3];
+        if (shift) {
+            color[0] = [rgb redComponent]; color[1] = [rgb greenComponent]; color[2] = [rgb blueComponent];
+        } else {
+            for (int c = 0; c < 3; c++) color[c] = KPRandomRange(0, 255) / 255.0;
+        }
+        CGContextSaveGState(_paint);
+        CGContextSetRGBFillColor(_paint, color[0], color[1], color[2], 1);
+        CGContextSetRGBStrokeColor(_paint, color[0], color[1], color[2], 1);
+        CGContextSetLineWidth(_paint, size);
+        CGContextSetLineJoin(_paint, kCGLineJoinRound);
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        CGContextBeginPath(_paint);
+        if (!option) {
+            int radius = KPRandomRange(size * 3, size * 8);
+            int ox = KPRandomRange(-radius * 2, radius * 2), oy = KPRandomRange(-radius * 2, radius * 2);
+            CGContextAddArc(_paint, click.x + ox, click.y + oy, radius, 0, 2 * M_PI, 1);
+        } else {
+            CGPoint points[3];
+            int reach[3] = {size * 5, size * 11, size * 17};
+            for (int k = 0; k < 3; k++)
+                points[k] = CGPointMake(click.x - KPRandomRange(-reach[k], reach[k]), click.y - KPRandomRange(-reach[k], reach[k]));
+            CGContextAddLines(_paint, points, 3);
+            CGContextClosePath(_paint);
+        }
+        if (command)
+            CGContextStrokePath(_paint);
+        else
+            CGContextEOFillPath(_paint);
+        CGContextRestoreGState(_paint);
+    }
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
@@ -420,6 +470,11 @@
             [self applyBlurAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
         if (!_dragging)
             [self endEffectStroke];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolSplat) {
+        [self splatAtBitmapPoint:b];
         [self setNeedsDisplay:YES];
         return;
     }
