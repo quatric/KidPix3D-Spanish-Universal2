@@ -75,6 +75,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolTree,
     KPToolDotToDot,
     KPToolABC,
+    KPToolParticle,
     KPToolMadonna,
     KPToolCutSquare,
     KPToolCutCircle,
@@ -98,6 +99,9 @@ typedef NS_ENUM(NSInteger, KPTool) {
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
 // Poly: the points of the strokes since the last finish are closed into a polygon filled in the brush colour.
 - (void)finishPoly;
+// Particle: begin a fountain at a point (view coordinates); every particleStep spawns (while the mouse is down) and moves the
+// particles, which leave a pixel of their colour where they land.
+- (void)particleStep;
 // Transitions: begin keeps the picture, progress (0...1) shows it Faded (alpha times 1 - t) or wiped away from the left
 // edge, end leaves the last state (a finished transition leaves the canvas empty). runTransition animates all three.
 - (void)beginTransition;

@@ -5,6 +5,7 @@
 #include "../Effects/KPPads.h"
 #include "../Effects/KPRealBrush.h"
 #include "../MHK/MHK.h"
+#include "../Engine/RParticleSystem.h"
 #import "../MHK/MHKImage.h"
 
 // The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
@@ -47,6 +48,19 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     }
 }
 
+static double KPUniformRandom(void) { return drand48(); }
+
+// RParticle's landing (FUN_00134ef0): the particle's colour, clamped to 0...1, is set at its pixel (engine coordinates run
+// down from the top left, like the rows of the bitmap).
+static void KPParticleDeposit(void *context, int x, int y, float r, float g, float b)
+{
+    CGContextRef ctx = *(CGContextRef *)context;
+    long w = (long)CGBitmapContextGetWidth(ctx), h = (long)CGBitmapContextGetHeight(ctx);
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    uint8_t *px = (uint8_t *)CGBitmapContextGetData(ctx) + (size_t)y * CGBitmapContextGetBytesPerRow(ctx) + (size_t)x * 4;
+    px[0] = (uint8_t)lroundf(r * 255); px[1] = (uint8_t)lroundf(g * 255); px[2] = (uint8_t)lroundf(b * 255); px[3] = 255;
+}
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -81,6 +95,9 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
     CGImageRef _cutImage;   // the piece the cut tools lifted out of the picture, laid down by the next click
     uint8_t *_transitionSnapshot;
     NSTimer *_transitionTimer;
+    RParticleSystem _particles;
+    BOOL _particlesLive, _particleEmitting;
+    NSTimer *_particleTimer;
     CGPoint _madonnaOrigin;
     CGFloat _madonnaColors[4][3];
     int _abcIndex;
@@ -245,6 +262,22 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
         [self setTransitionProgress:t kind:kind];
         if (t >= 1) [self endTransition];
     }];
+}
+
+- (void)particleStep
+{
+    if (!_particlesLive) return;
+    if (_particleEmitting)
+        RParticleSystem_Frame(&_particles);
+    else
+        RParticleSystem_Step(&_particles);
+    [self setNeedsDisplay:YES];
+    if (!_particleEmitting && _particles.count == 0) {
+        [_particleTimer invalidate];
+        _particleTimer = nil;
+        RParticleSystem_Free(&_particles);
+        _particlesLive = NO;
+    }
 }
 
 - (void)finishPoly
@@ -828,6 +861,31 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
             }
         _triSpinAngle += 6;
         [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolParticle) {
+        // RParticle (constructor FUN_00135242 sets the emitter, mouse down FUN_00135d8a changes it): a fountain at the click, 10
+        // to 14 particles per frame with a life of 60 to 74 steps, speed 3 to 4, aimed up with a spread of the brush size in
+        // degrees (azimuth anywhere), gravity -0.1 on z; the start colour is the complement of the brush colour and the end
+        // colour the brush colour (plus up to 0.1 of noise). The emitter sits 150 above the picture and a particle leaves its
+        // colour at its pixel where it dies. The emitter follows the pointer.
+        long h = (long)_pixelSize.height;
+        if (CGPointEqualToPoint(a, b) || !_particlesLive) {
+            if (_particlesLive) RParticleSystem_Free(&_particles);
+            NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+            float c[3] = {(float)[rgb redComponent], (float)[rgb greenComponent], (float)[rgb blueComponent]};
+            REmitter e = {{(float)b.x, (float)(h - b.y), 150}, 1.5707964f, 0.2617994f, 0, 6.2831855f, 3, 1, 1000, 10, 5, 60, 15,
+                {1 - c[0], 1 - c[1], 1 - c[2]}, {0, 0, 0}, {c[0], c[1], c[2]}, {0.1f, 0.1f, 0.1f}, {0, 0, -0.1f}};
+            e.elevSpread = (float)(MAX(_brushSize, 1) * 3.1415927 / 180);
+            RParticleSystem_Init(&_particles, &e, KPUniformRandom, KPParticleDeposit, &_paint);
+            _particlesLive = YES;
+            _particleEmitting = YES;
+            [_particleTimer invalidate];
+            _particleTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(particleStep) userInfo:nil repeats:YES];
+        } else {
+            _particles.emitter.origin[0] = (float)b.x;
+            _particles.emitter.origin[1] = (float)(h - b.y);
+        }
         return;
     }
     if (_tool == KPToolMadonna) {
@@ -1620,6 +1678,7 @@ static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int
 {
     [_spiralTimer invalidate];
     _spiralTimer = nil;
+    _particleEmitting = NO;
     if (KPIsRectTool(_tool) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];

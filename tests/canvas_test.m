@@ -670,6 +670,21 @@ int main(void)
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(80, 100)];    // left
             CHECK([[v paintColorAtPoint:NSMakePoint(110, 100)] alphaComponent] > 0.99);
         }
+        // Particle: a fountain; stepped by hand, the landed particles leave pixels of the end colour around the click.
+        {
+            [v clear];
+            v.color = [NSColor redColor];
+            v.brushSize = 15;
+            v.tool = KPToolParticle;
+            srand48(11);
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            for (int i = 0; i < 300; i++) [v particleStep];
+            int dots = 0;
+            for (int x = 50; x < 250; x++) for (int y = 20; y < 180; y++)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) dots++;
+            CHECK(dots > 30);
+            CHECK([[v paintColorAtPoint:NSMakePoint(5, 5)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
