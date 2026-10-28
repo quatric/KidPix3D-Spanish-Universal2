@@ -158,3 +158,17 @@ void KPApplyNeighborEffect(KPNeighborEffect effect, uint8_t nr, uint8_t ng, uint
     }
     *r = *g = *b = (uint8_t)out;
 }
+
+float KPBrushFactor(uint8_t coverage, float denominator)
+{
+    if (coverage == 0 || denominator <= 0)
+        return 0;
+    if (coverage == 0xff)
+        coverage = 0xfe;
+    return (float)coverage / denominator;
+}
+
+uint8_t KPBlendBrushChannel(uint8_t brush, uint8_t dest, float factor)
+{
+    return (uint8_t)((int)((float)brush * factor + (float)dest * (1.0f - factor)) & 0xff);
+}

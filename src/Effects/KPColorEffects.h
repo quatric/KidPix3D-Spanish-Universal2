@@ -38,6 +38,14 @@ void KPSetBrushColor(uint8_t r, uint8_t g, uint8_t b);
 
 void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8_t *b);
 
+// The blend of the engine's real brush (RRealBrush, FUN_0012a9cc): a brush pixel of coverage 0-255
+// (255 counts as 254) is mixed into the picture with the factor coverage / denominator, the
+// denominator being supplied by the brush type (airbrush: a random 1..n+1 times 255; bristle: 254 * n).
+// A denominator of zero or less paints nothing. The factor may exceed 1 when the coverage is larger
+// than the denominator; the channels then wrap like the engine's bytes do.
+float KPBrushFactor(uint8_t coverage, float denominator);
+uint8_t KPBlendBrushChannel(uint8_t brush, uint8_t dest, float factor);
+
 typedef enum {
     KPNeighborEmboss,
     KPNeighborEdge,

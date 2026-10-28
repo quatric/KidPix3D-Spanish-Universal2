@@ -1,3 +1,4 @@
+#include <math.h>
 #include "../src/Effects/KPColorEffects.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +58,13 @@ int main(void)
     r = 200; g = 50; b = 20; { int16_t h, sat, v; KPRGBToHSV(r, g, b, &h, &sat, &v); KPApplyEffect(KPEffectColorize, 0, &r, &g, &b); CHECK(b == v && r == 0 && g == 0); }
     KPSetBrushColor(128, 128, 128); // grey brush: saturation 0 turns the pixel grey
     r = 200; g = 50; b = 20; KPApplyEffect(KPEffectColorize, 0, &r, &g, &b); CHECK(r == 200 && g == 200 && b == 200);
+    // Real brush blend: factor = coverage / denominator (255 counts as 254); out = brush * f + dest * (1 - f).
+    CHECK(KPBrushFactor(0, 100) == 0 && KPBrushFactor(100, 0) == 0 && KPBrushFactor(100, -5) == 0);
+    CHECK(KPBrushFactor(254, 254) == 1.0f && KPBrushFactor(255, 254) == 1.0f);
+    CHECK(fabsf(KPBrushFactor(127, 254) - 0.5f) < 1e-6);
+    CHECK(KPBlendBrushChannel(200, 100, 0.5f) == 150 && KPBlendBrushChannel(200, 100, 0) == 100 && KPBlendBrushChannel(200, 100, 1) == 200);
+    CHECK(KPBlendBrushChannel(255, 0, 0.25f) == 63); // truncated, not rounded
+    CHECK(KPBlendBrushChannel(200, 100, 2.0f) == 44); // 400 - 100 = 300 wraps to 44, as the engine's bytes do
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails;
 }

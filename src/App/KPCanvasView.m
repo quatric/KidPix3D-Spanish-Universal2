@@ -363,6 +363,32 @@
     [self setNeedsDisplay:YES];
 }
 
+// Airbrush: a real brush whose hooks make it grainy. A pixel under the brush is painted with probability
+// 1 / (m + 1) and then with the factor 254 / (255 * k), k random in 1...n + 1. The engine keeps m and n
+// in the brush (this + 0x186 and + 0x188); their defaults are not known, the shell uses m = 2 and n = 3.
+- (void)airbrushAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    uint8_t brush[4] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255), 255};
+    for (long y = MAX(cy - r, 0); y <= MIN(cy + r, h - 1); y++)
+        for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++) {
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
+                continue;
+            if ((int)((float)(2 - 0) * (float)drand48() + 0.5f) != 0)
+                continue;
+            float denominator = (float)((int)(3.0f * (float)drand48() + 0.5f) + 1) * 255.0f;
+            float f = KPBrushFactor(254, denominator);
+            uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+            for (int c = 0; c < 3; c++)
+                px[c] = KPBlendBrushChannel(brush[c], px[c], f);   // premultiplied: the brush is opaque
+            px[3] = KPBlendBrushChannel(255, px[3], f);
+        }
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
@@ -393,6 +419,14 @@
             [self applyBlurAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
         if (!_dragging)
             [self endEffectStroke];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolAirbrush) {
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 2)) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self airbrushAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize * 1.5];
         [self setNeedsDisplay:YES];
         return;
     }

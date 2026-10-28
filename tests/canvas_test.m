@@ -215,6 +215,22 @@ int main(void)
             CHECK([tinted blueComponent] > 0.5 && [tinted redComponent] < 0.1 && [tinted greenComponent] < 0.1);
             CHECK(fabs([grey redComponent] - [grey blueComponent]) < 0.02);
         }
+        // Airbrush: grainy paint inside about 1.5 brush sizes, with gaps, and nothing far away.
+        {
+            [v clear];
+            v.tool = KPToolAirbrush; v.brushSize = 10; v.color = [NSColor redColor];
+            srand48(5);
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            int painted = 0, gaps = 0, far = 0;
+            for (int dx = -12; dx <= 12; dx++)
+                for (int dy = -12; dy <= 12; dy++) {
+                    BOOL inked = [[v paintColorAtPoint:NSMakePoint(100 + dx * 0.5, 100 + dy * 0.5)] alphaComponent] > 0;
+                    double d = hypot(dx * 0.5, dy * 0.5);
+                    if (d < 6) { painted += inked; gaps += !inked; }
+                    if (d > 9 && inked) far++;
+                }
+            CHECK(painted > 20 && gaps > 20 && far == 0);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];
