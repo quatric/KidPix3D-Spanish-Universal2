@@ -84,4 +84,4 @@ algorithms (colour effects, resource decoding) on top of it.
 ## Resource formats read by the port
 - tMOV: complete QuickTime files; all 100 movies of the Movies libraries play through AVFoundation (src/MHK/MHKMovie, tests/mhk_movie.m).
 - t3DA: pre-rendered sprite frames of the 3D toons and picture frames, two PNGs per frame, not 3D geometry (src/MHK/MHK3DA, tests/mhk_3da.m: 126 resources, about 13,000 pictures decode).
-- tSWF (Stickers, Toons, 2D): not read yet; needs a Flash renderer.
+- tSWF (Stickers, 2D Toons): SWF 3 to 10 using only DefineShape/2/3, DefineBitsLossless/2, PlaceObject2/RemoveObject2, SetBackgroundColor and ShowFrame; no sprites, scripts or sounds. Rendered with Core Graphics (src/MHK/MHKSWF, tests/mhk_swf.m: all 974 resources, 3,702 frames render non-blank on arm64 and x86_64; checked by eye on stickers and toon frames, no reference renderer was used).

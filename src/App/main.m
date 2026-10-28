@@ -10,6 +10,7 @@
 #import <AVKit/AVKit.h>
 #import "../MHK/MHKMovie.h"
 #import "../MHK/MHK3DA.h"
+#import "../MHK/MHKSWF.h"
 #import "KPCanvasView.h"
 #import "KPSoundPlayer.h"
 
@@ -20,6 +21,7 @@
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
+@property (nonatomic, assign) NSUInteger stickerIndex;
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 @end
@@ -130,6 +132,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *next = [NSButton buttonWithTitle:@"Next stamp" target:self action:@selector(nextStamp:)];
     [next setFrame:NSMakeRect(754, 38, 100, 24)];
     [content addSubview:next];
+    NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
+    [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
+    [content addSubview:sticker];
     NSButton *toon = [NSButton buttonWithTitle:@"3D toon" target:self action:@selector(nextToon:)];
     [toon setFrame:NSMakeRect(664, 8, 90, 24)];
     [content addSubview:toon];
@@ -137,7 +142,7 @@ static NSImage *KPFirstLibraryImage(void)
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
-    [label setFrame:NSMakeRect(10, 8, frame.size.width - 220, 20)];
+    [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
@@ -270,6 +275,57 @@ static NSImage *KPFirstLibraryImage(void)
     [self.movieWindow center];
     [self.movieWindow makeKeyAndOrderFront:nil];
     [player play];
+}
+
+// Makes the next sticker (the SWF of Stickers/*.klb, drawn at twice its stage size) the stamp.
+- (void)nextSticker:(id)sender
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Stickers"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *stickers = [NSMutableArray array]; // {library path, id}
+    for (NSString *name in names) {
+        if (![[name pathExtension] isEqualToString:@"klb"])
+            continue;
+        NSString *path = [folder stringByAppendingPathComponent:name];
+        MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
+        if (!archive)
+            continue;
+        uint16_t ids[1024];
+        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', 'S', 'W', 'F'), ids, 1024);
+        for (uint32_t i = 0; i < count && i < 1024; i++)
+            [stickers addObject:@[path, @(ids[i])]];
+        MHKArchiveClose(archive);
+    }
+    for (NSUInteger tries = 0; tries < [stickers count]; tries++) {
+        NSArray *entry = stickers[(self.stickerIndex + tries) % [stickers count]];
+        MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+        size_t length = 0;
+        const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'S', 'W', 'F'), [entry[1] unsignedShortValue], &length) : NULL;
+        MHKSWF *swf = data ? MHKSWFCreate(data, length) : NULL;
+        if (archive)
+            MHKArchiveClose(archive);
+        double w = 0, h = 0;
+        if (swf)
+            MHKSWFSize(swf, &w, &h);
+        if (swf && w >= 1 && h >= 1 && w <= 1000 && h <= 1000) {
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGContextRef context = CGBitmapContextCreate(NULL, (size_t)ceil(w * 2), (size_t)ceil(h * 2), 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGColorSpaceRelease(space);
+            MHKSWFDrawFrame(swf, 0, context, 2);
+            CGImageRef image = CGBitmapContextCreateImage(context);
+            CGContextRelease(context);
+            MHKSWFFree(swf);
+            self.canvas.tool = KPToolStamp;
+            [self.canvas setStampImage:image];
+            CGImageRelease(image);
+            self.stickerIndex = (self.stickerIndex + tries + 1) % [stickers count];
+            return;
+        }
+        MHKSWFFree(swf);
+    }
 }
 
 // Makes the next 3D toon (first frame of each t3DA resource of Toons/3D*.klb) the stamp.
