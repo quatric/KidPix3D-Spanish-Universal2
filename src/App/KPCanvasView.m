@@ -118,6 +118,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    CGImageRef _patternTile;   // the Pattern tool's tile (RPatternFill), NULL for the shell's stripes
     KPGradient _gradient;   // the picked gradient of the Gradient tool, when _gradientReady
     BOOL _gradientReady;
     uint8_t *_texture;
@@ -165,6 +166,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 - (void)dealloc
 {
     [self endEffectStroke];
+    if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
@@ -881,6 +883,26 @@ static unsigned KPHash(unsigned x, unsigned y)
 // One stamp of the custom brush: the pad is picked by size, shifted by a random amount up to `oscillation` pixels
 // either way (the engine's oscillation setting: how far the pad varies from the centre) and laid down with the
 // shadow, glint and paint passes of the real brush.
+- (BOOL)selectPattern:(int)index resourcesPath:(NSString *)path
+{
+    if (index < 0) {   // back to the shell's stripes
+        if (_patternTile) CGImageRelease(_patternTile);
+        _patternTile = NULL;
+        return YES;
+    }
+    NSString *file = [path stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+    MHKArchive *archive = MHKArchiveOpen([file fileSystemRepresentation]);
+    if (!archive) return NO;
+    size_t length = 0;
+    const uint8_t *data = MHKArchiveResourceData(archive, 'tBMP', (uint16_t)(index < 49 ? 21400 + index : 21500 + index - 49), &length);
+    CGImageRef tile = data ? MHKImageCreate(data, length, NULL) : NULL;
+    MHKArchiveClose(archive);
+    if (!tile) return NO;
+    if (_patternTile) CGImageRelease(_patternTile);
+    _patternTile = tile;
+    return YES;
+}
+
 - (BOOL)selectGradient:(int)index resourcesPath:(NSString *)path
 {
     NSString *file = [path stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
@@ -1960,6 +1982,21 @@ static unsigned KPHash(unsigned x, unsigned y)
             CGContextFillRect(_paint, box);
         else
             CGContextFillEllipseInRect(_paint, box);
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolPattern && _patternTile) {
+        // RPatternFill (FUN_0013625c): the tile is copied at every step of its own size over the box, lined up with the first point.
+        CGRect box = CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
+        CGFloat tw = CGImageGetWidth(_patternTile), th = CGImageGetHeight(_patternTile);
+        CGContextSaveGState(_paint);
+        CGContextClipToRect(_paint, box);
+        CGContextSetBlendMode(_paint, kCGBlendModeCopy);
+        CGFloat x0 = a.x - ceil((a.x - box.origin.x) / tw) * tw, y0 = a.y - th - ceil((a.y - th - box.origin.y) / th) * th;
+        for (CGFloat y = y0; y < box.origin.y + box.size.height; y += th)
+            for (CGFloat x = x0; x < box.origin.x + box.size.width; x += tw)
+                CGContextDrawImage(_paint, CGRectMake(x, y, tw, th), _patternTile);
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;

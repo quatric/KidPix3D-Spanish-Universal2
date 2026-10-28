@@ -124,6 +124,8 @@ typedef NS_ENUM(NSInteger, KPTool) {
 // returns NO when the file or index is missing.
 - (BOOL)selectTexture:(int)index resourcesPath:(NSString *)path;
 // Picks gradient `index` (0...47, the swatches of the original's gradient picker) for the Gradient tool from Tp.MHK under the resources; NO when it can't.
+// Picks pattern `index` (0...90) for the Pattern tool (a negative index goes back to the shell's stripes): the 48 x 48 tile tBMP 21400 + index (0...48, colour) or 21500 + index - 49 (0...41, grey) of Tp.MHK under the resources; NO when it can't.
+- (BOOL)selectPattern:(int)index resourcesPath:(NSString *)path;
 - (BOOL)selectGradient:(int)index resourcesPath:(NSString *)path;
 // Particle: begin a fountain at a point (view coordinates); every particleStep spawns (while the mouse is down) and moves the
 // particles, which leave a pixel of their colour where they land.

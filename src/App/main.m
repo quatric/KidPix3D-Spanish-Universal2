@@ -90,6 +90,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
 @property (nonatomic, assign) int gradient;
+@property (nonatomic, assign) int pattern;
 @property (nonatomic, assign) int texture;
 @property (nonatomic, assign) int transition;
 @property (nonatomic, assign) NSUInteger movieIndex;
@@ -237,6 +238,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *gradientButton = [NSButton buttonWithTitle:@"Gradient" target:self action:@selector(nextGradient:)];
     [gradientButton setFrame:NSMakeRect(984, 158, 100, 24)];
     [content addSubview:gradientButton];
+    NSButton *patternButton = [NSButton buttonWithTitle:@"Pattern" target:self action:@selector(nextPattern:)];
+    [patternButton setFrame:NSMakeRect(984, 188, 100, 24)];
+    [content addSubview:patternButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -304,7 +308,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -475,6 +479,17 @@ static NSImage *KPFirstLibraryImage(void)
     self.gradient = (self.gradient + 1) % 48;
     if ([self.canvas selectGradient:self.gradient resourcesPath:[NSString stringWithUTF8String:root]])
         self.canvas.tool = KPToolGradient;
+}
+
+// Steps through the 91 pattern tiles of the original (49 colour, 42 grey) and selects the Pattern tool.
+- (void)nextPattern:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root)
+        return;
+    self.pattern = (self.pattern + 1) % 91;
+    if ([self.canvas selectPattern:self.pattern resourcesPath:[NSString stringWithUTF8String:root]])
+        self.canvas.tool = KPToolPattern;
 }
 
 - (void)nextStamp:(id)sender

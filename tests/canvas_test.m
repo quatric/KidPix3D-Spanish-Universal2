@@ -326,6 +326,19 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] redComponent] < 0.05 && [[v paintColorAtPoint:NSMakePoint(5, 5)] redComponent] > 0.9);
             CHECK(![v selectGradient:5000 resourcesPath:res]);
         }
+        // Pattern tile (needs the resources): the box is filled with the 48 x 48 tile, so a colour tile (21400 + 0) covers it opaquely and
+        // the same pixel one tile over matches; outside the box nothing is touched.
+        if (getenv("KP3D_RESOURCES")) {
+            NSString *res = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
+            CHECK([v selectPattern:0 resourcesPath:res]);
+            [v clear]; v.tool = KPToolPattern;
+            [v strokeFrom:NSMakePoint(50, 50) to:NSMakePoint(150, 100)];
+            NSColor *p1 = [v paintColorAtPoint:NSMakePoint(60, 60)], *p2 = [v paintColorAtPoint:NSMakePoint(60 + 24, 60)];   // 24 view points = 48 bitmap pixels
+            CHECK([p1 alphaComponent] > 0.99 && fabs([p1 redComponent] - [p2 redComponent]) < 0.02 && fabs([p1 greenComponent] - [p2 greenComponent]) < 0.02);
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 60)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(160, 60)] alphaComponent] == 0);
+            CHECK([v selectPattern:90 resourcesPath:res] && ![v selectPattern:1000 resourcesPath:res]);
+            [v selectPattern:-1 resourcesPath:res];
+        }
         // Leaky pen: each stamp grows the blot by half a pixel (an ellipse 0.8 as tall as wide), so it is wider the farther the stroke runs.
         {
             [v clear];
