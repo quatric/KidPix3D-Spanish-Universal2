@@ -32,7 +32,7 @@ Ghidra output exists for all nine i386 binaries (`analysis/decomp/`, not committ
 | SMKFoundation | 77 | 11 | ported, tested (x86_64, arm64) |
 | SMKCoreAdditions | 277 | 0 | ported, tested |
 | SMKCheckForUpdates | 30 | 0 | ported (NSURLSession), tested |
-| SMKCarbonKit | 339 | 0 | not started (32-bit Carbon controls, QuickDraw GWorld) |
+| SMKCarbonKit | 339 | 0 | image loaders ported on ImageIO (src/SMKCarbonKit); Carbon controls (CustomControl, CustomWindow, ScrollTextBox) and QuickDraw GWorld code not ported |
 | SMKAudioFoundation | 690 | 2 categories | NSString categories ported (src/SMKAudioFoundation); the C audio code (AudioUnit graph, QuickTime audio) is not |
 | SMKiMovieExport | 256 | several | not started (QuickTime export) |
 | SMKiAppsImport | 706 | 11 | not started (iPhoto/iTunes import) |
