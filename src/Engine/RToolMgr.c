@@ -122,3 +122,10 @@ int RToolMgr_KeyDown(RToolMgr *m, int32_t point, char key)
     if (m->refreshRect) m->refreshRect(m);
     return 1;
 }
+
+void RToolMgr_Idle(RToolMgr *m)
+{
+    if (!m->active || !m->tool || !m->hasStroke) return;
+    if (m->tool->idle) m->tool->idle(m->tool);
+    if (m->refreshRect) m->refreshRect(m);
+}

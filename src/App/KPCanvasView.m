@@ -1064,6 +1064,22 @@ static unsigned KPHash(unsigned x, unsigned y)
     return getenv("KP3D_ENGINE") != NULL;
 }
 
+static void KPEngineSpiralStart(void *context, int x, int y)
+{
+    (void)x; (void)y;
+    KPCanvasView *v = (KPCanvasView *)context;
+    [v beginSpiralAt:[v engineLastPoint]];
+}
+
+static void KPEngineSpiralTick(void *context) { [(KPCanvasView *)context spiralStep]; }
+
+- (NSPoint)engineLastPoint { return _last; }
+
+- (void)engineIdle
+{
+    if (_engineStroke) KPEnginePageIdle(&_enginePage);
+}
+
 static void KPEngineDragCommit(RDragTool *tool, void *context)
 {
     (void)tool;
@@ -2390,6 +2406,20 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolLeakyPen) _leakyRadius = 0;
     if (_tool == KPToolLoopingLine || _tool == KPToolLoopingLine2) { _loopAngle = 0; _loopHavePoint = NO; }
+    if (_tool == KPToolSpiral && [self engineCanDrawBrush]) {
+        // KP3D_ENGINE=1: the spiral is a timer tool on the base tool; the page's timer delivers the ticks through the tool manager
+        [self endEngineStroke];
+        long h = (long)_pixelSize.height;
+        CGPoint a = [self bitmapPoint:_last];
+        KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetTimer(&_enginePage, KPEngineSpiralStart, KPEngineSpiralTick, NULL, self);
+        _engineX = (int)a.x; _engineY = (int)(h - 1 - (long)a.y);
+        KPEnginePageMouseDown(&_enginePage, _engineX, _engineY);
+        _engineStroke = YES;
+        [_spiralTimer invalidate];
+        _spiralTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(engineIdle) userInfo:nil repeats:YES];
+        return;
+    }
     if (_tool == KPToolSpiral) {
         [self beginSpiralAt:_last];
         [_spiralTimer invalidate];

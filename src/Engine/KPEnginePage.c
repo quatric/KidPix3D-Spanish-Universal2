@@ -77,6 +77,15 @@ void KPEnginePageSetDrag(KPEnginePage *p, void (*commit)(RDragTool *tool, void *
     p->manager.tool = &p->drag.rtool;
 }
 
+void KPEnginePageSetTimer(KPEnginePage *p, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context)
+{
+    KPEnginePageFree(p);
+    RTimerToolInit(&p->timer, start, tick, stop, context);
+    p->manager.tool = &p->timer.rtool;
+}
+
+void KPEnginePageIdle(KPEnginePage *p) { RToolMgr_Idle(&p->manager); }
+
 void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)
 {
     if (!p->manager.tool) return;

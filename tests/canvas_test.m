@@ -364,6 +364,20 @@ int main(void)
             [v mouseUp:up];
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 65)] blueComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(20, 20)] alphaComponent] == 0);
         }
+        // The spiral driven by real events and its timer: a press, a few timer ticks, a release leave paint around the press.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolSpiral; v.brushSize = 6;
+            NSPoint inWindow = [v convertPoint:NSMakePoint(150, 100) toView:nil];
+            NSEvent *down = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:3 clickCount:1 pressure:1];
+            NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:4 clickCount:1 pressure:0];
+            [v mouseDown:down];
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.4]];
+            [v mouseUp:up];
+            int ink = 0;
+            for (int x = 140 * 2; x < 160 * 2; x++) for (int y = 90 * 2; y < 110 * 2; y++) ink += [[v paintColorAtPoint:NSMakePoint(x / 2.0, y / 2.0)] alphaComponent] > 0.5;   // half-point steps: the spiral is small at first
+            CHECK(ink > 10);
+        }
         // Leaky pen: each stamp grows the blot by half a pixel (an ellipse 0.8 as tall as wide), so it is wider the farther the stroke runs.
         {
             [v clear];

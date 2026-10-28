@@ -37,6 +37,7 @@ struct RTool {
     void (*updateSound)(RTool *self, int32_t point);                          // +0x60 (slot 24)
     void (*moved)(RTool *self, int32_t point, void *port);                    // +0x30 (slot 12)
     void (*cancel)(RTool *self, int32_t point, void *port);                   // +0x2c (slot 11)
+    void (*idle)(RTool *self);                                                // a tool that works on the page's timer, not on mouse moves (spiral, particles)
 };
 
 typedef struct {
@@ -86,6 +87,9 @@ int RToolMgr_MouseUp(RToolMgr *m, int32_t point);
 // slot 9 (FUN_0013e7d4): a key press. Not active: 1 and nothing else. Active: Escape (0x1b) with a tool cancels the stroke (the tool's
 // cancel, the commit, the sound stop, the capture released, a redraw) and gives 1; any other key, or no tool, gives 0.
 int RToolMgr_KeyDown(RToolMgr *m, int32_t point, char key);
+// The page's timer tick: while a stroke is in progress the tool is told (`idle`), and the tool's rectangle is redrawn. The original's timer
+// tools get their ticks from the page's idle events; the message that carries them was not traced, so this is the shell's tick.
+void RToolMgr_Idle(RToolMgr *m);
 // slot 8 (FUN_0013dfd0): whether a stroke is in progress.
 static inline int RToolMgr_StrokeInProgress(const RToolMgr *m) { return m->hasStroke; }
 // slot 6 (FUN_0013e176) sets the mouse area from the page's rectangle (the caller's four values).
