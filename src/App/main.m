@@ -14,6 +14,7 @@
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
 @property (nonatomic, retain) KPSoundPlayer *sound;
+@property (nonatomic, assign) NSUInteger stampIndex;
 @end
 
 // The first large bitmap of the first background library under KP3D_LIBRARIES
@@ -97,7 +98,7 @@ static NSImage *KPFirstLibraryImage(void)
     if (!logo)
         logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
-    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 760), size.height + 70);
+    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 870), size.height + 70);
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
     [self.window setTitle:@"Kid Pix 3D"];
     NSView *content = [self.window contentView];
@@ -119,6 +120,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *play = [NSButton buttonWithTitle:@"Play sound" target:self action:@selector(playSound:)];
     [play setFrame:NSMakeRect(644, 38, 100, 24)];
     [content addSubview:play];
+    NSButton *next = [NSButton buttonWithTitle:@"Next stamp" target:self action:@selector(nextStamp:)];
+    [next setFrame:NSMakeRect(754, 38, 100, 24)];
+    [content addSubview:next];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 20, 20)];
     [content addSubview:label];
@@ -159,42 +163,56 @@ static NSImage *KPFirstLibraryImage(void)
     }
 }
 
-// The first 32x32 stamp picture of the first library under KP3D_LIBRARIES/Stamps.
-- (void)loadStamp
+// The stamp picture number index (counted over the libraries under KP3D_LIBRARIES/Stamps in
+// name order, wrapping around) becomes the canvas's stamp.
+- (void)loadStampAtIndex:(NSUInteger)index
 {
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return;
     NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Stamps"];
     NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *pictures = [NSMutableArray array]; // {library path, resource id}
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
-        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        NSString *path = [folder stringByAppendingPathComponent:name];
+        MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
         if (!archive)
             continue;
-        uint16_t ids[64];
-        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', 'B', 'M', 'P'), ids, 64);
-        for (uint32_t i = 0; i < count; i++) {
-            size_t length;
-            const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), ids[i], &length);
-            CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
-            if (image) {
-                [self.canvas setStampImage:image];
-                CGImageRelease(image);
-                MHKArchiveClose(archive);
-                return;
-            }
-        }
+        uint16_t ids[4096];
+        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', 'B', 'M', 'P'), ids, 4096);
+        for (uint32_t i = 0; i < count && i < 4096; i++)
+            [pictures addObject:@[path, @(ids[i])]];
         MHKArchiveClose(archive);
     }
+    for (NSUInteger tries = 0; tries < [pictures count]; tries++) {
+        NSArray *entry = pictures[(index + tries) % [pictures count]];
+        MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+        size_t length;
+        const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), [entry[1] unsignedShortValue], &length) : NULL;
+        CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+        if (archive)
+            MHKArchiveClose(archive);
+        if (image) {
+            [self.canvas setStampImage:image];
+            CGImageRelease(image);
+            self.stampIndex = (index + tries) % [pictures count];
+            return;
+        }
+    }
+}
+
+- (void)nextStamp:(id)sender
+{
+    [self loadStampAtIndex:self.stampIndex + 1];
 }
 
 - (void)toolChanged:(NSSegmentedControl *)sender
 {
     self.canvas.tool = (KPTool)[sender selectedSegment];
     if (self.canvas.tool == KPToolStamp)
-        [self loadStamp];
+        [self loadStampAtIndex:self.stampIndex];
 }
 
 - (void)colorChanged:(NSColorWell *)sender
