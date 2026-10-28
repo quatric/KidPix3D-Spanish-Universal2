@@ -30,3 +30,6 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 `src/QuickDraw/QDControl` adds the Control Manager core (push button, check box, radio button, scroll bar; value and range with clamping, show, hide, dim, FindControl and TestControl part codes, simulated clicks with exclusive radio buttons and scroll steps), tested in `tests/qdcontrol_test.c`. Still to do: PicHandles, and feeding the event queue, windows and controls from the shell.
 
 `src/QuickDraw/QDPicture` adds pictures (open, record colour, pen size, lines, rect and oval paint, rect frame, polygon paint; close; replay scaled into a destination rect with the caller's port state restored), tested in `tests/qdpicture_test.c`. Pictures also record text and CopyBits (a copy of the pixels is kept). `tools/test_quickdraw.sh` runs every shim test on both architectures. Still to do: feeding the event queue, windows and controls from the shell.
+
+## Engine reconstruction
+`src/Engine/RToolMgr` is the first reconstructed engine class: the tool manager message handler (`FUN_0013e5d8`), with the original i386 offsets noted in the header and a dispatch test in `tests/rtoolmgr_test.c`. The page and tool classes it talks to (vtable calls at +0x10, +0x14, +0x38, +0x70, +0x74) are represented by function pointers until they are reconstructed too.
