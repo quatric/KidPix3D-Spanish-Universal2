@@ -5,13 +5,19 @@ CFLAGS = $(ARCHS) -mmacosx-version-min=11.0 -fno-objc-arc -fobjc-exceptions -Wal
 
 FWDIR = build/Frameworks
 
-all: $(FWDIR)/SMKFoundation.framework/Versions/A/SMKFoundation
+all: $(FWDIR)/SMKFoundation.framework/Versions/A/SMKFoundation $(FWDIR)/SMKCoreAdditions.framework/Versions/D/SMKCoreAdditions
 
 $(FWDIR)/SMKFoundation.framework/Versions/A/SMKFoundation: src/SMKFoundation/SMKFoundation.m src/SMKFoundation/SMKFoundation.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -dynamiclib -framework Foundation \
 		-install_name @rpath/SMKFoundation.framework/Versions/A/SMKFoundation \
 		-o $@ src/SMKFoundation/SMKFoundation.m
+
+$(FWDIR)/SMKCoreAdditions.framework/Versions/D/SMKCoreAdditions: src/SMKCoreAdditions/SMKCoreAdditions.mm src/SMKCoreAdditions/SMKCoreAdditions.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -std=c++11 -Wno-deprecated-declarations -dynamiclib -lc++ -framework Foundation -framework CoreFoundation -framework CoreServices \
+		-install_name @rpath/SMKCoreAdditions.framework/Versions/D/SMKCoreAdditions \
+		-o $@ src/SMKCoreAdditions/SMKCoreAdditions.mm
 
 clean:
 	rm -rf build
