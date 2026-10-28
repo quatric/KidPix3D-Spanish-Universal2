@@ -1845,9 +1845,9 @@ static unsigned KPHash(unsigned x, unsigned y)
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool == KPToolLoopingLine) {
+    if (_tool == KPToolLoopingLine || _tool == KPToolLoopingLine2) {
         // RLoopingLine slot 19 (FUN_00132774): the pen point sits on a circle of the pen size round the pointer; each stamp moves it on by
-        // 0.4 radians (3 for LoopingLine2) and joins the old and new points with a line 2 pixels wide in the pen colour, so a drag leaves
+        // 0.4 radians (3 for LoopingLine2, the 'Loops 2' tool) and joins the old and new points with a line 2 pixels wide in the pen colour, so a drag leaves
         // a chain of loops. The engine counts the angle from 0 at the start of a stroke and starts without a line (a flag set at start).
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGContextSaveGState(_paint);
@@ -1859,7 +1859,7 @@ static unsigned KPHash(unsigned x, unsigned y)
         for (int i = 1; i <= steps; i++) {
             CGFloat x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
             CGPoint pt = CGPointMake(x + cos(_loopAngle) * _brushSize, y + sin(_loopAngle) * _brushSize);
-            _loopAngle += 0.4;
+            _loopAngle += _tool == KPToolLoopingLine ? 0.4 : 3.0;
             if (_loopAngle > 6.2831855) _loopAngle -= 6.2831855;
             if (_loopHavePoint) {
                 CGContextMoveToPoint(_paint, _loopPoint.x, _loopPoint.y);
@@ -2110,7 +2110,7 @@ static unsigned KPHash(unsigned x, unsigned y)
         _customDry = 0;
     }
     if (_tool == KPToolLeakyPen) _leakyRadius = 0;
-    if (_tool == KPToolLoopingLine) { _loopAngle = 0; _loopHavePoint = NO; }
+    if (_tool == KPToolLoopingLine || _tool == KPToolLoopingLine2) { _loopAngle = 0; _loopHavePoint = NO; }
     if (_tool == KPToolSpiral) {
         [self beginSpiralAt:_last];
         [_spiralTimer invalidate];

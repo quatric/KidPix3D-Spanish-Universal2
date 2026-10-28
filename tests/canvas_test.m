@@ -334,6 +334,17 @@ int main(void)
             }
             CHECK(above > 10 && below > 10);
         }
+        // Looping line 2: the angle moves 3 radians a stamp, so the points jump about the circle; still above and below the path.
+        {
+            [v clear];
+            v.tool = KPToolLoopingLine2; v.brushSize = 12;
+            for (int i = 0; i < 60; i++)
+                [v strokeFrom:NSMakePoint(10 + i * 4, 100) to:NSMakePoint(14 + i * 4, 100)];
+            int ink = 0;
+            for (int x = 0; x < 280; x++)
+                for (int y = 80; y < 120; y++) ink += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
+            CHECK(ink > 100);
+        }
         // Pattern: stripes inside the box with gaps between them, nothing outside it.
         {
             [v clear];

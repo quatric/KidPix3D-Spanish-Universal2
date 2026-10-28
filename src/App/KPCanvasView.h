@@ -54,6 +54,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolGradient,
     KPToolLeakyPen,
     KPToolLoopingLine,
+    KPToolLoopingLine2,
     KPToolPattern,
     KPToolWavelet,
     KPToolBurlap,
