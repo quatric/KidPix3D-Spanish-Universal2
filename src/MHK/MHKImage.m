@@ -133,3 +133,45 @@ CGImageRef MHKImageCreate(const uint8_t *data, size_t length, const uint8_t *pal
     free(inflated);
     return ImageFromRGBA(rgba, w, h);
 }
+
+size_t MHKImageCreateCels(const uint8_t *data, size_t length, const uint8_t *palette, CGImageRef *out, size_t capacity)
+{
+    if (length < 8)
+        return 0;
+    size_t count = be16(data);
+    unsigned format = be16(data + 6);
+    const uint8_t *table = data;
+    size_t tableLength = length;
+    uint8_t *inflated = NULL;
+    if ((format & 0xf00) == 0x300) {
+        if (length < 16)
+            return 0;
+        uLong compressed = be32(data + 12);
+        if (compressed > length - 16)
+            return 0;
+        // The inflated size is not stored; grow until the stream fits.
+        uLongf size = (uLongf)(compressed * 8 + 65536);
+        for (;;) {
+            inflated = realloc(inflated, 8 + size);
+            uLongf got = size;
+            int result = uncompress(inflated + 8, &got, data + 16, compressed);
+            if (result == Z_OK) { size = got; break; }
+            if (result != Z_BUF_ERROR || size > (1u << 30)) { free(inflated); return 0; }
+            size *= 4;
+        }
+        memcpy(inflated, data, 8);
+        table = inflated;
+        tableLength = 8 + size;
+    }
+    if (8 + count * 4 > tableLength) {
+        free(inflated);
+        return 0;
+    }
+    for (size_t i = 0; i < count && i < capacity; i++) {
+        size_t start = be32(table + 8 + i * 4);
+        size_t end = i + 1 < count ? be32(table + 8 + (i + 1) * 4) : tableLength;
+        out[i] = (start < end && end <= tableLength) ? MHKImageCreate(table + start, end - start, palette) : NULL;
+    }
+    free(inflated);
+    return count;
+}

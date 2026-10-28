@@ -14,6 +14,13 @@ extern "C" {
 // unsupported or damaged bitmap; the caller releases the image.
 CGImageRef MHKImageCreate(const uint8_t *data, size_t length, const uint8_t *palette);
 
+// Decodes the cels of a 'tBMH' resource: u16 count, u16, u16, u16 format, then
+// count u32 offsets from the start of the data to each cel's bitmap (all after
+// the 8 bytes is u32 size, u32 length and a zlib stream when the format has
+// packing 3). Fills out with up to capacity images (NULL for a cel that does
+// not decode) and returns the cel count; the caller releases each image.
+size_t MHKImageCreateCels(const uint8_t *data, size_t length, const uint8_t *palette, CGImageRef *out, size_t capacity);
+
 // Expands a 'tPAL' resource (u16 first index, u16 count, then count (r, g, b,
 // 0) entries) into 256 RGB triples; indexes it leaves out are white for 0 and
 // black otherwise.
