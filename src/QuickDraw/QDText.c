@@ -10,6 +10,9 @@ static double gSize = 12;
 void QDTextFont(const char *name) { strncpy(gFont, name, sizeof gFont - 1); gFont[sizeof gFont - 1] = 0; }
 void QDTextSize(double points) { gSize = points; }
 
+const char *QDTextGetFont(void) { return gFont; }
+double QDTextGetSize(void) { return gSize; }
+
 static CTFontRef makeFont(void)
 {
     CFStringRef name = CFStringCreateWithCString(NULL, gFont, kCFStringEncodingUTF8);

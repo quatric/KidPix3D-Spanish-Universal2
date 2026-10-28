@@ -6,6 +6,8 @@
 
 void QDTextFont(const char *postScriptName);   // default "Helvetica"
 void QDTextSize(double points);                // default 12
+const char *QDTextGetFont(void);
+double QDTextGetSize(void);
 int16_t QDStringWidth(const char *macRoman);
 int16_t QDFontAscent(void);
 int16_t QDFontDescent(void);

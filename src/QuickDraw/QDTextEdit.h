@@ -1,6 +1,7 @@
 // TextEdit over QDText: an editable, word-wrapped block of MacRoman text in a destination rectangle, as the original's text
 // objects use the Carbon TextEdit manager (TENew, TEInsert, TEKey, TEClick, TESetSelect, TECalText, TEUpdate). One font and size
-// for the whole record (the shell has no style runs yet). Return (13) breaks a line, Backspace (8) and forward delete (127)
+// for the whole record unless style runs are set (QDTESetRunStyle: a font and size per range, the `tSTL` data of the original's
+// text object; text typed at a position takes the style of the character before it). Return (13) breaks a line, Backspace (8) and forward delete (127)
 // delete, the arrow keys are the Mac control characters 28 to 31.
 #ifndef QDTEXTEDIT_H
 #define QDTEXTEDIT_H
@@ -16,17 +17,25 @@ typedef struct QDTERec {
     int selStart, selEnd;          // the caret when equal
     int lineCount;
     int *lineStarts;               // lineCount + 1 entries, the last is the length
-    int lineHeight;
+    int lineHeight;                // the height of the first line (all lines when one style is used)
+    int *lineTops;                 // lineCount + 1 entries: the top of each line from destRect.top, the last is the total height
+    int *lineAscents;              // per line, the tallest ascent of its runs (the baseline is lineTops + lineAscents)
     QDTEJust just;
-    const char *font;              // PostScript name or NULL for the current
-    double size;                   // 0 for the current
+    char baseFont[64];             // the font and size current when the record was made: what an unset run ("" and 0) means
+    double baseSize;
+    int runCount;
+    int *runStarts;                // run i covers [runStarts[i], runStarts[i + 1]); runStarts[0] is 0
+    char (*runFonts)[64];          // PostScript name; "" is the base font
+    double *runSizes;              // 0 is the base size
 } QDTERec;
 
 QDTERec *QDTENew(QDGrafPort *port, const QDRect *destRect);
 void QDTEDispose(QDTERec *te);
 void QDTESetText(QDTERec *te, const char *macRoman);
 const char *QDTEGetText(const QDTERec *te, int *length);
-void QDTESetStyle(QDTERec *te, const char *postScriptName, double points);
+void QDTESetStyle(QDTERec *te, const char *postScriptName, double points);   // one style for the whole text (drops the runs)
+void QDTESetRunStyle(QDTERec *te, int start, int end, const char *postScriptName, double points);   // a range
+int QDTERunAt(const QDTERec *te, int offset);   // the index of the run holding a character (the last run at the end)
 void QDTESetJust(QDTERec *te, QDTEJust just);
 void QDTESetDestRect(QDTERec *te, const QDRect *destRect);
 void QDTECalText(QDTERec *te);                         // re-wraps; called by every change
@@ -38,5 +47,6 @@ void QDTEClick(QDTERec *te, QDPoint where, int extend);   // a click sets the ca
 int QDTEGetOffset(const QDTERec *te, QDPoint where);   // the character offset nearest a point
 QDPoint QDTEGetPoint(const QDTERec *te, int offset);   // the pen position (baseline left) of an offset
 int QDTEGetHeight(const QDTERec *te);                  // all lines
+void QDTECaretRect(const QDTERec *te, int offset, QDRect *r);   // the caret line of an offset: its line's top to bottom
 void QDTEUpdate(QDTERec *te);                          // draws the lines (and the selection inverted) into the port
 #endif

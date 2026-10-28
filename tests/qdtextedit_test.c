@@ -68,6 +68,23 @@ int main(void)
     QDTESetJust(te, QDTEJustRight); CHECK(QDTEGetPoint(te, 2).h == 110);
     QDTESetJust(te, QDTEJustCenter); { int gl = QDTEGetPoint(te, 0).h - 10, gr = 110 - QDTEGetPoint(te, 2).h; CHECK(gl - gr <= 1 && gr - gl <= 1); }
     QDTESetJust(te, QDTEJustLeft);
+    // style runs: a bigger range makes its line taller, widens the text and survives typing and deleting
+    QDTESetText(te, "ab cd");
+    int h0 = te->lineHeight, w0 = QDTEGetPoint(te, 5).h;
+    QDTESetRunStyle(te, 3, 5, "Helvetica", 32);
+    CHECK(te->runCount == 2 && te->runStarts[1] == 3 && te->runSizes[1] == 32);
+    CHECK(te->lineHeight > h0 + 5 && QDTEGetPoint(te, 5).h > w0 + 10);
+    CHECK(QDTERunAt(te, 2) == 0 && QDTERunAt(te, 3) == 1 && QDTERunAt(te, 5) == 1);
+    QDTESetSelect(te, 5, 5); QDTEKey(te, 'e');                 // typed after the big text: big
+    CHECK(te->runCount == 2 && te->runSizes[1] == 32 && te->length == 6);
+    QDTESetSelect(te, 2, 2); QDTEKey(te, 'x');                  // typed in the small text: small, the big run moves right
+    CHECK(te->runCount == 2 && te->runStarts[1] == 4 && te->runSizes[0] == 0);
+    QDTESetSelect(te, 4, 7); QDTEDelete(te);                    // the whole big run goes
+    CHECK(te->runCount == 1 && te->lineHeight == h0);
+    QDTESetText(te, "ab cd");
+    QDTESetRunStyle(te, 0, 2, "Helvetica", 32);                 // a big first run: at the start typing joins it
+    QDTESetSelect(te, 0, 0); QDTEKey(te, 'q');
+    CHECK(te->runCount == 2 && te->runStarts[1] == 3);
     // drawing: ink only inside the box, the selection inverts
     QDEraseRect(&port, &bounds);
     QDTESetText(te, "Kid Pix 3D");

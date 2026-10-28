@@ -2768,10 +2768,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], NSRectToCGRect(bounds), paint);
     CGImageRelease(paint);
     if (_te && _te->selStart == _te->selEnd) {
-        // the caret: a line from the baseline's ascent to its descent at the insertion point, in the brush colour, never in the picture
-        QDPoint at = QDTEGetPoint(_te, _te->selEnd);
-        NSPoint top = [self viewPointFromBitmap:CGPointMake(at.h, _pixelSize.height - 1 - (at.v - QDFontAscent()))];
-        NSPoint bottom = [self viewPointFromBitmap:CGPointMake(at.h, _pixelSize.height - 1 - (at.v + QDFontDescent()))];
+        // the caret: the line of the insertion point, in black, drawn over the view and never into the picture
+        QDRect line;
+        QDTECaretRect(_te, _te->selEnd, &line);
+        NSPoint top = [self viewPointFromBitmap:CGPointMake(line.left, _pixelSize.height - 1 - line.top)];
+        NSPoint bottom = [self viewPointFromBitmap:CGPointMake(line.left, _pixelSize.height - 1 - line.bottom)];
         [[NSColor blackColor] set];
         NSRectFill(NSMakeRect(top.x, bottom.y, 1, top.y - bottom.y));
     }
