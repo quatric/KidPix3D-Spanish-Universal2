@@ -286,15 +286,19 @@ int main(void)
             else
                 CHECK(painted > 20 && gaps > 20 && far == 0);
         }
-        // Rainbow: seven bands, red on one side and violet on the other, centred on the stroke.
+        // Rainbow: dragging a rectangle draws an arch on its bottom edge: ink in the band under the apex, none in the hole below it or outside the box.
         {
             [v clear];
-            v.tool = KPToolRainbow; v.brushSize = 21;
-            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(140, 100)];
-            NSColor *mid = [v paintColorAtPoint:NSMakePoint(90, 100)];
-            CHECK([mid redComponent] < 0.1 && [mid greenComponent] > 0.6 && [mid blueComponent] < 0.1); // the middle band is green
-            CHECK([[v paintColorAtPoint:NSMakePoint(90, 100 + 10)] alphaComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(90, 100 - 10)] alphaComponent] > 0.9);
-            CHECK([[v paintColorAtPoint:NSMakePoint(90, 100 + 40)] alphaComponent] == 0);
+            v.tool = KPToolRainbow;
+            [v strokeFrom:NSMakePoint(40, 50) to:NSMakePoint(140, 110)];      // the box is 100 x 60 view points, the arch's apex at y = 110
+            double inkTop = 0, inkLow = 0;
+            for (int y = 80; y < 110; y++) {
+                NSColor *c = [v paintColorAtPoint:NSMakePoint(90, y)];
+                if ([c alphaComponent] > 0.05) { if (y > 100) inkTop += 1; else inkLow += [c redComponent] > [c blueComponent]; }
+            }
+            CHECK(inkTop > 3 && inkLow > 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 55)] alphaComponent] == 0);          // the hole
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 115)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(30, 60)] alphaComponent] == 0);
         }
         // Gradient: the brush colour at the start fading to white at the end, behind existing paint.
         {

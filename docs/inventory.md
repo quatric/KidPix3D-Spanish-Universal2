@@ -110,7 +110,7 @@ Ported from the decompiled code: Greyscale, Solarize, Posterize, Hue Shift, Nucl
 The shell's Bristle uses the shared real-brush blend with the `RBristleBrush` hooks (paint when a random number in 0...m is 0; denominator 254 k) and the guessed m = 1, k = 1 along the stroke, radius one brush size.
 
 ## Rainbow
-The shell's Rainbow draws seven spectrum bands side by side along the stroke. It is not the engine's `RRainbow` (which places a rectangle from the pointer position and the tool size and needs the page classes); only the name is followed.
+`RRainbow` slot 19 (`FUN_00136d16`, display lists from `FUN_001368a0`) draws a rainbow arch inside the dragged rectangle, standing on its bottom edge: a half ring of 61 steps (180 to 360 degrees) whose outer edge is the ellipse that fills the rectangle and whose inner edge is that ellipse scaled by 0.7 (0.85 with Option held; the engine builds a third list with 0.4). A 16 texel RGBA ramp (the bytes at 0x370e20: four transparent texels, violet, purple, blue, cyan, green, lime, yellow, orange, red, a transparent last two) is laid across the band with linear filtering, the outer edge at texture coordinate 0.25 and the inner at 0.9375, and blended with alpha 0.6 (1.0 with Command, 0.3 with Shift). `src/Effects/KPRainbow` does it per pixel (`tests/rainbow_test.c`); the shell draws it when the drag ends. The texture environment mode is garbled in the decompile; modulate with a white colour is assumed.
 
 ## Gradient
 The shell's Gradient lays a linear gradient from the brush colour (first point) to white (second point) behind the existing paint. It is not `RGradientFill`, which draws through OpenGL.

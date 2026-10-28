@@ -8,6 +8,7 @@
 #include "../Effects/KPSmearBrush.h"
 #include "../Effects/KPExtrusionBrush.h"
 #include "../Effects/KPGradient.h"
+#include "../Effects/KPRainbow.h"
 #include "../MHK/MHK.h"
 #include "../Engine/RParticleSystem.h"
 #import "../MHK/MHKImage.h"
@@ -30,7 +31,7 @@ static BOOL KPIsRealBrushTool(KPTool t)
 
 static BOOL KPIsRectTool(KPTool t)
 {
-    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle || t == KPToolCurve;
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolRainbow || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle || t == KPToolCurve;
 }
 
 // RTree's recursive branch (FUN_0013f3bc), in the engine's top-down coordinates with y mapped up: two limbs leave (x, y)
@@ -1918,20 +1919,14 @@ static unsigned KPHash(unsigned x, unsigned y)
         return;
     }
     if (_tool == KPToolRainbow) {
-        // Seven side-by-side bands of the spectrum along the stroke, each a third of a brush size wide
-        // (the engine's RRainbow is not ported; this is the shell's own reading of the name).
-        static const CGFloat bands[7][3] = {{1,0,0},{1,.5,0},{1,1,0},{0,.7,0},{0,.6,1},{.3,0,.8},{.6,0,.8}};
-        CGFloat width = MAX(_brushSize / 3, 1);
-        for (int i = 0; i < 7; i++) {
-            CGContextSaveGState(_paint);
-            CGContextSetRGBStrokeColor(_paint, bands[i][0], bands[i][1], bands[i][2], 1);
-            CGContextSetLineWidth(_paint, width);
-            CGContextSetLineCap(_paint, kCGLineCapButt);
-            CGContextMoveToPoint(_paint, a.x, a.y + (i - 3) * width);
-            CGContextAddLineToPoint(_paint, b.x, b.y + (i - 3) * width);
-            CGContextStrokePath(_paint);
-            CGContextRestoreGState(_paint);
-        }
+        // RRainbow (FUN_00136d16): dragging a rectangle draws a rainbow arch standing on its bottom edge, see KPRainbow.h. Option makes the band
+        // thinner (inner edge at 0.85 instead of 0.7), Command makes it opaque and Shift faint (alpha 1.0 and 0.3, else 0.6).
+        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        double alpha = (flags & NSEventModifierFlagShift) ? 0.3 : (flags & NSEventModifierFlagCommand) ? 1.0 : 0.6;
+        long h = (long)_pixelSize.height;
+        KPRainbowDraw(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint),
+                      (int)lround(MIN(a.x, b.x)), (int)(h - lround(MAX(a.y, b.y))), (int)lround(MAX(a.x, b.x)), (int)(h - lround(MIN(a.y, b.y))),
+                      (flags & NSEventModifierFlagOption) ? 0.85 : 0.7, alpha);
         [self setNeedsDisplay:YES];
         return;
     }
