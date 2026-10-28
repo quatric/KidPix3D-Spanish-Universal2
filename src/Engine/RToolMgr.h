@@ -37,6 +37,7 @@ struct RTool {
     void (*updateSound)(RTool *self, int32_t point);                          // +0x60 (slot 24)
     void (*moved)(RTool *self, int32_t point, void *port);                    // +0x30 (slot 12)
     void (*cancel)(RTool *self, int32_t point, void *port);                   // +0x2c (slot 11)
+    bool (*lingering)(RTool *self);                                           // a timer tool whose work goes on after the release (the particle emitter, the touchless brushes): idle keeps coming while this says yes
     void (*idle)(RTool *self);                                                // a tool that works on the page's timer, not on mouse moves (spiral, particles)
 };
 

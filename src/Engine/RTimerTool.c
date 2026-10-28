@@ -22,6 +22,7 @@ static void updateSound(RTool *r, int32_t p) { RToolBaseUpdateSounds(baseOf(r), 
 static void finish(RTimerTool *t) { t->base.active = 0; if (t->stop) t->stop(t->context); }
 static bool end(RTool *r, int32_t p, void *port) { (void)p; (void)port; finish(timerOf(r)); return true; }
 static void cancel(RTool *r, int32_t p, void *port) { (void)p; (void)port; finish(timerOf(r)); }
+static bool lingering(RTool *r) { RTimerTool *t = timerOf(r); return t->lingers && t->lingers(t->context); }
 static void idle(RTool *r) { RTimerTool *t = timerOf(r); if (t->tick) t->tick(t->context); }
 
 void RTimerToolInit(RTimerTool *t, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context)
@@ -40,5 +41,6 @@ void RTimerToolInit(RTimerTool *t, void (*start)(void *, int, int), void (*tick)
     t->rtool.updateSound = updateSound;
     t->rtool.end = end;
     t->rtool.cancel = cancel;
+    t->rtool.lingering = lingering;
     t->rtool.idle = idle;
 }

@@ -49,6 +49,8 @@ void KPEnginePageSetPath(KPEnginePage *page, void (*commit)(RPathTool *tool, voi
 void KPEnginePageSetPathStep(KPEnginePage *page, void (*step)(RPathTool *tool, void *context));
 // Makes a timer tool the current tool (see RTimerTool.h), and delivers the page's timer ticks to it.
 void KPEnginePageSetTimer(KPEnginePage *page, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context);
+// Lets the current timer tool's ticks go on after the release while `lingers` says yes.
+void KPEnginePageSetLingers(KPEnginePage *page, bool (*lingers)(void *context));
 void KPEnginePageIdle(KPEnginePage *page);
 // The mouse: a press starts a stroke (the pad is restored first, as the engine reloads it per stroke), drags extend it, a release ends it.
 // The real brush tool of the page, for a host that wants to hook its per-stamp state (see RRealBrushTool.h).

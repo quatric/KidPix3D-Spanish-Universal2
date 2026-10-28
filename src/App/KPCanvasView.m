@@ -120,6 +120,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
+    BOOL _lingerLive;
     KPEnginePage _enginePage;   // KP3D_ENGINE=1: plain real brushes run on the reconstructed engine path (see engineStrokeFromBitmapPoint:)
     BOOL _engineStroke;
     NSPoint _engineDragEnd;   // the release point of a drag-box tool, for its commit
@@ -1081,6 +1083,46 @@ static void KPEngineSpiralTick(void *context) { [(KPCanvasView *)context spiralS
 
 - (NSPoint)engineLastPoint { return _last; }
 
+static void KPEngineLingerTick(void *context)
+{
+    KPCanvasView *v = (KPCanvasView *)context;
+    if ([v lingerHasParticles]) [v particleStep];
+    if ([v lingerHasTouchless]) [v touchlessStep];
+}
+
+static bool KPEngineLingers(void *context)
+{
+    KPCanvasView *v = (KPCanvasView *)context;
+    return [v lingerHasParticles] || [v lingerHasTouchless];
+}
+
+- (BOOL)lingerHasParticles { return _particleTimer != nil; }
+- (BOOL)lingerHasTouchless { return _touchlessTimer != nil; }
+
+// KP3D_ENGINE=1: the particle emitter and the touchless brushes are a timer tool of the page that goes on ticking after the release
+// (`lingers`) until the shell's own step says it is done.
+- (void)engineLingerBeginAt:(CGPoint)b
+{
+    if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: lingering timer tool\n");
+    if (_lingerLive) KPEnginePageFree(&_lingerPage);
+    long h = (long)_pixelSize.height;
+    KPEnginePageInit(&_lingerPage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+    KPEnginePageSetTimer(&_lingerPage, NULL, KPEngineLingerTick, NULL, self);
+    KPEnginePageSetLingers(&_lingerPage, KPEngineLingers);
+    KPEnginePageMouseDown(&_lingerPage, (int)b.x, (int)(h - 1 - (long)b.y));
+    _lingerLive = YES;
+}
+
+- (void)engineLingerIdle
+{
+    if (!_lingerLive) return;
+    KPEnginePageIdle(&_lingerPage);
+    if (![self lingerHasParticles] && ![self lingerHasTouchless]) {
+        KPEnginePageFree(&_lingerPage);
+        _lingerLive = NO;
+    }
+}
+
 - (void)engineIdle
 {
     if (_engineStroke) KPEnginePageIdle(&_enginePage);
@@ -1519,7 +1561,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             _particlesLive = YES;
             _particleEmitting = YES;
             [_particleTimer invalidate];
-            _particleTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(particleStep) userInfo:nil repeats:YES];
+            if ([self engineCanDrawBrush]) {
+                [self engineLingerBeginAt:b];
+                _particleTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(engineLingerIdle) userInfo:nil repeats:YES];
+            } else
+                _particleTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(particleStep) userInfo:nil repeats:YES];
         } else {
             _particles.emitter.origin[0] = (float)b.x;
             _particles.emitter.origin[1] = (float)(h - b.y);
@@ -1536,7 +1582,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _touchlessVel = CGPointMake(KPRandomRange(-30, 30) / 10.0, KPRandomRange(-10, 30) / 10.0);
         _touchlessFrames = 0;
         [_touchlessTimer invalidate];
-        _touchlessTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(touchlessStep) userInfo:nil repeats:YES];
+        if ([self engineCanDrawBrush]) {
+            [self engineLingerBeginAt:b];
+            _touchlessTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(engineLingerIdle) userInfo:nil repeats:YES];
+        } else
+            _touchlessTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(touchlessStep) userInfo:nil repeats:YES];
         [self customStampAtBitmapPoint:b];
         [self setNeedsDisplay:YES];
         return;
@@ -2531,6 +2581,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     [_spiralTimer invalidate];
     _spiralTimer = nil;
     _particleEmitting = NO;
+    if (_lingerLive) {
+        long lh = (long)_pixelSize.height;
+        CGPoint lb = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        KPEnginePageMouseUp(&_lingerPage, (int)lb.x, (int)(lh - 1 - (long)lb.y));
+    }
     if (KPIsRectTool(_tool) && _dragging) {
         _dragging = NO;
         NSPoint end = [self convertPoint:[event locationInWindow] fromView:nil];

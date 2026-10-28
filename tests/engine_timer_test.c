@@ -12,6 +12,8 @@ static void refresh(RToolMgr *m, int32_t k, const int32_t *r) { (void)m; (void)k
 static void releaseTool(RToolMgr *m) { m->tool = 0; }
 static int32_t pt(int x, int y) { return (int32_t)((uint16_t)x | ((uint32_t)y << 16)); }
 
+static int lingerLeft;
+static bool lingers(void *c) { (void)c; return lingerLeft > 0; }
 int main(void)
 {
     RTimerTool t;
@@ -32,6 +34,14 @@ int main(void)
     RToolMgr_MouseDown(&m, pt(10, 10), 0);
     RToolMgr_KeyDown(&m, pt(10, 10), 0x1b);
     CHECK(stops == 2);
+    // a lingering tool keeps its ticks after the release while it says so
+    t.lingers = lingers;
+    lingerLeft = 2;
+    RToolMgr_MouseDown(&m, pt(20, 20), 0);
+    RToolMgr_MouseUp(&m, pt(20, 20));
+    int before = ticks;
+    RToolMgr_Idle(&m); lingerLeft--; RToolMgr_Idle(&m); lingerLeft--; RToolMgr_Idle(&m);
+    CHECK(ticks == before + 2);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
 }

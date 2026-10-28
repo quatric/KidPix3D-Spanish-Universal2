@@ -93,6 +93,8 @@ void KPEnginePageSetTimer(KPEnginePage *p, void (*start)(void *, int, int), void
     p->manager.tool = &p->timer.rtool;
 }
 
+void KPEnginePageSetLingers(KPEnginePage *p, bool (*lingers)(void *context)) { p->timer.lingers = lingers; }
+
 void KPEnginePageIdle(KPEnginePage *p) { RToolMgr_Idle(&p->manager); }
 
 void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)

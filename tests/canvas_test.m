@@ -400,6 +400,21 @@ int main(void)
             for (int x = 110; x < 170; x++) for (int y = 85; y < 125; y++) far += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3;
             CHECK(first > 20 && far > 20);
         }
+        // The particle emitter driven by real events: it keeps running after the release until the last particle has landed, and paints
+        // where they land, with or without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolParticle; v.brushSize = 20;
+            NSPoint inWindow = [v convertPoint:NSMakePoint(150, 100) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:60 clickCount:1 pressure:1]];
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:61 clickCount:1 pressure:0]];
+            int atRelease = 0, later = 0;
+            for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) atRelease += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.1;
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2.5]];
+            for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++) later += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.1;
+            CHECK(later > atRelease && later > 5);
+        }
         // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
         {
             [v clear];
