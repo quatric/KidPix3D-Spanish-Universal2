@@ -223,7 +223,7 @@ Mouse down FUN_001200c4 resets the counter (+0x30) to 1 and takes the colour fro
 
 The tool table names sixteen transitions (122 to 137), but no RTTI class carries their names except `RDFirecracker`; `RTransition` (vtable 0x34be08, 5 slots; FUN_000cbd8c setup, FUN_000cc016 state machine with states 0x40000, 0x100000, 0x200000, 0x410000, 0x800000) is the slide show's page transition and does not draw the effects. The shell therefore has its own two: `Fade` (alpha times 1 - t) and `Wipe` (cleared from the left edge), run over one second by `runTransition:duration:` (buttons "Fade", "Wipe"); both leave the picture empty.
 
-Read this session and not ported: `RMadonna` (four polyline objects, one per side of a square around the click, each in a random colour, the side facing the pointer's main direction extended through FUN_00141d58; the polyline renderer was not read), `RCurve` (a modifier wrapping another tool at +0x114 and drawing it along a Bezier whose control points come from the later drags; slots 0x11cdc0/0x11d132), `RMarchingAnts`, the cut tools (`RCutSquare`, `RCutCircle`, `RCutPoly`, `RCutFree`), `RParticle` (51 slots).
+Read and ported in the shell since (see the Madonna section below): `RMadonna` (four polyline objects, one per side of a square around the click, each in a random colour, the side facing the pointer's main direction extended through FUN_00141d58; the polyline renderer was not read), `RCurve` (a modifier wrapping another tool at +0x114 and drawing it along a Bezier whose control points come from the later drags; slots 0x11cdc0/0x11d132), `RMarchingAnts`, the cut tools (`RCutSquare`, `RCutCircle`, `RCutPoly`, `RCutFree`), `RParticle` (51 slots).
 
 ## Cut tools (shell version)
 
