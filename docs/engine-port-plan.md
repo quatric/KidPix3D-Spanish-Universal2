@@ -1,0 +1,12 @@
+# Porting the original engine
+
+Scope measured from the i386 slice (`nm -u`): 2,057 undefined symbols, about 1,800 of them outside the C++ runtime, imported from Carbon (QuickDraw, Controls, Events, Files, Resource and Window Managers), QuickTime and QTKit, AGL/OpenGL, CoreAudio and AudioToolbox, plus the app's own frameworks (SMKCarbonKit, SMKAudioFoundation, SMKFoundation, SMKCoreAdditions, SMKiMovieExport, SMKiAppsImport, GData, SMKCheckForUpdates).
+
+Order of work:
+1. Recompile route, not binary translation: the code is decompiled to `analysis/decomp` (about 13,900 functions), but it is not source. The practical route is a shim library that supplies the imported Carbon and QuickTime symbols on top of Core Graphics, AppKit and AVFoundation, and then a recompilation of the engine from reconstructed sources, class by class from the RTTI map (`tools/kp3d/vtables.py`).
+2. Shim QuickDraw first (GrafPort, BitMap, PixMap, Region, CopyBits, Pen and Text calls), since the page and brush classes draw through it.
+3. Then the Event and Control Managers (SMKCarbonKit is already ported), Resource/File Manager over the Mohawk readers in `src/MHK`, and QuickTime over AVFoundation.
+4. Replace the AGL/OpenGL gradient and 3D paths with Core Graphics or Metal.
+5. Bring up the tool manager (message codes `tclk`, `tulk`, `tfst`, `chng`, `born`, `acct`, `dact`, `kild`) and the page class, after which each tool class can run as it is, replacing the shell's own tools.
+
+Nothing in steps 1 to 5 exists yet beyond the pieces listed in `docs/inventory.md`.
