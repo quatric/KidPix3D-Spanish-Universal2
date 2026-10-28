@@ -1,0 +1,42 @@
+// A library panel on the QuickDraw shim's window and control managers: the first consumer of the shell's event queue. It owns a
+// QDWindow, a QDControlList with the two tab radio buttons and a vertical scroll bar, and shows the items of the RLibraryList that
+// belong to the current tab as rows. It handles QDEvent records (QDMouseDown and QDKeyDown): a press on a tab chooses it
+// (RLibraryListSelectTab, codes 0x12e and 0x12f of RToonsPanel slot 24), a press on the scroll bar scrolls by its arrows and pages,
+// a press on a row selects it and a second press on the same row within 20 ticks chooses it; the up and down keys (Mac control
+// characters 30 and 31) step over separators and keep the selection in view, Return chooses the selected item.
+#ifndef RLIBRARYPANEL_H
+#define RLIBRARYPANEL_H
+#include "RLibraryList.h"
+#include "../QuickDraw/QDWindow.h"
+#include "../QuickDraw/QDControl.h"
+#include "../QuickDraw/QDEvent.h"
+
+enum { RLibraryPanelTabHeight = 24, RLibraryPanelRowHeight = 16, RLibraryPanelScrollWidth = 16 };
+
+typedef struct RLibraryPanel {
+    QDWindow *window;
+    QDControlList *controls;
+    QDControl *tabs[2];
+    QDControl *scroll;
+    RLibraryList *list;            // not owned
+    int categoryOfTab[2];          // the category of the items each tab shows
+    int visibleRows;
+    void (*onChoose)(void *user, int itemIndex);   // an item was chosen (double press or Return)
+    void *user;
+    int lastRow;                   // the row of the last press and its time, for the double press
+    uint32_t lastWhen;
+} RLibraryPanel;
+
+// `content` is the window's content rectangle in global coordinates (tabs on top, rows below, the scroll bar at the right edge).
+RLibraryPanel *RLibraryPanelNew(RLibraryList *list, const QDRect *content, const char *title, const int categoryOfTab[2],
+                                void (*onChoose)(void *user, int itemIndex), void *user);
+void RLibraryPanelDispose(RLibraryPanel *panel);
+// Re-reads the list (after it was rebuilt): the scroll bar's range, the tab's selection scrolled into view.
+void RLibraryPanelRefresh(RLibraryPanel *panel);
+// The model index of the item in a row of the current tab (-1 when the row is past the end).
+int RLibraryPanelItemAtRow(const RLibraryPanel *panel, int row);
+int RLibraryPanelRowCount(const RLibraryPanel *panel);
+int RLibraryPanelFirstRow(const RLibraryPanel *panel);    // the scroll bar's value
+// Returns whether the event was for the panel (a press in its window, or a key while its window is in front).
+bool RLibraryPanelHandleEvent(RLibraryPanel *panel, const QDEventRecord *event);
+#endif
