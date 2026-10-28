@@ -22,3 +22,5 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 `src/QuickDraw/QDGWorld` adds offscreen worlds (new, dispose, pixmap, update bounds) and even-odd polygons, polygon frames and round rects, tested in `tests/qdgworld_test.c`. Still to do: text, PicHandles, the Control, Event and Window Manager layers.
 
 `src/QuickDraw/QDText` adds TextFont, TextSize, StringWidth, FontAscent/Descent and DrawString over Core Text (MacRoman strings, pen at the baseline, clip and pen mode honoured, no antialiasing as in QuickDraw), tested in `tests/qdtext_test.c`. Still to do: PicHandles, the Control, Event and Window Manager layers.
+
+`src/QuickDraw/QDEvent` adds the Event Manager queue (post, get, avail, flush with stop mask, 64 entries), tested in `tests/qdevent_test.c`. Still to do: PicHandles, the Control and Window Manager layers, and feeding the queue from the shell.
