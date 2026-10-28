@@ -1054,19 +1054,31 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)engineStrokeFromBitmapPoint:(CGPoint)a to:(CGPoint)b
 {
+    [self engineStrokeKind:-1 from:a to:b];
+}
+
+// kind: -1 the real brush, else an RPadBrushKind (blur or smear, on the blur pads)
+- (void)engineStrokeKind:(int)kind from:(CGPoint)a to:(CGPoint)b
+{
     long h = (long)_pixelSize.height;
     int ax = (int)a.x, ay = (int)(h - 1 - (long)a.y), bx = (int)b.x, by = (int)(h - 1 - (long)b.y);
     // a click (a segment of no length) is a press of its own, as repeated clicks at one place pile up
     if (_engineStroke && (_engineX != ax || _engineY != ay || (ax == bx && ay == by))) [self endEngineStroke];
     if (!_engineStroke) {
-        int index = KPPadSizeIndex(_brushSize);
-        while (index > 0 && !_customPads[index]) index--;
-        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-        uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
         KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
-        KPEnginePageSetRealBrush(&_enginePage, _customOriginal[index], _customPadSizes[index][0], _customPadSizes[index][1], &_custom, color, drand48);
-        KPEnginePageBrush(&_enginePage)->beforeStamp = KPEngineBeforeStamp;
-        KPEnginePageBrush(&_enginePage)->context = self;
+        if (kind >= 0) {
+            int index = KPPadSizeIndex(_brushSize);
+            while (index > 0 && !_blurPads[index]) index--;
+            KPEnginePageSetPadBrush(&_enginePage, (RPadBrushKind)kind, _blurPads[index], _blurPadSizes[index][0], _blurPadSizes[index][1]);
+        } else {
+            int index = KPPadSizeIndex(_brushSize);
+            while (index > 0 && !_customPads[index]) index--;
+            NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+            uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+            KPEnginePageSetRealBrush(&_enginePage, _customOriginal[index], _customPadSizes[index][0], _customPadSizes[index][1], &_custom, color, drand48);
+            KPEnginePageBrush(&_enginePage)->beforeStamp = KPEngineBeforeStamp;
+            KPEnginePageBrush(&_enginePage)->context = self;
+        }
         KPEnginePageMouseDown(&_enginePage, ax, ay);
         _engineStroke = YES;
     }
@@ -1240,6 +1252,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolSpray) {
         [self sprayAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolBlur && [self engineCanDrawBrush] && [self loadBlurPads]) {
+        [self bakeBackground];
+        [self engineStrokeKind:RPadBrushBlur from:a to:b];
         [self setNeedsDisplay:YES];
         return;
     }
@@ -2189,6 +2207,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             [self applyMosaicAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
         if (!_dragging)
             [self endEffectStroke];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolSmear && [self engineCanDrawBrush] && [self loadBlurPads]) {
+        [self bakeBackground];
+        [self engineStrokeKind:RPadBrushSmear from:a to:b];
         [self setNeedsDisplay:YES];
         return;
     }

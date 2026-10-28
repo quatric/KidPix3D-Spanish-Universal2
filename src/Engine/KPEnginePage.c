@@ -21,6 +21,7 @@ void KPEnginePageInit(KPEnginePage *p, uint8_t *pixels, int width, int height, s
 
 void KPEnginePageFree(KPEnginePage *p)
 {
+    RPadBrushToolFree(&p->padBrush);
     free(p->pad);
     free(p->padOriginal);
     p->pad = p->padOriginal = NULL;
@@ -39,10 +40,18 @@ void KPEnginePageSetRealBrush(KPEnginePage *p, const uint8_t *pad, int pw, int p
     p->manager.tool = &p->brush.rtool;
 }
 
+void KPEnginePageSetPadBrush(KPEnginePage *p, RPadBrushKind kind, const uint8_t *pad, int pw, int ph)
+{
+    KPEnginePageFree(p);
+    memset(&p->padBrush, 0, sizeof p->padBrush);
+    RPadBrushToolInit(&p->padBrush, kind, p->pixels, p->width, p->height, p->rowBytes, pad, pw, ph);
+    p->manager.tool = &p->padBrush.rtool;
+}
+
 void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)
 {
     if (!p->manager.tool) return;
-    memcpy(p->pad, p->padOriginal, (size_t)p->padSize);
+    if (p->pad && p->manager.tool == &p->brush.rtool) memcpy(p->pad, p->padOriginal, (size_t)p->padSize);
     RToolMgr_MouseDown(&p->manager, pack(x, y), 0);
 }
 
