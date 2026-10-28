@@ -34,7 +34,7 @@ Ghidra output exists for all nine i386 binaries (`analysis/decomp/`, not committ
 | SMKCheckForUpdates | 30 | 0 | ported (NSURLSession), tested |
 | SMKCarbonKit | 339 | 0 | image loaders ported on ImageIO (src/SMKCarbonKit); Carbon controls (CustomControl, CustomWindow, ScrollTextBox) and QuickDraw GWorld code not ported |
 | SMKAudioFoundation | 690 | 2 categories | NSString categories ported (src/SMKAudioFoundation); the C audio code (AudioUnit graph, QuickTime audio) is not |
-| SMKiMovieExport | 256 | several | not started (QuickTime export) |
+| SMKiMovieExport | 256 | several | keyword translator, video standard mapping and status strings ported (src/SMKiMovieExport); exporter, project and track classes not ported |
 | SMKiAppsImport | 706 | 11 | helpers ported (src/SMKiAppsImport: folder sorting, home URL, path filtering, app version checks); iPhoto/iTunes/Photos data providers and the import panel not ported |
 | GData | ~4700 methods | 516 | not started (YouTube client, retired API) |
 | Kid Pix 3D (main) | 13,910 | 71 | not started (stripped C++ engine, no symbols) |
