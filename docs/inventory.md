@@ -41,3 +41,17 @@ Ghidra output exists for all nine i386 binaries (`analysis/decomp/`, not committ
 
 The main executable has no C++ symbols, so its engine ("Rembrandt") has to be
 rebuilt from decompiled code. That is the bulk of the remaining work.
+
+## Imports of the main executable by area (2057 undefined symbols, rough name-based grouping)
+| Area | Symbols |
+|---|---|
+| HIToolbox, Carbon events, windows, controls | ~244 |
+| QuickDraw, GWorld, regions, handles | ~170 |
+| QuickTime movies and media | ~145 |
+| OpenGL / AGL | ~98 |
+| Core Audio / AudioUnit / Component Manager | ~59 |
+| Apple Events, FS, alias | ~56 |
+| CoreFoundation, CoreGraphics, IO, Foundation | ~324 |
+| other (libc, libstdc++, Cocoa classes) | ~961 |
+
+Roughly 700 imported symbols belong to APIs that are gone or unavailable for 64-bit.
