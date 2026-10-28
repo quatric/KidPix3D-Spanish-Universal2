@@ -11,6 +11,7 @@
     uint8_t *_touched;
     CGImageRef _stamp;
     NSPoint _lineStart;
+    int _effectAlternate;
 }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
@@ -158,7 +159,7 @@
             _touched[y * w + x] = 1;
             // Premultiplied: undo the alpha, apply the effect, redo it.
             uint8_t red = (uint8_t)(px[0] * 255 / px[3]), green = (uint8_t)(px[1] * 255 / px[3]), blue = (uint8_t)(px[2] * 255 / px[3]);
-            KPApplyEffect(effect, 0, &red, &green, &blue);
+            KPApplyEffect(effect, _effectAlternate, &red, &green, &blue);
             px[0] = (uint8_t)(red * px[3] / 255);
             px[1] = (uint8_t)(green * px[3] / 255);
             px[2] = (uint8_t)(blue * px[3] / 255);
@@ -338,6 +339,7 @@
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
+    _effectAlternate = 0;
     if (_tool == KPToolFill) {
         if (CGPointEqualToPoint(a, b)) {
             [self floodFillAtBitmapPoint:b];
@@ -360,6 +362,15 @@
         if (!_dragging)
             [self endEffectStroke];
         [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolSepia) {
+        [self strokeEffect:KPEffectSepia from:a to:b];
+        return;
+    }
+    if (_tool == KPToolLighten || _tool == KPToolDarken) {
+        _effectAlternate = _tool == KPToolDarken;
+        [self strokeEffect:KPEffectLighten from:a to:b];
         return;
     }
     if (_tool == KPToolXRay) {

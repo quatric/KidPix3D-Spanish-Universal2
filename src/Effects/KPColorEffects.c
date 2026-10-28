@@ -80,6 +80,25 @@ void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8
         *g = (uint8_t)~*g;
         *b = (uint8_t)~*b;
         return;
+    case KPEffectSepia:
+        // Hue 27, saturation 127, and the value lifted by 16 unless it is already 240 or more.
+        h = 27;
+        s = 127;
+        if (v < 240)
+            v = (int16_t)(v + 16);
+        break;
+    case KPEffectLighten:
+        // Each channel moves 8 up (alternate: 8 down), stopping at 255 (0); no HSV step.
+        if (alternate) {
+            *r = *r < 8 ? 0 : (uint8_t)(*r - 8);
+            *g = *g < 8 ? 0 : (uint8_t)(*g - 8);
+            *b = *b < 8 ? 0 : (uint8_t)(*b - 8);
+        } else {
+            *r = *r >= 0xf8 ? 0xff : (uint8_t)(*r + 8);
+            *g = *g >= 0xf8 ? 0xff : (uint8_t)(*g + 8);
+            *b = *b >= 0xf8 ? 0xff : (uint8_t)(*b + 8);
+        }
+        return;
     case KPEffectNuclear:
         h = (int16_t)(h + 180);
         break;

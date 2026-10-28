@@ -124,6 +124,20 @@ int main(void)
             CHECK(jumpAfter < jumpBefore * 0.8);  // the blur makes the step smaller
             (void)sumBefore;
         }
+        // Sepia, lighten and darken change painted colours.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.4 green:0.4 blue:0.4 alpha:1];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
+            v.brushSize = 6;
+            v.tool = KPToolLighten; [v strokeFrom:NSMakePoint(50, 100) to:NSMakePoint(60, 100)];
+            v.tool = KPToolDarken; [v strokeFrom:NSMakePoint(80, 100) to:NSMakePoint(90, 100)];
+            v.tool = KPToolSepia; [v strokeFrom:NSMakePoint(110, 100) to:NSMakePoint(120, 100)];
+            NSColor *light = [v paintColorAtPoint:NSMakePoint(55, 100)], *dark = [v paintColorAtPoint:NSMakePoint(85, 100)], *sepia = [v paintColorAtPoint:NSMakePoint(115, 100)], *plain = [v paintColorAtPoint:NSMakePoint(140, 100)];
+            CHECK([light redComponent] > [plain redComponent] + 0.02);
+            CHECK([dark redComponent] < [plain redComponent] - 0.02);
+            CHECK([sepia redComponent] > [sepia blueComponent] + 0.1); // brown, no longer grey
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

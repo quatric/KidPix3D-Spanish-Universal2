@@ -36,6 +36,11 @@ int main(void)
     r = 255; g = 255; b = 255; KPApplyNeighborEffect(KPNeighborEdge, 0, 0, 0, &r, &g, &b); CHECK(r == 0); // a sharp change goes dark
     r = 0; g = 0; b = 0; KPApplyNeighborEffect(KPNeighborEdge, 255, 255, 255, &r, &g, &b); CHECK(r == 0);
     r = 10; g = 200; b = 255; KPApplyEffect(KPEffectXRay, 0, &r, &g, &b); CHECK(r == 245 && g == 55 && b == 0);
+    // Sepia: hue 27, saturation 127, value + 16 (not past 240).
+    r = 200; g = 50; b = 50; { int16_t h, sat, v; KPRGBToHSV(200, 50, 50, &h, &sat, &v); KPApplyEffect(KPEffectSepia, 0, &r, &g, &b); KPRGBToHSV(r, g, b, &h, &sat, &v); CHECK(h >= 26 && h <= 28 && sat >= 125 && sat <= 128 && v == 216); }
+    r = 10; g = 10; b = 245; KPApplyEffect(KPEffectSepia, 0, &r, &g, &b); CHECK(b == 245 || r == 245 || g == 245); // value 245 is left alone
+    r = 100; g = 250; b = 255; KPApplyEffect(KPEffectLighten, 0, &r, &g, &b); CHECK(r == 108 && g == 255 && b == 255);
+    r = 100; g = 5; b = 255; KPApplyEffect(KPEffectLighten, 1, &r, &g, &b); CHECK(r == 92 && g == 0 && b == 247);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails;
 }

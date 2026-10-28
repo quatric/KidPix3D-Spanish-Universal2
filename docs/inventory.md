@@ -70,8 +70,12 @@ effect brushes (greyscale, solarize, posterize, hue shift, nuclear) are ported i
   ported in `src/Effects/`. Mosaic overrides slot 66 too but derives its source pixel from raw buffer
   addresses and the buffer's row length (`this + 0x100`), so porting it needs the buffer classes
   (`RSimpleBitmap`, `RPixelMapBGAIterator`, `RCanvas`) first.
-- The loop that calls the per-pixel hook has not been located yet; the vtable slot 0x108 callers found by
-  searching the decompiled output belong to other classes.
+- The whole-picture version of the loop is slot 53 of the `RPixelFX` family (`RSepia` `FUN_00019d14`, `RLighten`
+  `FUN_00017834`): two row pointers (`this + 0x19c` source, `+ 0x1a0` destination) advance by the strides at
+  `+ 0x140` and `+ 0x168` for `+ 0x1c6` rows, and by 4 bytes for `+ 0x1c4` pixels per row; each pixel goes through a
+  small function that unpacks the word into the three colour bytes at `+ 0x1f4`..`0x1f6`, applies the effect and
+  stores the word back with alpha `0xff`. Sepia is hue 27, saturation 127, value + 16 (below 240); Lighten adds 8 to
+  each channel (alternate mode: subtracts 8). Both are ported in `src/Effects/`.
 
 ## Graphics layer
 `RSimpleBitmap` and `RAlphaSimpleBitmap` (50 vtable slots each, code around `0x137e00-0x13e000`) wrap
@@ -87,4 +91,4 @@ algorithms (colour effects, resource decoding) on top of it.
 - tSWF (Stickers, 2D Toons): SWF 3 to 10 using only DefineShape/2/3, DefineBitsLossless/2, PlaceObject2/RemoveObject2, SetBackgroundColor and ShowFrame; no sprites, scripts or sounds. Rendered with Core Graphics (src/MHK/MHKSWF, tests/mhk_swf.m: all 974 resources, 3,702 frames render non-blank on arm64 and x86_64; checked by eye on stickers and toon frames, no reference renderer was used).
 
 ## Tools of the host shell
-Ported from the decompiled code: Greyscale, Solarize, Posterize, Hue Shift, Nuclear, Emboss, Edge and X-ray (the base pixel effect of `RPixelFXBrush`, which inverts the colour byte by byte). The other tools of the shell are written from the class names in the engine (`RFill`, `RLine`, `RSprayGun`, `RBlurBrush`, `RMosaicBrush`, `RSmearBrush`, stamps) and behave plausibly, not identically. Engine tools not yet in the shell: `RAirbrush`, `RColorizeBrush`, `RBristleBrush`, `RExtrusionBrush`, `RGradientFill`, `RPatternFill`, `RLeakyPen`, `RLoopingLine`, `RFilledSquare`/`RFilledCircle`/`RFilledPoly`, `RRainbow`, `RKaleidoscope`, the wacky effects (`RPinch`, `RSpherize`, `RRipple`, `RWhirl`, `RShear`, `RSepia`, `RLighten`), text, the 16 custom brushes and the voice brushes.
+Ported from the decompiled code: Greyscale, Solarize, Posterize, Hue Shift, Nuclear, Emboss, Edge, X-ray, Sepia, Lighten and Darken (the base pixel effect of `RPixelFXBrush`, which inverts the colour byte by byte). The other tools of the shell are written from the class names in the engine (`RFill`, `RLine`, `RSprayGun`, `RBlurBrush`, `RMosaicBrush`, `RSmearBrush`, stamps) and behave plausibly, not identically. Engine tools not yet in the shell: `RAirbrush`, `RColorizeBrush`, `RBristleBrush`, `RExtrusionBrush`, `RGradientFill`, `RPatternFill`, `RLeakyPen`, `RLoopingLine`, `RFilledSquare`/`RFilledCircle`/`RFilledPoly`, `RRainbow`, `RKaleidoscope`, the wacky effects (`RPinch`, `RSpherize`, `RRipple`, `RWhirl`, `RShear`, `RSepia` and `RLighten` are done), text, the 16 custom brushes and the voice brushes.
