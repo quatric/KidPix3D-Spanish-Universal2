@@ -13,6 +13,7 @@
 #import "../MHK/MHKSWF.h"
 #import "KPCanvasView.h"
 #import "KPToonView.h"
+#include "../Engine/RLibraryList.h"
 #import "KPSoundPlayer.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
@@ -94,7 +95,7 @@ static void KPVoiceWanted(BOOL wanted)
     }
 }
 
-@interface KPAppDelegate : NSObject <NSApplicationDelegate>
+@interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
 @property (nonatomic, retain) KPSoundPlayer *sound;
@@ -111,6 +112,11 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSUInteger stickerIndex;
 @property (nonatomic, assign) NSUInteger playIndex;
 @property (nonatomic, assign) NSUInteger templateIndex;
+@property (nonatomic, retain) NSWindow *pickerWindow;     // the toon list (RToonsPanel's two tabs and list, RLibraryList)
+@property (nonatomic, retain) NSTableView *pickerTable;
+@property (nonatomic, retain) NSSegmentedControl *pickerTabs;
+@property (nonatomic, retain) NSMutableDictionary *pickerEntries;   // item name -> the toon entry
+@property (nonatomic, assign) RLibraryList *pickerList;
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
@@ -260,6 +266,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *toon = [NSButton buttonWithTitle:@"3D toon" target:self action:@selector(nextToon:)];
     [toon setFrame:NSMakeRect(664, 8, 90, 24)];
     [content addSubview:toon];
+    NSButton *toonList = [NSButton buttonWithTitle:@"Toon list" target:self action:@selector(showToonPicker:)];
+    [toonList setFrame:NSMakeRect(864, 8, 90, 24)];
+    [content addSubview:toonList];
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
@@ -321,7 +330,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -333,6 +342,23 @@ static NSImage *KPFirstLibraryImage(void)
             [self.toonView advance];
             EXPECT([self.toonView currentFrame] != before);
             printf("toon window: %s, %zu frames\n", [[self.toonWindow title] UTF8String], [self.toonView frameCount]);
+        }
+        if ([title isEqualToString:@"Toon list"]) {
+            // the toon list: the 2D tab lists regular toons, the 3D tab the 3D ones, each remembers its own selection, a double click plays
+            EXPECT([self.pickerWindow isVisible] && [self.pickerTable numberOfRows] > 0);
+            NSInteger regular = [self.pickerTable numberOfRows];
+            [self.pickerTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)MIN(regular - 1, (NSInteger)1)] byExtendingSelection:NO];
+            NSInteger remembered = [self.pickerTable selectedRow];
+            [self.pickerTabs setSelectedSegment:1];
+            [self pickerTabChanged:nil];
+            EXPECT([self.pickerTable numberOfRows] > 0 && [self.pickerTable selectedRow] == 0);
+            [self.pickerTabs setSelectedSegment:0];
+            [self pickerTabChanged:nil];
+            EXPECT([self.pickerTable selectedRow] == remembered && [self.pickerTable numberOfRows] == regular);
+            [self pickerPlay:nil];
+            EXPECT([self.toonWindow isVisible] && [self.toonView frameCount] > 1);
+            printf("toon list: %ld toons, played %s\n", (long)regular, [[self.toonWindow title] UTF8String]);
+            [self.pickerWindow orderOut:nil];
         }
         if ([title isEqualToString:@"Movie"]) {
             EXPECT([self.movieWindow isVisible] && self.movieAsset != nil);
@@ -591,11 +617,12 @@ static NSImage *KPFirstLibraryImage(void)
 }
 
 // Plays the next toon of Toons/*.klb in a window: the 2D (Flash) toons, then the 3D ones.
-- (void)playToon:(id)sender
+// The toons of Toons/*.klb: the 2D (Flash) toons, then the 3D ones, as {library path, id, is3D}.
+- (NSArray *)toonEntries
 {
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
-        return;
+        return nil;
     NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Toons"];
     NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
     NSMutableArray *toons = [NSMutableArray array]; // {library path, id, is3D}
@@ -614,6 +641,12 @@ static NSImage *KPFirstLibraryImage(void)
             MHKArchiveClose(archive);
         }
     }
+    return toons;
+}
+
+- (void)playToon:(id)sender
+{
+    NSArray *toons = [self toonEntries];
     if (![toons count])
         return;
     // The toons panel keeps its selected toon in the preferences (slots 20 and 21 of RToonsPanel load and save the 'TOON' record, id 10:
@@ -624,6 +657,11 @@ static NSImage *KPFirstLibraryImage(void)
     NSArray *entry = toons[self.playIndex++ % [toons count]];
     if (!testing)
         [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)self.playIndex forKey:@"KPLastToon"];
+    [self playToonEntry:entry];
+}
+
+- (void)playToonEntry:(NSArray *)entry
+{
     BOOL is3D = [entry[2] boolValue];
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
     if (!archive)
@@ -652,6 +690,114 @@ static NSImage *KPFirstLibraryImage(void)
     [self.toonWindow setTitle:title];
     [self.toonWindow center];
     [self.toonWindow makeKeyAndOrderFront:nil];
+}
+
+// The toon list: RToonsPanel's two tabs (the 2D toons and the 3D ones, a selection remembered for each) over a list of the toons,
+// kept by RLibraryList; Return or a double click plays the selected toon.
+- (int)pickerCategory { return self.pickerTabs.selectedSegment == 0 ? 1 : 0; }
+
+- (NSArray<NSNumber *> *)pickerRows   // the model indexes of the items shown by the current tab
+{
+    NSMutableArray *rows = [NSMutableArray array];
+    for (int i = 0; i < self.pickerList->count; i++)
+        if (self.pickerList->items[i].category == [self pickerCategory])
+            [rows addObject:@(i)];
+    return rows;
+}
+
+- (void)showToonPicker:(id)sender
+{
+    NSArray *toons = [self toonEntries];
+    if (![toons count])
+        return;
+    if (!self.pickerList)
+        self.pickerList = malloc(sizeof(RLibraryList));
+    RLibraryListInit(self.pickerList);
+    self.pickerEntries = [NSMutableDictionary dictionary];
+    for (NSArray *entry in toons) {
+        NSString *name = [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
+        self.pickerEntries[name] = entry;
+        RLibraryListAdd(self.pickerList, [name UTF8String], ![entry[2] boolValue]);
+    }
+    RLibraryListSort(self.pickerList);
+    if (!self.pickerWindow) {
+        self.pickerWindow = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 300, 420) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        [self.pickerWindow setReleasedWhenClosed:NO];
+        [self.pickerWindow setTitle:@"Toons"];
+        NSView *content = [self.pickerWindow contentView];
+        self.pickerTabs = [NSSegmentedControl segmentedControlWithLabels:@[@"Toons", @"3D toons"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(pickerTabChanged:)];
+        [self.pickerTabs setFrame:NSMakeRect(10, 386, 280, 24)];
+        [self.pickerTabs setSelectedSegment:0];
+        [content addSubview:self.pickerTabs];
+        NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(10, 10, 280, 366)] autorelease];
+        self.pickerTable = [[[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 260, 366)] autorelease];
+        NSTableColumn *column = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
+        [column setWidth:260];
+        [self.pickerTable addTableColumn:column];
+        [self.pickerTable setHeaderView:nil];
+        [self.pickerTable setDataSource:self];
+        [self.pickerTable setDelegate:self];
+        [self.pickerTable setTarget:self];
+        [self.pickerTable setDoubleAction:@selector(pickerPlay:)];
+        [scroll setDocumentView:self.pickerTable];
+        [scroll setHasVerticalScroller:YES];
+        [content addSubview:scroll];
+    }
+    [self.pickerTabs setSelectedSegment:0];
+    RLibraryListSelectTab(self.pickerList, 0);
+    [self.pickerTable reloadData];
+    [self selectPickerRowForTab];
+    [self.pickerWindow center];
+    [self.pickerWindow makeKeyAndOrderFront:nil];
+    [self.pickerWindow makeFirstResponder:self.pickerTable];
+}
+
+// Selects the row of the tab's remembered item (the first one when it has none yet).
+- (void)selectPickerRowForTab
+{
+    NSArray *rows = [self pickerRows];
+    if (![rows count])
+        return;
+    NSUInteger row = [rows indexOfObject:@(self.pickerList->selection[self.pickerTabs.selectedSegment])];
+    if (row == NSNotFound)
+        row = 0;
+    [self.pickerTable selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
+    [self.pickerTable scrollRowToVisible:(NSInteger)row];
+}
+
+- (void)pickerTabChanged:(id)sender
+{
+    RLibraryListSelectTab(self.pickerList, (int)self.pickerTabs.selectedSegment);   // codes 0x12e and 0x12f
+    [self.pickerTable reloadData];
+    [self selectPickerRowForTab];
+}
+
+- (void)pickerPlay:(id)sender
+{
+    NSInteger row = [self.pickerTable selectedRow];
+    NSArray *rows = [self pickerRows];
+    if (row < 0 || (NSUInteger)row >= [rows count])
+        return;
+    RLibraryItem *item = &self.pickerList->items[[rows[(NSUInteger)row] intValue]];
+    NSArray *entry = self.pickerEntries[[NSString stringWithUTF8String:item->name]];
+    if (entry)
+        [self playToonEntry:entry];
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table { return (NSInteger)[[self pickerRows] count]; }
+
+- (id)tableView:(NSTableView *)table objectValueForTableColumn:(NSTableColumn *)column row:(NSInteger)row
+{
+    NSArray *rows = [self pickerRows];
+    return (NSUInteger)row < [rows count] ? [NSString stringWithUTF8String:self.pickerList->items[[rows[(NSUInteger)row] intValue]].name] : @"";
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification *)note
+{
+    NSInteger row = [self.pickerTable selectedRow];
+    NSArray *rows = [self pickerRows];
+    if (row >= 0 && (NSUInteger)row < [rows count])
+        RLibraryListSelect(self.pickerList, [rows[(NSUInteger)row] intValue]);   // remembered for this tab
 }
 
 // Makes the next sticker (the SWF of Stickers/*.klb, drawn at twice its stage size) the stamp.
