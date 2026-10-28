@@ -104,7 +104,7 @@ static NSImage *KPFirstLibraryImage(void)
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 70, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
-    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
     [tools setSelectedSegment:1];
     [tools setFrame:NSMakeRect(10, 38, 500, 24)];
     [content addSubview:tools];
@@ -159,9 +159,42 @@ static NSImage *KPFirstLibraryImage(void)
     }
 }
 
+// The first 32x32 stamp picture of the first library under KP3D_LIBRARIES/Stamps.
+- (void)loadStamp
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Stamps"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *name in names) {
+        if (![[name pathExtension] isEqualToString:@"klb"])
+            continue;
+        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        if (!archive)
+            continue;
+        uint16_t ids[64];
+        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', 'B', 'M', 'P'), ids, 64);
+        for (uint32_t i = 0; i < count; i++) {
+            size_t length;
+            const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), ids[i], &length);
+            CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+            if (image) {
+                [self.canvas setStampImage:image];
+                CGImageRelease(image);
+                MHKArchiveClose(archive);
+                return;
+            }
+        }
+        MHKArchiveClose(archive);
+    }
+}
+
 - (void)toolChanged:(NSSegmentedControl *)sender
 {
     self.canvas.tool = (KPTool)[sender selectedSegment];
+    if (self.canvas.tool == KPToolStamp)
+        [self loadStamp];
 }
 
 - (void)colorChanged:(NSColorWell *)sender
