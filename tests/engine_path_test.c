@@ -8,6 +8,8 @@ static void commit(RPathTool *t, void *ctx) { (void)ctx; commits++; n = t->count
 static void invalidate(RToolMgr *m, int32_t k, const int32_t *r, int32_t e, int32_t f) { (void)m; (void)k; (void)r; (void)e; (void)f; }
 static void refresh(RToolMgr *m, int32_t k, const int32_t *r) { (void)m; (void)k; (void)r; }
 static void releaseTool(RToolMgr *m) { m->tool = 0; }
+static int steps;
+static void stepFn(RPathTool *t, void *c) { (void)t; (void)c; steps++; }
 static int32_t pt(int x, int y) { return (int32_t)((uint16_t)x | ((uint32_t)y << 16)); }
 
 int main(void)
@@ -34,6 +36,18 @@ int main(void)
     for (int i = 1; i < 1200; i++) RToolMgr_MouseDragged(&m, pt(i, i));
     RToolMgr_MouseUp(&m, pt(1500, 1500));
     CHECK(commits == 2 && n == RPATH_MAX);
+    // a trail tool: `step` runs for the press and every move, and the list wraps instead of stopping at 1000
+    static RPathTool u;
+    RPathToolInit(&u, 0, 0);
+    steps = 0;
+    u.step = stepFn;
+    RToolMgr m2 = {invalidate, refresh, releaseTool, &u.rtool};
+    m2.active = 1; m2.settings[0] = 1;
+    RToolMgr_SetArea(&m2, 0, 0, 2000, 2000);
+    RToolMgr_MouseDown(&m2, pt(0, 0), 0);
+    for (int i = 1; i < 1500; i++) RToolMgr_MouseDragged(&m2, pt(i, 0));
+    RToolMgr_MouseUp(&m2, pt(1500, 0));
+    CHECK(steps == 1501 && u.x[u.count - 1] == 1500 && u.count < RPATH_MAX);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
 }

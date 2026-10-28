@@ -384,6 +384,22 @@ int main(void)
             for (int x = 55; x < 140; x++) for (int y = 80; y < 125; y++) red += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
             CHECK(red > 20);
         }
+        // ABC driven by real events: a press lays a letter, and a drag far enough lays another further along, with or without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.brushSize = 6; v.abcText = @"HI"; v.tool = KPToolABC;
+            NSPoint pts[3] = {{40, 100}, {130, 100}, {130, 100}};
+            NSEventType types[3] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseUp};
+            NSEvent *ev[3];
+            for (int i = 0; i < 3; i++)
+                ev[i] = [NSEvent mouseEventWithType:types[i] location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:50 + i clickCount:1 pressure:i < 2];
+            [v mouseDown:ev[0]];
+            int first = 0, far = 0;
+            for (int x = 36; x < 76; x++) for (int y = 85; y < 125; y++) first += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3;
+            [v mouseDragged:ev[1]]; [v mouseUp:ev[2]];
+            for (int x = 110; x < 170; x++) for (int y = 85; y < 125; y++) far += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3;
+            CHECK(first > 20 && far > 20);
+        }
         // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
         {
             [v clear];

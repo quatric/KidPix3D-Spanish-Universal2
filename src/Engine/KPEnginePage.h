@@ -45,6 +45,8 @@ void KPEnginePageSetWarp(KPEnginePage *page, RWarpKind kind, KPWarp warp, int st
 void KPEnginePageSetDrag(KPEnginePage *page, void (*commit)(RDragTool *tool, void *context), void *context);
 // Makes the path tool the current tool: `commit` runs at the release (see RPathTool.h).
 void KPEnginePageSetPath(KPEnginePage *page, void (*commit)(RPathTool *tool, void *context), void *context);
+// Sets the path tool's per-vertex `step` (call it after KPEnginePageSetPath, before the press).
+void KPEnginePageSetPathStep(KPEnginePage *page, void (*step)(RPathTool *tool, void *context));
 // Makes a timer tool the current tool (see RTimerTool.h), and delivers the page's timer ticks to it.
 void KPEnginePageSetTimer(KPEnginePage *page, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context);
 void KPEnginePageIdle(KPEnginePage *page);

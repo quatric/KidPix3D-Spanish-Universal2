@@ -194,6 +194,12 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 }
 
 // View points map to bitmap pixels by the ratio of the sizes.
+- (NSPoint)viewPointFromBitmap:(CGPoint)p
+{
+    NSSize size = [self bounds].size;
+    return NSMakePoint(p.x * size.width / _pixelSize.width, p.y * size.height / _pixelSize.height);
+}
+
 - (CGPoint)bitmapPoint:(NSPoint)p
 {
     NSSize size = [self bounds].size;
@@ -1108,6 +1114,24 @@ static void KPEnginePathCommit(RPathTool *tool, void *context)
     for (int i = 0; i < tool->count; i++)
         [_polyPoints addObject:[NSValue valueWithPoint:NSMakePoint(tool->x[i], h - 1 - tool->y[i])]];
     [self finishPoly];
+}
+
+static void KPEngineTrailStep(RPathTool *tool, void *context)
+{
+    [(KPCanvasView *)context engineTrailStep:tool];
+}
+
+// The path tool's per-vertex step for the trail tools (stamp, letters): the shell paints the segment from the previous vertex to the new
+// one; the release's repeat of the last point is not a new vertex.
+- (void)engineTrailStep:(RPathTool *)tool
+{
+    long h = (long)_pixelSize.height;
+    int n = tool->count;
+    CGPoint b = CGPointMake(tool->x[n - 1], h - 1 - tool->y[n - 1]);
+    if (n == 1) { [self strokeFrom:_last to:_last]; return; }
+    if (tool->x[n - 1] == tool->x[n - 2] && tool->y[n - 1] == tool->y[n - 2]) return;
+    CGPoint a = CGPointMake(tool->x[n - 2], h - 1 - tool->y[n - 2]);
+    [self strokeFrom:[self viewPointFromBitmap:a] to:[self viewPointFromBitmap:b]];
 }
 
 static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
@@ -2436,6 +2460,19 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _engineStroke = YES;
         return;
     }
+    if ((_tool == KPToolStamp || _tool == KPToolABC) && [self engineCanDrawBrush]) {
+        // KP3D_ENGINE=1: a trail of stamps or letters is the path tool's vertices, each laying one segment through `step`
+        [self endEngineStroke];
+        long h = (long)_pixelSize.height;
+        CGPoint a = [self bitmapPoint:_last];
+        KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetPath(&_enginePage, NULL, self);
+        KPEnginePageSetPathStep(&_enginePage, KPEngineTrailStep);
+        _engineX = (int)a.x; _engineY = (int)(h - 1 - (long)a.y);
+        KPEnginePageMouseDown(&_enginePage, _engineX, _engineY);
+        _engineStroke = YES;
+        return;
+    }
     if (_tool == KPToolSpiral && [self engineCanDrawBrush]) {
         // KP3D_ENGINE=1: the spiral is a timer tool on the base tool; the page's timer delivers the ticks through the tool manager
         [self endEngineStroke];
@@ -2473,7 +2510,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
-    if (_engineStroke && (_tool == KPToolPoly || _tool == KPToolCutFree)) {
+    if (_engineStroke && (_tool == KPToolPoly || _tool == KPToolCutFree || _tool == KPToolStamp || _tool == KPToolABC)) {
         long h = (long)_pixelSize.height;
         CGPoint b = [self bitmapPoint:p];
         _engineX = (int)b.x; _engineY = (int)(h - 1 - (long)b.y);

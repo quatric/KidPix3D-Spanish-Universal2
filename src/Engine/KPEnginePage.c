@@ -84,6 +84,8 @@ void KPEnginePageSetPath(KPEnginePage *p, void (*commit)(RPathTool *tool, void *
     p->manager.tool = &p->path.rtool;
 }
 
+void KPEnginePageSetPathStep(KPEnginePage *p, void (*step)(RPathTool *tool, void *context)) { p->path.step = step; }
+
 void KPEnginePageSetTimer(KPEnginePage *p, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context)
 {
     KPEnginePageFree(p);

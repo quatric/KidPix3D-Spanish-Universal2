@@ -6,7 +6,11 @@ static RToolBase *baseOf(RTool *r) { return (RToolBase *)r->userData; }
 
 static void add(RPathTool *t, int x, int y)
 {
-    if (t->count >= RPATH_MAX) return;
+    if (t->count >= RPATH_MAX) {
+        if (!t->step) return;
+        t->x[0] = t->x[t->count - 1]; t->y[0] = t->y[t->count - 1];   // a trail goes on: keep the last vertex as the start
+        t->count = 1;
+    }
     if (t->count == 0) { t->left = t->right = x; t->top = t->bottom = y; }
     if (x < t->left) t->left = x;
     if (x > t->right) t->right = x;
@@ -15,6 +19,7 @@ static void add(RPathTool *t, int x, int y)
     t->x[t->count] = x;
     t->y[t->count] = y;
     t->count++;
+    if (t->step) t->step(t, t->context);
 }
 
 static void started(RToolBase *b)
