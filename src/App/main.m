@@ -12,6 +12,7 @@
 #import "../MHK/MHK3DA.h"
 #import "../MHK/MHKSWF.h"
 #import "KPCanvasView.h"
+#import "KPToonView.h"
 #import "KPSoundPlayer.h"
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate>
@@ -22,6 +23,10 @@
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
+@property (nonatomic, assign) NSUInteger playIndex;
+@property (nonatomic, retain) NSWindow *toonWindow;
+@property (nonatomic, retain) KPToonView *toonView;
+@property (nonatomic, retain) NSData *toonDataKeeper;
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 @end
@@ -107,7 +112,7 @@ static NSImage *KPFirstLibraryImage(void)
     if (!logo)
         logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
-    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 870), size.height + 70);
+    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 970), size.height + 70);
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
     [self.window setTitle:@"Kid Pix 3D"];
     NSView *content = [self.window contentView];
@@ -132,6 +137,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *next = [NSButton buttonWithTitle:@"Next stamp" target:self action:@selector(nextStamp:)];
     [next setFrame:NSMakeRect(754, 38, 100, 24)];
     [content addSubview:next];
+    NSButton *playToonButton = [NSButton buttonWithTitle:@"Play toon" target:self action:@selector(playToon:)];
+    [playToonButton setFrame:NSMakeRect(864, 38, 96, 24)];
+    [content addSubview:playToonButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -277,6 +285,63 @@ static NSImage *KPFirstLibraryImage(void)
     [player play];
 }
 
+// Plays the next toon of Toons/*.klb in a window: the 2D (Flash) toons, then the 3D ones.
+- (void)playToon:(id)sender
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Toons"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableArray *toons = [NSMutableArray array]; // {library path, id, is3D}
+    for (int pass = 0; pass < 2; pass++) {
+        for (NSString *name in names) {
+            if (![[name pathExtension] isEqualToString:@"klb"] || [name hasPrefix:@"3D"] != (pass == 1))
+                continue;
+            NSString *path = [folder stringByAppendingPathComponent:name];
+            MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
+            if (!archive)
+                continue;
+            uint16_t ids[1024];
+            uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', pass ? '3' : 'S', pass ? 'D' : 'W', pass ? 'A' : 'F'), ids, 1024);
+            for (uint32_t i = 0; i < count && i < 1024; i++)
+                [toons addObject:@[path, @(ids[i]), @(pass)]];
+            MHKArchiveClose(archive);
+        }
+    }
+    if (![toons count])
+        return;
+    NSArray *entry = toons[self.playIndex++ % [toons count]];
+    BOOL is3D = [entry[2] boolValue];
+    MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    if (!archive)
+        return;
+    size_t length = 0;
+    uint32_t tag = is3D ? MHK_TYPE('t', '3', 'D', 'A') : MHK_TYPE('t', 'S', 'W', 'F');
+    uint16_t toonID = [entry[1] unsignedShortValue];
+    const uint8_t *data = MHKArchiveResourceData(archive, tag, toonID, &length);
+    if (!self.toonWindow) {
+        self.toonWindow = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 480, 360) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        [self.toonWindow setReleasedWhenClosed:NO];
+        self.toonView = [[[KPToonView alloc] initWithFrame:NSMakeRect(0, 0, 480, 360)] autorelease];
+        [self.toonWindow setContentView:self.toonView];
+    }
+    if (is3D) {
+        // The 3D toon points into the archive's data, so keep a private copy for as long as it plays.
+        NSData *copy = [NSData dataWithBytes:data length:length];
+        MHK3DA *toon = MHK3DACreate([copy bytes], length);
+        self.toonDataKeeper = copy;
+        [self.toonView play3D:toon framesPerSecond:12];
+    } else {
+        [self.toonView playSWF:data ? MHKSWFCreate(data, length) : NULL];
+    }
+    MHKArchiveClose(archive);
+    NSString *title = [NSString stringWithFormat:@"%@ #%u%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], toonID, is3D ? @" (3D)" : @""];
+    [self.toonWindow setTitle:title];
+    [self.toonWindow center];
+    [self.toonWindow makeKeyAndOrderFront:nil];
+}
+
 // Makes the next sticker (the SWF of Stickers/*.klb, drawn at twice its stage size) the stamp.
 - (void)nextSticker:(id)sender
 {
@@ -391,6 +456,9 @@ static NSImage *KPFirstLibraryImage(void)
     [_window release];
     [_canvas release];
     [_sound release];
+    [_toonWindow release];
+    [_toonView release];
+    [_toonDataKeeper release];
     [_movieWindow release];
     [_movieAsset release];
     [super dealloc];
