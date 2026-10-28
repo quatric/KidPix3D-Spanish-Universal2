@@ -650,6 +650,13 @@ static NSImage *KPFirstLibraryImage(void)
 int main(int argc, const char *argv[])
 {
     @autoreleasepool {
+        // Launched from Finder there is no environment: a bundle that carries its resources and libraries finds them itself.
+        NSBundle *bundle = [NSBundle mainBundle];
+        if (!getenv("KP3D_RESOURCES") && [bundle resourcePath])
+            setenv("KP3D_RESOURCES", [[bundle resourcePath] fileSystemRepresentation], 0);
+        NSString *libraries = [[bundle bundlePath] stringByAppendingPathComponent:@"Contents/Libraries"];
+        if (!getenv("KP3D_LIBRARIES") && [[NSFileManager defaultManager] fileExistsAtPath:libraries])
+            setenv("KP3D_LIBRARIES", [libraries fileSystemRepresentation], 0);
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         KPAppDelegate *delegate = [[KPAppDelegate alloc] init];
