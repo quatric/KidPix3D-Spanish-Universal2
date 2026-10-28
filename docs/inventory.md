@@ -33,7 +33,7 @@ Ghidra output exists for all nine i386 binaries (`analysis/decomp/`, not committ
 | SMKCoreAdditions | 277 | 0 | ported, tested |
 | SMKCheckForUpdates | 30 | 0 | ported (NSURLSession), tested |
 | SMKCarbonKit | 339 | 0 | not started (32-bit Carbon controls, QuickDraw GWorld) |
-| SMKAudioFoundation | 690 | 2 categories | not started (AudioUnit graph, QuickTime audio) |
+| SMKAudioFoundation | 690 | 2 categories | NSString categories ported (src/SMKAudioFoundation); the C audio code (AudioUnit graph, QuickTime audio) is not |
 | SMKiMovieExport | 256 | several | not started (QuickTime export) |
 | SMKiAppsImport | 706 | 11 | not started (iPhoto/iTunes import) |
 | GData | ~4700 methods | 516 | not started (YouTube client, retired API) |
