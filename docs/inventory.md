@@ -268,3 +268,7 @@ A modifier that wraps another tool (+0x114) and draws it along a curve in two dr
 ## Drippy (RDrippy)
 
 The `[Drippy]` section is just `brushID = 1013` (the spacing, shadow and glint lines are commented out), so with the constructor defaults it is a real brush with the pads 1013 to 1015 (the extrusion pads), spacing 1, no spatter. Its drip hooks are `FUN_00129184` (paint a pixel when a random 0...spatter is 0) and `FUN_00129090` (an offset drawn inside a circle of radius oscillation times a factor at +0x15c; angle `random() % 360` degrees); with the section's defaults (spatter 0, oscillation 0) both do nothing. The shell's "Drippy" (76 segments) is therefore the real brush stamp with that section.
+
+### Transitions: all sixteen (shell versions)
+
+The shell now has all sixteen of the tool table's transitions behind one "Transition" button, which steps through them and names the next one: Fade, WipeRight, ClockFace, IrisHeart, IrisStar, Windmill, SquareSpiral, Waterfall, Vanish, MarchingAnts, Firecracker, PageTear, Engulf, Implode, Explode, Kaleidoscope (`KPTransition`, `setTransitionProgress:kind:`). They are drawn from what the names say, not from the engine's code, which was not found. `tests/canvas_test.m` checks each is the whole picture at 0, partly gone halfway and empty at 1.
