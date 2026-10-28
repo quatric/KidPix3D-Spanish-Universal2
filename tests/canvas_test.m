@@ -162,6 +162,16 @@ int main(void)
             CHECK([dark redComponent] < [plain redComponent] - 0.02);
             CHECK([sepia redComponent] > [sepia blueComponent] + 0.1); // brown, no longer grey
         }
+        // Strip colour takes the saturation out of what it passes over.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.9 green:0.2 blue:0.2 alpha:1];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
+            v.tool = KPToolStripColor; v.brushSize = 6;
+            [v strokeFrom:NSMakePoint(50, 100) to:NSMakePoint(60, 100)];
+            NSColor *grey = [v paintColorAtPoint:NSMakePoint(55, 100)], *plain = [v paintColorAtPoint:NSMakePoint(140, 100)];
+            CHECK(fabs([grey redComponent] - [grey greenComponent]) < 0.02 && [plain redComponent] > [plain greenComponent] + 0.4);
+        }
         // The warp tools move paint around the clicked point and leave the centre where it is.
         {
             for (KPTool t = KPToolPinch; t <= KPToolWhirl; t++) {

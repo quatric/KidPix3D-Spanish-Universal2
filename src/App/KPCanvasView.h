@@ -34,6 +34,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolSepia,
     KPToolLighten,
     KPToolDarken,
+    KPToolStripColor,
     KPToolPinch,
     KPToolSpherize,
     KPToolRipple,

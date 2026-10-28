@@ -1965,6 +1965,12 @@ static unsigned KPHash(unsigned x, unsigned y)
         [self strokeEffect:KPEffectLighten from:a to:b];
         return;
     }
+    if (_tool == KPToolStripColor) {
+        // RStripColor (FUN_0001aaae): saturation to 0; with Option held (the key test at stroke start) one step down instead.
+        _effectAlternate = ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
+        [self strokeEffect:KPEffectStripColor from:a to:b];
+        return;
+    }
     if (_tool == KPToolXRay) {
         [self strokeEffect:KPEffectXRay from:a to:b];
         return;
