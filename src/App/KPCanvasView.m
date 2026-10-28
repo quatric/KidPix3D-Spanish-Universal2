@@ -2512,6 +2512,21 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self strokeFrom:_lineStart to:end];
         return;
     }
+    if (_tool == KPToolFill && _dragging && [self engineCanDrawBrush]) {
+        // KP3D_ENGINE=1: a fill is a click on the drag-box tool, whose commit floods from the press point
+        _dragging = NO;
+        [self endEngineStroke];
+        _engineDragEnd = _lineStart;
+        long h = (long)_pixelSize.height;
+        CGPoint a = [self bitmapPoint:_lineStart];
+        KPEnginePage page;
+        KPEnginePageInit(&page, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetDrag(&page, KPEngineDragCommit, self);
+        KPEnginePageMouseDown(&page, (int)a.x, (int)(h - 1 - (long)a.y));
+        KPEnginePageMouseUp(&page, (int)a.x, (int)(h - 1 - (long)a.y));
+        KPEnginePageFree(&page);
+        return;
+    }
     if ((_tool == KPToolFill || KPIsWarpTool(_tool)) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:_lineStart];

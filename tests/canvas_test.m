@@ -364,6 +364,15 @@ int main(void)
             [v mouseUp:up];
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 65)] blueComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(20, 20)] alphaComponent] == 0);
         }
+        // Fill driven by real events: a click floods the empty picture, with or without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolFill;
+            NSPoint at = [v convertPoint:NSMakePoint(60, 60) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:30 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:31 clickCount:1 pressure:0]];
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] redComponent] > 0.9);
+        }
         // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
         {
             [v clear];
