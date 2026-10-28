@@ -144,4 +144,6 @@ The shell's Pattern fills the dragged box with diagonal stripes in the brush col
 
 ## Whispy circle
 `RWhispyCircle` (`FUN_00140056` setup, `FUN_0013ff78` ring, `FUN_001401d2` stamp) draws with OpenGL display lists and GLU disks: at each pointer position a ring of radius R = 10 s - 5 (s is the first float of the constructor's parameters) made of two disks, from R - 3 to R - 2 in the brush colour with each channel halved and inverted (`~(c >> 1)`) and from R - 1 to R in the brush colour, blended with (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) at alpha 60 (25 with Shift held, which selects the second display list). The shell draws the same bands as stroked circles, with s taken from the brush size.
-`RTriSpin` (`FUN_0013fbb6`, `FUN_0013fe3e`) is the next of this family; not read yet.
+
+## Tri-spin
+`RTriSpin` (`FUN_0013fbb6` stamp, `FUN_0013fb00` triangle, `FUN_0013fe3e` setup) stamps one OpenGL triangle with the corners (1, 1) red, (-1, -1) blue and (1, -1) yellow, smoothly shaded, at the pointer: translated there, turned by a global angle that grows by 6 degrees per stamp, scaled by s (2 s with Option held; s at `this + 0x3a`, unknown), blended with (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) at alpha 0.3, 0.65 with Control held and 0.085 with Shift held. The shell rasterizes the same triangle itself.

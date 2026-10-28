@@ -30,6 +30,7 @@ static BOOL KPIsWarpTool(KPTool tool)
     int _spiralColor;
     uint8_t _spiralPalette[2][16][3];
     NSTimer *_spiralTimer;
+    float _triSpinAngle;    // RTriSpin: the stamp turns by 6 degrees each time (a global in the engine)
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
 
@@ -532,6 +533,40 @@ static BOOL KPIsWarpTool(KPTool tool)
     }
     if (_tool == KPToolSplat) {
         [self splatAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolTriSpin) {
+        // RTriSpin (FUN_0013fbb6 stamps, FUN_0013fb00 the triangle): a triangle with the corners (1, 1) red,
+        // (-1, -1) blue and (1, -1) yellow, colours blended smoothly, scaled by s (2 s with Option), turned by an
+        // angle that grows 6 degrees per stamp, drawn at the pointer with alpha 0.3 (0.65 with Control held,
+        // 0.085 with Shift). s is a setting at this + 0x3a (unknown; the shell uses the brush size).
+        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        float scale = _brushSize * ((flags & NSEventModifierFlagOption) ? 2 : 1);
+        float alpha = (flags & NSEventModifierFlagControl) ? 0.65f : (flags & NSEventModifierFlagShift) ? 0.085f : 0.3f;
+        float cs = cosf(_triSpinAngle * (float)M_PI / 180), sn = sinf(_triSpinAngle * (float)M_PI / 180);
+        uint8_t *data = CGBitmapContextGetData(_paint);
+        size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+        long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+        long reach = (long)ceilf(scale * 1.5f) + 1;
+        for (long y = MAX((long)b.y - reach, 0); y <= MIN((long)b.y + reach, h - 1); y++)
+            for (long x = MAX((long)b.x - reach, 0); x <= MIN((long)b.x + reach, w - 1); x++) {
+                // The pixel centre in the triangle's own space (undo the translation, the turn and the scale).
+                float dx = (x + 0.5f - b.x) / scale, dy = (y + 0.5f - b.y) / scale;
+                float u = dx * cs + dy * sn, v = -dx * sn + dy * cs;
+                // Barycentric weights for A (1, 1), B (-1, -1), C (1, -1).
+                float wB = (1 - u) / 2, wA = (v + 1) / 2 - wB;
+                float wC = 1 - wA - wB;
+                if (wA < 0 || wB < 0 || wC < 0)
+                    continue;
+                float r = wA + wC, g = wC, bl = wB;   // red, yellow = red + green, blue
+                uint8_t *px = data + (size_t)(h - 1 - y) * rowBytes + (size_t)x * 4;
+                px[0] = (uint8_t)lroundf(r * 255 * alpha + px[0] * (1 - alpha));
+                px[1] = (uint8_t)lroundf(g * 255 * alpha + px[1] * (1 - alpha));
+                px[2] = (uint8_t)lroundf(bl * 255 * alpha + px[2] * (1 - alpha));
+                px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
+            }
+        _triSpinAngle += 6;
         [self setNeedsDisplay:YES];
         return;
     }

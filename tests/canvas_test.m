@@ -418,6 +418,19 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(150 + 12, 100)] alphaComponent] == 0);
         }
+        // TriSpin: a translucent colourful triangle that turns 6 degrees per stamp; stamping many times builds up colour.
+        {
+            [v clear];
+            v.tool = KPToolTriSpin; v.brushSize = 10;
+            for (int i = 0; i < 60; i++) [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            NSColor *mid = [v paintColorAtPoint:NSMakePoint(150, 100)];
+            CHECK([mid alphaComponent] > 0.9);   // the centre is covered by every turn of the triangle
+            CHECK([[v paintColorAtPoint:NSMakePoint(150 + 40, 100)] alphaComponent] == 0);
+            [v clear];
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            double a = [[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent];
+            CHECK(a > 0.2 && a < 0.4);           // one stamp is 30% opaque
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

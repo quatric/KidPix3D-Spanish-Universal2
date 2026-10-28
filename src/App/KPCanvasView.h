@@ -52,6 +52,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolScratchyPen,
     KPToolGarland,
     KPToolWhispyCircle,
+    KPToolTriSpin,
 };
 
 @interface KPCanvasView : NSView
