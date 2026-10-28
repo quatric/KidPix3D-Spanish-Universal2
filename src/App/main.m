@@ -117,6 +117,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSSegmentedControl *pickerTabs;
 @property (nonatomic, retain) NSMutableDictionary *pickerEntries;   // item name -> the toon entry
 @property (nonatomic, assign) RLibraryList *pickerList;
+@property (nonatomic, assign) BOOL pickerStamps;     // the picker lists the stamp pictures (one list, no tabs)
 @property (nonatomic, assign) BOOL pickerStickers;   // the picker lists stickers (tab 1: the flags) instead of toons
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
@@ -273,6 +274,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *stickerList = [NSButton buttonWithTitle:@"Sticker list" target:self action:@selector(showStickerPicker:)];
     [stickerList setFrame:NSMakeRect(964, 8, 100, 24)];
     [content addSubview:stickerList];
+    NSButton *stampList = [NSButton buttonWithTitle:@"Stamp list" target:self action:@selector(showStampPicker:)];
+    [stampList setFrame:NSMakeRect(1074, 8, 90, 24)];
+    [content addSubview:stampList];
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
@@ -334,7 +338,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -378,6 +382,17 @@ static NSImage *KPFirstLibraryImage(void)
             [self pickerPlay:nil];
             EXPECT(self.canvas.tool == KPToolStamp);
             printf("sticker list: %ld stickers, %ld flags\n", (long)plain, (long)flags);
+            [self.pickerWindow orderOut:nil];
+        }
+        if ([title isEqualToString:@"Stamp list"]) {
+            // the stamp list: one list of the stamp pictures, no tabs; a double click makes the picture the stamp
+            EXPECT([self.pickerWindow isVisible] && self.pickerStamps && [self.pickerTabs isHidden] && [self.pickerTable numberOfRows] > 0);
+            self.canvas.tool = KPToolPencil;
+            [self.pickerTable selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
+            [self pickerPlay:nil];
+            EXPECT([self useStampEntry:[[self stampEntries] firstObject]]);   // the first picture decodes into a stamp
+            printf("stamp list: %ld stamps\n", (long)[self.pickerTable numberOfRows]);
+            self.pickerStamps = NO;
             [self.pickerWindow orderOut:nil];
         }
         if ([title isEqualToString:@"Movie"]) {
@@ -438,14 +453,15 @@ static NSImage *KPFirstLibraryImage(void)
 
 // The stamp picture number index (counted over the libraries under KP3D_LIBRARIES/Stamps in
 // name order, wrapping around) becomes the canvas's stamp.
-- (void)loadStampAtIndex:(NSUInteger)index
+// The stamp pictures of Stamps/*.klb (the tBMP resources) as {library path, resource id}.
+- (NSArray *)stampEntries
 {
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
-        return;
+        return nil;
     NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Stamps"];
     NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
-    NSMutableArray *pictures = [NSMutableArray array]; // {library path, resource id}
+    NSMutableArray *pictures = [NSMutableArray array];
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
@@ -459,17 +475,30 @@ static NSImage *KPFirstLibraryImage(void)
             [pictures addObject:@[path, @(ids[i])]];
         MHKArchiveClose(archive);
     }
+    return pictures;
+}
+
+// Makes a stamp picture the stamp; NO when it cannot be decoded.
+- (BOOL)useStampEntry:(NSArray *)entry
+{
+    MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    size_t length;
+    const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), [entry[1] unsignedShortValue], &length) : NULL;
+    CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+    if (archive)
+        MHKArchiveClose(archive);
+    if (!image)
+        return NO;
+    [self.canvas setStampImage:image];
+    CGImageRelease(image);
+    return YES;
+}
+
+- (void)loadStampAtIndex:(NSUInteger)index
+{
+    NSArray *pictures = [self stampEntries];
     for (NSUInteger tries = 0; tries < [pictures count]; tries++) {
-        NSArray *entry = pictures[(index + tries) % [pictures count]];
-        MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
-        size_t length;
-        const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), [entry[1] unsignedShortValue], &length) : NULL;
-        CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
-        if (archive)
-            MHKArchiveClose(archive);
-        if (image) {
-            [self.canvas setStampImage:image];
-            CGImageRelease(image);
+        if ([self useStampEntry:pictures[(index + tries) % [pictures count]]]) {
             self.stampIndex = (index + tries) % [pictures count];
             return;
         }
@@ -717,6 +746,8 @@ static NSImage *KPFirstLibraryImage(void)
 - (int)pickerCategory   // RToonsPanel and RStickersPanel: the tab index is the category, except that the toons list the regular toons (1) first
 {
     NSInteger tab = self.pickerTabs.selectedSegment;
+    if (self.pickerStamps)
+        return 0;
     return self.pickerStickers ? (int)tab : (tab == 0 ? 1 : 0);
 }
 
@@ -729,12 +760,13 @@ static NSImage *KPFirstLibraryImage(void)
     return rows;
 }
 
-- (void)showToonPicker:(id)sender { [self showPickerForStickers:NO]; }
-- (void)showStickerPicker:(id)sender { [self showPickerForStickers:YES]; }
+- (void)showToonPicker:(id)sender { self.pickerStamps = NO; [self showPickerForStickers:NO]; }
+- (void)showStickerPicker:(id)sender { self.pickerStamps = NO; [self showPickerForStickers:YES]; }
+- (void)showStampPicker:(id)sender { self.pickerStamps = YES; [self showPickerForStickers:NO]; }
 
 - (void)showPickerForStickers:(BOOL)stickers
 {
-    NSArray *toons = stickers ? [self stickerEntries] : [self toonEntries];
+    NSArray *toons = self.pickerStamps ? [self stampEntries] : stickers ? [self stickerEntries] : [self toonEntries];
     if (![toons count])
         return;
     self.pickerStickers = stickers;
@@ -746,7 +778,7 @@ static NSImage *KPFirstLibraryImage(void)
         NSString *name = [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
         self.pickerEntries[name] = entry;
         // the stickers' second category is the flags (RStickersPanel: the "flagsStickers" table), here the "Flags - ..." libraries
-        RLibraryListAdd(self.pickerList, [name UTF8String], stickers ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : ![entry[2] boolValue]);
+        RLibraryListAdd(self.pickerList, [name UTF8String], self.pickerStamps ? 0 : stickers ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : ![entry[2] boolValue]);
     }
     RLibraryListSort(self.pickerList);
     BOOL fresh = self.pickerWindow == nil;
@@ -773,7 +805,8 @@ static NSImage *KPFirstLibraryImage(void)
         [scroll setHasVerticalScroller:YES];
         [content addSubview:scroll];
     }
-    [self.pickerWindow setTitle:stickers ? @"Stickers" : @"Toons"];
+    [self.pickerWindow setTitle:self.pickerStamps ? @"Stamps" : stickers ? @"Stickers" : @"Toons"];
+    [self.pickerTabs setHidden:self.pickerStamps];
     [self.pickerTabs setLabel:stickers ? @"Stickers" : @"Toons" forSegment:0];
     [self.pickerTabs setLabel:stickers ? @"Flags" : @"3D toons" forSegment:1];
     [self.pickerTabs setSelectedSegment:0];
@@ -815,7 +848,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSArray *entry = self.pickerEntries[[NSString stringWithUTF8String:item->name]];
     if (!entry)
         return;
-    if (self.pickerStickers)
+    if (self.pickerStamps)
+        [self useStampEntry:entry];
+    else if (self.pickerStickers)
         [self useStickerEntry:entry];
     else
         [self playToonEntry:entry];

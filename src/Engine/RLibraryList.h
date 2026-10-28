@@ -7,7 +7,7 @@
 #define RLIBRARYLIST_H
 #include <stddef.h>
 
-#define RLIB_MAX_ITEMS 512
+#define RLIB_MAX_ITEMS 8192
 #define RLIB_NAME 64
 
 typedef struct {
