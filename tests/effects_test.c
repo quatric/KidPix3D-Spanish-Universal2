@@ -3,6 +3,9 @@
 #include <stdlib.h>
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+static double zero_random(void) { return 0.0; }
+static double top_random(void) { return 0.9999; }
+
 int main(void)
 {
     int16_t h, s, v;
@@ -41,6 +44,13 @@ int main(void)
     r = 10; g = 10; b = 245; KPApplyEffect(KPEffectSepia, 0, &r, &g, &b); CHECK(b == 245 || r == 245 || g == 245); // value 245 is left alone
     r = 100; g = 250; b = 255; KPApplyEffect(KPEffectLighten, 0, &r, &g, &b); CHECK(r == 108 && g == 255 && b == 255);
     r = 100; g = 5; b = 255; KPApplyEffect(KPEffectLighten, 1, &r, &g, &b); CHECK(r == 92 && g == 0 && b == 247);
+    // Pointilize: hue -60..60 (alternate -30..30) and value 0..127 (alternate 0..255), wrapping the hue.
+    KPSetRandom(zero_random);
+    r = 255; g = 0; b = 0; KPApplyEffect(KPEffectPointilize, 0, &r, &g, &b); { int16_t h, sat, v; KPRGBToHSV(r, g, b, &h, &sat, &v); CHECK(h >= 299 && h <= 301 && sat == 255 && v == 255); } // 0 - 60 wraps to 300 (the engine's hue rounding makes magenta 301)
+    KPSetRandom(top_random);
+    // Value 255 + 127 does not fit a byte and wraps, as in the engine (382 - 256 = 126); hue 0 + 60 = 60.
+    r = 255; g = 0; b = 0; KPApplyEffect(KPEffectPointilize, 0, &r, &g, &b); { int16_t h, sat, v; KPRGBToHSV(r, g, b, &h, &sat, &v); CHECK(h >= 59 && h <= 61 && v == 126); }
+    KPSetRandom(0);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails;
 }

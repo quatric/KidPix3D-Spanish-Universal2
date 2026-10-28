@@ -177,6 +177,33 @@ int main(void)
             }
             CHECK(offsets > 20);
         }
+        // Flip mirrors the whole canvas; Pointilize jitters colours along the stroke.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(60, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 100)] alphaComponent] > 0.5 && [[v paintColorAtPoint:NSMakePoint(260, 100)] alphaComponent] == 0);
+            v.tool = KPToolFlip; [v strokeFrom:NSMakePoint(5, 5) to:NSMakePoint(5, 5)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 100)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(260, 100)] alphaComponent] > 0.5);
+            v.tool = KPToolFlip; [v strokeFrom:NSMakePoint(5, 5) to:NSMakePoint(5, 5)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 100)] alphaComponent] > 0.5); // twice is the original
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(30, 60) to:NSMakePoint(60, 60)];
+            v.tool = KPToolFlipV; [v strokeFrom:NSMakePoint(5, 5) to:NSMakePoint(5, 5)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(40, 60)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(40, 139)] alphaComponent] > 0.5);
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 10; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(120, 100)];
+            v.tool = KPToolPointilize; v.brushSize = 8;
+            srand48(11);
+            [v strokeFrom:NSMakePoint(50, 100) to:NSMakePoint(100, 100)];
+            int changed = 0;
+            for (int x = 50; x <= 100; x += 2) { NSColor *c = [v paintColorAtPoint:NSMakePoint(x, 100)]; if ([c redComponent] < 0.9 || [c greenComponent] > 0.1 || [c blueComponent] > 0.1) changed++; }
+            CHECK(changed > 10);
+            NSColor *plain = [v paintColorAtPoint:NSMakePoint(115, 100)];
+            CHECK([plain redComponent] > 0.95 && [plain greenComponent] < 0.05);
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

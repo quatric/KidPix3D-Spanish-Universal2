@@ -1,4 +1,15 @@
 #include "KPColorEffects.h"
+#include <stdlib.h>
+
+static double (*kpRandom)(void) = drand48;
+
+void KPSetRandom(double (*random01)(void)) { kpRandom = random01 ? random01 : drand48; }
+
+// The engine's random number in lo...hi: round-half-up of lo + (hi - lo) * u.
+static int randomRange(int lo, int hi)
+{
+    return (int)((float)(hi - lo) * (float)kpRandom() + 0.5f) + lo;
+}
 
 // Value is the largest channel, saturation the spread over the value in
 // 0-255 (rounded), and hue the usual sextant angle with the engine's integer
@@ -98,6 +109,16 @@ void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8
             *g = *g >= 0xf8 ? 0xff : (uint8_t)(*g + 8);
             *b = *b >= 0xf8 ? 0xff : (uint8_t)(*b + 8);
         }
+        return;
+    case KPEffectPointilize:
+        // Hue moves by -60..60 degrees (alternate -30..30) and wraps; value gains 0..127 (alternate 0..255).
+        h = (int16_t)(h + randomRange(alternate ? -30 : -60, alternate ? 30 : 60));
+        v = (int16_t)(v + randomRange(0, alternate ? 255 : 127));
+        if (h >= 360)
+            h = (int16_t)(h - 360);
+        else if (h < 0)
+            h = (int16_t)(h + 360);
+        KPHSVToRGB(h, s, v, r, g, b);
         return;
     case KPEffectNuclear:
         h = (int16_t)(h + 180);

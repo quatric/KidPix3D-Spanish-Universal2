@@ -55,7 +55,27 @@ void KPWarpPoint(KPWarp warp, int strength, int alternate, float radius, float *
         *y = r * sinf(turned);
         break;
     }
+    case KPWarpPulse: {
+        // Wavy bands: x moves by pi * cos(y / (x pi / k)), then y by pi * sin(x' / (y pi / k)), with k = 10 n
+        // (alternate 100 n). Points on the vertical axis stay; a zero y makes the second step undefined,
+        // and the engine then reads from the centre row.
+        if (px == 0)
+            break;
+        float k = (float)strength * (alternate ? 100.0f : 10.0f);
+        float nx = cosf(py / ((px * KP_PI) / k)) * KP_PI + px;
+        *x = nx;
+        *y = py + sinf(nx / ((py * KP_PI) / k)) * KP_PI;
+        break;
     }
+    }
+}
+
+// The engine keeps coordinates as 16-bit integers: a float that does not fit an int becomes
+// INT_MIN (as the x86 conversion does), and the int is cut to 16 bits.
+static int shortOf(float f)
+{
+    int i = (f > -2147483648.0f && f < 2147483648.0f) ? (int)f : (int)0x80000000;
+    return (int16_t)i;
 }
 
 void KPWarpImage(const uint32_t *src, uint32_t *dst, int width, int height, size_t rowWords,
@@ -67,7 +87,7 @@ void KPWarpImage(const uint32_t *src, uint32_t *dst, int width, int height, size
         for (int x = 0; x < width; x++) {
             float fx = (float)(x - cx), fy = (float)(y - cy);
             KPWarpPoint(warp, strength, alternate, radius, &fx, &fy);
-            int sx = (int)fx + cx, sy = (int)fy + cy;
+            int sx = (int16_t)(shortOf(fx) + cx), sy = (int16_t)(shortOf(fy) + cy);
             if (sx < width && sx >= 1 && sy < height && sy >= 1)
                 dst[(size_t)y * rowWords + x] = src[(size_t)sy * rowWords + sx];
             else
@@ -88,4 +108,14 @@ void KPShearImage(const uint32_t *src, uint32_t *dst, int width, int height, siz
                 dst[(size_t)y * rowWords + target] = src[(size_t)y * rowWords + x];
         }
     }
+}
+
+void KPFlipImage(const uint32_t *src, uint32_t *dst, int width, int height, size_t rowWords, int alternate)
+{
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) {
+            int sx = alternate ? x : width - 1 - x;
+            int sy = alternate ? height - 1 - y : y;
+            dst[(size_t)y * rowWords + x] = src[(size_t)sy * rowWords + sx];
+        }
 }

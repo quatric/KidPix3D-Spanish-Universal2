@@ -350,11 +350,14 @@
     memcpy(copy, data, rowBytes * (size_t)h);
     if (tool == KPToolShear) {
         KPShearImage(copy, (uint32_t *)data, w, h, rowWords, 2, 0, drand48);
+    } else if (tool == KPToolFlip || tool == KPToolFlipV) {
+        KPFlipImage(copy, (uint32_t *)data, w, h, rowWords, tool == KPToolFlipV);
     } else {
         static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
         static const int strength[] = {1, 1, 2, 1};
-        int i = (int)(tool - KPToolPinch);
-        KPWarpImage(copy, (uint32_t *)data, w, h, rowWords, warps[i], strength[i], 0, (int)point.x, h - 1 - (int)point.y, 0);
+        KPWarp warp = tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
+        int n = tool == KPToolPulse ? 1 : strength[tool - KPToolPinch];
+        KPWarpImage(copy, (uint32_t *)data, w, h, rowWords, warp, n, 0, (int)point.x, h - 1 - (int)point.y, 0);
     }
     free(copy);
     [self setNeedsDisplay:YES];
@@ -364,7 +367,7 @@
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
     _effectAlternate = 0;
-    if (_tool >= KPToolPinch && _tool <= KPToolShear) {
+    if (_tool >= KPToolPinch && _tool <= KPToolFlipV) {
         if (CGPointEqualToPoint(a, b))
             [self applyWarpTool:_tool atBitmapPoint:b];
         return;
@@ -391,6 +394,10 @@
         if (!_dragging)
             [self endEffectStroke];
         [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolPointilize) {
+        [self strokeEffect:KPEffectPointilize from:a to:b];
         return;
     }
     if (_tool == KPToolSepia) {
@@ -542,7 +549,7 @@
     }
     if (_tool == KPToolLine)
         return; // drawn on mouse up
-    if (_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolShear))
+    if (_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolFlipV))
         return;
     [self strokeFrom:_last to:p];
     _last = p;
@@ -555,7 +562,7 @@
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;
     }
-    if ((_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolShear)) && _dragging) {
+    if ((_tool == KPToolFill || (_tool >= KPToolPinch && _tool <= KPToolFlipV)) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:_lineStart];
         return;

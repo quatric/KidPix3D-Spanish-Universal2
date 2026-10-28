@@ -47,6 +47,21 @@ int main(void)
     KPWarpImage(src, dst, W, H, W, KPWarpPinch, 1, 0, 32, 24, 0);
     CHECK(dst[24 * W + 40] == (uint32_t)(24 << 16 | 48));
 
+    // Pulse: the vertical axis stays; elsewhere x += pi * cos(y / (x pi / k)), y += pi * sin(x' / (y pi / k)), k = 10 n.
+    x = 0; y = 30; KPWarpPoint(KPWarpPulse, 1, 0, 100, &x, &y); CHECK(x == 0 && y == 30);
+    { float k = 10, px = 20, py = 30; x = px; y = py; KPWarpPoint(KPWarpPulse, 1, 0, 100, &x, &y);
+      float ex = cosf(py / ((px * 3.1415927f) / k)) * 3.1415927f + px, ey = py + sinf(ex / ((py * 3.1415927f) / k)) * 3.1415927f; CHECK(fabsf(x - ex) < 1e-3 && fabsf(y - ey) < 1e-3); }
+    { float k = 100, px = 20, py = 30; x = px; y = py; KPWarpPoint(KPWarpPulse, 1, 1, 100, &x, &y);
+      float ex = cosf(py / ((px * 3.1415927f) / k)) * 3.1415927f + px; CHECK(fabsf(x - ex) < 1e-3); }
+    // A point on the horizontal axis gives an infinite sine argument: NaN, read from the centre row as in the engine.
+    x = 20; y = 0; KPWarpPoint(KPWarpPulse, 1, 0, 100, &x, &y); CHECK(isnan(y));
+    KPWarpImage(src, dst, W, H, W, KPWarpPulse, 1, 0, 32, 24, 0);
+    CHECK(dst[24 * W + 40] == src[24 * W + 43]); // x = 8: pi + 8 -> 11 right of the centre, on the centre row
+
+    // Flip mirrors left to right, or top to bottom with the alternate mode.
+    KPFlipImage(src, dst, W, H, W, 0); CHECK(dst[5 * W + 3] == src[5 * W + W - 1 - 3] && dst[5 * W + 3] == (uint32_t)(5 << 16 | 60));
+    KPFlipImage(src, dst, W, H, W, 1); CHECK(dst[5 * W + 3] == src[(H - 1 - 5) * W + 3] && dst[5 * W + 3] == (uint32_t)(42 << 16 | 3));
+
     // Shear with a constant 0.5 random leaves rows in place; the extremes move whole rows by +-3 * n.
     memcpy(dst, src, sizeof src); KPShearImage(src, dst, W, H, W, 2, 0, half);
     CHECK(memcmp(src, dst, sizeof src) == 0);

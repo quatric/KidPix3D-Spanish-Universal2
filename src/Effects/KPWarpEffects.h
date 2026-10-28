@@ -16,6 +16,7 @@ typedef enum {
     KPWarpSpherize,
     KPWarpRipple,
     KPWarpWhirl,
+    KPWarpPulse,
 } KPWarp;
 
 // Moves the point (x, y), measured from the effect's centre, to where its pixel is read from.
@@ -29,6 +30,9 @@ void KPWarpPoint(KPWarp warp, int strength, int alternate, float radius, float *
 // `outside` when that lies beyond the picture. As in the engine, the first row and column are never read.
 void KPWarpImage(const uint32_t *src, uint32_t *dst, int width, int height, size_t rowWords,
                  KPWarp warp, int strength, int alternate, int cx, int cy, uint32_t outside);
+
+// Flip: the picture mirrored left to right (alternate 0) or top to bottom (alternate 1).
+void KPFlipImage(const uint32_t *src, uint32_t *dst, int width, int height, size_t rowWords, int alternate);
 
 // Shear: every row is moved sideways by a random whole number of pixels between -3 * strength and
 // 3 * strength (alternate: 12 * strength); the pixels pushed out are lost, the gap keeps what dst had.
