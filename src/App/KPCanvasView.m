@@ -10,6 +10,7 @@
     uint8_t *_snapshot;
     uint8_t *_touched;
     CGImageRef _stamp;
+    NSPoint _lineStart;
 }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
@@ -256,9 +257,129 @@
     [self setNeedsDisplay:YES];
 }
 
+// Fill: every pixel connected to the clicked one whose bytes are all within tolerance of it takes
+// the brush colour.
+- (void)floodFillAtBitmapPoint:(CGPoint)point
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long sx = (long)point.x, sy = h - 1 - (long)point.y;
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h)
+        return;
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    uint8_t fill[4] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255), 255};
+    uint8_t target[4];
+    memcpy(target, data + (size_t)sy * rowBytes + (size_t)sx * 4, 4);
+    if (!memcmp(target, fill, 4))
+        return;
+    uint8_t *seen = calloc((size_t)(w * h), 1);
+    long *stack = malloc((size_t)(w * h) * sizeof(long));
+    long top = 0;
+    stack[top++] = sy * w + sx;
+    seen[sy * w + sx] = 1;
+    while (top) {
+        long i = stack[--top], x = i % w, y = i / w;
+        memcpy(data + (size_t)y * rowBytes + (size_t)x * 4, fill, 4);
+        long next[4] = {x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < h ? i + w : -1};
+        for (int k = 0; k < 4; k++) {
+            long j = next[k];
+            if (j < 0 || seen[j])
+                continue;
+            const uint8_t *q = data + (size_t)(j / w) * rowBytes + (size_t)(j % w) * 4;
+            BOOL same = YES;
+            for (int c = 0; c < 4; c++)
+                if (abs((int)q[c] - (int)target[c]) > 24) same = NO;
+            if (same) {
+                seen[j] = 1;
+                stack[top++] = j;
+            }
+        }
+    }
+    free(stack);
+    free(seen);
+}
+
+// Spray: scatters brushSize * 4 dots of the brush colour over a circle of radius brushSize * 1.5.
+- (void)sprayAtBitmapPoint:(CGPoint)center
+{
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+    int dots = (int)(_brushSize * 4);
+    for (int i = 0; i < dots; i++) {
+        double angle = drand48() * 2 * M_PI, radius = sqrt(drand48()) * _brushSize * 1.5;
+        CGContextFillRect(_paint, CGRectMake(center.x + cos(angle) * radius, center.y + sin(angle) * radius, 2, 2));
+    }
+}
+
+// Blur: each pixel under the brush becomes the average of the 3x3 pixels around it before the stroke.
+- (void)applyBlurAtBitmapPoint:(CGPoint)center radius:(CGFloat)radius
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
+    for (long y = MAX(cy - r, 0); y <= MIN(cy + r, h - 1); y++) {
+        for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++) {
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r || _touched[y * w + x])
+                continue;
+            unsigned sum[4] = {0, 0, 0, 0}, n = 0;
+            for (long yy = MAX(y - 1, 0); yy <= MIN(y + 1, h - 1); yy++)
+                for (long xx = MAX(x - 1, 0); xx <= MIN(x + 1, w - 1); xx++, n++)
+                    for (int c = 0; c < 4; c++)
+                        sum[c] += _snapshot[(size_t)yy * rowBytes + (size_t)xx * 4 + c];
+            _touched[y * w + x] = 1;
+            for (int c = 0; c < 4; c++)
+                data[(size_t)y * rowBytes + (size_t)x * 4 + c] = (uint8_t)((sum[c] + n / 2) / n);
+        }
+    }
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
+    if (_tool == KPToolFill) {
+        if (CGPointEqualToPoint(a, b)) {
+            [self floodFillAtBitmapPoint:b];
+            [self setNeedsDisplay:YES];
+        }
+        return;
+    }
+    if (_tool == KPToolSpray) {
+        [self sprayAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolBlur) {
+        [self bakeBackground];
+        [self beginEffectStroke];
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 2)) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self applyBlurAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
+        if (!_dragging)
+            [self endEffectStroke];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolXRay) {
+        [self strokeEffect:KPEffectXRay from:a to:b];
+        return;
+    }
+    if (_tool == KPToolLine) {
+        // A straight line in the brush colour: on screen it is drawn when the mouse is released.
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        CGContextMoveToPoint(_paint, a.x, a.y);
+        CGContextAddLineToPoint(_paint, b.x, b.y);
+        CGContextStrokePath(_paint);
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolStamp) {
         // The stamp is drawn about brushSize * 3 pixels wide, centred on the end of the segment.
         if (_stamp) {
@@ -362,8 +483,10 @@
 - (void)mouseDown:(NSEvent *)event
 {
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
+    _lineStart = _last;
     _dragging = YES;
-    [self strokeFrom:_last to:_last];
+    if (_tool != KPToolLine)
+        [self strokeFrom:_last to:_last];
 }
 
 - (void)mouseDragged:(NSEvent *)event
@@ -377,12 +500,26 @@
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
+    if (_tool == KPToolLine)
+        return; // drawn on mouse up
+    if (_tool == KPToolFill)
+        return;
     [self strokeFrom:_last to:p];
     _last = p;
 }
 
 - (void)mouseUp:(NSEvent *)event
 {
+    if (_tool == KPToolLine && _dragging) {
+        _dragging = NO;
+        [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
+        return;
+    }
+    if (_tool == KPToolFill && _dragging) {
+        _dragging = NO;
+        [self strokeFrom:_lineStart to:_lineStart];
+        return;
+    }
     _dragging = NO;
     [self endEffectStroke];
 }

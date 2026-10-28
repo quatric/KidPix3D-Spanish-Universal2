@@ -19,6 +19,7 @@ typedef enum {
     KPEffectPosterize,
     KPEffectHueShift,
     KPEffectNuclear,
+    KPEffectXRay,
 } KPEffect;
 
 // Applies an effect to one pixel. alternate is the brush's second mode: posterize

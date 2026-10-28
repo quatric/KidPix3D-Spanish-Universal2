@@ -112,16 +112,16 @@ static NSImage *KPFirstLibraryImage(void)
     if (!logo)
         logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
-    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 970), size.height + 70);
+    NSRect frame = NSMakeRect(0, 0, MAX(size.width, 970), size.height + 100);
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
     [self.window setTitle:@"Kid Pix 3D"];
     NSView *content = [self.window contentView];
-    self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 70, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
+    self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 100, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
-    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear", @"X-ray", @"Fill", @"Line", @"Spray", @"Blur"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
     [tools setSelectedSegment:1];
-    [tools setFrame:NSMakeRect(10, 38, 500, 24)];
+    [tools setFrame:NSMakeRect(10, 68, frame.size.width - 20, 24)];
     [content addSubview:tools];
     NSColorWell *well = [[[NSColorWell alloc] initWithFrame:NSMakeRect(520, 38, 44, 24)] autorelease];
     [well setColor:self.canvas.color];
@@ -179,7 +179,7 @@ static NSImage *KPFirstLibraryImage(void)
         if ([v isKindOfClass:[NSSegmentedControl class]]) tools = (NSSegmentedControl *)v;
         if ([v isKindOfClass:[NSButton class]]) [buttons setObject:v forKey:[(NSButton *)v title]];
     }
-    EXPECT(tools != nil && [tools segmentCount] == 13);
+    EXPECT(tools != nil && [tools segmentCount] == 18);
     for (NSInteger i = 0; i < (NSInteger)[tools segmentCount]; i++) {
         [self.canvas clear];
         [tools setSelectedSegment:i];

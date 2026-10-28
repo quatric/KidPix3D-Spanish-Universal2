@@ -62,6 +62,68 @@ int main(void)
             NSColor *dragged = [v paintColorAtPoint:NSMakePoint(120, 100)];
             CHECK([dragged alphaComponent] > 0.7 && [dragged redComponent] > 0.9);
         }
+        // X-ray inverts painted colours; Fill floods a region; Line draws straight; Spray scatters; Blur softens.
+        {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.1 green:0.8 blue:1.0 alpha:1];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
+            v.tool = KPToolXRay; v.brushSize = 8;
+            [v strokeFrom:NSMakePoint(90, 100) to:NSMakePoint(110, 100)];
+            NSColor *inv = [v paintColorAtPoint:NSMakePoint(100, 100)];
+            CHECK(fabs([inv redComponent] - 0.9) < 0.03 && fabs([inv greenComponent] - 0.2) < 0.03 && [inv blueComponent] < 0.03);
+            NSColor *same = [v paintColorAtPoint:NSMakePoint(60, 100)];
+            CHECK([same blueComponent] > 0.95);
+
+            // Fill: the blank area around a closed frame is filled, the inside of the frame is not.
+            [v clear];
+            v.tool = KPToolLine; v.brushSize = 12; v.color = [NSColor blackColor];
+            [v strokeFrom:NSMakePoint(50, 50) to:NSMakePoint(150, 50)];
+            [v strokeFrom:NSMakePoint(150, 50) to:NSMakePoint(150, 150)];
+            [v strokeFrom:NSMakePoint(150, 150) to:NSMakePoint(50, 150)];
+            [v strokeFrom:NSMakePoint(50, 150) to:NSMakePoint(50, 50)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 50)] alphaComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);
+            v.tool = KPToolFill; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] redComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(75, 120)] redComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(20, 20)] alphaComponent] == 0); // outside the frame
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 50)] redComponent] < 0.05); // the frame stays black
+
+            // Spray: dots land within about 1.5 brush sizes of the click and not far away.
+            [v clear];
+            v.tool = KPToolSpray; v.brushSize = 10; v.color = [NSColor greenColor];
+            srand48(7);
+            [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
+            int near = 0, far = 0;
+            for (int dx = -60; dx <= 60; dx++)
+                for (int dy = -60; dy <= 60; dy++) {
+                    BOOL inked = [[v paintColorAtPoint:NSMakePoint(100 + dx, 100 + dy)] alphaComponent] > 0;
+                    if (inked && hypot(dx, dy) <= 12) near++;
+                    if (inked && hypot(dx, dy) > 20) far++;
+                }
+            CHECK(near > 10 && far == 0);
+
+            // Blur: a hard red/blue edge becomes a gradient.
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 30; v.color = [NSColor redColor];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(100, 100)];
+            v.color = [NSColor blueColor];
+            [v strokeFrom:NSMakePoint(101, 100) to:NSMakePoint(160, 100)];
+            // The blue stroke's round cap hides the end of the red one: the edge lies at about x = 95.
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 100)] redComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(110, 100)] blueComponent] > 0.95);
+            double sumBefore = 0;
+            for (double x = 91; x <= 99; x += 0.5) sumBefore += [[v paintColorAtPoint:NSMakePoint(x, 100)] redComponent];
+            double jumpBefore = 0, jumpAfter = 0;
+            double prev = [[v paintColorAtPoint:NSMakePoint(91, 100)] redComponent];
+            for (double x = 91.5; x <= 99; x += 0.5) { double r = [[v paintColorAtPoint:NSMakePoint(x, 100)] redComponent]; jumpBefore = MAX(jumpBefore, fabs(r - prev)); prev = r; }
+            v.tool = KPToolBlur; v.brushSize = 12;
+            [v strokeFrom:NSMakePoint(93, 100) to:NSMakePoint(97, 100)];
+            prev = [[v paintColorAtPoint:NSMakePoint(91, 100)] redComponent];
+            for (double x = 91.5; x <= 99; x += 0.5) { double r = [[v paintColorAtPoint:NSMakePoint(x, 100)] redComponent]; jumpAfter = MAX(jumpAfter, fabs(r - prev)); prev = r; }
+            CHECK(jumpBefore > 0.5);              // the edge is a step
+            CHECK(jumpAfter < jumpBefore * 0.8);  // the blur makes the step smaller
+            (void)sumBefore;
+        }
         // Stamp: a 5x5 picture, white border and white middle pixel inside a red ring.
         {
             uint8_t px[5 * 5 * 4];

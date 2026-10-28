@@ -35,6 +35,7 @@ int main(void)
     r = 90; g = 90; b = 90; KPApplyNeighborEffect(KPNeighborEdge, 90, 90, 90, &r, &g, &b); CHECK(r == 254);
     r = 255; g = 255; b = 255; KPApplyNeighborEffect(KPNeighborEdge, 0, 0, 0, &r, &g, &b); CHECK(r == 0); // a sharp change goes dark
     r = 0; g = 0; b = 0; KPApplyNeighborEffect(KPNeighborEdge, 255, 255, 255, &r, &g, &b); CHECK(r == 0);
+    r = 10; g = 200; b = 255; KPApplyEffect(KPEffectXRay, 0, &r, &g, &b); CHECK(r == 245 && g == 55 && b == 0);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails;
 }

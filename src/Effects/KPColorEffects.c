@@ -74,6 +74,12 @@ void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8
     case KPEffectHueShift:
         h = (int16_t)(h + (alternate ? 330 : 30));
         break;
+    case KPEffectXRay:
+        // The X-ray brush (the base pixel effect) inverts each colour byte.
+        *r = (uint8_t)~*r;
+        *g = (uint8_t)~*g;
+        *b = (uint8_t)~*b;
+        return;
     case KPEffectNuclear:
         h = (int16_t)(h + 180);
         break;
