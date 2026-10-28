@@ -43,6 +43,7 @@ static BOOL KPIsWarpTool(KPTool tool)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     int _customPadSizes[3][2];
     CGPoint _customLast;
+    CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
 
@@ -708,6 +709,30 @@ static BOOL KPIsWarpTool(KPTool tool)
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolMirror8) {
+        // R8WayMirror (FUN_0011a04e): the pen is mirrored in the eight symmetries of the square about the first click:
+        // a movement (dx, dy) is made as (dx, dy), (-dx, dy), (-dy, dx), (-dy, -dx), (-dx, -dy), (dx, -dy), (dy, -dx) and
+        // (dy, dx) by eight pens, each drawing a line from its old to its new position in the brush colour.
+        if (CGPointEqualToPoint(a, b))
+            _mirrorCentre = a;
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGFloat ux = a.x - _mirrorCentre.x, uy = a.y - _mirrorCentre.y, vx = b.x - _mirrorCentre.x, vy = b.y - _mirrorCentre.y;
+        CGContextSaveGState(_paint);
+        CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        for (int i = 0; i < 8; i++) {
+            #define T(x, y) ((CGPoint[8]){{(x), (y)}, {-(x), (y)}, {-(y), (x)}, {-(y), -(x)}, {-(x), -(y)}, {(x), -(y)}, {(y), -(x)}, {(y), (x)}}[i])
+            CGPoint p0 = T(ux, uy), p1 = T(vx, vy);
+            #undef T
+            CGContextMoveToPoint(_paint, _mirrorCentre.x + p0.x, _mirrorCentre.y + p0.y);
+            CGContextAddLineToPoint(_paint, _mirrorCentre.x + p1.x, _mirrorCentre.y + p1.y);
+        }
+        CGContextStrokePath(_paint);
+        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }

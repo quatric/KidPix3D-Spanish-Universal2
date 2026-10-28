@@ -472,6 +472,19 @@ int main(void)
                 CHECK(painted > 20);
             }
         }
+        // 8-way mirror: a stroke drawn to one side of the first click appears in all eight symmetric places.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolMirror8; v.brushSize = 8;
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];                     // the centre
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(180, 100)];                     // a stroke 30 to the right
+            int hits = 0;
+            NSPoint expected[8] = {{180, 100}, {120, 100}, {150, 130}, {150, 70}, {180, 100}, {120, 100}, {150, 70}, {150, 130}};
+            for (int i = 0; i < 8; i++)
+                hits += [[v paintColorAtPoint:NSMakePoint(expected[i].x - (expected[i].x > 150 ? 4 : expected[i].x < 150 ? -4 : 0), expected[i].y - (expected[i].y > 100 ? 4 : expected[i].y < 100 ? -4 : 0))] alphaComponent] > 0.5;
+            CHECK(hits == 8);
+            CHECK([[v paintColorAtPoint:NSMakePoint(180, 130)] alphaComponent] == 0);          // not a diagonal corner
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

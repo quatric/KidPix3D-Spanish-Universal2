@@ -121,7 +121,7 @@ static NSImage *KPFirstLibraryImage(void)
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 100, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
-    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear", @"X-ray", @"Fill", @"Line", @"Spray", @"Blur", @"Sepia", @"Lighten", @"Darken", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", @"Airbrush", @"Square", @"Circle", @"Kaleido", @"Splat", @"Bristle", @"Rainbow", @"Gradient", @"Leaky", @"Loops", @"Pattern", @"Wavelet", @"Burlap", @"Bubbles", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"Marker", @"Crayon", @"Chalk"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear", @"X-ray", @"Fill", @"Line", @"Spray", @"Blur", @"Sepia", @"Lighten", @"Darken", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", @"Airbrush", @"Square", @"Circle", @"Kaleido", @"Splat", @"Bristle", @"Rainbow", @"Gradient", @"Leaky", @"Loops", @"Pattern", @"Wavelet", @"Burlap", @"Bubbles", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"Marker", @"Crayon", @"Chalk", @"8-Way"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
     [tools setSelectedSegment:1];
     [tools setFrame:NSMakeRect(10, 68, frame.size.width - 20, 24)];
     [content addSubview:tools];
@@ -187,7 +187,7 @@ static NSImage *KPFirstLibraryImage(void)
         if ([v isKindOfClass:[NSSegmentedControl class]]) tools = (NSSegmentedControl *)v;
         if ([v isKindOfClass:[NSButton class]]) [buttons setObject:v forKey:[(NSButton *)v title]];
     }
-    EXPECT(tools != nil && [tools segmentCount] == 54);
+    EXPECT(tools != nil && [tools segmentCount] == 55);
     for (NSInteger i = 0; i < (NSInteger)[tools segmentCount]; i++) {
         [self.canvas clear];
         [tools setSelectedSegment:i];
