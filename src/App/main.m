@@ -8,10 +8,12 @@
 #import "../MHK/MHKImage.h"
 #import "../MHK/MHKPlayer.h"
 #import "KPCanvasView.h"
+#import "KPSoundPlayer.h"
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
+@property (nonatomic, retain) KPSoundPlayer *sound;
 @end
 
 // The first large bitmap of the first background library under KP3D_LIBRARIES
@@ -114,6 +116,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *clear = [NSButton buttonWithTitle:@"Clear" target:self.canvas action:@selector(clear)];
     [clear setFrame:NSMakeRect(294, 38, 70, 24)];
     [content addSubview:clear];
+    NSButton *play = [NSButton buttonWithTitle:@"Play sound" target:self action:@selector(playSound:)];
+    [play setFrame:NSMakeRect(374, 38, 100, 24)];
+    [content addSubview:play];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 20, 20)];
     [content addSubview:label];
@@ -126,6 +131,31 @@ static NSImage *KPFirstLibraryImage(void)
         NSLog(@"selftest canvas paint %@", painted ? @"ok" : @"FAILED");
         NSLog(@"selftest ok: bundle id %@, FourCC %@", [EXBundleID identifier], [NSString stringWithFourCharCode:'KPXD']);
         [NSApp terminate:nil];
+    }
+}
+
+// Plays the first sound of the first sound library under KP3D_LIBRARIES.
+- (void)playSound:(id)sender
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root)
+        return;
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Sounds"];
+    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *name in names) {
+        if (![[name pathExtension] isEqualToString:@"klb"])
+            continue;
+        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        if (!archive)
+            continue;
+        if (!self.sound)
+            self.sound = [[[KPSoundPlayer alloc] init] autorelease];
+        uint16_t ids[64];
+        uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', 'W', 'A', 'V'), ids, 64);
+        NSTimeInterval length = count ? [self.sound playSound:ids[0] fromArchive:archive] : 0;
+        MHKArchiveClose(archive);
+        if (length > 0)
+            return;
     }
 }
 
@@ -148,6 +178,7 @@ static NSImage *KPFirstLibraryImage(void)
 {
     [_window release];
     [_canvas release];
+    [_sound release];
     [super dealloc];
 }
 
