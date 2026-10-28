@@ -1,0 +1,9 @@
+analysis/ghidra-home/
+analysis/ghidra-proj/
+analysis/decomp/
+analysis/*-i386
+analysis/*-ppc
+analysis/*.json
+analysis/*.log
+orig/
+__pycache__/
