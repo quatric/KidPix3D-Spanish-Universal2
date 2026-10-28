@@ -16,3 +16,5 @@ Step 2 of the engine port has begun: `src/QuickDraw/QDRect` carries the Rect and
 `src/QuickDraw/QDRegion` adds regions as disjoint rectangle sets (new, dispose, rect, copy, offset, union, intersection, difference, xor, point and rect tests, bounds, area), tested in `tests/qdregion_test.c`. Still to do in the shim: GrafPort, PixMap, CopyBits, pen and text calls.
 
 `src/QuickDraw/QDPixMap` adds 32-bit pixel maps and CopyBits (srcCopy, Or, Xor, Bic and their Not variants, nearest-neighbour stretch, mask region, clipping, overlapping blits), tested in `tests/qdpixmap_test.c`. GrafPort (pen, fore and back colours, clip region, text) is next.
+
+`src/QuickDraw/QDGrafPort` adds the port (pixel map, fore and back colours, clip region, pen position, size and mode) with MoveTo, LineTo, Paint, Erase, Invert and Frame for rects and Paint, Erase and Frame for ovals, tested in `tests/qdgrafport_test.c`. Still to do: text, polygons and round rects, PicHandles, GWorlds, the Control, Event and Window Manager layers.
