@@ -122,6 +122,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
+    NSMutableString *_textBuffer;
+    CGPoint _textPoint;
     KPEnginePage _transitionPage; // KP3D_ENGINE=1: the transition's frames come from a timer tool of the page
     BOOL _transitionPageLive;
     NSDate *_transitionStart;
@@ -180,6 +183,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 {
     [self endEffectStroke];
     [self endEngineStroke];
+    [self endTextEdit];
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
@@ -194,8 +198,56 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     return NO;
 }
 
+- (void)endTextEdit
+{
+    free(_textSnapshot);
+    _textSnapshot = NULL;
+    [_textBuffer release];
+    _textBuffer = nil;
+}
+
+// Puts the text being edited down over the picture as it was before the edit began.
+- (void)drawTextBuffer
+{
+    if (!_textBuffer) return;
+    if (_textSnapshot) memcpy(CGBitmapContextGetData(_paint), _textSnapshot, CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height);
+    NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    NSFont *font = [NSFont systemFontOfSize:MAX(_brushSize * 4, 12)];
+    NSGraphicsContext *saved = [NSGraphicsContext currentContext];
+    [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
+    [_textBuffer drawAtPoint:NSMakePoint(_textPoint.x, _textPoint.y - [font ascender] / 2) withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor}];
+    [NSGraphicsContext setCurrentContext:saved];
+    [self setNeedsDisplay:YES];
+}
+
+// Typing: the Text tool edits the string it just put down; the ABC tool edits the string its letters are taken from.
+- (void)keyDown:(NSEvent *)event
+{
+    NSString *chars = [event characters];
+    unichar k = [chars length] ? [chars characterAtIndex:0] : 0;
+    BOOL editingText = _tool == KPToolText && _textBuffer;
+    if (!editingText && _tool != KPToolABC) { [super keyDown:event]; return; }
+    if (editingText && k == 27) {   // Escape takes the text back
+        if (_textSnapshot) memcpy(CGBitmapContextGetData(_paint), _textSnapshot, CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height);
+        [self endTextEdit];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (editingText && (k == '\r' || k == '\n' || k == 3)) { [self endTextEdit]; return; }
+    NSMutableString *target = editingText ? _textBuffer : [[(self.abcText ?: @"") mutableCopy] autorelease];
+    if (k == 0x7f || k == 8) {
+        if ([target length]) [target deleteCharactersInRange:NSMakeRange([target length] - 1, 1)];
+    } else if ([chars length] && [chars rangeOfCharacterFromSet:[NSCharacterSet controlCharacterSet]].location == NSNotFound) {
+        [target appendString:chars];
+    } else {
+        return;
+    }
+    if (editingText) [self drawTextBuffer]; else self.abcText = target;
+}
+
 - (void)clear
 {
+    [self endTextEdit];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
 }
@@ -977,6 +1029,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 - (void)setTool:(KPTool)tool
 {
+    if (tool != _tool) [self endTextEdit];
     if (tool != _tool) [self endEngineStroke];   // a stroke on the engine path belongs to the tool that began it
     _tool = tool;
     if (_voiceInputHandler) _voiceInputHandler(_voiceAmplitudeBias > 0 && tool == KPToolCustomBrush);
@@ -1711,17 +1764,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolText) {
         // RText (FUN_0013ae70) only posts an event (0xeb, with the click point) asking the document's text frame (RTextEditFrame,
-        // 70 slots) to open an editable text object there; the editing itself is not ported. The shell puts the whole `abcText`
-        // string (default "Text") down at the click in the brush colour, left edge at the click, size 4 times the brush size.
+        // 70 slots) to open an editable text object there; the frame's own code is not ported. The shell puts the string (the ABC
+        // string, default "Text") down at the click in the brush colour, left edge at the click, size 4 times the brush size, and
+        // keeps the picture from before it so that typing (keyDown:) changes the text in place until Return, a click elsewhere or
+        // another tool settles it, and Escape takes it back.
         if (!CGPointEqualToPoint(a, b)) return;
-        NSString *text = self.abcText.length ? self.abcText : @"Text";
-        NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-        NSFont *font = [NSFont systemFontOfSize:MAX(_brushSize * 4, 12)];
-        NSGraphicsContext *saved = [NSGraphicsContext currentContext];
-        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
-        [text drawAtPoint:NSMakePoint(b.x, b.y - [font ascender] / 2) withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor}];
-        [NSGraphicsContext setCurrentContext:saved];
-        [self setNeedsDisplay:YES];
+        [self endTextEdit];
+        size_t bytes = CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height;
+        _textSnapshot = malloc(bytes);
+        if (_textSnapshot) memcpy(_textSnapshot, CGBitmapContextGetData(_paint), bytes);
+        _textPoint = b;
+        _textBuffer = [(self.abcText.length ? self.abcText : @"Text") mutableCopy];
+        [self drawTextBuffer];
         return;
     }
     if (_tool == KPToolABC) {
@@ -2551,6 +2605,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseDown:(NSEvent *)event
 {
+    [self endTextEdit];
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;

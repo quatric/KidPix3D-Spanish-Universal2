@@ -391,6 +391,41 @@ int main(void)
             for (int x = 55; x < 140; x++) for (int y = 80; y < 125; y++) red += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
             CHECK(red > 20);
         }
+        // Typing edits the text in place: the click puts the string down, typed letters change it, Backspace takes one away, Return settles
+        // it (Escape afterwards does nothing) and Escape before that takes the whole text back.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"I"; v.tool = KPToolText;
+            NSPoint inWindow = [v convertPoint:NSMakePoint(30, 100) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:80 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:81 clickCount:1 pressure:0]];
+            int (^ink)(void) = ^int { int n = 0; for (int x = 0; x < 300; x++) for (int y = 60; y < 140; y++) n += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3; return n; };
+            void (^type)(NSString *) = ^(NSString *c) {
+                [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:c charactersIgnoringModifiers:c isARepeat:NO keyCode:0]];
+            };
+            int one = ink();
+            type(@"M"); type(@"M"); type(@"M");
+            int more = ink();
+            type(@"\x7f");
+            int fewer = ink();
+            type(@"\r");
+            type(@"\x1b");
+            int settled = ink();
+            if (getenv("KP3D_DEBUG_TEXT")) printf("one %d more %d fewer %d settled %d\n", one, more, fewer, settled);
+            CHECK(one > 3 && more > one + 30 && fewer < more && fewer > one && settled == fewer);
+            // a fresh click, then Escape: the picture is back to the settled text only
+            NSPoint at2 = [v convertPoint:NSMakePoint(30, 40) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at2 modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:82 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at2 modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:83 clickCount:1 pressure:0]];
+            type(@"\x1b");
+            CHECK(ink() == settled);
+            // ABC: typing changes the letters its trail is made of
+            v.tool = KPToolABC; v.abcText = @"";
+            type(@"H"); type(@"i");
+            CHECK([v.abcText isEqualToString:@"Hi"]);
+            type(@"\x7f");
+            CHECK([v.abcText isEqualToString:@"H"]);
+        }
         // ABC driven by real events: a press lays a letter, and a drag far enough lays another further along, with or without the engine path.
         {
             [v clear];

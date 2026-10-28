@@ -356,3 +356,5 @@ Extrusion joins blur and smear in `RPadBrushTool` (kind `RPadBrushExtrusion`, wi
 
 
 The transitions run on the lingering timer tool under the switch too: `runTransition` makes a timer tool of the page, presses and releases it at once, and its ticks (kept coming by `lingers` until the transition ends) are the frames; `canvas_test` runs an Engulf to the end in every mode. Nothing of the shell's tools is left outside the tool manager under `KP3D_ENGINE=1` except what has no stroke or tick behind it (the buttons, the text editing frame and the movie, toon and sticker panels).
+
+Text and ABC can be typed: until now the string came only from `KP3D_ABC_TEXT`. The Text tool keeps the picture from before its click, so typing (`keyDown:`) changes the string in place, Backspace removes a letter, Return or a click elsewhere or another tool settles it and Escape takes it back; with the ABC tool, typing edits the string its letters are taken from. This is the shell's own editing (the original's `RTextEditFrame` was not read); `canvas_test` types with real key events in every mode.
