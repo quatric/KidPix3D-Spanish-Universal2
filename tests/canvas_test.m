@@ -408,6 +408,16 @@ int main(void)
             }
             CHECK(painted > 30 && far == 0 && hues >= 3);
         }
+        // Whispy circle: a faint ring of radius 10 s - 5 (s = 2: 15 bitmap pixels, 7.5 view points) with an empty middle.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolWhispyCircle; v.brushSize = 12;
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            NSColor *ring = [v paintColorAtPoint:NSMakePoint(150 + 7.2, 100)];
+            CHECK([ring alphaComponent] > 0.15 && [ring alphaComponent] < 0.35 && [ring blueComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150 + 12, 100)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

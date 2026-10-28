@@ -535,6 +535,27 @@ static BOOL KPIsWarpTool(KPTool tool)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolWhispyCircle) {
+        // RWhispyCircle (FUN_00140056 builds, FUN_001401d2 stamps, FUN_0013ff78 draws the ring): at each pointer
+        // position a ring of radius R = 10 s - 5 is blended in two thin bands: from R - 3 to R - 2 in the brush
+        // colour with every channel halved and inverted, and from R - 1 to R in the brush colour, with alpha 60 of
+        // 255 (25 with Shift held). s is the size setting (float at the constructor's third argument).
+        // The engine draws these with OpenGL disks; the shell strokes circles of the same bands.
+        int s = MAX((int)(_brushSize / 6), 1);
+        int R = s * 10 - 5;
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+        CGFloat alpha = (([NSEvent modifierFlags] & NSEventModifierFlagShift) ? 25 : 60) / 255.0;
+        CGContextSaveGState(_paint);
+        CGContextSetLineWidth(_paint, 1);
+        CGContextSetRGBStrokeColor(_paint, (uint8_t)~(c[0] >> 1) / 255.0, (uint8_t)~(c[1] >> 1) / 255.0, (uint8_t)~(c[2] >> 1) / 255.0, alpha);
+        CGContextStrokeEllipseInRect(_paint, CGRectMake(b.x - (R - 2.5), b.y - (R - 2.5), 2 * (R - 2.5), 2 * (R - 2.5)));
+        CGContextSetRGBStrokeColor(_paint, c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, alpha);
+        CGContextStrokeEllipseInRect(_paint, CGRectMake(b.x - (R - 0.5), b.y - (R - 0.5), 2 * (R - 0.5), 2 * (R - 0.5)));
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolGarland) {
         // RGarland (FUN_00130706): at every pointer position eleven lines of length r go out from the point at
         // random angles (the engine passes the integer 0...360 to cosf and sinf as radians, and so does this),

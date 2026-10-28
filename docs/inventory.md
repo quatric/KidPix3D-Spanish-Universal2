@@ -141,3 +141,7 @@ The shell's Pattern fills the dragged box with diagonal stripes in the brush col
 
 ## Garland
 `RGarland` (`FUN_00130706`; the constructor `FUN_001306c8` sets the pen width to 2) draws, at every pointer position, eleven lines from the point to `point + r (cos a, sin a)`, with a drawn as a random integer 0...360 passed to cosf and sinf as radians, each line in a random colour; with Shift held (`FUN_00218f3e(4)` non-zero) all lines take the brush colour. Unlike `RScratchyPen` (Shift gives random colours) the key reads the other way round here. r is at `this + 0x3a` (unknown; the shell uses 20). Slot `FUN_001306a4` doubles three settings at `this + 0x3c`, `+ 0x3e`, `+ 0x40` for the alternate size.
+
+## Whispy circle
+`RWhispyCircle` (`FUN_00140056` setup, `FUN_0013ff78` ring, `FUN_001401d2` stamp) draws with OpenGL display lists and GLU disks: at each pointer position a ring of radius R = 10 s - 5 (s is the first float of the constructor's parameters) made of two disks, from R - 3 to R - 2 in the brush colour with each channel halved and inverted (`~(c >> 1)`) and from R - 1 to R in the brush colour, blended with (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) at alpha 60 (25 with Shift held, which selects the second display list). The shell draws the same bands as stroked circles, with s taken from the brush size.
+`RTriSpin` (`FUN_0013fbb6`, `FUN_0013fe3e`) is the next of this family; not read yet.
