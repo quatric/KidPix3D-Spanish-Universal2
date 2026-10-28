@@ -5,8 +5,12 @@ static RRealBrushTool *self(RToolBase *b) { return (RRealBrushTool *)b; }
 
 static void stamp(RRealBrushTool *t)
 {
+    t->offsetX = t->offsetY = 0;
+    if (t->beforeStamp) t->beforeStamp(t, t->context);
+    KPRealBrushSetTexture(t->texture, t->textureWidth, t->textureHeight, t->textureInvert);
     KPRealBrushStamp(t->pixels, t->width, t->height, t->rowBytes, t->pad, t->padWidth, t->padHeight,
-                     t->x - t->padWidth / 2, t->y - t->padHeight / 2, &t->settings, t->rgb, t->random01, &t->dryCounter);
+                     t->x - t->padWidth / 2 + t->offsetX, t->y - t->padHeight / 2 + t->offsetY, &t->settings, t->rgb, t->random01, &t->dryCounter);
+    KPRealBrushSetTexture(NULL, 0, 0, 0);
 }
 
 // slot 19: the stroke walk reached a new position

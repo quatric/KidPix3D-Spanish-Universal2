@@ -9,7 +9,7 @@
 #include "RToolMgr.h"
 #include "../Effects/KPRealBrush.h"
 
-typedef struct {
+typedef struct RRealBrushTool {
     RToolBase base;                  // first, so an RToolBase pointer is the tool's
     KPRealBrushSettings settings;    // the tool's section of KPD3.cfg
     uint8_t *pad;                    // the pad (padWidth x padHeight coverage bytes); the stamp wears it down when dryOutRate is set
@@ -20,6 +20,13 @@ typedef struct {
     size_t rowBytes;
     double (*random01)(void);
     unsigned dryCounter;
+    // what the host can change for every stamp (the original's brush reads these from its own state: the texture map (+0x14c), the
+    // oscillation and the voice level that sizes the pad): `beforeStamp` runs first and may swap the pad and set the offset and texture
+    void (*beforeStamp)(struct RRealBrushTool *tool, void *context);
+    void *context;
+    int offsetX, offsetY;            // added to the pad's place for this stamp (reset to 0 before the hook runs)
+    const uint8_t *texture;          // an 8-bit texture map for the blend (KPRealBrushSetTexture) or NULL
+    int textureWidth, textureHeight, textureInvert;
     int x, y;                        // where the segments have taken the brush (the pad's centre)
     RTool rtool;                     // what RToolMgr calls
 } RRealBrushTool;

@@ -22,6 +22,8 @@ void KPEnginePageFree(KPEnginePage *page);
 void KPEnginePageSetRealBrush(KPEnginePage *page, const uint8_t *pad, int padWidth, int padHeight,
                               const KPRealBrushSettings *settings, const uint8_t rgb[3], double (*random01)(void));
 // The mouse: a press starts a stroke (the pad is restored first, as the engine reloads it per stroke), drags extend it, a release ends it.
+// The real brush tool of the page, for a host that wants to hook its per-stamp state (see RRealBrushTool.h).
+static inline RRealBrushTool *KPEnginePageBrush(KPEnginePage *page) { return &page->brush; }
 void KPEnginePageMouseDown(KPEnginePage *page, int x, int y);
 void KPEnginePageMouseDragged(KPEnginePage *page, int x, int y);
 void KPEnginePageMouseUp(KPEnginePage *page, int x, int y);

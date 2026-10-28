@@ -1008,12 +1008,40 @@ static unsigned KPHash(unsigned x, unsigned y)
                      _blurPads[index], pw, ph, (int)center.x - pw / 2, (int)(h - 1 - center.y) - ph / 2);
 }
 
-// KP3D_ENGINE=1: a plain real brush (no texture, oscillation or voice sizing: the engine tool does not carry them yet) is drawn by the
-// reconstructed engine: the page turns the host's press, drags and release into the tool manager's messages and the real brush tool
-// (src/Engine) stamps the pads. A stroke goes on while each segment starts where the last one ended; otherwise a new one starts.
+// KP3D_ENGINE=1: the real brushes are drawn by the reconstructed engine: the page turns the host's press, drags and release into the tool
+// manager's messages and the real brush tool (src/Engine) stamps the pads. The state the original's brush keeps itself (voice sized pad,
+// oscillation, texture map) is supplied per stamp by `engineBeforeStamp:`. A stroke goes on while each segment starts where the last
+// one ended; otherwise a new one starts.
 - (BOOL)engineCanDrawBrush
 {
-    return getenv("KP3D_ENGINE") && !_texture && _custom.oscillation == 0 && !(_voiceAmplitudeBias > 0 && _voiceLevel >= 0);
+    return getenv("KP3D_ENGINE") != NULL;
+}
+
+static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
+{
+    [(KPCanvasView *)context engineBeforeStamp:tool];
+}
+
+- (void)engineBeforeStamp:(RRealBrushTool *)tool
+{
+    double size = _brushSize;
+    int oscillation = _custom.oscillation;
+    if (_voiceAmplitudeBias > 0 && _voiceLevel >= 0) {
+        double level = MIN(MAX(_voiceLevel * _voiceAmplitudeBias / 100.0, 0), 1);
+        size = _brushSize * (0.4 + 1.2 * level);
+        oscillation = (int)lround(_custom.oscillation * level);
+    }
+    int index = KPPadSizeIndex(size);
+    while (index > 0 && !_customPads[index]) index--;
+    tool->pad = _customPads[index];
+    tool->padWidth = _customPadSizes[index][0];
+    tool->padHeight = _customPadSizes[index][1];
+    tool->offsetX = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
+    tool->offsetY = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
+    tool->texture = _texture;
+    tool->textureWidth = _textureWidth;
+    tool->textureHeight = _textureHeight;
+    tool->textureInvert = ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
 }
 
 - (void)endEngineStroke
@@ -1037,6 +1065,8 @@ static unsigned KPHash(unsigned x, unsigned y)
         uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
         KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
         KPEnginePageSetRealBrush(&_enginePage, _customOriginal[index], _customPadSizes[index][0], _customPadSizes[index][1], &_custom, color, drand48);
+        KPEnginePageBrush(&_enginePage)->beforeStamp = KPEngineBeforeStamp;
+        KPEnginePageBrush(&_enginePage)->context = self;
         KPEnginePageMouseDown(&_enginePage, ax, ay);
         _engineStroke = YES;
     }

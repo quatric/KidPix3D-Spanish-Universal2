@@ -13,6 +13,39 @@ static void refresh(RToolMgr *m, int32_t k, const int32_t *r) { (void)m; (void)k
 static void releaseTool(RToolMgr *m) { m->tool = 0; }
 static int32_t pt(int x, int y) { return (int32_t)((uint16_t)x | ((uint32_t)y << 16)); }
 
+static int hookCalls;
+static void hook(RRealBrushTool *t, void *context) { hookCalls++; t->offsetX = *(int *)context; t->offsetY = 1; }
+
+static void hookTests(void)
+{
+    // the per-stamp hook moves the pad, and a texture changes the blend
+    static uint8_t pic[H * RB];
+    memset(pic, 255, sizeof pic);
+    uint8_t pad[16], red[3] = {200, 0, 0};
+    memset(pad, 254, sizeof pad);
+    KPRealBrushSettings s = {0};
+    RRealBrushTool t;
+    RRealBrushToolInit(&t, pic, W, H, RB, pad, 4, 4, &s, red, zero);
+    int shift = 5;
+    t.beforeStamp = hook;
+    t.context = &shift;
+    RToolMgr m = {invalidate, refresh, releaseTool, &t.rtool};
+    m.active = 1; m.settings[0] = 1;
+    RToolMgr_SetArea(&m, 0, 0, W, H);
+    RToolMgr_MouseDown(&m, pt(20, 20), 0);
+    RToolMgr_MouseUp(&m, pt(20, 20));
+    CHECK(hookCalls == 1);
+    CHECK(pic[(21 * W + 25) * 4 + 1] == 0 && pic[(20 * W + 20) * 4 + 1] == 255);       // the pad's centre went to (25, 21)
+    // a texture of zeros with textureBias 0 keeps the plain blend; a texture with the bias raises the factor
+    memset(pic, 255, sizeof pic);
+    static uint8_t tex[4] = {0, 0, 0, 0};
+    t.beforeStamp = NULL;
+    t.texture = tex; t.textureWidth = 2; t.textureHeight = 2;
+    RToolMgr_MouseDown(&m, pt(40, 20), 0);
+    RToolMgr_MouseUp(&m, pt(40, 20));
+    CHECK(pic[(20 * W + 40) * 4 + 1] < 255);
+}
+
 int main(void)
 {
     memset(img, 255, sizeof img);
@@ -41,6 +74,7 @@ int main(void)
     CHECK(RToolMgr_MouseDown(&m, pt(60, 10), 0) == 1 && px(60, 10)[1] == 0);
     CHECK(RToolMgr_KeyDown(&m, pt(60, 10), 0x1b) == 1 && !brush.base.active);
 
+    hookTests();
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;
 }
