@@ -22,6 +22,7 @@
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) int customBrush;
 @property (nonatomic, assign) int voiceBrush;
+@property (nonatomic, assign) int touchless;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
@@ -159,6 +160,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *voiceButton = [NSButton buttonWithTitle:@"Voice brush" target:self action:@selector(nextVoiceBrush:)];
     [voiceButton setFrame:NSMakeRect(984, 68, 100, 24)];
     [content addSubview:voiceButton];
+    NSButton *touchlessButton = [NSButton buttonWithTitle:@"Touchless" target:self action:@selector(nextTouchless:)];
+    [touchlessButton setFrame:NSMakeRect(984, 98, 100, 24)];
+    [content addSubview:touchlessButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -225,7 +229,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -343,6 +347,17 @@ static NSImage *KPFirstLibraryImage(void)
     self.voiceBrush = self.voiceBrush % 10 + 1;
     if ([self.canvas selectRealBrushSection:[NSString stringWithFormat:@"CustomVoiceBrush%d", self.voiceBrush] resourcesPath:[NSString stringWithUTF8String:root]])
         self.canvas.tool = KPToolCustomBrush;
+}
+
+// Steps through the 10 touchless brushes of the original app (a brush that moves by itself after a click).
+- (void)nextTouchless:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root)
+        return;
+    self.touchless = self.touchless % 10 + 1;
+    if ([self.canvas selectRealBrushSection:[NSString stringWithFormat:@"Touchless%d", self.touchless] resourcesPath:[NSString stringWithUTF8String:root]])
+        self.canvas.tool = KPToolTouchless;
 }
 
 - (void)nextStamp:(id)sender

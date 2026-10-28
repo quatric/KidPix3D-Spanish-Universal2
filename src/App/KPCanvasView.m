@@ -98,6 +98,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    NSTimer *_touchlessTimer;
+    CGPoint _touchlessPos, _touchlessVel;
+    int _touchlessFrames;
     int _curvePhase;
     CGPoint _curveStart, _curveEnd;
     CGPoint _madonnaOrigin;
@@ -264,6 +267,23 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         [self setTransitionProgress:t kind:kind];
         if (t >= 1) [self endTransition];
     }];
+}
+
+- (void)touchlessStep
+{
+    if (_touchlessFrames++ >= 180 || !_customReady) {
+        [_touchlessTimer invalidate];
+        _touchlessTimer = nil;
+        return;
+    }
+    _touchlessVel.x += (KPRandomRange(-100, 100) / 100.0) * 1.0;
+    _touchlessVel.y += (KPRandomRange(-100, 100) / 100.0) * 1.0 - 0.3;
+    _touchlessVel.x *= 0.99; _touchlessVel.y *= 0.99;
+    _touchlessPos.x += _touchlessVel.x; _touchlessPos.y += _touchlessVel.y;
+    if (_touchlessPos.x < 0) _touchlessPos.x += _pixelSize.width; else if (_touchlessPos.x >= _pixelSize.width) _touchlessPos.x -= _pixelSize.width;
+    if (_touchlessPos.y < 0) _touchlessPos.y += _pixelSize.height; else if (_touchlessPos.y >= _pixelSize.height) _touchlessPos.y -= _pixelSize.height;
+    [self customStampAtBitmapPoint:_touchlessPos];
+    [self setNeedsDisplay:YES];
 }
 
 - (void)particleStep
@@ -922,6 +942,21 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
             _particles.emitter.origin[0] = (float)b.x;
             _particles.emitter.origin[1] = (float)(h - b.y);
         }
+        return;
+    }
+    if (_tool == KPToolTouchless) {
+        // RTouchless1 to 10 (KPD3.cfg [Touchless1..10]: the brush of the section, oscillation, wrap, gravityBias 30, gravityTime
+        // 80, acceleratonBias 10, dampBias 1): a brush that moves without the mouse. The engine's motion code was not read; the
+        // shell lets the pad drift for 3 seconds from the click with random acceleration (accelerationBias 10), a downward pull
+        // (gravityBias 30) and damping (dampBias 1 percent), wrapping at the edges.
+        if (!CGPointEqualToPoint(a, b) || !_customReady) return;
+        _touchlessPos = b;
+        _touchlessVel = CGPointMake(KPRandomRange(-30, 30) / 10.0, KPRandomRange(-10, 30) / 10.0);
+        _touchlessFrames = 0;
+        [_touchlessTimer invalidate];
+        _touchlessTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(touchlessStep) userInfo:nil repeats:YES];
+        [self customStampAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
         return;
     }
     if (_tool == KPToolCurve) {

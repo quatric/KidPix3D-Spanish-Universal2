@@ -739,6 +739,21 @@ int main(void)
                 CHECK(inked > 20);
             }
         }
+        // Touchless: the brush keeps painting by itself after the click.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.color = [NSColor blueColor];
+            BOOL selected = [v selectRealBrushSection:@"Touchless1" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+            CHECK(selected);
+            v.tool = KPToolTouchless;
+            srand48(2);
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            for (int i = 0; i < 100; i++) [v touchlessStep];
+            int far = 0;
+            for (int x = 0; x < 300; x += 2) for (int y = 0; y < 200; y += 2)
+                if (hypot(x - 150, y - 100) > 40 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) far++;
+            CHECK(far > 3);   // it has wandered away from the click
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

@@ -256,3 +256,7 @@ A modifier that wraps another tool (+0x114) and draws it along a curve in two dr
 ## Voice brushes (shell version)
 
 `KPD3.cfg` has `CustomVoiceBrush1` to `CustomVoiceBrush10` (spacing 0, oscillation 100 down to 48 and lower, amplitudeBias 100 to 144, frequencyBias 1256), plus `VoiceBrush` (oscillation 60, amplitudeBias 100, frequencyBias 300) and `SimpleVoiceBrush`. The engine takes the microphone's level and frequency (the two bias settings scale them) to drive the stamp's size and oscillation; that needs audio input, which the shell does not use. The "Voice brush" button steps through the ten sections and paints with them through the same real brush stamp as the custom brushes, with the settings' fixed oscillation and without the microphone.
+
+## Touchless brushes (shell version)
+
+`RTouchless1` to `RTouchless10` use `KPD3.cfg` sections `[Touchless1]` to `[Touchless10]`: a real brush (brushID 1001, oscillation 100/48/..., amplitudeBias, frequencyBias, wrap, gravityBias 30, gravityTime 80, gravityRange 1, acceleratonBias 10, dampBias 1). The engine's motion code was not read. The "Touchless" button (the tool list has 76 segments) steps through the ten sections; a click starts the pad drifting for 3 seconds with random acceleration, a downward pull and 1 percent damping, wrapping at the edges. The numbers other than those named are the shell's own.
