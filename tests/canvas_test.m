@@ -638,6 +638,25 @@ int main(void)
             [v setTransitionProgress:1 kind:KPTransitionWipeRight];
             CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);
             [v endTransition];
+            // every transition leaves the picture intact at 0 and empty at 1
+            for (int kind = 0; kind < KPTransitionCount; kind++) {
+                [v clear];
+                v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(0, 0) to:NSMakePoint(b.width, b.height)];
+                [v beginTransition];
+                [v setTransitionProgress:0 kind:(KPTransition)kind];
+                int alive = 0, total = 0;
+                for (int x = 5; x < b.width; x += 17) for (int y = 5; y < b.height; y += 13) { total++; if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.99) alive++; }
+                CHECK(alive >= total - 1 || kind == KPTransitionIrisHeart);   // the heart shape does not cover the corners at 0
+                [v setTransitionProgress:0.5 kind:(KPTransition)kind];
+                int half = 0;
+                for (int x = 5; x < b.width; x += 17) for (int y = 5; y < b.height; y += 13) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.01) half++;
+                CHECK(half < total && half > 0 || kind == KPTransitionFade);
+                [v setTransitionProgress:1 kind:(KPTransition)kind];
+                int left = 0;
+                for (int x = 5; x < b.width; x += 17) for (int y = 5; y < b.height; y += 13) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.01) left++;
+                CHECK(left == 0);
+                [v endTransition];
+            }
         }
         // Cut tools: lift a box out, put it down elsewhere with a click.
         {

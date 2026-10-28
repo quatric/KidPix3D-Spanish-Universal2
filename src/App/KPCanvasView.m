@@ -236,6 +236,23 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     memcpy(_transitionSnapshot, CGBitmapContextGetData(_paint), bytes);
 }
 
+NSString *KPTransitionName(KPTransition kind)
+{
+    static NSString *names[] = {@"Fade", @"WipeRight", @"ClockFace", @"IrisHeart", @"IrisStar", @"Windmill", @"SquareSpiral", @"Waterfall", @"Vanish"};
+    return (NSUInteger)kind < sizeof names / sizeof names[0] ? names[kind] : @"";
+}
+
+static unsigned KPHash(unsigned x, unsigned y)
+{
+    unsigned h = x * 374761393u + y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+// The sixteen transitions of the engine's tool table are named but their code was not found; the shell's versions clear the
+// picture in the pattern the name says: ClockFace sweeps like a clock hand from twelve o'clock, IrisHeart and IrisStar close a
+// heart or a star in on the centre, Windmill sweeps four blades, SquareSpiral peels square rings from the outside in along a
+// spiral, Waterfall lets every column slide down and out after its own delay, Vanish dissolves pixel by pixel.
 - (void)setTransitionProgress:(double)t kind:(KPTransition)kind
 {
     if (!_transitionSnapshot) return;
@@ -244,14 +261,52 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
     t = MIN(MAX(t, 0), 1);
     long wipe = (long)floor(t * w);
+    double cx = w / 2.0, cy = h / 2.0, diag = 0.5 * hypot((double)w, (double)h);
+    double ringMax = MIN(w, h) / 2.0;
     for (long y = 0; y < h; y++)
         for (long x = 0; x < w; x++) {
             const uint8_t *from = _transitionSnapshot + (size_t)y * rowBytes + (size_t)x * 4;
             uint8_t *to = data + (size_t)y * rowBytes + (size_t)x * 4;
-            if (kind == KPTransitionFade)
+            double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+            double angle = atan2(dx, -dy);                      // 0 at twelve o'clock, clockwise
+            if (angle < 0) angle += 2 * M_PI;
+            double turn = angle / (2 * M_PI);
+            BOOL cleared = NO;
+            switch (kind) {
+            case KPTransitionFade:
                 for (int k = 0; k < 4; k++) to[k] = (uint8_t)lround(from[k] * (1 - t));
-            else
-                for (int k = 0; k < 4; k++) to[k] = x < wipe ? 0 : from[k];
+                continue;
+            case KPTransitionWipeRight: cleared = x < wipe; break;
+            case KPTransitionClockFace: cleared = turn < t; break;
+            case KPTransitionWindmill: { double q = turn * 4; cleared = (q - floor(q)) < t; break; }
+            case KPTransitionIrisStar: {
+                double r = 0.75 + 0.25 * cos(5 * angle), s = 2.0 * (1 - t);
+                cleared = hypot(dx, dy) / diag > s * r;
+                break;
+            }
+            case KPTransitionIrisHeart: {
+                double s = 4.0 * (1 - t) * 0.5 * diag / 1.6;
+                double X = dx / s, Y = -dy / s * 1.0;
+                double a = X * X + Y * Y - 1;
+                cleared = s <= 0 || a * a * a - X * X * Y * Y * Y > 0;
+                break;
+            }
+            case KPTransitionSquareSpiral: {
+                double edge = MIN(MIN((double)x, (double)y), MIN((double)(w - 1 - x), (double)(h - 1 - y)));
+                cleared = (edge + turn) / (ringMax + 1) < t;
+                break;
+            }
+            case KPTransitionWaterfall: {
+                double delay = (KPHash((unsigned)x, 7) % 1000) / 2000.0;          // 0...0.5
+                long shift = (long)(fmin(fmax((t - delay) / 0.5, 0), 1) * h);
+                const uint8_t *src = y >= shift ? _transitionSnapshot + (size_t)(y - shift) * rowBytes + (size_t)x * 4 : NULL;
+                for (int k = 0; k < 4; k++) to[k] = src ? src[k] : 0;
+                continue;
+            }
+            case KPTransitionVanish: cleared = (KPHash((unsigned)x, (unsigned)y) % 10000) / 10000.0 < t; break;
+            default: break;
+            }
+            for (int k = 0; k < 4; k++) to[k] = cleared ? 0 : from[k];
         }
     [self setNeedsDisplay:YES];
 }

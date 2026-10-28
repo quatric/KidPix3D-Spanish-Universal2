@@ -27,6 +27,7 @@ _Static_assert(KPToolDrippy == 75 && KPToolDrippy + 1 == KPToolCustomBrush, "too
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
 @property (nonatomic, assign) int texture;
+@property (nonatomic, assign) int transition;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
@@ -137,12 +138,9 @@ static NSImage *KPFirstLibraryImage(void)
     [well setTarget:self];
     [well setAction:@selector(colorChanged:)];
     [content addSubview:well];
-    NSButton *fadeButton = [NSButton buttonWithTitle:@"Fade" target:self action:@selector(fadeOut:)];
-    [fadeButton setFrame:NSMakeRect(984, 8, 60, 24)];
-    [content addSubview:fadeButton];
-    NSButton *wipeButton = [NSButton buttonWithTitle:@"Wipe" target:self action:@selector(wipeOut:)];
-    [wipeButton setFrame:NSMakeRect(984, 38, 60, 24)];
-    [content addSubview:wipeButton];
+    NSButton *transitionButton = [NSButton buttonWithTitle:@"Transition" target:self action:@selector(runTransition:)];
+    [transitionButton setFrame:NSMakeRect(984, 8, 100, 24)];
+    [content addSubview:transitionButton];
     NSButton *clear = [NSButton buttonWithTitle:@"Clear" target:self.canvas action:@selector(clear)];
     [clear setFrame:NSMakeRect(574, 38, 60, 24)];
     [content addSubview:clear];
@@ -341,8 +339,14 @@ static NSImage *KPFirstLibraryImage(void)
         self.canvas.tool = KPToolCustomBrush;
 }
 
-- (void)fadeOut:(id)sender { [self.canvas runTransition:KPTransitionFade duration:1.0]; }
-- (void)wipeOut:(id)sender { [self.canvas runTransition:KPTransitionWipeRight duration:1.0]; }
+// Runs the next screen transition (shell versions of the names in the engine's tool table) and names it on the button.
+- (void)runTransition:(NSButton *)sender
+{
+    KPTransition kind = (KPTransition)(self.transition % KPTransitionCount);
+    self.transition = self.transition + 1;
+    [sender setTitle:KPTransitionName((KPTransition)(self.transition % KPTransitionCount))];
+    [self.canvas runTransition:kind duration:1.0];
+}
 
 // Steps through the 10 custom voice brushes. The original's strokes follow the microphone level (amplitudeBias and
 // frequencyBias of the section); the shell has no microphone and paints them like the custom brushes.
