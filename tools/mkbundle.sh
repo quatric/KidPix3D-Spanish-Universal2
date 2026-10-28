@@ -14,7 +14,21 @@ clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fno-objc-arc -framewor
 	build/Frameworks/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
 	-lz -framework ImageIO -framework AVFoundation -framework AVKit -framework CoreMedia -framework CoreText \
 	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/App/KPCanvasView.m src/Effects/KPColorEffects.c src/Effects/KPWarpEffects.c src/Effects/KPConfig.c src/Effects/KPPads.c src/Effects/KPRealBrush.c src/Effects/KPBlurBrush.c src/Effects/KPSmearBrush.c src/Effects/KPExtrusionBrush.c src/Effects/KPGradient.c src/Effects/KPRainbow.c src/Engine/RParticleSystem.c src/Engine/KPEnginePage.c src/Engine/RRealBrushTool.c src/Engine/RPadBrushTool.c src/Engine/RPixelFxTool.c src/Engine/RWarpTool.c src/Engine/RDragTool.c src/Engine/RTimerTool.c src/Engine/RPathTool.c src/Engine/RToolMgr.c src/Engine/RToolBase.c src/QuickDraw/*.c src/App/KPSoundPlayer.m src/App/KPToonView.m src/MHK/MHK.c src/MHK/MHKImage.m src/MHK/MHKScript.c src/MHK/MHKPlayer.m src/MHK/MHKMovie.m src/MHK/MHK3DA.m src/MHK/MHKSWF.m
-for f in SMKFoundation SMKCoreAdditions SMKCheckForUpdates; do cp -R "build/Frameworks/$f.framework" "$APP/Contents/Frameworks/"; done
+for fv in SMKFoundation:A SMKCoreAdditions:D SMKCheckForUpdates:B; do
+	f=${fv%:*}; v=${fv#*:}
+	fw="$APP/Contents/Frameworks/$f.framework"
+	mkdir -p "$fw/Versions/$v/Resources"
+	cp "build/Frameworks/$f.framework/Versions/$v/$f" "$fw/Versions/$v/$f"
+	# the layout codesign expects: Versions/Current, top-level links, Info.plist under Resources
+	ln -s "$v" "$fw/Versions/Current"
+	ln -s "Versions/Current/$f" "$fw/$f"
+	ln -s "Versions/Current/Resources" "$fw/Resources"
+	python3 -I - "$f" "$fw/Versions/$v/Resources/Info.plist" <<'P'
+import plistlib,sys
+n=sys.argv[1]
+plistlib.dump({'CFBundleExecutable':n,'CFBundleIdentifier':'com.mackiev.'+n,'CFBundleName':n,'CFBundlePackageType':'FMWK','CFBundleVersion':'1','CFBundleShortVersionString':'1.0','CFBundleInfoDictionaryVersion':'6.0'},open(sys.argv[2],'wb'))
+P
+done
 if [ -n "$STANDALONE" ]; then
 	# a bundle that carries everything (resources, and the installer's libraries when LIBS is a folder)
 	ditto "$ORIG/Contents/Resources" "$APP/Contents/Resources"
@@ -30,4 +44,6 @@ p['NSMicrophoneUsageDescription']='Kid Pix uses the microphone so the voice brus
 p.pop('NSPrincipalClass',None)
 plistlib.dump(p,open(sys.argv[2],'wb'))
 P
+# only a standalone bundle can be sealed: the linked Resources point outside it
+[ -n "$STANDALONE" ] && codesign --force --deep --sign - "$APP"
 echo built "$APP"
