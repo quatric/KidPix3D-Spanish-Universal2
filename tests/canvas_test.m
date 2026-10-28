@@ -560,6 +560,18 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(41, 70)] alphaComponent] > 0.9);
         }
+        // Poly: the path is closed and filled when finished.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolPoly;
+            [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(120, 40)];
+            [v strokeFrom:NSMakePoint(120, 40) to:NSMakePoint(80, 120)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] == 0);   // nothing until finished
+            [v finishPoly];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] blueComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(30, 100)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

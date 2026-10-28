@@ -54,6 +54,7 @@ static BOOL KPIsRectTool(KPTool t)
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
+    NSMutableArray *_polyPoints;   // RPoly's vertex list (FUN_00141cc8: at most 1000 points)
     CGImageRef _windowImage, _roofImage;   // RWindow tBMP 3605 (613 x 613 frame), RRoof tBMP 3300 (64 x 32 tile)
     BOOL _frameImagesLoaded;
     CGImageRef _doors[5];   // RDoor tBMP 3600/3601, RDoorPlain tBMP 3602...3604
@@ -162,6 +163,25 @@ static BOOL KPIsRectTool(KPTool t)
     _snapshot = malloc(bytes);
     memcpy(_snapshot, CGBitmapContextGetData(_paint), bytes);
     _touched = calloc((size_t)_pixelSize.width * (size_t)_pixelSize.height, 1);
+}
+
+- (void)finishPoly
+{
+    if ([_polyPoints count] >= 3) {
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSaveGState(_paint);
+        CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextBeginPath(_paint);
+        for (NSUInteger i = 0; i < [_polyPoints count]; i++) {
+            NSPoint p = [[_polyPoints objectAtIndex:i] pointValue];
+            if (i == 0) CGContextMoveToPoint(_paint, p.x, p.y); else CGContextAddLineToPoint(_paint, p.x, p.y);
+        }
+        CGContextClosePath(_paint);
+        CGContextFillPath(_paint);
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+    }
+    [_polyPoints removeAllObjects];
 }
 
 - (void)endEffectStroke
@@ -726,6 +746,17 @@ static BOOL KPIsRectTool(KPTool t)
             }
         _triSpinAngle += 6;
         [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolPoly) {
+        // RPoly records the pointer path as a vertex list (FUN_00141cc8, at most 1000 points, with its bounding rectangle);
+        // the shell closes it into a polygon filled in the brush colour when the stroke ends (the engine's RFilledPoly
+        // edge-table fill was not read).
+        if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
+        if ([_polyPoints count] == 0)
+            [_polyPoints addObject:[NSValue valueWithPoint:a]];
+        if ([_polyPoints count] < 1000)
+            [_polyPoints addObject:[NSValue valueWithPoint:b]];
         return;
     }
     if (_tool == KPToolSquareOutline || _tool == KPToolCircleOutline) {
@@ -1368,6 +1399,7 @@ static BOOL KPIsRectTool(KPTool t)
         return;
     }
     _dragging = NO;
+    if (_tool == KPToolPoly) [self finishPoly];
     [self endEffectStroke];
 }
 

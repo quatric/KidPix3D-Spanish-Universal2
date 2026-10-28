@@ -202,3 +202,7 @@ Both are dragged over a rectangle. RWindow (FUN_001406f0 builds a 32-bit GWorld 
 ## Outlined shapes (modifier tools, shell version)
 
 The tool table lists outlined and filled squares, circles and polygons among the modifier tools (103 to 114). Their engine code was not read; the shell adds the outlined square and circle as dragged shapes in the brush colour with the brush width as line width ("Box", "Oval"; 64 segments). Also read this session, not ported: `RDrippy` is a RealBrush-family class (slots 48 and up load `TextureMaps` and `BrushPads` tBMPs into GWorlds at +0x14c and +0x148 and index the texture by the pointer position modulo its size, FUN_0012874c); the per-pixel drip code was not traced. The screen transition classes have no RTTI names other than `RDFirecracker`.
+
+## Poly (RPoly, shell version)
+
+`RPoly` (slots FUN_001363b2 start, FUN_00136412 drag, FUN_00136614 mouse down, FUN_00136494 end) keeps a vertex list in an embedded object at +0x114 (FUN_00141cc8 appends a point, at most 1000, and grows its bounding rectangle; FUN_00141b1c resets; FUN_00141bb0 recomputes the bounds; FUN_00141c48 offsets all points). A point is also added when more than 1000 ticks passed since the last one. The fill itself is `RFilledPoly` (edge table/list classes), which was not read. The shell records the pointer path and, when the stroke ends (`finishPoly`), closes it and fills it in the brush colour ("Poly", 65 segments); no live preview.

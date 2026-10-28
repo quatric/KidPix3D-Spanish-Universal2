@@ -68,6 +68,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolRoof,
     KPToolSquareOutline,
     KPToolCircleOutline,
+    KPToolPoly,
 };
 
 @interface KPCanvasView : NSView
@@ -83,6 +84,8 @@ typedef NS_ENUM(NSInteger, KPTool) {
 - (void)clear;
 // Draws a stroke segment from one point to the next, in view coordinates.
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
+// Poly: the points of the strokes since the last finish are closed into a polygon filled in the brush colour.
+- (void)finishPoly;
 // Spiral: begin at a point (view coordinates), then every spiralStep draws the next segment of the spiral.
 // Custom brushes 1...16 of the original app: the shell reads the brush's section of KPD3.cfg and its pad from
 // Brushes.MHK under the app's Resources folder (the path of `Kid Pix 3D.app/Contents/Resources`). Returns NO when
