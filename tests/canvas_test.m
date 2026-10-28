@@ -685,6 +685,20 @@ int main(void)
             CHECK(dots > 30);
             CHECK([[v paintColorAtPoint:NSMakePoint(5, 5)] alphaComponent] == 0);
         }
+        // Freehand cut: a triangle is lifted out and put down elsewhere.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(140, 140)];
+            v.tool = KPToolCutFree;
+            [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(140, 40)];
+            [v strokeFrom:NSMakePoint(140, 40) to:NSMakePoint(40, 140)];
+            [v finishPoly];
+            CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] == 0);         // lifted
+            CHECK([[v paintColorAtPoint:NSMakePoint(120, 120)] blueComponent] > 0.95);      // outside the triangle
+            [v strokeFrom:NSMakePoint(250, 150) to:NSMakePoint(250, 150)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(235, 135)] blueComponent] > 0.95);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

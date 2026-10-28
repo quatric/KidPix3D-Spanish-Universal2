@@ -240,3 +240,7 @@ The constructor `FUN_00135242` fills the emitter embedded at +0x108: origin (400
 ## Build note
 
 `tools/mkbundle.sh` had been committed empty since 0865066, so `sh tools/mkbundle.sh` silently rebuilt nothing and the click test ran against the app built before that commit; the unit tests (`tests/canvas_test.m` and the others) were not affected. The script is restored (0186f54) with the newer sources, and the click test was rerun on arm64 and x86_64 against the rebuilt app (0 problems, 72 segments).
+
+## Cut free (shell version)
+
+`RCutFree` and `RCutPoly` were not read. "Cut free" (73 segments) records the pointer path like Poly, and when the stroke ends lifts the picture inside the closed path (even-odd) out of the canvas; a click puts the piece down centred, as with Cut box and Cut oval.

@@ -280,8 +280,42 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     }
 }
 
+- (void)finishCutFree
+{
+    if ([_polyPoints count] >= 3) {
+        CGMutablePathRef path = CGPathCreateMutable();
+        for (NSUInteger i = 0; i < [_polyPoints count]; i++) {
+            NSPoint p = [[_polyPoints objectAtIndex:i] pointValue];
+            if (i == 0) CGPathMoveToPoint(path, NULL, p.x, p.y); else CGPathAddLineToPoint(path, NULL, p.x, p.y);
+        }
+        CGPathCloseSubpath(path);
+        CGRect box = CGRectIntegral(CGRectIntersection(CGPathGetBoundingBox(path), CGRectMake(0, 0, _pixelSize.width, _pixelSize.height)));
+        if (box.size.width >= 1 && box.size.height >= 1) {
+            CGImageRef whole = CGBitmapContextCreateImage(_paint);
+            CGContextRef piece = CGBitmapContextCreate(NULL, (size_t)box.size.width, (size_t)box.size.height, 8, 0, CGColorSpaceCreateDeviceRGB(), (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGContextTranslateCTM(piece, -box.origin.x, -box.origin.y);
+            CGContextAddPath(piece, path);
+            CGContextEOClip(piece);
+            CGContextDrawImage(piece, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), whole);
+            CGImageRelease(whole);
+            if (_cutImage) CGImageRelease(_cutImage);
+            _cutImage = CGBitmapContextCreateImage(piece);
+            CGContextRelease(piece);
+            CGContextSaveGState(_paint);
+            CGContextAddPath(_paint, path);
+            CGContextEOClip(_paint);
+            CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
+            CGContextRestoreGState(_paint);
+            [self setNeedsDisplay:YES];
+        }
+        CGPathRelease(path);
+    }
+    [_polyPoints removeAllObjects];
+}
+
 - (void)finishPoly
 {
+    if (_tool == KPToolCutFree) { [self finishCutFree]; return; }
     if ([_polyPoints count] >= 3) {
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGContextSaveGState(_paint);
@@ -1011,6 +1045,22 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
             [_polyPoints addObject:[NSValue valueWithPoint:b]];
         return;
     }
+    if (_tool == KPToolCutFree) {
+        // Freehand cut (RCutFree / RCutPoly, code not read): the pointer path is recorded and, when the stroke ends, the
+        // picture inside it is lifted out like the box and oval cuts; a click puts the piece down centred.
+        if (CGPointEqualToPoint(a, b) && _cutImage) {
+            CGFloat cw = CGImageGetWidth(_cutImage), ch = CGImageGetHeight(_cutImage);
+            CGContextDrawImage(_paint, CGRectMake(b.x - cw / 2, b.y - ch / 2, cw, ch), _cutImage);
+            CGImageRelease(_cutImage);
+            _cutImage = NULL;
+            [self setNeedsDisplay:YES];
+            return;
+        }
+        if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
+        if ([_polyPoints count] == 0) [_polyPoints addObject:[NSValue valueWithPoint:a]];
+        if ([_polyPoints count] < 1000) [_polyPoints addObject:[NSValue valueWithPoint:b]];
+        return;
+    }
     if (_tool == KPToolCutSquare || _tool == KPToolCutCircle) {
         // The cut tools of the modifier group (RCutSquare, RCutCircle; their code was not read): a drag over a box lifts the
         // picture inside it (the ellipse for the circle) out of the canvas, leaving it empty, and a click without a drag
@@ -1690,7 +1740,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         return;
     }
     _dragging = NO;
-    if (_tool == KPToolPoly) [self finishPoly];
+    if (_tool == KPToolPoly || _tool == KPToolCutFree) [self finishPoly];
     [self endEffectStroke];
 }
 
