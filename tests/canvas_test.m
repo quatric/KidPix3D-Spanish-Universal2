@@ -259,6 +259,16 @@ int main(void)
                 }
             CHECK(painted > 20 && gaps > 20 && far == 0);
         }
+        // Rainbow: seven bands, red on one side and violet on the other, centred on the stroke.
+        {
+            [v clear];
+            v.tool = KPToolRainbow; v.brushSize = 21;
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(140, 100)];
+            NSColor *mid = [v paintColorAtPoint:NSMakePoint(90, 100)];
+            CHECK([mid redComponent] < 0.1 && [mid greenComponent] > 0.6 && [mid blueComponent] < 0.1); // the middle band is green
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 100 + 10)] alphaComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(90, 100 - 10)] alphaComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 100 + 40)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

@@ -108,3 +108,6 @@ Ported from the decompiled code: Greyscale, Solarize, Posterize, Hue Shift, Nucl
 
 ## Bristle
 The shell's Bristle uses the shared real-brush blend with the `RBristleBrush` hooks (paint when a random number in 0...m is 0; denominator 254 k) and the guessed m = 1, k = 1 along the stroke, radius one brush size.
+
+## Rainbow
+The shell's Rainbow draws seven spectrum bands side by side along the stroke. It is not the engine's `RRainbow` (which places a rectangle from the pointer position and the tool size and needs the page classes); only the name is followed.

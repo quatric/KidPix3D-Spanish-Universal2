@@ -485,6 +485,24 @@ static int KPRandomRange(int lo, int hi)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolRainbow) {
+        // Seven side-by-side bands of the spectrum along the stroke, each a third of a brush size wide
+        // (the engine's RRainbow is not ported; this is the shell's own reading of the name).
+        static const CGFloat bands[7][3] = {{1,0,0},{1,.5,0},{1,1,0},{0,.7,0},{0,.6,1},{.3,0,.8},{.6,0,.8}};
+        CGFloat width = MAX(_brushSize / 3, 1);
+        for (int i = 0; i < 7; i++) {
+            CGContextSaveGState(_paint);
+            CGContextSetRGBStrokeColor(_paint, bands[i][0], bands[i][1], bands[i][2], 1);
+            CGContextSetLineWidth(_paint, width);
+            CGContextSetLineCap(_paint, kCGLineCapButt);
+            CGContextMoveToPoint(_paint, a.x, a.y + (i - 3) * width);
+            CGContextAddLineToPoint(_paint, b.x, b.y + (i - 3) * width);
+            CGContextStrokePath(_paint);
+            CGContextRestoreGState(_paint);
+        }
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolBristle) {
         CGFloat dx = b.x - a.x, dy = b.y - a.y;
         int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 4)) + 1;
