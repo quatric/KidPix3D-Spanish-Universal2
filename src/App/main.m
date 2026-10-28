@@ -20,6 +20,7 @@
 @property (nonatomic, retain) KPCanvasView *canvas;
 @property (nonatomic, retain) KPSoundPlayer *sound;
 @property (nonatomic, assign) NSUInteger stampIndex;
+@property (nonatomic, assign) int customBrush;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
@@ -144,6 +145,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *playToonButton = [NSButton buttonWithTitle:@"Play toon" target:self action:@selector(playToon:)];
     [playToonButton setFrame:NSMakeRect(864, 38, 96, 24)];
     [content addSubview:playToonButton];
+    NSButton *customButton = [NSButton buttonWithTitle:@"Custom brush" target:self action:@selector(nextCustomBrush:)];
+    [customButton setFrame:NSMakeRect(864, 8, 110, 24)];
+    [content addSubview:customButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -210,7 +214,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -302,6 +306,17 @@ static NSImage *KPFirstLibraryImage(void)
             return;
         }
     }
+}
+
+// Steps through the 16 custom brushes of the original app; needs KP3D_RESOURCES (the app's Contents/Resources folder).
+- (void)nextCustomBrush:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root)
+        return;
+    self.customBrush = self.customBrush % 16 + 1;
+    if ([self.canvas selectCustomBrush:self.customBrush resourcesPath:[NSString stringWithUTF8String:root]])
+        self.canvas.tool = KPToolCustomBrush;
 }
 
 - (void)nextStamp:(id)sender

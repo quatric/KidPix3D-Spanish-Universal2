@@ -441,6 +441,23 @@ int main(void)
             // the pad is 20 bitmap pixels (10 view points): nothing beyond its shadow
             CHECK([[v paintColorAtPoint:NSMakePoint(150 + 12, 100)] alphaComponent] == 0);
         }
+        // Custom brushes: with the original app's resources, brush 1 stamps its pad with its shadow and glint.
+        if (getenv("KP3D_RESOURCES")) {
+            NSString *res = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
+            CHECK(![v selectCustomBrush:99 resourcesPath:res]);            // no such brush section
+            CHECK(![v selectCustomBrush:1 resourcesPath:@"/nonexistent"]);
+            for (int n = 1; n <= 16; n++) {
+                CHECK([v selectCustomBrush:n resourcesPath:res]);
+                [v clear];
+                v.color = [NSColor redColor]; v.tool = KPToolCustomBrush; v.brushSize = 40;
+                srand48(n);
+                for (int k = 0; k < 40; k++) [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+                int painted = 0;
+                for (int x = 100; x < 200; x++) for (int y = 50; y < 150; y++)
+                    if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0) painted++;
+                CHECK(painted > 0);
+            }
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

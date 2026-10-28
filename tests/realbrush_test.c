@@ -1,0 +1,80 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../src/Effects/KPRealBrush.h"
+#include "../src/Effects/KPConfig.h"
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static double zero(void) { return 0.0; }
+static double one(void) { return 1.0; }
+#define W 16
+#define H 16
+static uint8_t canvas[H * W * 4];
+static uint8_t *px(int x, int y) { return canvas + (y * W + x) * 4; }
+static void fill(uint8_t v) { memset(canvas, v, sizeof canvas); }
+
+int main(void)
+{
+    uint8_t pad[16];
+    for (int i = 0; i < 16; i++) pad[i] = 254;       // a solid 4x4 pad
+    uint8_t red[3] = {200, 0, 0};
+    KPRealBrushSettings s = {0};
+
+    // plain stamp: full coverage, density 0 -> d = 254: the pad's rectangle turns the brush colour and is opaque
+    fill(255);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero);
+    CHECK(px(5, 5)[0] == 200 && px(5, 5)[1] == 0 && px(8, 8)[3] == 255 && px(4, 5)[1] == 255 && px(9, 5)[1] == 255);
+
+    // density bias 2: d = 508, half the paint
+    fill(0);
+    s.densityBias = 2;
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero);
+    CHECK(px(6, 6)[0] == 100 && px(6, 6)[3] == 127);
+
+    // shadow: black, offset right and down, mixed with 254 / (254 * bias) = 1 / bias
+    fill(255);
+    memset(&s, 0, sizeof s);
+    s.shadowOffset = 2; s.shadowBias = 2;
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 4, 4, &s, red, zero);
+    CHECK(px(4, 4)[0] == 200);                         // the paint covers the pad itself
+    CHECK(px(8, 8)[1] < 140 && px(8, 8)[1] > 120);     // the shadow shows below and right of the paint, half black
+    CHECK(px(6, 8)[1] < 140 && px(9, 6)[1] < 140 && px(10, 10)[1] == 255);   // and nothing beyond the offset pad
+
+    // glint: white, offset up and left; on a black page it lights the edge
+    fill(0);
+    for (int i = 3; i < W * H * 4; i += 4) canvas[i] = 255;
+    memset(&s, 0, sizeof s);
+    s.glintOffset = 1; s.glintBias = 2;
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 6, 6, &s, red, zero);
+    CHECK(px(5, 5)[1] > 120 && px(5, 5)[1] < 135);     // the pad shifted by (-1, -1) lights this pixel half white
+    CHECK(px(6, 6)[0] == 200 && px(6, 6)[1] == 0);     // the paint covers the middle
+
+    // zero shadow bias paints no shadow at all
+    fill(255);
+    memset(&s, 0, sizeof s);
+    s.shadowOffset = 3; s.shadowBias = 0;
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 2, 2, &s, red, zero);
+    CHECK(px(6, 6)[1] == 255);
+
+    // clipping at the picture edge and spatter (a random number above 0 skips the pixel)
+    fill(255);
+    memset(&s, 0, sizeof s);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, -2, -2, &s, red, zero);
+    CHECK(px(0, 0)[0] == 200 && px(1, 1)[0] == 200 && px(2, 2)[0] == 255);
+    fill(255);
+    s.spatter = 1;
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, zero);   // random 0 -> 0: every pixel painted
+    CHECK(px(5, 5)[0] == 200);
+    fill(255);
+    KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 5, 5, &s, red, one);    // random 1 -> 1: no pixel painted
+    CHECK(px(5, 5)[0] == 255);
+
+    // settings from a config section, missing keys 0, keys case-insensitive
+    KPConfig *c = KPConfigCreateWithText("[CustomBrush12]\nbrushID = 1055\nspacing = 2\nshadowOffset = 4\nshadowBias = 20\nglintOffset = 4\nglintBias = 3\ndensityBias = 5\noscillation = 8\ndryOutRate = 10\n");
+    KPRealBrushSettingsFromConfig(c, "CustomBrush12", &s);
+    CHECK(s.brushID == 1055 && s.spacing == 2 && s.spatter == 0 && s.shadowOffset == 4 && s.shadowBias == 20 && s.glintBias == 3 && s.densityBias == 5 && s.oscillation == 8 && s.dryOutRate == 10 && s.dryOutThreshold == 0);
+    KPConfigFree(c);
+    printf(fails ? "%d failures\n" : "all passed\n", fails);
+    return fails != 0;
+}

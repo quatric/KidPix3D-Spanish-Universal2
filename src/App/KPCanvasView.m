@@ -1,6 +1,9 @@
 #import "KPCanvasView.h"
 #include "../Effects/KPWarpEffects.h"
 #import "../Effects/KPColorEffects.h"
+#include "../Effects/KPConfig.h"
+#include "../Effects/KPPads.h"
+#include "../Effects/KPRealBrush.h"
 
 // The engine's random number in lo...hi (FUN_00018659): round-half-up of lo + (hi - lo) * u.
 static int KPRandomRange(int lo, int hi)
@@ -31,6 +34,12 @@ static BOOL KPIsWarpTool(KPTool tool)
     uint8_t _spiralPalette[2][16][3];
     NSTimer *_spiralTimer;
     float _triSpinAngle;    // RTriSpin: the stamp turns by 6 degrees each time (a global in the engine)
+    KPRealBrushSettings _custom;
+    BOOL _customReady;
+    int _customPadWidth, _customPadHeight;
+    uint8_t *_customPads[3];      // copies of the pad at the three size indexes
+    int _customPadSizes[3][2];
+    CGPoint _customLast;
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
 
@@ -460,6 +469,54 @@ static BOOL KPIsWarpTool(KPTool tool)
     }
 }
 
+- (BOOL)selectCustomBrush:(int)number resourcesPath:(NSString *)path
+{
+    _customReady = NO;
+    NSString *cfg = [path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"];
+    NSString *pads = [path stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
+    KPConfig *config = KPConfigCreateWithFile([cfg fileSystemRepresentation]);
+    if (!config)
+        return NO;
+    char section[32];
+    snprintf(section, sizeof section, "CustomBrush%d", number);
+    BOOL ok = KPConfigHasSection(config, section) && KPPadsOpen([pads fileSystemRepresentation]) == 0;
+    if (ok) {
+        KPRealBrushSettingsFromConfig(config, section, &_custom);
+        for (int i = 0; i < 3; i++) {
+            free(_customPads[i]);
+            _customPads[i] = NULL;
+            KPPad pad;
+            if (KPPadForBrush(_custom.brushID, i, &pad) == 0) {
+                _customPads[i] = malloc((size_t)pad.width * pad.height);
+                memcpy(_customPads[i], pad.coverage, (size_t)pad.width * pad.height);
+                _customPadSizes[i][0] = pad.width;
+                _customPadSizes[i][1] = pad.height;
+            }
+        }
+        KPPadsClose();
+        _customReady = _customPads[0] != NULL;
+    }
+    KPConfigFree(config);
+    return _customReady;
+}
+
+// One stamp of the custom brush: the pad is picked by size, shifted by a random amount up to `oscillation` pixels
+// either way (the engine's oscillation setting: how far the pad varies from the centre) and laid down with the
+// shadow, glint and paint passes of the real brush.
+- (void)customStampAtBitmapPoint:(CGPoint)center
+{
+    int index = KPPadSizeIndex(_brushSize);
+    while (index > 0 && !_customPads[index]) index--;
+    int pw = _customPadSizes[index][0], ph = _customPadSizes[index][1];
+    long h = (long)_pixelSize.height;
+    int dx = _custom.oscillation ? KPRandomRange(-_custom.oscillation, _custom.oscillation) : 0;
+    int dy = _custom.oscillation ? KPRandomRange(-_custom.oscillation, _custom.oscillation) : 0;
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+    KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
+                     _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48);
+}
+
 - (void)beginSpiralAt:(NSPoint)point
 {
     CGPoint b = [self bitmapPoint:point];
@@ -574,6 +631,18 @@ static BOOL KPIsWarpTool(KPTool tool)
     }
     if (_tool == KPToolSplat) {
         [self splatAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolCustomBrush) {
+        if (!_customReady)
+            return;
+        // Pads are laid down `spacing` pad-widths apart along the stroke (0: at every step, a constant spray).
+        CGFloat dx = b.x - a.x, dy = b.y - a.y, length = sqrt(dx * dx + dy * dy);
+        CGFloat step = _custom.spacing > 0 ? _custom.spacing : 1;
+        int steps = (int)(length / step) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self customStampAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps)];
         [self setNeedsDisplay:YES];
         return;
     }
