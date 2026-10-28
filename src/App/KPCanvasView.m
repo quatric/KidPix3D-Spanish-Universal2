@@ -712,6 +712,36 @@ static BOOL KPIsWarpTool(KPTool tool)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolColorTile) {
+        // RColorTile (FUN_0011bbc2): a rectangle tile is laid over the picture with OpenGL's blend (GL_ONE, factor) in
+        // the brush colour with alpha 100 (207 for a bright colour, one whose channels add up to 450 or more), 10 less
+        // with Control held; the destination is scaled by 1 - alpha, or by 1 - source colour with Shift held. The tile is
+        // a rectangle of a tile region the engine keeps (its size is not known; the shell uses a 24 pixel grid cell
+        // under the pointer).
+        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        float c[3] = {(float)lround([rgb redComponent] * 255), (float)lround([rgb greenComponent] * 255), (float)lround([rgb blueComponent] * 255)};
+        int alpha = (c[0] + c[1] + c[2] < 450) ? 100 : 207;
+        if (flags & NSEventModifierFlagControl) alpha -= 10;
+        BOOL screen = flags & NSEventModifierFlagShift;
+        const long cell = 24;
+        long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+        long x0 = ((long)b.x / cell) * cell, y0 = ((long)(h - 1 - b.y) / cell) * cell;
+        uint8_t *data = CGBitmapContextGetData(_paint);
+        size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+        for (long y = y0; y < MIN(y0 + cell, h); y++)
+            for (long x = x0; x < MIN(x0 + cell, w); x++) {
+                uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+                float a = alpha / 255.0f;
+                for (int k = 0; k < 4; k++) {
+                    float src = k < 3 ? c[k] : (float)alpha;
+                    float factor = screen ? 1 - src / 255.0f : 1 - a;
+                    px[k] = (uint8_t)fminf(src + px[k] * factor + 0.5f, 255);
+                }
+            }
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolMirror8) {
         // R8WayMirror (FUN_0011a04e): the pen is mirrored in the eight symmetries of the square about the first click:
         // a movement (dx, dy) is made as (dx, dy), (-dx, dy), (-dy, dx), (-dy, -dx), (-dx, -dy), (dx, -dy), (dy, -dx) and

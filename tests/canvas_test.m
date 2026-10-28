@@ -485,6 +485,19 @@ int main(void)
             CHECK(hits == 8);
             CHECK([[v paintColorAtPoint:NSMakePoint(180, 130)] alphaComponent] == 0);          // not a diagonal corner
         }
+        // Color tile: a 24 pixel cell (12 view points) of the grid under the pointer is tinted; its neighbours are not.
+        {
+            [v clear];
+            v.color = [NSColor colorWithRed:0.1 green:0.2 blue:0.3 alpha:1]; v.tool = KPToolColorTile;
+            [v strokeFrom:NSMakePoint(130, 100) to:NSMakePoint(130, 100)];
+            NSColor *in = [v paintColorAtPoint:NSMakePoint(130, 100)];
+            CHECK([in alphaComponent] > 0.3 && [in alphaComponent] < 0.5);          // a dark colour: alpha 100 of 255
+            CHECK([[v paintColorAtPoint:NSMakePoint(130 + 14, 100)] alphaComponent] == 0);   // the next cell
+            CHECK([[v paintColorAtPoint:NSMakePoint(130 - 14, 100)] alphaComponent] == 0);
+            // laid twice, the second tile adds: more opaque
+            [v strokeFrom:NSMakePoint(130, 100) to:NSMakePoint(130, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(130, 100)] alphaComponent] > [in alphaComponent] + 0.2);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

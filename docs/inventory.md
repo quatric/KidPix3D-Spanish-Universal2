@@ -180,3 +180,6 @@ Marker (`KPD3.cfg` brushID 1010, spacing 2, densityBias 1), Crayon (brushID 1001
 
 ## 8-way mirror
 `R8WayMirror` (`FUN_00119fee` setup, `FUN_0011a04e` per move) keeps eight pen positions that move by the pen's movement (dx, dy) transformed by the eight symmetries of the square, in this order: (dx, dy), (-dx, dy), (-dy, dx), (-dy, -dx), (-dx, -dy), (dx, -dy), (dy, -dx), (dy, dx); each draws a line in the brush colour (`this + 0x4a`). The shell takes the first click as the centre and does the same (pen width a quarter of the brush size, a guess).
+
+## Color tile
+`RColorTile` (`FUN_0011bb30` setup, `FUN_0011bbc2` stamp, `FUN_0011be60` places the tile inside the picture rectangle, `FUN_00120482` snaps to the tile region) lays a rectangle over the picture with `glBlendFunc(GL_ONE, dst)` and `glColor4ub(brush colour, alpha)`: alpha 100 when the colour's channels add up to less than 450 (0x1c2), else 207 (-0x31 as a byte); 10 less with Control (2) held; the destination factor is `GL_ONE_MINUS_SRC_ALPHA` or, with Shift (4) held, `GL_ONE_MINUS_SRC_COLOR`. The tile's size comes from an object the engine keeps (`this + 0xf0`, built by `FUN_00120452`) that was not read; the shell uses a 24 pixel grid cell.
