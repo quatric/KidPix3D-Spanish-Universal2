@@ -6,6 +6,9 @@
     NSSize _pixelSize;
     NSPoint _last;
     BOOL _dragging;
+    // Effect brushes touch each pixel once per stroke and read neighbours from the picture as it was when the stroke began.
+    uint8_t *_snapshot;
+    uint8_t *_touched;
 }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
@@ -27,6 +30,7 @@
 
 - (void)dealloc
 {
+    [self endEffectStroke];
     CGContextRelease(_paint);
     [_color release];
     [_backgroundImage release];
@@ -49,6 +53,25 @@
 {
     NSSize size = [self bounds].size;
     return CGPointMake(p.x * _pixelSize.width / size.width, p.y * _pixelSize.height / size.height);
+}
+
+- (void)beginEffectStroke
+{
+    if (_snapshot)
+        return;
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    size_t bytes = rowBytes * (size_t)_pixelSize.height;
+    _snapshot = malloc(bytes);
+    memcpy(_snapshot, CGBitmapContextGetData(_paint), bytes);
+    _touched = calloc((size_t)_pixelSize.width * (size_t)_pixelSize.height, 1);
+}
+
+- (void)endEffectStroke
+{
+    free(_snapshot);
+    free(_touched);
+    _snapshot = NULL;
+    _touched = NULL;
 }
 
 // Effect brushes change the pixels of the picture itself, so the background
@@ -82,8 +105,9 @@
             if (x < 0 || y < 0 || x >= w || y >= h || (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
                 continue;
             uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
-            if (px[3] == 0)
+            if (px[3] == 0 || _touched[y * w + x])
                 continue;
+            _touched[y * w + x] = 1;
             // Premultiplied: undo the alpha, apply the effect, redo it.
             uint8_t red = (uint8_t)(px[0] * 255 / px[3]), green = (uint8_t)(px[1] * 255 / px[3]), blue = (uint8_t)(px[2] * 255 / px[3]);
             KPApplyEffect(effect, 0, &red, &green, &blue);
@@ -102,25 +126,17 @@
     size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
     long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
     long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
-    long x0 = MAX(cx - r, 0), x1 = MIN(cx + r + 2, w - 1), y0 = MAX(cy - r, 0), y1 = MIN(cy + r + 2, h - 1);
-    if (x0 > x1 || y0 > y1)
-        return;
-    size_t regionRow = (size_t)(x1 - x0 + 1) * 4;
-    uint8_t *source = malloc(regionRow * (size_t)(y1 - y0 + 1));
-    for (long y = y0; y <= y1; y++)
-        memcpy(source + (size_t)(y - y0) * regionRow, data + (size_t)y * rowBytes + (size_t)x0 * 4, regionRow);
     for (long y = MAX(cy - r, 0); y <= MIN(cy + r, h - 1); y++) {
         for (long x = MAX(cx - r, 0); x <= MIN(cx + r, w - 1); x++) {
-            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
-                continue;
-            uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
-            if (px[3] == 0)
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r || _touched[y * w + x])
                 continue;
             long nx = MIN(x + 2, w - 1), ny = MIN(y + 2, h - 1);
-            const uint8_t *n = source + (size_t)(ny - y0) * regionRow + (size_t)(nx - x0) * 4;
-            const uint8_t *own = source + (size_t)(y - y0) * regionRow + (size_t)(x - x0) * 4;
+            const uint8_t *n = _snapshot + (size_t)ny * rowBytes + (size_t)nx * 4;
+            const uint8_t *own = _snapshot + (size_t)y * rowBytes + (size_t)x * 4;
             if (!n[3] || !own[3])
                 continue;
+            _touched[y * w + x] = 1;
+            uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
             uint8_t red = (uint8_t)(own[0] * 255 / own[3]), green = (uint8_t)(own[1] * 255 / own[3]), blue = (uint8_t)(own[2] * 255 / own[3]);
             KPApplyNeighborEffect(effect, (uint8_t)(n[0] * 255 / n[3]), (uint8_t)(n[1] * 255 / n[3]), (uint8_t)(n[2] * 255 / n[3]), &red, &green, &blue);
             px[0] = (uint8_t)(red * px[3] / 255);
@@ -128,16 +144,18 @@
             px[2] = (uint8_t)(blue * px[3] / 255);
         }
     }
-    free(source);
 }
 
 - (void)strokeEffect:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
 {
     [self bakeBackground];
+    [self beginEffectStroke];
     CGFloat radius = _brushSize, dx = b.x - a.x, dy = b.y - a.y;
     int steps = (int)(sqrt(dx * dx + dy * dy) / (radius / 2)) + 1;
     for (int i = 0; i <= steps; i++)
         [self applyEffect:effect atBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:radius];
+    if (!_dragging)
+        [self endEffectStroke];
     [self setNeedsDisplay:YES];
 }
 
@@ -146,10 +164,13 @@
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
     if (_tool == KPToolEmboss || _tool == KPToolEdge) {
         [self bakeBackground];
+        [self beginEffectStroke];
         CGFloat dx = b.x - a.x, dy = b.y - a.y;
         int steps = (int)(sqrt(dx * dx + dy * dy) / (_brushSize / 2)) + 1;
         for (int i = 0; i <= steps; i++)
             [self applyNeighborEffect:_tool == KPToolEmboss ? KPNeighborEmboss : KPNeighborEdge atBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:_brushSize];
+        if (!_dragging)
+            [self endEffectStroke];
         [self setNeedsDisplay:YES];
         return;
     }
@@ -229,6 +250,7 @@
 - (void)mouseUp:(NSEvent *)event
 {
     _dragging = NO;
+    [self endEffectStroke];
 }
 
 @end
