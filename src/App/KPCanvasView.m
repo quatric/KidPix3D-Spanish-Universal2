@@ -7,6 +7,7 @@
 #include "../Effects/KPBlurBrush.h"
 #include "../Effects/KPSmearBrush.h"
 #include "../Effects/KPExtrusionBrush.h"
+#include "../Effects/KPGradient.h"
 #include "../MHK/MHK.h"
 #include "../Engine/RParticleSystem.h"
 #import "../MHK/MHKImage.h"
@@ -117,6 +118,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    KPGradient _gradient;   // the picked gradient of the Gradient tool, when _gradientReady
+    BOOL _gradientReady;
     uint8_t *_texture;
     int _textureWidth, _textureHeight;
     NSTimer *_touchlessTimer;
@@ -878,6 +881,23 @@ static unsigned KPHash(unsigned x, unsigned y)
 // One stamp of the custom brush: the pad is picked by size, shifted by a random amount up to `oscillation` pixels
 // either way (the engine's oscillation setting: how far the pad varies from the centre) and laid down with the
 // shadow, glint and paint passes of the real brush.
+- (BOOL)selectGradient:(int)index resourcesPath:(NSString *)path
+{
+    NSString *file = [path stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+    MHKArchive *archive = MHKArchiveOpen([file fileSystemRepresentation]);
+    if (!archive) return NO;
+    size_t length = 0;
+    const uint8_t *data = MHKArchiveResourceData(archive, 'grad', 21300, &length);
+    KPGradient g;
+    BOOL ok = data && KPGradientRead(data, length, index, &g) == 0;
+    if (ok) {
+        _gradient = g;
+        _gradientReady = YES;
+    }
+    MHKArchiveClose(archive);
+    return ok;
+}
+
 - (BOOL)selectTexture:(int)index resourcesPath:(NSString *)path
 {
     free(_texture);
@@ -1961,6 +1981,46 @@ static unsigned KPHash(unsigned x, unsigned y)
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
+    }
+    if (_tool == KPToolGradient && _gradientReady) {
+        // RGradientFill (FUN_001312b0, FUN_00130f9a, FUN_00130dba): the picked gradient of the 'grad' table fills the whole picture, laid behind
+        // the existing paint like the shell's plain gradient; the pointer (the second point) moves the middle of a linear one, and pulls the
+        // rings of a radial one (round the picture's centre, out to the corner plus 2) toward itself. See KPGradient.h.
+        CGFloat W = _pixelSize.width, H = _pixelSize.height;
+        double positions[KPGRADIENT_MAX_STOPS];
+        int sources[KPGRADIENT_MAX_STOPS], n = 0;
+        CGFloat comps[KPGRADIENT_MAX_STOPS * 4];
+        CGFloat locations[KPGRADIENT_MAX_STOPS];
+        if (_gradient.type == 0) {
+            for (int i = 0; i < _gradient.stops; i++) { positions[i] = _gradient.position[i]; sources[i] = i; }
+            n = _gradient.stops;
+        } else {
+            double f = _gradient.type == 2 ? b.x / W : 1.0 - b.y / H;
+            n = KPGradientWarp(&_gradient, fmin(fmax(f, 0), 1), positions, sources);
+        }
+        for (int i = 0; i < n; i++) {
+            locations[i] = positions[i] / 100.0;
+            for (int k = 0; k < 4; k++) comps[i * 4 + k] = _gradient.color[sources[i]][k] / 255.0;
+        }
+        if (n >= 2) {
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGGradientRef gradient = CGGradientCreateWithColorComponents(space, comps, locations, (size_t)n);
+            CGContextSaveGState(_paint);
+            CGContextSetBlendMode(_paint, kCGBlendModeDestinationOver);
+            if (_gradient.type == 0) {
+                CGFloat radius = sqrt((W / 2 + 2) * (W / 2 + 2) + (H / 2 + 2) * (H / 2 + 2));
+                CGContextDrawRadialGradient(_paint, gradient, b, 0, CGPointMake(W / 2, H / 2), radius, 0);
+            } else if (_gradient.type == 2) {
+                CGContextDrawLinearGradient(_paint, gradient, CGPointMake(0, 0), CGPointMake(W, 0), kCGGradientDrawsAfterEndLocation);
+            } else {
+                CGContextDrawLinearGradient(_paint, gradient, CGPointMake(0, H), CGPointMake(0, 0), kCGGradientDrawsAfterEndLocation);
+            }
+            CGContextRestoreGState(_paint);
+            CGGradientRelease(gradient);
+            CGColorSpaceRelease(space);
+            [self setNeedsDisplay:YES];
+            return;
+        }
     }
     if (_tool == KPToolGradient) {
         // A linear gradient from the brush colour at the first point to white at the second, laid behind the

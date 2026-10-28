@@ -89,6 +89,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) int customBrush;
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
+@property (nonatomic, assign) int gradient;
 @property (nonatomic, assign) int texture;
 @property (nonatomic, assign) int transition;
 @property (nonatomic, assign) NSUInteger movieIndex;
@@ -233,6 +234,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *textureButton = [NSButton buttonWithTitle:@"Texture" target:self action:@selector(nextTexture:)];
     [textureButton setFrame:NSMakeRect(984, 128, 100, 24)];
     [content addSubview:textureButton];
+    NSButton *gradientButton = [NSButton buttonWithTitle:@"Gradient" target:self action:@selector(nextGradient:)];
+    [gradientButton setFrame:NSMakeRect(984, 158, 100, 24)];
+    [content addSubview:gradientButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -300,7 +304,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -460,6 +464,17 @@ static NSImage *KPFirstLibraryImage(void)
         return;
     self.texture = (self.texture + 1) % 21;
     [self.canvas selectTexture:self.texture resourcesPath:[NSString stringWithUTF8String:root]];
+}
+
+// Steps through the 48 gradients of the original's gradient picker and selects the Gradient tool.
+- (void)nextGradient:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root)
+        return;
+    self.gradient = (self.gradient + 1) % 48;
+    if ([self.canvas selectGradient:self.gradient resourcesPath:[NSString stringWithUTF8String:root]])
+        self.canvas.tool = KPToolGradient;
 }
 
 - (void)nextStamp:(id)sender

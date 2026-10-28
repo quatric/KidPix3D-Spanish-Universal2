@@ -308,6 +308,24 @@ int main(void)
             CHECK([far blueComponent] > 0.9 && [far greenComponent] > 0.9);
             CHECK([[v paintColorAtPoint:NSMakePoint(105, 105)] blueComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(105, 105)] redComponent] < 0.05);
         }
+        // Gradient from the original's table (needs the resources): number 0 runs black, grey, white left to right with its middle under
+        // the pointer; number 43 is radial, black at the pointer out to white at the corners.
+        if (getenv("KP3D_RESOURCES")) {
+            NSString *res = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
+            CHECK([v selectGradient:0 resourcesPath:res]);
+            [v clear]; v.tool = KPToolGradient;
+            [v strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(150, 100)];
+            NSColor *l = [v paintColorAtPoint:NSMakePoint(2, 100)], *m = [v paintColorAtPoint:NSMakePoint(150, 100)], *r = [v paintColorAtPoint:NSMakePoint(298, 100)];
+            CHECK([l redComponent] < 0.05 && [r redComponent] > 0.95 && fabs([m redComponent] - 0.5) < 0.05);
+            [v clear];
+            [v strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(75, 100)];           // the pointer a quarter across: the grey moves left
+            CHECK(fabs([[v paintColorAtPoint:NSMakePoint(75, 100)] redComponent] - 0.5) < 0.05);
+            CHECK([v selectGradient:43 resourcesPath:res]);
+            [v clear];
+            [v strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(150, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] redComponent] < 0.05 && [[v paintColorAtPoint:NSMakePoint(5, 5)] redComponent] > 0.9);
+            CHECK(![v selectGradient:5000 resourcesPath:res]);
+        }
         // Leaky pen: each stamp grows the blot by half a pixel (an ellipse 0.8 as tall as wide), so it is wider the farther the stroke runs.
         {
             [v clear];

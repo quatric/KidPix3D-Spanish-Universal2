@@ -123,6 +123,8 @@ typedef NS_ENUM(NSInteger, KPTool) {
 // voice, touchless, Marker, Crayon, Chalk) mix with the texture's byte at the pixel when one is chosen. Index 0 switches it off;
 // returns NO when the file or index is missing.
 - (BOOL)selectTexture:(int)index resourcesPath:(NSString *)path;
+// Picks gradient `index` (0...47, the swatches of the original's gradient picker) for the Gradient tool from Tp.MHK under the resources; NO when it can't.
+- (BOOL)selectGradient:(int)index resourcesPath:(NSString *)path;
 // Particle: begin a fountain at a point (view coordinates); every particleStep spawns (while the mouse is down) and moves the
 // particles, which leave a pixel of their colour where they land.
 - (void)particleStep;
