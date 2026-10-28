@@ -111,6 +111,23 @@ int KPConfigGetInt(const KPConfig *c, const char *section, const char *key, int 
     return end == v ? fallback : (int)n;
 }
 
+// FUN_00217fe9: whether the value begins with the word, ignoring case (the original compares with the case bit masked off).
+static int beginsWith(const char *value, const char *word)
+{
+    for (; *word; word++, value++)
+        if (!*value || ((*value ^ *word) & 0xdf)) return 0;
+    return 1;
+}
+
+int KPConfigGetBool(const KPConfig *c, const char *section, const char *key, int fallback)
+{
+    const char *v;
+    if (!KPConfigGetString(c, section, key, &v)) return fallback;
+    if (beginsWith(v, "true") || beginsWith(v, "yes") || beginsWith(v, "on") || beginsWith(v, "1")) return 1;
+    if (beginsWith(v, "false") || beginsWith(v, "no") || beginsWith(v, "off") || beginsWith(v, "0")) return 0;
+    return fallback;
+}
+
 int KPConfigHasSection(const KPConfig *c, const char *section)
 {
     for (size_t i = 0; i < c->sectionCount; i++)

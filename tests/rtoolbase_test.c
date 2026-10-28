@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "../src/Engine/RToolBase.h"
+#include "../src/Effects/KPConfig.h"
+#include "../src/Engine/RToolNames.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
@@ -24,6 +27,70 @@ static void fresh(RToolBase *t, int spacing)
     t->spacing = (uint16_t)spacing;
 }
 static void totals(int *sx, int *sy) { *sx = *sy = 0; for (int i = 0; i < L.n; i++) { *sx += L.dx[i]; *sy += L.dy[i]; } }
+
+static int made[14], madeN;
+static void *makeSound(RToolBase *t, int16_t id) { (void)t; made[madeN++] = id; return (void *)(intptr_t)id; }
+
+static void soundTests(void)
+{
+    // the shape of the real file's [MadonaSnd] section (KPD3.cfg)
+    KPConfig *cfg = KPConfigCreateWithText(
+        "[MadonaSnd]\ncontinuous\t\t= on\nlingers\t\t\t= off\nstartSoundID\t= 0\nstopSoundID\t\t= 7375\nloopSoundID\t\t= 7374\n"
+        "specialFxID\t\t= 0\ndirectionNorth\t= 0\nmediumSound = 9000\nsmallSound = 70000\n"
+        "[FlagsSnd]\ncontinuous = Yes please\nlingers = TRUE\n[OffSnd]\ncontinuous = 1\nlingers = no\n[OddSnd]\ncontinuous = maybe\n");
+    RToolBase t;
+    RToolBaseInit(&t);
+    ops = kRToolBaseOps;
+    ops.newSound = makeSound;
+    t.ops = &ops;
+    madeN = 0;
+    CHECK(RToolBaseLoadSoundSettings(&t, cfg, "Madona") == 0x378);
+    CHECK(t.continuous == 1 && t.lingers == 0);
+    CHECK(t.soundId[0] == 0 && t.soundId[1] == 7375 && t.soundId[2] == 7374);
+    CHECK(t.soundId[12] == 9000 && t.soundId[13] == 0);       // 70000 does not fit 16 bits: not stored
+    CHECK(madeN == 3 && made[0] == 7375 && made[1] == 7374 && made[2] == 9000);
+    CHECK(t.sound[1] == (void *)(intptr_t)7375 && t.sound[0] == NULL && t.sound[12] == (void *)(intptr_t)9000);
+    // yes/no words: only the beginning counts, case does not
+    RToolBaseInit(&t); t.ops = &ops;
+    RToolBaseLoadSoundSettings(&t, cfg, "Flags");
+    CHECK(t.continuous == 1 && t.lingers == 1);
+    RToolBaseInit(&t); t.ops = &ops;
+    RToolBaseLoadSoundSettings(&t, cfg, "Off");
+    CHECK(t.continuous == 1 && t.lingers == 0);
+    RToolBaseInit(&t); t.ops = &ops;
+    RToolBaseLoadSoundSettings(&t, cfg, "Odd");
+    CHECK(t.continuous == 0 && t.lingers == 0);
+    // a tool with no section keeps what it had
+    RToolBaseInit(&t); t.ops = &ops; t.continuous = 1; t.soundId[3] = 5;
+    RToolBaseLoadSoundSettings(&t, cfg, "Nothing");
+    CHECK(t.continuous == 1 && t.soundId[3] == 5);
+    KPConfigFree(cfg);
+}
+
+// with KP3D_CFG set (the app's KPD3.cfg): every tool name's sound section loads
+static void realFileTests(void)
+{
+    if (!getenv("KP3D_CFG")) return;
+    KPConfig *cfg = KPConfigCreateWithFile(getenv("KP3D_CFG"));
+    CHECK(cfg != NULL);
+    if (!cfg) return;
+    int with = 0, ids = 0, continuous = 0;
+    for (unsigned i = 0; i < 141; i++) {
+        const char *name = RToolName(i);
+        if (!name || !*name) continue;
+        char section[300];
+        snprintf(section, sizeof section, "%sSnd", name);
+        if (!KPConfigHasSection(cfg, section)) continue;
+        RToolBase t;
+        RToolBaseInit(&t);
+        RToolBaseLoadSoundSettings(&t, cfg, name);
+        with++;
+        continuous += t.continuous;
+        for (int k = 0; k < 14; k++) ids += t.soundId[k] != 0;
+    }
+    CHECK(with == 128 && continuous == 22 && ids == 234);
+    KPConfigFree(cfg);
+}
 
 int main(void)
 {
@@ -118,6 +185,9 @@ int main(void)
     int16_t wide[4] = {0, 0, 100, 100};
     RToolBaseGrowDirty(&t, wide);
     CHECK(wide[0] == 0 && wide[1] == 0 && wide[2] == 100 && wide[3] == 100);
+
+    soundTests();
+    realFileTests();
 
     printf(fails ? "%d failures\n" : "all passed\n", fails);
     return fails != 0;

@@ -18,6 +18,9 @@ void KPConfigFree(KPConfig *config);
 int KPConfigGetString(const KPConfig *config, const char *section, const char *key, const char **value);
 // The integer value, or `fallback` when the key is missing or not a number (a quoted string, a word).
 int KPConfigGetInt(const KPConfig *config, const char *section, const char *key, int fallback);
+// A yes/no value as the engine's reader (FUN_00242d9a) takes it: the value begins, ignoring case, with true, yes, on or 1
+// (true) or false, no, off or 0 (false); anything else, or a missing key, gives `fallback`. Only the beginning counts.
+int KPConfigGetBool(const KPConfig *config, const char *section, const char *key, int fallback);
 int KPConfigHasSection(const KPConfig *config, const char *section);
 
 #ifdef __cplusplus

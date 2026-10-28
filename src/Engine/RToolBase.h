@@ -24,6 +24,8 @@ typedef struct {
     void (*started)(RToolBase *self);
     // slot 37, +0x94 (FUN_0013b66e): sets the pen size
     void (*setPenSize)(RToolBase *self, int16_t size);
+    // FUN_00101d4c: makes the sound object for a sound id (0x44 bytes in the original), then slot 2 of it runs
+    void *(*newSound)(RToolBase *self, int16_t id);
     // FUN_00228a8a / FUN_002283c9 / FUN_0022813b: the clip save and restore a stroke wraps itself in (a region swap)
     void (*clipSave)(RToolBase *self);
     void (*clipRestore)(RToolBase *self);
@@ -44,6 +46,11 @@ struct RToolBase {
     int16_t drawing;           // +0x62: set while a stroke is wrapped in the clip swap
     int16_t left, top, right, bottom;   // +0x64, +0x66, +0x68, +0x6a: the tool's rectangle
     int32_t startArg;          // +0x20
+    int16_t continuous;        // +0x80: the tool's sound plays while it paints (slot 25, [<Tool>Snd] continuous)
+    int16_t lingers;           // +0x82: the sound goes on after the stroke ends ([<Tool>Snd] lingers)
+    int16_t soundId[14];       // +0x86...: startSoundID, stopSoundID, loopSoundID, specialFxID, directionNorth/East/South/West,
+                               // fastSound, cruiseSound, slowSound, bigSound, mediumSound, smallSound
+    void *sound[14];           // +0xa4...: the sound objects made for the nonzero ids
     int32_t cleared[4];        // +0xdc...+0xe8
 };
 
@@ -67,6 +74,13 @@ void RToolBaseRecenter(RToolBase *tool, int32_t packedPoint);
 // slot 37 (FUN_0013b66e): the pen size, its scaled value (size * scale) and the scaled value rounded up. `scale` is what
 // FUN_0011f308 returns, the display's scale factor.
 void RToolBaseSetPenSize(RToolBase *tool, int16_t size, float scale);
+
+// slot 25, +0x64 (FUN_0013b416): reads the tool's sound settings from the [<ToolName>Snd] section of the config (the tool's
+// name is `toolName`, FUN_0013f011's string for its id; the section is that name followed by "Snd"): continuous and lingers
+// (yes/no), then the 14 sound ids, each stored only when it is nonzero and fits 16 bits, and a sound object made for every
+// nonzero id. `toolName` is cut at 0xf0 characters as the original's copy is. Returns 0x378 (the success code).
+struct KPConfig;
+int RToolBaseLoadSoundSettings(RToolBase *tool, const struct KPConfig *config, const char *toolName);
 
 // FUN_0013b262: grows the dirty rectangle {left, top, right, bottom} (the original's +0xa0...+0xa6 of the page) to hold the
 // tool's rectangle with a one pixel margin.

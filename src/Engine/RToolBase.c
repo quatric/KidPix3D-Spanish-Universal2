@@ -1,6 +1,8 @@
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "RToolBase.h"
+#include "../Effects/KPConfig.h"
 
 static void pointMoved(RToolBase *self, int32_t packedPoint, void *arg)
 {
@@ -15,11 +17,12 @@ static void setSizeIndex(RToolBase *self, uint16_t index)
 static void segment(RToolBase *self, int16_t dx, int16_t dy, void *arg) { (void)self; (void)dx; (void)dy; (void)arg; }
 static void started(RToolBase *self) { (void)self; }
 static void noClip(RToolBase *self) { (void)self; }
+static void *newSound(RToolBase *self, int16_t id) { (void)self; (void)id; return NULL; }
 
 static void recenter(RToolBase *self, int32_t packedPoint) { RToolBaseRecenter(self, packedPoint); }
 static void setPenSize(RToolBase *self, int16_t size) { RToolBaseSetPenSize(self, size, self->displayScale); }
 
-const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, noClip, noClip};
+const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, newSound, noClip, noClip};
 
 void RToolBaseInit(RToolBase *tool)
 {
@@ -135,4 +138,32 @@ void RToolBaseGrowDirty(const RToolBase *tool, int16_t *dirty)
     if (t < dirty[1]) dirty[1] = t;
     if (dirty[2] < r) dirty[2] = r;
     if (dirty[3] < b) dirty[3] = b;
+}
+
+// The keys of the original's two tables (0x355190, whose third entry is a null pointer, and 0x3551a0).
+static const char *const kFlagKeys[] = {"continuous", "lingers"};
+static const char *const kSoundKeys[14] = {"startSoundID", "stopSoundID", "loopSoundID", "specialFxID",
+    "directionNorth", "directionEast", "directionSouth", "directionWest",
+    "fastSound", "cruiseSound", "slowSound", "bigSound", "mediumSound", "smallSound"};
+
+int RToolBaseLoadSoundSettings(RToolBase *tool, const struct KPConfig *config, const char *toolName)
+{
+    char section[0xf0 + 4];
+    strncpy(section, toolName, 0xf0);
+    section[0xf0] = 0;
+    strcat(section, "Snd");
+    int16_t *flags[] = {&tool->continuous, &tool->lingers};
+    for (int i = 0; i < 2; i++)
+        if (KPConfigGetBool(config, section, kFlagKeys[i], 0)) *flags[i] = 1;
+    for (int i = 0; i < 14; i++) {
+        const char *v;
+        if (!KPConfigGetString(config, section, kSoundKeys[i], &v)) continue;
+        char *end;
+        long n = strtol(v, &end, 10);
+        if (end == v || n < -32768 || n > 32767) continue;
+        if (n != 0) tool->soundId[i] = (int16_t)n;
+    }
+    for (int i = 0; i < 14; i++)
+        if (tool->soundId[i] != 0) tool->sound[i] = tool->ops->newSound(tool, tool->soundId[i]);
+    return 0x378;
 }
