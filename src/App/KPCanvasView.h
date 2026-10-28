@@ -69,6 +69,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolSquareOutline,
     KPToolCircleOutline,
     KPToolPoly,
+    KPToolTree,
 };
 
 @interface KPCanvasView : NSView

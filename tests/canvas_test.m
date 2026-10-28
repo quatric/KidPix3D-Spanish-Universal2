@@ -572,6 +572,20 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(30, 100)] alphaComponent] == 0);
         }
+        // Tree: a trunk up from the click and limbs above it.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolTree;
+            srand48(5);
+            [v strokeFrom:NSMakePoint(150, 40) to:NSMakePoint(150, 40)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 50)] alphaComponent] > 0.9);       // the trunk
+            int above = 0;
+            for (int x = 100; x < 200; x++) for (int y = 62; y < 120; y++)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) above++;
+            CHECK(above > 40);                                                                // the limbs
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 20)] alphaComponent] == 0);          // nothing below the click
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

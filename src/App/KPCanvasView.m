@@ -23,6 +23,30 @@ static BOOL KPIsRectTool(KPTool t)
     return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline;
 }
 
+// RTree's recursive branch (FUN_0013f3bc), in the engine's top-down coordinates with y mapped up: two limbs leave (x, y)
+// at angles a - spread and a + spread (in degrees, length plus or minus 5 jitter, ends jittered by a random in -5...5), each
+// a line of width len / 7; when the next length (0.9 of this one) is above the stop length (10) both limbs branch again.
+static void KPTreeBranch(CGContextRef ctx, int x, int y, int len, int angle, int spread, int stop, BOOL shift, CGFloat *rgb)
+{
+    if (shift) {
+        rgb[0] = KPRandomRange(0, 255) / 255.0; rgb[1] = KPRandomRange(0, 255) / 255.0; rgb[2] = KPRandomRange(0, 255) / 255.0;
+        CGContextSetRGBStrokeColor(ctx, rgb[0], rgb[1], rgb[2], 1);
+    }
+    double r1 = (angle - spread) * 0.01745, r2 = (angle + spread) * 0.01745;
+    int x1 = (int)((KPRandomRange(-5, 5) + len) * cos(r1)) + x, y1 = (int)((KPRandomRange(-5, 5) + len) * sin(r1)) + y;
+    int x2 = (int)((KPRandomRange(-5, 5) + len) * cos(r2)) + x, y2 = (int)((KPRandomRange(-5, 5) + len) * sin(r2)) + y;
+    CGContextSetLineWidth(ctx, MAX(len / 7, 1));
+    CGContextBeginPath(ctx);
+    CGContextMoveToPoint(ctx, x, y); CGContextAddLineToPoint(ctx, x1, y1);
+    CGContextMoveToPoint(ctx, x, y); CGContextAddLineToPoint(ctx, x2, y2);
+    CGContextStrokePath(ctx);
+    int next = (int)(len * 0.9f);
+    if (stop < next) {
+        KPTreeBranch(ctx, x1, y1, next, (angle - spread) - KPRandomRange(-20, 20), spread, stop, shift, rgb);
+        KPTreeBranch(ctx, x2, y2, next, spread + angle, spread, stop, shift, rgb);
+    }
+}
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -745,6 +769,40 @@ static BOOL KPIsRectTool(KPTool t)
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolTree) {
+        // RTree (FUN_0013f7fe): a click grows a tree from the pointer. The trunk is a line up of 18 to 22 (25 to 31 with
+        // Option, 21 to 25 with Shift, which also draws every limb in a random colour) and 1.5 times that / 7 wide, then
+        // FUN_0013f3bc branches from the trunk's top with a spread of 5 to 30 degrees, stopping at length 10.
+        // The shell draws it on the click only (a drag does nothing).
+        if (!CGPointEqualToPoint(a, b)) return;
+        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        BOOL shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption;
+        int lo = shift ? 21 : (option ? 25 : 18), hi = shift ? 25 : (option ? 31 : 22);
+        int h = KPRandomRange(lo, hi);
+        NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGFloat rgb[3] = {[rgbColor redComponent], [rgbColor greenComponent], [rgbColor blueComponent]};
+        CGContextSaveGState(_paint);
+        CGContextSetLineCap(_paint, kCGLineCapRound);
+        if (shift) {
+            rgb[0] = KPRandomRange(0, 255) / 255.0; rgb[1] = KPRandomRange(0, 255) / 255.0; rgb[2] = KPRandomRange(0, 255) / 255.0;
+        }
+        CGContextSetRGBStrokeColor(_paint, rgb[0], rgb[1], rgb[2], 1);
+        int width = MAX((h + (h >> 1)) / 7, 1);
+        CGContextSetLineWidth(_paint, width);
+        CGContextBeginPath(_paint);
+        CGContextMoveToPoint(_paint, b.x, b.y);
+        CGContextAddLineToPoint(_paint, b.x, b.y + h + 2);
+        CGContextStrokePath(_paint);
+        CGContextSetRGBStrokeColor(_paint, rgb[0], rgb[1], rgb[2], 1);
+        // angles run clockwise on screen in the engine, so the paint space's up is negative sine: pass y mirrored
+        // by drawing into a flipped frame around the trunk's top.
+        CGContextTranslateCTM(_paint, 0, b.y + h);
+        CGContextScaleCTM(_paint, 1, -1);
+        KPTreeBranch(_paint, (int)b.x, 0, h, 270, KPRandomRange(5, 30), 10, shift, rgb);
+        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }
