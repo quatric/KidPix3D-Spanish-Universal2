@@ -104,6 +104,10 @@ typedef NS_ENUM(NSInteger, KPTool) {
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
 // Poly: the points of the strokes since the last finish are closed into a polygon filled in the brush colour.
 - (void)finishPoly;
+// Texture maps (Data/Tools/TextureMaps.MHK of the original app, tBMP 12300 + index, 720 x 542 bytes): the real brushes (custom,
+// voice, touchless, Marker, Crayon, Chalk) mix with the texture's byte at the pixel when one is chosen. Index 0 switches it off;
+// returns NO when the file or index is missing.
+- (BOOL)selectTexture:(int)index resourcesPath:(NSString *)path;
 // Particle: begin a fountain at a point (view coordinates); every particleStep spawns (while the mouse is down) and moves the
 // particles, which leave a pixel of their colour where they land.
 - (void)particleStep;

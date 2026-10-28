@@ -26,6 +26,7 @@ _Static_assert(KPToolText == 74 && KPToolText + 1 == KPToolCustomBrush, "tool st
 @property (nonatomic, assign) int customBrush;
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
+@property (nonatomic, assign) int texture;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
 @property (nonatomic, assign) NSUInteger stickerIndex;
@@ -166,6 +167,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *touchlessButton = [NSButton buttonWithTitle:@"Touchless" target:self action:@selector(nextTouchless:)];
     [touchlessButton setFrame:NSMakeRect(984, 98, 100, 24)];
     [content addSubview:touchlessButton];
+    NSButton *textureButton = [NSButton buttonWithTitle:@"Texture" target:self action:@selector(nextTexture:)];
+    [textureButton setFrame:NSMakeRect(984, 128, 100, 24)];
+    [content addSubview:textureButton];
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -232,7 +236,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -361,6 +365,16 @@ static NSImage *KPFirstLibraryImage(void)
     self.touchless = self.touchless % 10 + 1;
     if ([self.canvas selectRealBrushSection:[NSString stringWithFormat:@"Touchless%d", self.touchless] resourcesPath:[NSString stringWithUTF8String:root]])
         self.canvas.tool = KPToolTouchless;
+}
+
+// Steps through the 20 texture maps of the original app (then none): the real brushes mix with the texture's bytes.
+- (void)nextTexture:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root)
+        return;
+    self.texture = (self.texture + 1) % 21;
+    [self.canvas selectTexture:self.texture resourcesPath:[NSString stringWithUTF8String:root]];
 }
 
 - (void)nextStamp:(id)sender

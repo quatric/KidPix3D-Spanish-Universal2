@@ -98,6 +98,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     RParticleSystem _particles;
     BOOL _particlesLive, _particleEmitting;
     NSTimer *_particleTimer;
+    uint8_t *_texture;
+    int _textureWidth, _textureHeight;
     NSTimer *_touchlessTimer;
     CGPoint _touchlessPos, _touchlessVel;
     int _touchlessFrames;
@@ -725,6 +727,28 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 // One stamp of the custom brush: the pad is picked by size, shifted by a random amount up to `oscillation` pixels
 // either way (the engine's oscillation setting: how far the pad varies from the centre) and laid down with the
 // shadow, glint and paint passes of the real brush.
+- (BOOL)selectTexture:(int)index resourcesPath:(NSString *)path
+{
+    free(_texture);
+    _texture = NULL;
+    if (index <= 0) return YES;
+    MHKArchive *archive = MHKArchiveOpen([[path stringByAppendingPathComponent:@"Data/Tools/TextureMaps.MHK"] fileSystemRepresentation]);
+    if (!archive) return NO;
+    size_t length;
+    const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(12300 + index), &length);
+    if (data && length > 8) {
+        int w = (data[0] << 8) | data[1], h = (data[2] << 8) | data[3], rowBytes = (data[4] << 8) | data[5];
+        if (w > 0 && h > 0 && rowBytes >= w && length >= (size_t)8 + (size_t)rowBytes * h) {
+            _texture = malloc((size_t)w * h);
+            for (int y = 0; y < h; y++) memcpy(_texture + (size_t)y * w, data + 8 + (size_t)y * rowBytes, (size_t)w);
+            _textureWidth = w;
+            _textureHeight = h;
+        }
+    }
+    MHKArchiveClose(archive);
+    return _texture != NULL;
+}
+
 - (void)customStampAtBitmapPoint:(CGPoint)center
 {
     int index = KPPadSizeIndex(_brushSize);
@@ -735,8 +759,10 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     int dy = _custom.oscillation ? KPRandomRange(-_custom.oscillation, _custom.oscillation) : 0;
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     uint8_t color[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+    KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)
     KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
                      _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48, &_customDry);
+    KPRealBrushSetTexture(NULL, 0, 0, 0);
 }
 
 - (void)beginSpiralAt:(NSPoint)point

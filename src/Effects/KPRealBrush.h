@@ -25,6 +25,11 @@ typedef struct {
 struct KPConfig;
 void KPRealBrushSettingsFromConfig(const struct KPConfig *config, const char *section, KPRealBrushSettings *settings);
 
+// Texture (FUN_0012a9cc with its texture argument): when set, the paint pass looks up a byte t of an 8-bit texture at the
+// pixel (x mod width, y mod height; 255 - t when `invert`, the Option key's flag) and mixes with
+// (coverage + t * textureBias) / (d + 254) instead of coverage / d. Pass NULL to switch it off. The texture is not copied.
+void KPRealBrushSetTexture(const uint8_t *texture, int width, int height, int invert);
+
 // Stamps the pad with its top-left corner at (left, top) of a premultiplied RGBA picture (width x height pixels, rows
 // rowBytes apart, row 0 on top, byte order R, G, B, A as Core Graphics' premultiplied-last). The paint is opaque
 // (r, g, b); random01 returns [0, 1).

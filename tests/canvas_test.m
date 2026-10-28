@@ -754,6 +754,25 @@ int main(void)
                 if (hypot(x - 150, y - 100) > 40 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) far++;
             CHECK(far > 3);   // it has wandered away from the click
         }
+        // Texture maps: a brush stroke with a texture differs from one without.
+        if (getenv("KP3D_RESOURCES")) {
+            NSString *root = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
+            int sums[2] = {0, 0};
+            for (int pass = 0; pass < 2; pass++) {
+                [v clear];
+                v.color = [NSColor blueColor];
+                BOOL selected = [v selectRealBrushSection:@"Crayon" resourcesPath:root];
+                CHECK(selected);
+                BOOL texOK = [v selectTexture:pass ? 3 : 0 resourcesPath:root];
+                CHECK(texOK);
+                v.tool = KPToolCrayon;
+                v.brushSize = 12;
+                for (int x = 40; x < 200; x += 2) [v strokeFrom:NSMakePoint(x, 100) to:NSMakePoint(x + 2, 100)];
+                for (int x = 40; x < 200; x++) for (int y = 85; y < 115; y++) sums[pass] += (int)([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] * 255);
+            }
+            CHECK(sums[0] > 0 && sums[1] > 0 && sums[0] != sums[1]);
+            [v selectTexture:0 resourcesPath:root];
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
