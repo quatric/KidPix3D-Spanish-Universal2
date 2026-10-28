@@ -307,6 +307,19 @@ int main(void)
             }
             CHECK(above > 10 && below > 10);
         }
+        // Pattern: stripes inside the box with gaps between them, nothing outside it.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolPattern;
+            [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(140, 120)];
+            int inked = 0, gaps = 0, outside = 0;
+            for (int x = 41; x < 139; x++) {
+                BOOL on = [[v paintColorAtPoint:NSMakePoint(x, 80)] alphaComponent] > 0.5;
+                inked += on; gaps += !on;
+            }
+            for (int x = 142; x < 200; x++) outside += [[v paintColorAtPoint:NSMakePoint(x, 80)] alphaComponent] > 0;
+            CHECK(inked > 20 && gaps > 20 && outside == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

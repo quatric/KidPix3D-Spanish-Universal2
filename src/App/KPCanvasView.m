@@ -589,6 +589,24 @@ static int KPRandomRange(int lo, int hi)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolPattern) {
+        // A diagonal-stripe pattern in the brush colour over the box between the two points, stripes 8
+        // pixels wide with gaps of 8 (the engine's RPatternFill is not ported).
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGRect box = CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
+        CGContextSaveGState(_paint);
+        CGContextClipToRect(_paint, box);
+        CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetLineWidth(_paint, 8);
+        for (CGFloat d = -box.size.height; d < box.size.width + box.size.height; d += 16) {
+            CGContextMoveToPoint(_paint, box.origin.x + d, box.origin.y);
+            CGContextAddLineToPoint(_paint, box.origin.x + d + box.size.height, box.origin.y + box.size.height);
+        }
+        CGContextStrokePath(_paint);
+        CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolGradient) {
         // A linear gradient from the brush colour at the first point to white at the second, laid behind the
         // existing paint over the whole picture (the engine's RGradientFill draws through OpenGL textures).
@@ -724,7 +742,7 @@ static int KPRandomRange(int lo, int hi)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle && _tool != KPToolGradient)
+    if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle && _tool != KPToolGradient && _tool != KPToolPattern)
         [self strokeFrom:_last to:_last];
 }
 
@@ -739,7 +757,7 @@ static int KPRandomRange(int lo, int hi)
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
-    if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient)
+    if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient || _tool == KPToolPattern)
         return; // drawn on mouse up
     if (_tool == KPToolFill || ((_tool >= KPToolPinch && _tool <= KPToolFlipV) || _tool == KPToolKaleidoscope))
         return;
@@ -749,7 +767,7 @@ static int KPRandomRange(int lo, int hi)
 
 - (void)mouseUp:(NSEvent *)event
 {
-    if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient) && _dragging) {
+    if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient || _tool == KPToolPattern) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;
