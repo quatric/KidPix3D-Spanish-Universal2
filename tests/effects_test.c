@@ -1,0 +1,35 @@
+#include "../src/Effects/KPColorEffects.h"
+#include <stdio.h>
+#include <stdlib.h>
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+int main(void)
+{
+    int16_t h, s, v;
+    KPRGBToHSV(255, 0, 0, &h, &s, &v); CHECK(h == 0 && s == 255 && v == 255);
+    KPRGBToHSV(0, 255, 0, &h, &s, &v); CHECK(h == 120);
+    KPRGBToHSV(0, 0, 255, &h, &s, &v); CHECK(h == 240);
+    KPRGBToHSV(255, 255, 0, &h, &s, &v); CHECK(h == 60);
+    KPRGBToHSV(90, 90, 90, &h, &s, &v); CHECK(h == 0 && s == 0 && v == 90);
+    // The conversion round trips every colour to within a few levels.
+    int worst = 0;
+    for (int r = 0; r < 256; r += 5) for (int g = 0; g < 256; g += 5) for (int b = 0; b < 256; b += 5) {
+        uint8_t R, G, B;
+        KPRGBToHSV(r, g, b, &h, &s, &v);
+        KPHSVToRGB(h, s, v, &R, &G, &B);
+        int d = abs(R - r); if (abs(G - g) > d) d = abs(G - g); if (abs(B - b) > d) d = abs(B - b);
+        if (d > worst) worst = d;
+    }
+    CHECK(worst <= 6);
+    uint8_t r = 200, g = 50, b = 100;
+    KPApplyEffect(KPEffectGreyscale, 0, &r, &g, &b); CHECK(r == 200 && g == 200 && b == 200);
+    r = 10; g = 20; b = 30; KPApplyEffect(KPEffectSolarize, 0, &r, &g, &b); CHECK(b == 60); // value 30 doubles
+    r = 10; g = 20; b = 250; KPApplyEffect(KPEffectSolarize, 0, &r, &g, &b); CHECK(b == 10); // 255-250, doubled
+    r = 255; g = 0; b = 0; KPApplyEffect(KPEffectPosterize, 0, &r, &g, &b); CHECK(r == 255);
+    r = 100; g = 100; b = 100; KPApplyEffect(KPEffectPosterize, 0, &r, &g, &b); CHECK(r == 128 && g == 128);
+    r = 100; g = 100; b = 100; KPApplyEffect(KPEffectPosterize, 1, &r, &g, &b); CHECK(r == 112);
+    r = 255; g = 0; b = 0; KPApplyEffect(KPEffectNuclear, 0, &r, &g, &b); CHECK(r == 0 && g == 255 && b == 255); // red to cyan
+    r = 255; g = 0; b = 0; KPApplyEffect(KPEffectHueShift, 0, &r, &g, &b); CHECK(r == 255 && g == 128 && b == 0); // red +30 degrees
+    printf(fails ? "%d failures\n" : "all passed\n", fails);
+    return fails;
+}

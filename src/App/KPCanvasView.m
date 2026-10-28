@@ -1,4 +1,5 @@
 #import "KPCanvasView.h"
+#import "../Effects/KPColorEffects.h"
 
 @implementation KPCanvasView {
     CGContextRef _paint;
@@ -50,9 +51,68 @@
     return CGPointMake(p.x * _pixelSize.width / size.width, p.y * _pixelSize.height / size.height);
 }
 
+// Effect brushes change the pixels of the picture itself, so the background
+// is first merged into the paint layer (the first time an effect is used).
+- (void)bakeBackground
+{
+    if (!_backgroundImage)
+        return;
+    CGImageRef paint = CGBitmapContextCreateImage(_paint);
+    CGRect all = CGRectMake(0, 0, _pixelSize.width, _pixelSize.height);
+    CGContextClearRect(_paint, all);
+    NSGraphicsContext *saved = [NSGraphicsContext currentContext];
+    [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
+    [_backgroundImage drawInRect:NSMakeRect(0, 0, _pixelSize.width, _pixelSize.height) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0];
+    [NSGraphicsContext setCurrentContext:saved];
+    CGContextDrawImage(_paint, all, paint);
+    CGImageRelease(paint);
+    [_backgroundImage release];
+    _backgroundImage = nil;
+}
+
+- (void)applyEffect:(KPEffect)effect atBitmapPoint:(CGPoint)center radius:(CGFloat)radius
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    // The bitmap's rows run top down; the point is in the lower-left coordinate system.
+    long cx = (long)center.x, cy = h - 1 - (long)center.y, r = (long)radius;
+    for (long y = cy - r; y <= cy + r; y++) {
+        for (long x = cx - r; x <= cx + r; x++) {
+            if (x < 0 || y < 0 || x >= w || y >= h || (x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r)
+                continue;
+            uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+            if (px[3] == 0)
+                continue;
+            // Premultiplied: undo the alpha, apply the effect, redo it.
+            uint8_t red = (uint8_t)(px[0] * 255 / px[3]), green = (uint8_t)(px[1] * 255 / px[3]), blue = (uint8_t)(px[2] * 255 / px[3]);
+            KPApplyEffect(effect, 0, &red, &green, &blue);
+            px[0] = (uint8_t)(red * px[3] / 255);
+            px[1] = (uint8_t)(green * px[3] / 255);
+            px[2] = (uint8_t)(blue * px[3] / 255);
+        }
+    }
+}
+
+- (void)strokeEffect:(KPEffect)effect from:(CGPoint)a to:(CGPoint)b
+{
+    [self bakeBackground];
+    CGFloat radius = _brushSize, dx = b.x - a.x, dy = b.y - a.y;
+    int steps = (int)(sqrt(dx * dx + dy * dy) / (radius / 2)) + 1;
+    for (int i = 0; i <= steps; i++)
+        [self applyEffect:effect atBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps) radius:radius];
+    [self setNeedsDisplay:YES];
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
+    if (_tool >= KPToolGreyscale) {
+        // An effect only needs to touch a pixel once per stroke segment, but repeated passes are harmless for the greyscale tool.
+        static const KPEffect effects[] = {KPEffectGreyscale, KPEffectSolarize, KPEffectPosterize, KPEffectHueShift, KPEffectNuclear};
+        [self strokeEffect:effects[_tool - KPToolGreyscale] from:a to:b];
+        return;
+    }
     CGContextSaveGState(_paint);
     CGFloat width = _brushSize;
     if (_tool == KPToolEraser) {

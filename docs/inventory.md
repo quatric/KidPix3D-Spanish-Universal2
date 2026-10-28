@@ -55,3 +55,10 @@ rebuilt from decompiled code. That is the bulk of the remaining work.
 | other (libc, libstdc++, Cocoa classes) | ~961 |
 
 Roughly 700 imported symbols belong to APIs that are gone or unavailable for 64-bit.
+
+## Engine structure from RTTI
+The main executable keeps its C++ type information: 572 classes, 342 of them in the `Rembrandt`
+namespace (tools `RTool`, `RToolMgr`, brushes such as `RPixelFXBrush`, `RGreyscaleBrush`,
+`RSolarizeBrush`). `tools/kp3d/vtables.py` maps each class to its vtable and the decompiled functions
+of its slots; the slots a brush overrides lead to its pixel function. The colour effects of the
+effect brushes (greyscale, solarize, posterize, hue shift, nuclear) are ported in `src/Effects/`.

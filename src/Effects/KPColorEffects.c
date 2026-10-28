@@ -1,0 +1,82 @@
+#include "KPColorEffects.h"
+
+// Value is the largest channel, saturation the spread over the value in
+// 0-255 (rounded), and hue the usual sextant angle with the engine's integer
+// rounding. Hue stays 0 for greys.
+void KPRGBToHSV(uint8_t r, uint8_t g, uint8_t b, int16_t *h, int16_t *s, int16_t *v)
+{
+    int max = r > g ? r : g;
+    if (b > max) max = b;
+    int min = r < g ? r : g;
+    if (b < min) min = b;
+    int delta = max - min;
+    *h = 0;
+    *s = 0;
+    *v = (int16_t)max;
+    if (max != 0)
+        *s = (int16_t)((delta * 255 + (max >> 1)) / max);
+    if (*s < 1)
+        return;
+    int half = delta >> 1;
+    int hue;
+    if (r == max)
+        hue = (half + (g - b) * 60) / delta;
+    else if (g == max)
+        hue = (half + (b - r) * 60) / delta + 120;
+    else
+        hue = (half + (r - g) * 60) / delta + 240;
+    if (hue < 0)
+        hue += 360;
+    if (hue > 359)
+        hue -= 360;
+    *h = (int16_t)hue;
+}
+
+void KPHSVToRGB(int16_t h, int16_t s, int16_t v, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    int sector = h / 60, rem = h % 60;
+    int p = ((255 - s) * v + 127) / 255;
+    int rising = (((v - p) * rem + 30) / 60 & 0xff) + p;
+    int falling = (((v - p) * (60 - rem) + 30) / 60 & 0xff) + p;
+    switch (sector) {
+    case 0: *r = (uint8_t)v; *g = (uint8_t)rising; *b = (uint8_t)p; break;
+    case 1: *r = (uint8_t)falling; *g = (uint8_t)v; *b = (uint8_t)p; break;
+    case 2: *r = (uint8_t)p; *g = (uint8_t)v; *b = (uint8_t)rising; break;
+    case 3: *r = (uint8_t)p; *g = (uint8_t)falling; *b = (uint8_t)v; break;
+    case 4: *r = (uint8_t)rising; *g = (uint8_t)p; *b = (uint8_t)v; break;
+    case 5: *r = (uint8_t)v; *g = (uint8_t)p; *b = (uint8_t)falling; break;
+    default: break;
+    }
+}
+
+static int16_t clampByte(int v)
+{
+    return (int16_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+}
+
+void KPApplyEffect(KPEffect effect, int alternate, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    int16_t h, s, v;
+    KPRGBToHSV(*r, *g, *b, &h, &s, &v);
+    switch (effect) {
+    case KPEffectGreyscale:
+        s = 0;
+        break;
+    case KPEffectSolarize:
+        if (v > 127)
+            v = (int16_t)(255 - v);
+        v = clampByte(v * 2);
+        break;
+    case KPEffectPosterize:
+        // Rounds the value to the nearest 64 (or 16) levels, capped at 255.
+        v = clampByte(alternate ? (v + 16) & ~15 : (v + 64) & ~63);
+        break;
+    case KPEffectHueShift:
+        h = (int16_t)(h + (alternate ? 330 : 30));
+        break;
+    case KPEffectNuclear:
+        h = (int16_t)(h + 180);
+        break;
+    }
+    KPHSVToRGB((int16_t)(h % 360), s, v, r, g, b);
+}

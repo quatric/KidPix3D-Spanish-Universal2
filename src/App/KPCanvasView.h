@@ -6,6 +6,11 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolPencil,
     KPToolBrush,
     KPToolEraser,
+    KPToolGreyscale,
+    KPToolSolarize,
+    KPToolPosterize,
+    KPToolHueShift,
+    KPToolNuclear,
 };
 
 @interface KPCanvasView : NSView

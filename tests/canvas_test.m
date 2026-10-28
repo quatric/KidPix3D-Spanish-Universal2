@@ -16,6 +16,15 @@ int main(void)
         [v strokeFrom:NSMakePoint(90, 100) to:NSMakePoint(110, 100)];
         CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);
         CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.8);
+        // An effect brush changes painted colours: blue becomes grey with the same value.
+        v.tool = KPToolBrush; v.color = [NSColor colorWithDeviceRed:0.2 green:0.4 blue:0.8 alpha:1];
+        [v strokeFrom:NSMakePoint(10, 40) to:NSMakePoint(200, 40)];
+        v.tool = KPToolGreyscale; v.brushSize = 8;
+        [v strokeFrom:NSMakePoint(90, 40) to:NSMakePoint(110, 40)];
+        NSColor *grey = [v paintColorAtPoint:NSMakePoint(100, 40)];
+        CHECK(fabs([grey redComponent] - [grey blueComponent]) < 0.02 && [grey redComponent] > 0.7);
+        NSColor *untouched = [v paintColorAtPoint:NSMakePoint(180, 40)];
+        CHECK([untouched blueComponent] > [untouched redComponent] + 0.3);
         [v clear];
         CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
         printf(fails ? "%d failures\n" : "all passed\n", fails);
