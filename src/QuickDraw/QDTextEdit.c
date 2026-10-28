@@ -370,3 +370,12 @@ void QDTEUpdate(QDTERec *te)
         }
     }
 }
+
+int QDTEParseStyleBlob(const uint8_t *blob, size_t length, const uint8_t **records)
+{
+    if (!blob || length <= 2) return 0;
+    unsigned n = (unsigned)blob[0] << 8 | blob[1];
+    if (n == 0 || (size_t)n * 48 + 2 != length) return 0;
+    if (records) *records = blob + 2;
+    return (int)n;
+}

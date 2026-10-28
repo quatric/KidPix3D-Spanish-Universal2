@@ -49,4 +49,9 @@ QDPoint QDTEGetPoint(const QDTERec *te, int offset);   // the pen position (base
 int QDTEGetHeight(const QDTERec *te);                  // all lines
 void QDTECaretRect(const QDTERec *te, int offset, QDRect *r);   // the caret line of an offset: its line's top to bottom
 void QDTEUpdate(QDTERec *te);                          // draws the lines (and the selection inverted) into the port
+
+// The container of the original's `tSTL` style blob (FUN_00183444, which accepts a blob only when it fits): a big-endian u16 record
+// count N (not 0), then N records of 48 bytes, so the size is N * 48 + 2. The fields inside a record were not read (no sample blob
+// exists in the shipped resources). Returns N, or 0 when the blob does not fit; `records` points at the first record.
+int QDTEParseStyleBlob(const uint8_t *blob, size_t length, const uint8_t **records);
 #endif

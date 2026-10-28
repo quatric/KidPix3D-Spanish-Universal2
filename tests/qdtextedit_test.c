@@ -92,6 +92,15 @@ int main(void)
     CHECK(inkIn(&pm, 10, 10, 110, 40) > 50 && inkIn(&pm, 0, 0, 200, 8) == 0 && inkIn(&pm, 112, 0, 200, 120) == 0);
     QDEraseRect(&port, &bounds); QDTESetSelect(te, 0, 3); QDTEUpdate(te);
     CHECK(inkIn(&pm, 10, 10, 30, 10 + te->lineHeight) > 100);   // the inverted block is mostly ink
+    // the tSTL container: count, then 48 byte records, exactly
+    {
+        uint8_t blob[2 + 3 * 48] = {0, 3};
+        const uint8_t *rec = NULL;
+        CHECK(QDTEParseStyleBlob(blob, sizeof blob, &rec) == 3 && rec == blob + 2);
+        CHECK(QDTEParseStyleBlob(blob, sizeof blob - 1, NULL) == 0 && QDTEParseStyleBlob(blob, 2, NULL) == 0);
+        blob[0] = 0; blob[1] = 0; CHECK(QDTEParseStyleBlob(blob, sizeof blob, NULL) == 0);
+        blob[1] = 2; CHECK(QDTEParseStyleBlob(blob, sizeof blob, NULL) == 0);
+    }
     QDTEDispose(te);
     QDDisposePixMap(&pm);
     printf(fails ? "%d failures\n" : "all passed\n", fails);
