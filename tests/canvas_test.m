@@ -353,6 +353,17 @@ int main(void)
             CHECK([v selectPattern:90 resourcesPath:res] && ![v selectPattern:1000 resourcesPath:res]);
             [v selectPattern:-1 resourcesPath:res];
         }
+        // A rectangle tool driven by real mouse events (press, drag, release): the box between the two points is filled, with or without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolSquare;
+            NSPoint inWindow = [v convertPoint:NSMakePoint(40, 40) toView:nil], end = [v convertPoint:NSMakePoint(100, 90) toView:nil];
+            NSEvent *down = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:1 clickCount:1 pressure:1];
+            NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:end modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:2 clickCount:1 pressure:0];
+            [v mouseDown:down];
+            [v mouseUp:up];
+            CHECK([[v paintColorAtPoint:NSMakePoint(70, 65)] blueComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(20, 20)] alphaComponent] == 0);
+        }
         // Leaky pen: each stamp grows the blot by half a pixel (an ellipse 0.8 as tall as wide), so it is wider the farther the stroke runs.
         {
             [v clear];

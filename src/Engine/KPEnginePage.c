@@ -70,6 +70,13 @@ void KPEnginePageSetWarp(KPEnginePage *p, RWarpKind kind, KPWarp warp, int stren
     p->manager.tool = &p->warp.rtool;
 }
 
+void KPEnginePageSetDrag(KPEnginePage *p, void (*commit)(RDragTool *tool, void *context), void *context)
+{
+    KPEnginePageFree(p);
+    RDragToolInit(&p->drag, commit, context);
+    p->manager.tool = &p->drag.rtool;
+}
+
 void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)
 {
     if (!p->manager.tool) return;

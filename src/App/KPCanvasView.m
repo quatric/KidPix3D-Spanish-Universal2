@@ -122,6 +122,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _enginePage;   // KP3D_ENGINE=1: plain real brushes run on the reconstructed engine path (see engineStrokeFromBitmapPoint:)
     BOOL _engineStroke;
+    NSPoint _engineDragEnd;   // the release point of a drag-box tool, for its commit
     int _engineX, _engineY;
     CGImageRef _patternTile;   // the Pattern tool's tile (RPatternFill), NULL for the shell's stripes
     KPGradient _gradient;   // the picked gradient of the Gradient tool, when _gradientReady
@@ -1063,6 +1064,18 @@ static unsigned KPHash(unsigned x, unsigned y)
     return getenv("KP3D_ENGINE") != NULL;
 }
 
+static void KPEngineDragCommit(RDragTool *tool, void *context)
+{
+    (void)tool;
+    [(KPCanvasView *)context engineDragCommit];
+}
+
+- (void)engineDragCommit
+{
+    if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: drag-box commit\n");
+    [self strokeFrom:_lineStart to:_engineDragEnd];
+}
+
 static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 {
     [(KPCanvasView *)context engineBeforeStamp:tool];
@@ -1093,6 +1106,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)endEngineStroke
 {
     if (!_engineStroke) return;
+    if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: stroke end\n");
     KPEnginePageMouseUp(&_enginePage, _engineX, _engineY);
     KPEnginePageFree(&_enginePage);
     _engineStroke = NO;
@@ -2412,7 +2426,22 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _particleEmitting = NO;
     if (KPIsRectTool(_tool) && _dragging) {
         _dragging = NO;
-        [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
+        NSPoint end = [self convertPoint:[event locationInWindow] fromView:nil];
+        if ([self engineCanDrawBrush]) {
+            // KP3D_ENGINE=1: the press, the drag and the release go through the tool manager and the drag-box tool, whose commit paints the box
+            [self endEngineStroke];
+            _engineDragEnd = end;
+            long h = (long)_pixelSize.height;
+            CGPoint a = [self bitmapPoint:_lineStart], b = [self bitmapPoint:end];
+            KPEnginePage page;
+            KPEnginePageInit(&page, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+            KPEnginePageSetDrag(&page, KPEngineDragCommit, self);
+            KPEnginePageMouseDown(&page, (int)a.x, (int)(h - 1 - (long)a.y));
+            KPEnginePageMouseUp(&page, (int)b.x, (int)(h - 1 - (long)b.y));
+            KPEnginePageFree(&page);
+            return;
+        }
+        [self strokeFrom:_lineStart to:end];
         return;
     }
     if ((_tool == KPToolFill || KPIsWarpTool(_tool)) && _dragging) {

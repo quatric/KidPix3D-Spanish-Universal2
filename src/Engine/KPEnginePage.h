@@ -7,6 +7,7 @@
 #include "RPadBrushTool.h"
 #include "RPixelFxTool.h"
 #include "RWarpTool.h"
+#include "RDragTool.h"
 
 typedef struct {
     uint8_t *pixels;                 // 4 bytes per pixel, not owned
@@ -14,6 +15,7 @@ typedef struct {
     size_t rowBytes;
     RToolMgr manager;
     RRealBrushTool brush;
+    RDragTool drag;                  // the drag-box tool when it is current
     RWarpTool warp;                  // a whole-picture effect tool when one is current
     RPixelFxTool pixelFx;            // a per-pixel effect brush when one is current
     RPadBrushTool padBrush;          // the blur or smear tool when one of them is current
@@ -35,6 +37,8 @@ void KPEnginePageSetPixelFx(KPEnginePage *page, KPEffect effect, int alternate, 
 void KPEnginePageSetNeighborFx(KPEnginePage *page, KPNeighborEffect effect, int radius);
 // Makes a whole-picture effect tool (see RWarpTool.h) the current tool.
 void KPEnginePageSetWarp(KPEnginePage *page, RWarpKind kind, KPWarp warp, int strength, int alternate, double (*random01)(void));
+// Makes the drag-box tool the current tool: `commit` runs at the release (see RDragTool.h).
+void KPEnginePageSetDrag(KPEnginePage *page, void (*commit)(RDragTool *tool, void *context), void *context);
 // The mouse: a press starts a stroke (the pad is restored first, as the engine reloads it per stroke), drags extend it, a release ends it.
 // The real brush tool of the page, for a host that wants to hook its per-stamp state (see RRealBrushTool.h).
 static inline RRealBrushTool *KPEnginePageBrush(KPEnginePage *page) { return &page->brush; }
