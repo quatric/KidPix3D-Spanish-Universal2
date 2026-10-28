@@ -2456,6 +2456,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _spiralTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(spiralStep) userInfo:nil repeats:YES];
         return;
     }
+    if (_tool == KPToolText && [self engineCanDrawBrush])
+        return;   // the text goes down at the release, from the drag-box tool's commit
     if (!KPIsRectTool(_tool))
         [self strokeFrom:_last to:_last];
 }
@@ -2512,8 +2514,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self strokeFrom:_lineStart to:end];
         return;
     }
-    if (_tool == KPToolFill && _dragging && [self engineCanDrawBrush]) {
-        // KP3D_ENGINE=1: a fill is a click on the drag-box tool, whose commit floods from the press point
+    if ((_tool == KPToolFill || _tool == KPToolText) && _dragging && [self engineCanDrawBrush]) {
+        // KP3D_ENGINE=1: a fill or a text click is a click on the drag-box tool, whose commit paints at the press point
         _dragging = NO;
         [self endEngineStroke];
         _engineDragEnd = _lineStart;

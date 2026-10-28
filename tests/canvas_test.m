@@ -373,6 +373,17 @@ int main(void)
             [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:31 clickCount:1 pressure:0]];
             CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] redComponent] > 0.9);
         }
+        // Text driven by real events: a click puts the string down at the click, with or without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolText; v.brushSize = 6;
+            NSPoint at = [v convertPoint:NSMakePoint(60, 100) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:40 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:41 clickCount:1 pressure:0]];
+            int red = 0;
+            for (int x = 55; x < 140; x++) for (int y = 80; y < 125; y++) red += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
+            CHECK(red > 20);
+        }
         // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
         {
             [v clear];
