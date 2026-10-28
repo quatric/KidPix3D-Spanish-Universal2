@@ -124,6 +124,27 @@ int main(void)
             CHECK(jumpAfter < jumpBefore * 0.8);  // the blur makes the step smaller
             (void)sumBefore;
         }
+        // The blur brush with the engine's pads (KP3D_RESOURCES): local, and every pass over an edge blurs it further.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.tool = KPToolBrush; v.brushSize = 40; v.color = [NSColor blackColor];
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(90, 100)];             // size 40 is in bitmap pixels, 10 view units a side: the round ends meet at x = 100
+            v.color = [NSColor whiteColor];
+            [v strokeFrom:NSMakePoint(110, 100) to:NSMakePoint(160, 100)];
+            double far0 = [[v paintColorAtPoint:NSMakePoint(50, 100)] redComponent], far1 = [[v paintColorAtPoint:NSMakePoint(150, 100)] redComponent];
+            double jump[3];
+            for (int pass = 0; pass < 3; pass++) {
+                if (pass > 0) { v.tool = KPToolBlur; v.brushSize = 12; [v strokeFrom:NSMakePoint(96, 100) to:NSMakePoint(106, 100)]; }
+                double prev = [[v paintColorAtPoint:NSMakePoint(88, 100)] redComponent];
+                jump[pass] = 0;
+                for (double x = 88.5; x <= 112; x += 0.5) { double r = [[v paintColorAtPoint:NSMakePoint(x, 100)] redComponent]; jump[pass] = MAX(jump[pass], fabs(r - prev)); prev = r; }
+            }
+            CHECK(jump[0] > 0.5);
+            CHECK(jump[1] < jump[0] * 0.8);
+            CHECK(jump[2] < jump[1]);                                              // a second pass blurs more
+            CHECK(fabs([[v paintColorAtPoint:NSMakePoint(50, 100)] redComponent] - far0) < 0.01);       // far from the stroke: untouched
+            CHECK(fabs([[v paintColorAtPoint:NSMakePoint(150, 100)] redComponent] - far1) < 0.01);
+        }
         // Sepia, lighten and darken change painted colours.
         {
             [v clear];

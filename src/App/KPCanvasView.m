@@ -4,6 +4,7 @@
 #include "../Effects/KPConfig.h"
 #include "../Effects/KPPads.h"
 #include "../Effects/KPRealBrush.h"
+#include "../Effects/KPBlurBrush.h"
 #include "../MHK/MHK.h"
 #include "../Engine/RParticleSystem.h"
 #import "../MHK/MHKImage.h"
@@ -93,6 +94,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     unsigned _customDry;
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     int _customPadSizes[3][2];
+    uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
+    int _blurPadSizes[3][2];
+    BOOL _blurTried, _blurReady;
     CGPoint _customLast;
     CGImageRef _bricks[7];   // RBricks: the six 40 x 20 brick bitmaps (tBMP 3613...3618 of en.lproj/Data/Tools/Icons.MHK)
     CGPoint _brickOrigin, _brickLast;
@@ -149,6 +153,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 - (void)dealloc
 {
     [self endEffectStroke];
+    for (int i = 0; i < 3; i++) free(_blurPads[i]);
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
     [_color release];
@@ -886,6 +891,41 @@ static unsigned KPHash(unsigned x, unsigned y)
     return _texture != NULL;
 }
 
+// The blur brush's pads: [BlurBrush] of KPD3.cfg is only brushID = 1001, so its pads are the round ones 1001's three sizes. Needs
+// KP3D_RESOURCES; without it the shell blurs the circle itself.
+- (BOOL)loadBlurPads
+{
+    if (_blurTried) return _blurReady;
+    _blurTried = YES;
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root) return NO;
+    NSString *file = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
+    if (KPPadsOpen([file fileSystemRepresentation]) != 0) return NO;
+    for (int i = 0; i < 3; i++) {
+        KPPad pad;
+        if (KPPadForBrush(1001, i, &pad) == 0) {
+            _blurPads[i] = malloc((size_t)pad.width * pad.height);
+            memcpy(_blurPads[i], pad.coverage, (size_t)pad.width * pad.height);
+            _blurPadSizes[i][0] = pad.width;
+            _blurPadSizes[i][1] = pad.height;
+        }
+    }
+    KPPadsClose();
+    _blurReady = _blurPads[0] != NULL;
+    return _blurReady;
+}
+
+// One stamp of the blur brush (the engine's RBlurBrush slot 19, see KPBlurBrush.h).
+- (void)blurStampAtBitmapPoint:(CGPoint)center
+{
+    int index = KPPadSizeIndex(_brushSize);
+    while (index > 0 && !_blurPads[index]) index--;
+    int pw = _blurPadSizes[index][0], ph = _blurPadSizes[index][1];
+    long h = (long)_pixelSize.height;
+    KPBlurBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
+                     _blurPads[index], pw, ph, (int)center.x - pw / 2, (int)(h - 1 - center.y) - ph / 2);
+}
+
 - (void)customStampAtBitmapPoint:(CGPoint)center
 {
     // a voice brush: the louder the voice the bigger the pad and the wilder its scatter (the engine's own mapping of level and
@@ -1008,6 +1048,15 @@ static unsigned KPHash(unsigned x, unsigned y)
     }
     if (_tool == KPToolSpray) {
         [self sprayAtBitmapPoint:b];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolBlur && [self loadBlurPads]) {
+        [self bakeBackground];
+        CGFloat dx = b.x - a.x, dy = b.y - a.y, length = sqrt(dx * dx + dy * dy);
+        int steps = (int)(length / 1) + 1;                                   // the real brush's default spacing is 1
+        for (int i = 0; i <= steps; i++)
+            [self blurStampAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps)];
         [self setNeedsDisplay:YES];
         return;
     }
