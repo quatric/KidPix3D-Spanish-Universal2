@@ -22,13 +22,13 @@ static void noClip(RToolBase *self) { (void)self; }
 static void *newSound(RToolBase *self, int16_t id) { (void)self; (void)id; return NULL; }
 static bool soundPlaying(void *sound) { (void)sound; return false; }
 static void soundDo(void *sound) { (void)sound; }
-static bool soundsEnabled(RToolBase *self) { (void)self; return false; }
+static int soundSwitch(RToolBase *self) { (void)self; return 0; }
 static uint32_t now(void) { return 0; }
 
 static void recenter(RToolBase *self, int32_t packedPoint) { RToolBaseRecenter(self, packedPoint); }
 static void setPenSize(RToolBase *self, int16_t size) { RToolBaseSetPenSize(self, size, self->displayScale); }
 
-const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, prepare, loadSettings, soundPlaying, soundDo, soundDo, soundsEnabled, now, newSound, noClip, noClip};
+const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, prepare, loadSettings, soundPlaying, soundDo, soundDo, soundSwitch, now, newSound, noClip, noClip};
 
 void RToolBaseInit(RToolBase *tool)
 {
@@ -245,7 +245,7 @@ int RToolBaseInitializeRect(RToolBase *tool, int32_t owner, const QDRect *rect)
     return code;
 }
 
-static bool soundsOn(RToolBase *t) { return t->ops->soundsEnabled(t); }
+static bool soundsOn(RToolBase *t) { return t->ops->soundSwitch(t) == 1; }
 static bool playing(RToolBase *t, int i) { return t->sound[i] && t->ops->soundPlaying(t->sound[i]); }
 static void stopIfPlaying(RToolBase *t, int i) { if (playing(t, i)) t->ops->soundStop(t->sound[i]); }
 static void play(RToolBase *t, int i) { t->ops->soundPlay(t->sound[i]); }
@@ -316,3 +316,35 @@ void RToolBaseUpdateSounds(RToolBase *tool, int32_t packedPoint)
 }
 
 void RToolBaseResetSoundClock(void) { clockStarted = false; }
+
+void RToolBaseStartSound(RToolBase *tool)
+{
+    enum { kStart = 0, kStop = 1, kLoop = 2, kSpecial = 3 };
+    int sw = tool->ops->soundSwitch(tool);
+    if ((sw == -1 || sw == 1) && tool->sound[kStart]) {
+        if (tool->sound[kLoop] && playing(tool, kLoop)) {
+            tool->ops->soundStop(tool->sound[kLoop]);
+            tool->soundStopped = 0;
+        }
+        if (playing(tool, kStop)) tool->ops->soundStop(tool->sound[kStart]);
+        stopIfPlaying(tool, kSpecial);
+        tool->ops->soundPlay(tool->sound[kStart]);
+    }
+}
+
+void RToolBaseStopSounds(RToolBase *tool)
+{
+    enum { kStart = 0, kStop = 1, kLoop = 2, kSpecial = 3, kNorth = 4, kEast = 5, kSouth = 6, kWest = 7 };
+    if (tool->lingers) return;
+    stopIfPlaying(tool, kWest);
+    stopIfPlaying(tool, kEast);
+    stopIfPlaying(tool, kNorth);
+    stopIfPlaying(tool, kSouth);
+    stopIfPlaying(tool, kStart);
+    if (tool->sound[kLoop] && (playing(tool, kLoop) || tool->soundStopped)) {
+        tool->ops->soundStop(tool->sound[kLoop]);
+        tool->soundStopped = 0;
+    }
+    if (tool->sound[kSpecial]) tool->ops->soundStop(tool->sound[kSpecial]);
+    if (tool->sound[kStop] && tool->ops->soundSwitch(tool) == 1) tool->ops->soundPlay(tool->sound[kStop]);
+}

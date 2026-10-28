@@ -34,8 +34,9 @@ typedef struct {
     bool (*soundPlaying)(void *sound);
     void (*soundPlay)(void *sound);
     void (*soundStop)(void *sound);
-    // the application's sound switch (FUN_0000dee2's object, +4) and its tick clock (FUN_0023e2ac)
-    bool (*soundsEnabled)(RToolBase *self);
+    // the application's sound switch (FUN_0000dee2's object, its flag at +4): -1 when there is no such object, 0 off, 1 on;
+    // and its tick clock (FUN_0023e2ac)
+    int (*soundSwitch)(RToolBase *self);
     uint32_t (*now)(void);
     // FUN_00101d4c: makes the sound object for a sound id (0x44 bytes in the original), then slot 2 of it runs
     void *(*newSound)(RToolBase *self, int16_t id);
@@ -119,6 +120,16 @@ int RToolBaseInitializeRect(RToolBase *tool, int32_t owner, const QDRect *rect);
 // only when it is not already the one playing (dirX, dirY) and after stopping the other three. Two function-local statics of
 // the original, the tick of the last start of the loop sound and of the last call, are shared by every tool.
 void RToolBaseUpdateSounds(RToolBase *tool, int32_t packedPoint);
+// slot 22 (FUN_0013c3ee): plays the start sound, when there is one and the sounds are on (or there is no switch): first the
+// loop sound is stopped if playing (and soundStopped cleared), the start sound itself is stopped if the stop sound is
+// playing, and the special sound is stopped if playing.
+void RToolBaseStartSound(RToolBase *tool);
+
+// slot 23 (FUN_0013c2d6): unless the tool `lingers`, stops its sounds: west, east, north, south and the start sound if
+// playing, the loop sound if playing or soundStopped (which is cleared), the special sound whether it plays or not; then plays
+// the stop sound if the switch exists and is on.
+void RToolBaseStopSounds(RToolBase *tool);
+
 // forgets the two statics (for tests): the next RToolBaseUpdateSounds starts them again
 void RToolBaseResetSoundClock(void);
 

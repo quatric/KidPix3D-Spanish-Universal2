@@ -189,7 +189,7 @@ static uint32_t clockNow;
 static bool sPlaying(void *s) { return ((Snd *)s)->playing; }
 static void sPlay(void *s) { ((Snd *)s)->playing = 1; ((Snd *)s)->plays++; }
 static void sStop(void *s) { ((Snd *)s)->playing = 0; ((Snd *)s)->stops++; }
-static bool sEnabled(RToolBase *t) { (void)t; return enabled; }
+static int sEnabled(RToolBase *t) { (void)t; return enabled; }
 static uint32_t sNow(void) { return clockNow; }
 static int32_t pt(int x, int y) { return (int32_t)((uint16_t)(int16_t)x | ((uint32_t)(uint16_t)(int16_t)y << 16)); }
 
@@ -200,7 +200,7 @@ static void soundDriverTests(void)
     memset(snd, 0, sizeof snd);
     RToolBaseInit(&t);
     ops = kRToolBaseOps;
-    ops.soundPlaying = sPlaying; ops.soundPlay = sPlay; ops.soundStop = sStop; ops.soundsEnabled = sEnabled; ops.now = sNow;
+    ops.soundPlaying = sPlaying; ops.soundPlay = sPlay; ops.soundStop = sStop; ops.soundSwitch = sEnabled; ops.now = sNow;
     t.ops = &ops;
     for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
     enabled = 1; clockNow = 1000;
@@ -282,6 +282,70 @@ static void soundDriverTests(void)
     t.sound[kLoop] = NULL;
     RToolBaseUpdateSounds(&t, pt(0, -15));
     CHECK(t.moveDy == -15 && snd[kS].plays == 1 && t.dirY == 6);
+}
+
+static void startStopTests(void)
+{
+    RToolBase t;
+    enum { kStart, kStop, kLoop, kSpecial };
+    memset(snd, 0, sizeof snd);
+    RToolBaseInit(&t);
+    ops = kRToolBaseOps;
+    ops.soundPlaying = sPlaying; ops.soundPlay = sPlay; ops.soundStop = sStop; ops.soundSwitch = sEnabled; ops.now = sNow;
+    t.ops = &ops;
+    for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
+    enabled = 1;
+    // slot 22: the loop and special sounds are quietened and the start sound plays
+    snd[kLoop].playing = 1; snd[kSpecial].playing = 1; t.soundStopped = 1;
+    RToolBaseStartSound(&t);
+    CHECK(!snd[kLoop].playing && t.soundStopped == 0 && !snd[kSpecial].playing && snd[kStart].plays == 1 && snd[kStart].playing);
+    // a playing stop sound stops the start sound (which then plays again straight away)
+    snd[kStop].playing = 1;
+    RToolBaseStartSound(&t);
+    CHECK(snd[kStart].stops == 1 && snd[kStart].plays == 2);
+    // sounds off: nothing; no switch at all counts as on
+    snd[kStart].plays = 0;
+    enabled = 0;
+    RToolBaseStartSound(&t);
+    CHECK(snd[kStart].plays == 0);
+    enabled = -1;
+    RToolBaseStartSound(&t);
+    CHECK(snd[kStart].plays == 1);
+    // no start sound: nothing
+    t.sound[kStart] = NULL;
+    enabled = 1;
+    snd[kLoop].playing = 1;
+    RToolBaseStartSound(&t);
+    CHECK(snd[kLoop].playing);
+
+    // slot 23: everything stops, the stop sound plays
+    memset(snd, 0, sizeof snd);
+    RToolBaseInit(&t); t.ops = &ops;
+    for (int i = 0; i < 8; i++) t.sound[i] = &snd[i];
+    for (int i = 0; i < 8; i++) if (i != kStop) snd[i].playing = 1;
+    RToolBaseStopSounds(&t);
+    for (int i = 0; i < 8; i++) if (i != kStop) CHECK(!snd[i].playing);
+    CHECK(snd[kStop].plays == 1);
+    // the special sound is stopped even when it is not playing; others only when playing
+    CHECK(snd[kSpecial].stops == 1 && snd[kStart].stops == 1);
+    memset(snd, 0, sizeof snd);
+    RToolBaseStopSounds(&t);
+    CHECK(snd[kSpecial].stops == 1 && snd[kStart].stops == 0 && snd[kLoop].stops == 0);
+    // a loop stopped for stillness: the flag is cleared and it is stopped again
+    memset(snd, 0, sizeof snd);
+    t.soundStopped = 1;
+    RToolBaseStopSounds(&t);
+    CHECK(t.soundStopped == 0 && snd[kLoop].stops == 1);
+    // sounds off: no stop sound; lingering tool: nothing at all
+    memset(snd, 0, sizeof snd);
+    enabled = 0;
+    RToolBaseStopSounds(&t);
+    CHECK(snd[kStop].plays == 0);
+    enabled = 1;
+    t.lingers = 1;
+    snd[kLoop].playing = 1;
+    RToolBaseStopSounds(&t);
+    CHECK(snd[kLoop].playing && snd[kStop].plays == 0);
 }
 
 int main(void)
@@ -380,6 +444,7 @@ int main(void)
 
     soundTests();
     soundDriverTests();
+    startStopTests();
     regionTests();
     moveTests();
     realFileTests();
