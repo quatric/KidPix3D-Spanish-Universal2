@@ -978,6 +978,21 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolText) {
+        // RText (FUN_0013ae70) only posts an event (0xeb, with the click point) asking the document's text frame (RTextEditFrame,
+        // 70 slots) to open an editable text object there; the editing itself is not ported. The shell puts the whole `abcText`
+        // string (default "Text") down at the click in the brush colour, left edge at the click, size 4 times the brush size.
+        if (!CGPointEqualToPoint(a, b)) return;
+        NSString *text = self.abcText.length ? self.abcText : @"Text";
+        NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        NSFont *font = [NSFont systemFontOfSize:MAX(_brushSize * 4, 12)];
+        NSGraphicsContext *saved = [NSGraphicsContext currentContext];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
+        [text drawAtPoint:NSMakePoint(b.x, b.y - [font ascender] / 2) withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor}];
+        [NSGraphicsContext setCurrentContext:saved];
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolABC) {
         // RABC (FUN_0011a510 start: the letters come from the typed string, start at its first; FUN_0011a6f2 stamps one):
         // the next letter of the string (cycling) is drawn at the pointer in the brush colour in the "Jester" font at the

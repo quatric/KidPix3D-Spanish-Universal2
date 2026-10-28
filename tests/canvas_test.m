@@ -712,6 +712,19 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 130)] blueComponent] > 0.9);        // the apex of a quadratic is halfway to the control point
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);
         }
+        // Text: the whole string at the click.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.brushSize = 6;
+            v.abcText = @"Hello";
+            v.tool = KPToolText;
+            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(40, 100)];
+            int inked = 0, left = 0;
+            for (int x = 36; x < 160; x++) for (int y = 85; y < 125; y++) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3) { inked++; if (x < 36) left++; }
+            CHECK(inked > 60);
+            CHECK([[v paintColorAtPoint:NSMakePoint(20, 100)] alphaComponent] == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

@@ -75,6 +75,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolTree,
     KPToolDotToDot,
     KPToolABC,
+    KPToolText,
     KPToolCurve,
     KPToolCutFree,
     KPToolParticle,
