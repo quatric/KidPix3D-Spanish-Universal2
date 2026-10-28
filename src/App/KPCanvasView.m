@@ -6,6 +6,7 @@
 #include "../Effects/KPRealBrush.h"
 #include "../Effects/KPBlurBrush.h"
 #include "../Effects/KPSmearBrush.h"
+#include "../Effects/KPExtrusionBrush.h"
 #include "../MHK/MHK.h"
 #include "../Engine/RParticleSystem.h"
 #import "../MHK/MHKImage.h"
@@ -98,6 +99,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
     BOOL _blurTried, _blurReady;
+    uint8_t *_extPads[3], *_extGlints[3];   // the extrusion brush's pads (brushID 1013 + size) and glint pads (1030 + size)
+    int _extPadSizes[3][2], _extGlintSizes[3][2];
+    BOOL _extTried, _extReady;
     CGPoint _customLast;
     CGImageRef _bricks[7];   // RBricks: the six 40 x 20 brick bitmaps (tBMP 3613...3618 of en.lproj/Data/Tools/Icons.MHK)
     CGPoint _brickOrigin, _brickLast;
@@ -154,7 +158,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 - (void)dealloc
 {
     [self endEffectStroke];
-    for (int i = 0; i < 3; i++) free(_blurPads[i]);
+    for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
     [_color release];
@@ -1014,6 +1018,49 @@ static unsigned KPHash(unsigned x, unsigned y)
     [self setNeedsDisplay:YES];
 }
 
+// The extrusion brush's pads: [ExtrusionBrush] brushID = 1013 (1013 to 1015) and the glint pads tBMP 0x406 + size (1030 to 1032).
+// Needs KP3D_RESOURCES; without it the shell stamps a synthetic round pad.
+- (BOOL)loadExtrusionPads
+{
+    if (_extTried) return _extReady;
+    _extTried = YES;
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root) return NO;
+    NSString *file = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
+    if (KPPadsOpen([file fileSystemRepresentation]) != 0) return NO;
+    for (int i = 0; i < 3; i++) {
+        KPPad pad;
+        if (KPPadGet(1013 + i, &pad) == 0) {
+            _extPads[i] = malloc((size_t)pad.width * pad.height);
+            memcpy(_extPads[i], pad.coverage, (size_t)pad.width * pad.height);
+            _extPadSizes[i][0] = pad.width;
+            _extPadSizes[i][1] = pad.height;
+        }
+        if (KPPadGet(0x406 + i, &pad) == 0) {
+            _extGlints[i] = malloc((size_t)pad.width * pad.height);
+            memcpy(_extGlints[i], pad.coverage, (size_t)pad.width * pad.height);
+            _extGlintSizes[i][0] = pad.width;
+            _extGlintSizes[i][1] = pad.height;
+        }
+    }
+    KPPadsClose();
+    _extReady = _extPads[0] != NULL;
+    return _extReady;
+}
+
+- (void)extrusionPadStampAtBitmapPoint:(CGPoint)center
+{
+    int index = KPPadSizeIndex(_brushSize);
+    while (index > 0 && !_extPads[index]) index--;
+    int pw = _extPadSizes[index][0], ph = _extPadSizes[index][1];
+    long h = (long)_pixelSize.height;
+    NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    uint8_t brush[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+    KPExtrusionBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
+                          _extPads[index], pw, ph, _extGlints[index], _extGlintSizes[index][0], _extGlintSizes[index][1],
+                          index > 2 ? 2 : 1, brush, (int)center.x - pw / 2, (int)(h - 1 - center.y) - ph / 2);
+}
+
 // Extrusion (RExtrusionBrush, FUN_0012597e): the brush's pad is an 8-bit mask. Each stamp does three passes over the
 // pad's rectangle: a shadow at (+3, +3) darkening by mask * 0.0001968504 (at most 5%); a highlight at (+1, +1)
 // ((+2, +2) for pads past the second size), limited to the upper left half of the pad plus two pixels, blending
@@ -1121,6 +1168,14 @@ static unsigned KPHash(unsigned x, unsigned y)
         int steps = (int)(length / step) + 1;
         for (int i = 0; i <= steps; i++)
             [self customStampAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps)];
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolExtrusion && [self loadExtrusionPads]) {
+        CGFloat dx = b.x - a.x, dy = b.y - a.y;
+        int steps = (int)(sqrt(dx * dx + dy * dy) / 2) + 1;
+        for (int i = 0; i <= steps; i++)
+            [self extrusionPadStampAtBitmapPoint:CGPointMake(a.x + dx * i / steps, a.y + dy * i / steps)];
         [self setNeedsDisplay:YES];
         return;
     }
