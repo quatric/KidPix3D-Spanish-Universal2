@@ -20,7 +20,7 @@ static BOOL KPIsWarpTool(KPTool tool)
 
 static BOOL KPIsRectTool(KPTool t)
 {
-    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof;
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline;
 }
 
 @implementation KPCanvasView {
@@ -725,6 +725,25 @@ static BOOL KPIsRectTool(KPTool t)
                 px[3] = (uint8_t)lroundf(255 * alpha + px[3] * (1 - alpha));
             }
         _triSpinAngle += 6;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolSquareOutline || _tool == KPToolCircleOutline) {
+        // The outlined square and circle of the modifier tools (shape names in the engine's tool table, 103 to 114; the
+        // rest of their code is not ported): the outline in the brush colour, as wide as the brush.
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGFloat lw = MAX(_brushSize, 1);
+        CGRect box = CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
+        box = CGRectInset(box, lw / 2, lw / 2);
+        if (box.size.width < 0 || box.size.height < 0) return;
+        CGContextSaveGState(_paint);
+        CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetLineWidth(_paint, lw);
+        if (_tool == KPToolSquareOutline)
+            CGContextStrokeRect(_paint, box);
+        else
+            CGContextStrokeEllipseInRect(_paint, box);
+        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }

@@ -547,6 +547,19 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(110, 70)] alphaComponent] > 0.9);
             CHECK([[v paintColorAtPoint:NSMakePoint(110, 130)] alphaComponent] == 0);
         }
+        // Outlined shapes leave the middle empty.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.brushSize = 4;
+            v.tool = KPToolSquareOutline; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(41, 70)] alphaComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
+            [v clear];
+            v.tool = KPToolCircleOutline; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(41, 70)] alphaComponent] > 0.9);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];
