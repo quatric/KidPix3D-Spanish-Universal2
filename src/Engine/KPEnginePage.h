@@ -1,0 +1,28 @@
+// A minimal page for the reconstructed engine: it owns the picture, the tool manager and the current tool, and turns the host's mouse
+// events into the manager's messages (the original's page does this through its window and event classes). Coordinates are picture
+// pixels, row 0 on top. Only the real brush is available as a tool so far.
+#ifndef KPENGINEPAGE_H
+#define KPENGINEPAGE_H
+#include "RRealBrushTool.h"
+
+typedef struct {
+    uint8_t *pixels;                 // 4 bytes per pixel, not owned
+    int width, height;
+    size_t rowBytes;
+    RToolMgr manager;
+    RRealBrushTool brush;
+    uint8_t *pad;                    // the brush pad in use (owned copy: the stamp wears it down) and the pristine one
+    uint8_t *padOriginal;
+    int padSize;
+} KPEnginePage;
+
+void KPEnginePageInit(KPEnginePage *page, uint8_t *pixels, int width, int height, size_t rowBytes);
+void KPEnginePageFree(KPEnginePage *page);
+// Makes the real brush the current tool with this pad (copied) and settings; `random01` supplies the spatter's random numbers.
+void KPEnginePageSetRealBrush(KPEnginePage *page, const uint8_t *pad, int padWidth, int padHeight,
+                              const KPRealBrushSettings *settings, const uint8_t rgb[3], double (*random01)(void));
+// The mouse: a press starts a stroke (the pad is restored first, as the engine reloads it per stroke), drags extend it, a release ends it.
+void KPEnginePageMouseDown(KPEnginePage *page, int x, int y);
+void KPEnginePageMouseDragged(KPEnginePage *page, int x, int y);
+void KPEnginePageMouseUp(KPEnginePage *page, int x, int y);
+#endif

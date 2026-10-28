@@ -1,0 +1,50 @@
+#include <stdlib.h>
+#include <string.h>
+#include "KPEnginePage.h"
+
+static void noInvalidate(RToolMgr *m, int32_t k, const int32_t *r, int32_t e, int32_t f) { (void)m; (void)k; (void)r; (void)e; (void)f; }
+static void noRefresh(RToolMgr *m, int32_t k, const int32_t *r) { (void)m; (void)k; (void)r; }
+static void releaseTool(RToolMgr *m) { m->tool = NULL; }
+static int32_t pack(int x, int y) { return (int32_t)((uint16_t)x | ((uint32_t)(uint16_t)y << 16)); }
+
+void KPEnginePageInit(KPEnginePage *p, uint8_t *pixels, int width, int height, size_t rowBytes)
+{
+    memset(p, 0, sizeof *p);
+    p->pixels = pixels; p->width = width; p->height = height; p->rowBytes = rowBytes;
+    p->manager.invalidate = noInvalidate;
+    p->manager.refresh = noRefresh;
+    p->manager.releaseTool = releaseTool;
+    p->manager.active = 1;
+    p->manager.settings[0] = 1;
+    RToolMgr_SetArea(&p->manager, 0, 0, (int16_t)width, (int16_t)height);
+}
+
+void KPEnginePageFree(KPEnginePage *p)
+{
+    free(p->pad);
+    free(p->padOriginal);
+    p->pad = p->padOriginal = NULL;
+}
+
+void KPEnginePageSetRealBrush(KPEnginePage *p, const uint8_t *pad, int pw, int ph, const KPRealBrushSettings *s, const uint8_t rgb[3], double (*random01)(void))
+{
+    KPEnginePageFree(p);
+    size_t n = (size_t)pw * (size_t)ph;
+    p->pad = malloc(n);
+    p->padOriginal = malloc(n);
+    memcpy(p->pad, pad, n);
+    memcpy(p->padOriginal, pad, n);
+    p->padSize = (int)n;
+    RRealBrushToolInit(&p->brush, p->pixels, p->width, p->height, p->rowBytes, p->pad, pw, ph, s, rgb, random01);
+    p->manager.tool = &p->brush.rtool;
+}
+
+void KPEnginePageMouseDown(KPEnginePage *p, int x, int y)
+{
+    if (!p->manager.tool) return;
+    memcpy(p->pad, p->padOriginal, (size_t)p->padSize);
+    RToolMgr_MouseDown(&p->manager, pack(x, y), 0);
+}
+
+void KPEnginePageMouseDragged(KPEnginePage *p, int x, int y) { RToolMgr_MouseDragged(&p->manager, pack(x, y)); }
+void KPEnginePageMouseUp(KPEnginePage *p, int x, int y) { RToolMgr_MouseUp(&p->manager, pack(x, y)); }
