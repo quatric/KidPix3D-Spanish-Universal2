@@ -269,6 +269,18 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(90, 100 + 10)] alphaComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(90, 100 - 10)] alphaComponent] > 0.9);
             CHECK([[v paintColorAtPoint:NSMakePoint(90, 100 + 40)] alphaComponent] == 0);
         }
+        // Gradient: the brush colour at the start fading to white at the end, behind existing paint.
+        {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(110, 110)];
+            v.color = [NSColor redColor];
+            v.tool = KPToolGradient; [v strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(280, 20)];
+            NSColor *near = [v paintColorAtPoint:NSMakePoint(22, 150)], *far = [v paintColorAtPoint:NSMakePoint(278, 150)];
+            CHECK([near redComponent] > 0.95 && [near blueComponent] < 0.1);
+            CHECK([far blueComponent] > 0.9 && [far greenComponent] > 0.9);
+            CHECK([[v paintColorAtPoint:NSMakePoint(105, 105)] blueComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(105, 105)] redComponent] < 0.05);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

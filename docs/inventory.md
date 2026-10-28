@@ -111,3 +111,6 @@ The shell's Bristle uses the shared real-brush blend with the `RBristleBrush` ho
 
 ## Rainbow
 The shell's Rainbow draws seven spectrum bands side by side along the stroke. It is not the engine's `RRainbow` (which places a rectangle from the pointer position and the tool size and needs the page classes); only the name is followed.
+
+## Gradient
+The shell's Gradient lays a linear gradient from the brush colour (first point) to white (second point) behind the existing paint. It is not `RGradientFill`, which draws through OpenGL.

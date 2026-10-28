@@ -556,6 +556,22 @@ static int KPRandomRange(int lo, int hi)
         [self setNeedsDisplay:YES];
         return;
     }
+    if (_tool == KPToolGradient) {
+        // A linear gradient from the brush colour at the first point to white at the second, laid behind the
+        // existing paint over the whole picture (the engine's RGradientFill draws through OpenGL textures).
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGFloat comps[8] = {[rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1, 1, 1, 1, 1};
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGGradientRef gradient = CGGradientCreateWithColorComponents(space, comps, NULL, 2);
+        CGContextSaveGState(_paint);
+        CGContextSetBlendMode(_paint, kCGBlendModeDestinationOver);
+        CGContextDrawLinearGradient(_paint, gradient, a, b, kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+        CGContextRestoreGState(_paint);
+        CGGradientRelease(gradient);
+        CGColorSpaceRelease(space);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolLine) {
         // A straight line in the brush colour: on screen it is drawn when the mouse is released.
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
@@ -675,7 +691,7 @@ static int KPRandomRange(int lo, int hi)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle)
+    if (_tool != KPToolLine && _tool != KPToolSquare && _tool != KPToolCircle && _tool != KPToolGradient)
         [self strokeFrom:_last to:_last];
 }
 
@@ -690,7 +706,7 @@ static int KPRandomRange(int lo, int hi)
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }
-    if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle)
+    if (_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient)
         return; // drawn on mouse up
     if (_tool == KPToolFill || ((_tool >= KPToolPinch && _tool <= KPToolFlipV) || _tool == KPToolKaleidoscope))
         return;
@@ -700,7 +716,7 @@ static int KPRandomRange(int lo, int hi)
 
 - (void)mouseUp:(NSEvent *)event
 {
-    if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle) && _dragging) {
+    if ((_tool == KPToolLine || _tool == KPToolSquare || _tool == KPToolCircle || _tool == KPToolGradient) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:[self convertPoint:[event locationInWindow] fromView:nil]];
         return;
