@@ -1092,6 +1092,24 @@ static void KPEngineDragCommit(RDragTool *tool, void *context)
     [self strokeFrom:_lineStart to:_engineDragEnd];
 }
 
+static void KPEnginePathCommit(RPathTool *tool, void *context)
+{
+    [(KPCanvasView *)context enginePathCommit:tool];
+}
+
+// The path tool's release: the vertices come back as the shell's polygon list (bitmap points, row 0 at the bottom) and the shell fills
+// or cuts them.
+- (void)enginePathCommit:(RPathTool *)tool
+{
+    if (getenv("KP3D_ENGINE_TRACE")) fprintf(stderr, "engine: path commit, %d vertices\n", tool->count);
+    long h = (long)_pixelSize.height;
+    if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
+    [_polyPoints removeAllObjects];
+    for (int i = 0; i < tool->count; i++)
+        [_polyPoints addObject:[NSValue valueWithPoint:NSMakePoint(tool->x[i], h - 1 - tool->y[i])]];
+    [self finishPoly];
+}
+
 static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 {
     [(KPCanvasView *)context engineBeforeStamp:tool];
@@ -2406,6 +2424,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolLeakyPen) _leakyRadius = 0;
     if (_tool == KPToolLoopingLine || _tool == KPToolLoopingLine2) { _loopAngle = 0; _loopHavePoint = NO; }
+    if ((_tool == KPToolPoly || (_tool == KPToolCutFree && !_cutImage)) && [self engineCanDrawBrush]) {
+        // KP3D_ENGINE=1: the path is recorded by the path tool on the manager; its commit at the release fills or cuts it
+        [self endEngineStroke];
+        long h = (long)_pixelSize.height;
+        CGPoint a = [self bitmapPoint:_last];
+        KPEnginePageInit(&_enginePage, CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint));
+        KPEnginePageSetPath(&_enginePage, KPEnginePathCommit, self);
+        _engineX = (int)a.x; _engineY = (int)(h - 1 - (long)a.y);
+        KPEnginePageMouseDown(&_enginePage, _engineX, _engineY);
+        _engineStroke = YES;
+        return;
+    }
     if (_tool == KPToolSpiral && [self engineCanDrawBrush]) {
         // KP3D_ENGINE=1: the spiral is a timer tool on the base tool; the page's timer delivers the ticks through the tool manager
         [self endEngineStroke];
@@ -2440,6 +2470,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGFloat spacing = _brushSize * 2;
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
+    }
+    if (_engineStroke && (_tool == KPToolPoly || _tool == KPToolCutFree)) {
+        long h = (long)_pixelSize.height;
+        CGPoint b = [self bitmapPoint:p];
+        _engineX = (int)b.x; _engineY = (int)(h - 1 - (long)b.y);
+        KPEnginePageMouseDragged(&_enginePage, _engineX, _engineY);
+        _last = p;
+        return;
     }
     if (KPIsRectTool(_tool))
         return; // drawn on mouse up

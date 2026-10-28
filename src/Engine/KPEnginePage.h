@@ -9,6 +9,7 @@
 #include "RWarpTool.h"
 #include "RDragTool.h"
 #include "RTimerTool.h"
+#include "RPathTool.h"
 
 typedef struct {
     uint8_t *pixels;                 // 4 bytes per pixel, not owned
@@ -17,6 +18,7 @@ typedef struct {
     RToolMgr manager;
     RRealBrushTool brush;
     RTimerTool timer;                // a timer tool when one is current
+    RPathTool path;                  // the path-recording tool when it is current
     RDragTool drag;                  // the drag-box tool when it is current
     RWarpTool warp;                  // a whole-picture effect tool when one is current
     RPixelFxTool pixelFx;            // a per-pixel effect brush when one is current
@@ -41,6 +43,8 @@ void KPEnginePageSetNeighborFx(KPEnginePage *page, KPNeighborEffect effect, int 
 void KPEnginePageSetWarp(KPEnginePage *page, RWarpKind kind, KPWarp warp, int strength, int alternate, double (*random01)(void));
 // Makes the drag-box tool the current tool: `commit` runs at the release (see RDragTool.h).
 void KPEnginePageSetDrag(KPEnginePage *page, void (*commit)(RDragTool *tool, void *context), void *context);
+// Makes the path tool the current tool: `commit` runs at the release (see RPathTool.h).
+void KPEnginePageSetPath(KPEnginePage *page, void (*commit)(RPathTool *tool, void *context), void *context);
 // Makes a timer tool the current tool (see RTimerTool.h), and delivers the page's timer ticks to it.
 void KPEnginePageSetTimer(KPEnginePage *page, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context);
 void KPEnginePageIdle(KPEnginePage *page);

@@ -364,6 +364,21 @@ int main(void)
             [v mouseUp:up];
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 65)] blueComponent] > 0.9 && [[v paintColorAtPoint:NSMakePoint(20, 20)] alphaComponent] == 0);
         }
+        // Poly driven by real events: press, two drags and a release fill the triangle between them, with or without the engine path.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolPoly;
+            NSPoint pts[4] = {{40, 40}, {120, 40}, {80, 120}, {80, 120}};
+            NSEvent *ev[4];
+            NSEventType types[4] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseUp};
+            for (int i = 0; i < 4; i++)
+                ev[i] = [NSEvent mouseEventWithType:types[i] location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:10 + i clickCount:1 pressure:i < 3];
+            [v mouseDown:ev[0]]; [v mouseDragged:ev[1]]; [v mouseDragged:ev[2]];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] == 0);   // nothing until the release
+            [v mouseUp:ev[3]];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] blueComponent] > 0.95);
+            CHECK([[v paintColorAtPoint:NSMakePoint(30, 100)] alphaComponent] == 0);
+        }
         // The spiral driven by real events and its timer: a press, a few timer ticks, a release leave paint around the press.
         {
             [v clear];

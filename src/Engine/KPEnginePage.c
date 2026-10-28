@@ -77,6 +77,13 @@ void KPEnginePageSetDrag(KPEnginePage *p, void (*commit)(RDragTool *tool, void *
     p->manager.tool = &p->drag.rtool;
 }
 
+void KPEnginePageSetPath(KPEnginePage *p, void (*commit)(RPathTool *tool, void *context), void *context)
+{
+    KPEnginePageFree(p);
+    RPathToolInit(&p->path, commit, context);
+    p->manager.tool = &p->path.rtool;
+}
+
 void KPEnginePageSetTimer(KPEnginePage *p, void (*start)(void *, int, int), void (*tick)(void *), void (*stop)(void *), void *context)
 {
     KPEnginePageFree(p);
