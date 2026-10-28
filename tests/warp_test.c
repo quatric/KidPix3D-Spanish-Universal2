@@ -84,6 +84,12 @@ int main(void)
       x = 20; y = 13; KPWarpPoint(KPWarpBurlap, 2, 1, 100, &x, &y);      // alternate: m = 48
       CHECK(fabsf(x - (20 + 20 * cosf(20.0f))) < 1e-4 && fabsf(y - (13 + 13 * sinf(13.0f) + 1.0f)) < 1e-4);
       x = 0; y = 0; KPWarpPoint(KPWarpBurlap, 2, 0, 100, &x, &y); CHECK(x == 0 && y == 0); }
+    // Bubbles: y += 4 n sin(y / n) cos(x / n), x unchanged; the alternate mode uses p = 4 n.
+    { x = 30; y = 40; KPWarpPoint(KPWarpBubbles, 2, 0, 100, &x, &y);
+      CHECK(x == 30 && fabsf(y - (40 + 8 * sinf(20.0f) * cosf(15.0f))) < 1e-3);
+      x = 30; y = 40; KPWarpPoint(KPWarpBubbles, 2, 1, 100, &x, &y);
+      CHECK(fabsf(y - (40 + 32 * sinf(40.0f / 8) * cosf(30.0f / 8))) < 1e-3);
+      x = 30; y = 40; KPWarpPoint(KPWarpBubbles, 0, 0, 100, &x, &y); CHECK(x == 30 && y == 40); }
     // Flip mirrors left to right, or top to bottom with the alternate mode.
     KPFlipImage(src, dst, W, H, W, 0); CHECK(dst[5 * W + 3] == src[5 * W + W - 1 - 3] && dst[5 * W + 3] == (uint32_t)(5 << 16 | 60));
     KPFlipImage(src, dst, W, H, W, 1); CHECK(dst[5 * W + 3] == src[(H - 1 - 5) * W + 3] && dst[5 * W + 3] == (uint32_t)(42 << 16 | 3));

@@ -345,6 +345,18 @@ int main(void)
             CHECK(solid > 200);
             (void)clear;
         }
+        // Bubbles moves paint up and down only: a dot keeps its column.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolSquare;
+            [v strokeFrom:NSMakePoint(100, 60) to:NSMakePoint(104, 64)];
+            v.tool = KPToolBubbles;
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+            int found = 0, offColumn = 0;
+            for (int x = 0; x < 300; x += 1) for (int y = 0; y < 200; y += 1)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) { found++; if (x < 98 || x > 106) offColumn++; }
+            CHECK(found > 0 && offColumn == 0);
+        }
         // Filled shapes cover the box between the two points; the circle leaves the corners empty.
         {
             [v clear];

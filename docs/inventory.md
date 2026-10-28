@@ -129,3 +129,6 @@ The shell's Pattern fills the dragged box with diagonal stripes in the brush col
 
 ## Burlap
 `RBurlap` slot 53 (`FUN_00015cf0`) is the same warp driver again; its mapping (`FUN_00015f34`) is `KPWarpBurlap`: x moves by (x mod m) cos(x mod m) and y by (y mod m) sin(y mod m) + n / 2, with m = 6 n (24 n in the alternate mode) on truncated 16-bit coordinates. The shell uses n = 2; the engine keeps n at `this + 0x1c8`.
+
+## Bubbles
+`RBubbles` slot 53 (`FUN_000158fc`) uses the warp driver with the mapping `FUN_00015b9a` (`KPWarpBubbles`): only y moves, by 4 n sin(y / n) cos(x / n); in the alternate mode p = 4 n and the shift is 4 p sin(y / p) cos(x / p). The shell uses n = 6 (the engine keeps n at `this + 0x1c8`).

@@ -55,6 +55,21 @@ void KPWarpPoint(KPWarp warp, int strength, int alternate, float radius, float *
         *y = r * sinf(turned);
         break;
     }
+    case KPWarpBubbles: {
+        // RBubbles (FUN_00015b9a): y moves by 4 n sin(y / n) cos(x / n); in the alternate mode with p = 4 n it
+        // moves by 4 p sin(y / p) cos(x / p). x stays. (The engine divides by n = 0 into NaN; a zero strength
+        // leaves the point alone here.)
+        if (!strength)
+            break;
+        float n = (float)strength;
+        if (!alternate)
+            *y = py + (n * 4.0f) * sinf(py / n) * cosf(px / n);
+        else {
+            float p = n * 4.0f;
+            *y = py + p * 4.0f * sinf(py / p) * cosf(px / p);
+        }
+        break;
+    }
     case KPWarpBurlap: {
         // RBurlap (FUN_00015f34): a weave. With m = 6 n (alternate 24 n; n of 0 counts as 1 here), x moves by
         // (x mod m) * cos(x mod m), and y by (y mod m) * sin(y mod m) + n / 2, the remainders taken on the

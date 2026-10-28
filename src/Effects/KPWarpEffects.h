@@ -20,6 +20,7 @@ typedef enum {
     KPWarpKaleidoscope,
     KPWarpWavelet,
     KPWarpBurlap,
+    KPWarpBubbles,
 } KPWarp;
 
 // Moves the point (x, y), measured from the effect's centre, to where its pixel is read from.
