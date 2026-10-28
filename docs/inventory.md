@@ -227,7 +227,7 @@ Read this session and not ported: `RMadonna` (four polyline objects, one per sid
 
 ## Cut tools (shell version)
 
-`RCutSquare` and `RCutCircle` (modifier group) were not read. The shell's "Cut box" and "Cut oval" (70 segments) lift the picture inside a dragged box or ellipse out of the canvas (leaving it empty) and put the piece down centred on the next click.
+`RCutSquare` and `RCutCircle` (modifier group, 50 slots each, vtables 0x34e3e8 and 0x356688) were skimmed: slot 24 `FUN_0013bdc8` only plays the direction sounds (it compares the pointer's movement from the press, `+0xdc`/`+0xe0`, and starts one of four sounds at `+0xb4` to `+0xc0` for down, up, right or left, and the "hold" sound at `+0xac` after 50 ticks without movement), slot 25 `FUN_0013b416` is the base tool's sound-id loader, and slot 38 `FUN_0013d34c` (3036 bytes) builds the piece's outline sprite in a bitmap context: for the oval it clears the context, strokes an ellipse with `CGContextAddArc` in white (1, 1, 1) and a second one in red (1, 0, 0), half a point apart, then caches it (`+0xc8`); the lifting and putting down of the picture itself was not found in these slots. The cut is therefore still the shell's own logic. The shell's "Cut box" and "Cut oval" (70 segments) lift the picture inside a dragged box or ellipse out of the canvas (leaving it empty) and put the piece down centred on the next click.
 
 ## Madonna (RMadonna) and the polyline object
 
