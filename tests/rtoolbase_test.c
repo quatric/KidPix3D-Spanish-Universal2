@@ -122,6 +122,66 @@ static void moveTests(void)
     KPConfigFree(cfg);
 }
 
+static int prepared, settingsFor = -2;
+static void prep(RToolBase *t) { prepared++; t->prepared = 1; }
+static void load(RToolBase *t, int32_t id) { (void)t; settingsFor = id; }
+
+static void regionTests(void)
+{
+    RToolBase t;
+    QDRect r = {10, 20, 30, 50};           // top, left, bottom, right
+    QDRegion *src = QDNewRgn();
+    QDRectRgn(src, &r);
+    // FUN_0013ba52: the region is a copy, its bounds are kept as top, left, bottom, right
+    RToolBaseInit(&t);
+    CHECK(!RToolBaseSetRegion(&t, src) && t.region && t.region != src);
+    CHECK(t.bTop == 10 && t.bLeft == 20 && t.bBottom == 30 && t.bRight == 50);
+    QDOffsetRgn(src, 100, 100);                 // the source moves; the tool's copy does not
+    CHECK(t.bLeft == 20 && QDPtInRgn((QDPoint){15, 25}, t.region));
+    // a second call replaces it
+    QDRect r2 = {0, 0, 4, 4};
+    QDRegion *src2 = QDNewRgn();
+    QDRectRgn(src2, &r2);
+    CHECK(!RToolBaseSetRegion(&t, src2) && t.bBottom == 4 && !QDPtInRgn((QDPoint){15, 25}, t.region));
+    // no source region: it fails and the tool has none
+    CHECK(RToolBaseSetRegion(&t, NULL) && t.region == NULL);
+    // slot 7: a copy, empty when the tool has none
+    QDRegion *c = RToolBaseCopyRegion(&t);
+    CHECK(QDEmptyRgn(c));
+    QDDisposeRgn(c);
+    RToolBaseSetRegion(&t, src2);
+    c = RToolBaseCopyRegion(&t);
+    CHECK(QDEqualRgn(c, src2) && c != t.region);
+    QDDisposeRgn(c);
+    // slot 5
+    RToolBaseInit(&t);
+    ops = kRToolBaseOps;
+    ops.prepare = prep; ops.loadSettings = load;
+    t.ops = &ops;
+    t.toolId = 12;
+    prepared = 0; settingsFor = -2;
+    CHECK(RToolBaseInitialize(&t, -1, src2) == 0x378);
+    CHECK(t.owner == 0 && t.region && t.work && prepared == 1 && settingsFor == 12);
+    CHECK(RToolBaseInitialize(&t, 5, src2) == 0x378 && t.owner == 5 && prepared == 1);      // already prepared
+    CHECK(RToolBaseInitialize(&t, 5, NULL) == 0x379 && t.region == NULL);
+    // an id of -1 loads no settings
+    RToolBaseInit(&t);
+    t.ops = &ops;
+    t.toolId = -1;
+    settingsFor = -2;
+    RToolBaseInitialize(&t, 0, src2);
+    CHECK(settingsFor == -2);
+    // slot 6: from a rectangle
+    RToolBaseInit(&t);
+    t.ops = &ops;
+    t.toolId = 3;
+    QDRect r3 = {1, 2, 11, 22};
+    CHECK(RToolBaseInitializeRect(&t, 9, &r3) == 0x378);
+    CHECK(t.owner == 9 && t.bTop == 1 && t.bLeft == 2 && t.bBottom == 11 && t.bRight == 22 && settingsFor == 3);
+    QDDisposeRgn(src);
+    QDDisposeRgn(src2);
+}
+
 int main(void)
 {
     RToolBase t;
@@ -217,6 +277,7 @@ int main(void)
     CHECK(wide[0] == 0 && wide[1] == 0 && wide[2] == 100 && wide[3] == 100);
 
     soundTests();
+    regionTests();
     moveTests();
     realFileTests();
 

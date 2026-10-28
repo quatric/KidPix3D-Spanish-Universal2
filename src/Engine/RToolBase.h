@@ -8,6 +8,8 @@
 #define RTOOLBASE_H
 #include <stdint.h>
 #include <stdbool.h>
+#include "../QuickDraw/QDRect.h"
+#include "../QuickDraw/QDRegion.h"
 
 typedef struct RToolBase RToolBase;
 
@@ -24,6 +26,10 @@ typedef struct {
     void (*started)(RToolBase *self);
     // slot 37, +0x94 (FUN_0013b66e): sets the pen size
     void (*setPenSize)(RToolBase *self, int16_t size);
+    // slot 18, +0x48 (FUN_0013b936): gets the tool ready (loads its settings by name); the visible effect is prepared = 1
+    void (*prepare)(RToolBase *self);
+    // slots 25 and 1 as slot 5 calls them for the tool's own id: the sound settings and the movement limit
+    void (*loadSettings)(RToolBase *self, int32_t toolId);
     // FUN_00101d4c: makes the sound object for a sound id (0x44 bytes in the original), then slot 2 of it runs
     void *(*newSound)(RToolBase *self, int16_t id);
     // FUN_00228a8a / FUN_002283c9 / FUN_0022813b: the clip save and restore a stroke wraps itself in (a region swap)
@@ -47,6 +53,10 @@ struct RToolBase {
     int16_t left, top, right, bottom;   // +0x64, +0x66, +0x68, +0x6a: the tool's rectangle
     int16_t lastX, lastY;      // +0x20, +0x22: the last point the tool was given (slot 8 sets it, slot 12 compares with it)
     int16_t maxMovement;       // +0x24: [<Tool>] maxMovement, 0 when the section does not say (slot 1)
+    int32_t owner;             // +0x10: what slot 5 was given (0 for -1)
+    QDRegion *region;          // +0x18: the tool's region (a copy of the one it was given), NULL when it has none
+    QDRegion *work;            // +0x1c: a second region the tool draws into, made by slot 5
+    int16_t bTop, bLeft, bBottom, bRight;   // +0x6c...+0x72: the bounds of `region` (top, left, bottom, right, as QuickDraw has them)
     int16_t continuous;        // +0x80: the tool's sound plays while it paints (slot 25, [<Tool>Snd] continuous)
     int16_t lingers;           // +0x82: the sound goes on after the stroke ends ([<Tool>Snd] lingers)
     int16_t soundId[14];       // +0x86...: startSoundID, stopSoundID, loopSoundID, specialFxID, directionNorth/East/South/West,
@@ -75,6 +85,22 @@ void RToolBaseRecenter(RToolBase *tool, int32_t packedPoint);
 // slot 37 (FUN_0013b66e): the pen size, its scaled value (size * scale) and the scaled value rounded up. `scale` is what
 // FUN_0011f308 returns, the display's scale factor.
 void RToolBaseSetPenSize(RToolBase *tool, int16_t size, float scale);
+
+// FUN_0013ba52: gives the tool a copy of `src` as its region (made when it has none, emptied first) and takes its bounds into
+// +0x6c...+0x72. Returns true when that failed (no source region): the region is then disposed and the tool has none.
+bool RToolBaseSetRegion(RToolBase *tool, const QDRegion *src);
+
+// slot 7 (FUN_0013b642): a new region holding a copy of the tool's region (an empty one when the tool has none).
+QDRegion *RToolBaseCopyRegion(const RToolBase *tool);
+
+// slot 5 (FUN_0013cf48): sets the tool up: the sizes (slot 0), `owner` (0 when -1), the region (SetRegion), the second
+// region if it has none, `prepare` if the tool is not prepared, and, when the tool has an id (+8, not -1), its sound
+// settings and movement limit (`loadSettings`). Returns 0x378, or 0x379 when the region could not be set (the original
+// returns (failed == 1) + 0x378) or the second region could not be made.
+int RToolBaseInitialize(RToolBase *tool, int32_t owner, const QDRegion *region);
+
+// slot 6 (FUN_0013bade): makes a region of the rectangle, runs slot 5 with it, disposes it
+int RToolBaseInitializeRect(RToolBase *tool, int32_t owner, const QDRect *rect);
 
 // slot 12 (FUN_0013cb4a): a packed point arrived; when it differs from the last one it goes to slot 9 and becomes the last
 void RToolBaseMoveTo(RToolBase *tool, int32_t packedPoint, void *arg);

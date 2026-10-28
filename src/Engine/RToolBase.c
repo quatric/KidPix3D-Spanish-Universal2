@@ -16,13 +16,15 @@ static void setSizeIndex(RToolBase *self, uint16_t index)
 
 static void segment(RToolBase *self, int16_t dx, int16_t dy, void *arg) { (void)self; (void)dx; (void)dy; (void)arg; }
 static void started(RToolBase *self) { (void)self; }
+static void prepare(RToolBase *self) { self->prepared = 1; }
+static void loadSettings(RToolBase *self, int32_t toolId) { (void)self; (void)toolId; }
 static void noClip(RToolBase *self) { (void)self; }
 static void *newSound(RToolBase *self, int16_t id) { (void)self; (void)id; return NULL; }
 
 static void recenter(RToolBase *self, int32_t packedPoint) { RToolBaseRecenter(self, packedPoint); }
 static void setPenSize(RToolBase *self, int16_t size) { RToolBaseSetPenSize(self, size, self->displayScale); }
 
-const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, newSound, noClip, noClip};
+const RToolBaseOps kRToolBaseOps = {pointMoved, setSizeIndex, segment, recenter, started, setPenSize, prepare, loadSettings, newSound, noClip, noClip};
 
 void RToolBaseInit(RToolBase *tool)
 {
@@ -188,4 +190,53 @@ int RToolBaseLoadMaxMovement(RToolBase *tool, const struct KPConfig *config, con
         if (end != v && n >= -32768 && n <= 32767) tool->maxMovement = (int16_t)n;
     }
     return 0x378;
+}
+
+bool RToolBaseSetRegion(RToolBase *tool, const QDRegion *src)
+{
+    if (!tool->region) tool->region = QDNewRgn();
+    QDSetEmptyRgn(tool->region);
+    bool failed = src == NULL;
+    if (!failed) {
+        QDCopyRgn(src, tool->region);
+        QDRect b;
+        QDGetRgnBounds(tool->region, &b);
+        tool->bTop = b.top;
+        tool->bLeft = b.left;
+        tool->bBottom = b.bottom;
+        tool->bRight = b.right;
+    } else {
+        QDDisposeRgn(tool->region);
+        tool->region = NULL;
+    }
+    return failed;
+}
+
+QDRegion *RToolBaseCopyRegion(const RToolBase *tool)
+{
+    QDRegion *r = QDNewRgn();
+    if (tool->region) QDCopyRgn(tool->region, r);
+    return r;
+}
+
+int RToolBaseInitialize(RToolBase *tool, int32_t owner, const QDRegion *region)
+{
+    tool->sizeSmall = 5;
+    tool->sizeMedium = 10;
+    tool->sizeLarge = 20;
+    tool->owner = owner != -1 ? owner : 0;
+    int code = (RToolBaseSetRegion(tool, region) ? 1 : 0) + 0x378;
+    if (!tool->work) tool->work = QDNewRgn();
+    if (tool->prepared == 0) tool->ops->prepare(tool);
+    if (tool->toolId != -1) tool->ops->loadSettings(tool, tool->toolId);
+    return code;
+}
+
+int RToolBaseInitializeRect(RToolBase *tool, int32_t owner, const QDRect *rect)
+{
+    QDRegion *r = QDNewRgn();
+    QDRectRgn(r, rect);
+    int code = RToolBaseInitialize(tool, owner, r);
+    QDDisposeRgn(r);
+    return code;
 }
