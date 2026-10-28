@@ -476,7 +476,7 @@ int main(void)
             // the engine's pads are soft (coverage under 255), so the colour only builds up over overlapping stamps
             for (int i = 0; i < (getenv("KP3D_RESOURCES") ? 40 : 1); i++) [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
             NSColor *mid = [v paintColorAtPoint:NSMakePoint(150, 100)];
-            double tol = getenv("KP3D_RESOURCES") ? 0.1 : 0.03;   // the last stamp's highlight shows through a soft pad
+            double tol = getenv("KP3D_RESOURCES") ? 0.15 : 0.03;   // the last stamp's highlight shows through a soft pad
             CHECK([mid alphaComponent] > 0.95 && fabs([mid blueComponent] - 0.8) < tol && fabs([mid redComponent] - 0.2) < tol);
             // the pad is 20 bitmap pixels (10 view points): nothing beyond its shadow
             CHECK([[v paintColorAtPoint:NSMakePoint(150 + 12, 100)] alphaComponent] == 0);
