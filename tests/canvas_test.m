@@ -1004,6 +1004,18 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // a real press starts an undo step by itself, and undoing it takes the stroke's paint away
+        {
+            [v clear];
+            while ([v undo]) {}
+            v.color = [NSColor blueColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            NSPoint at = [v convertPoint:NSMakePoint(80, 60) toView:nil];
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:40 clickCount:1 pressure:1]];
+            [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:41 clickCount:1 pressure:0]];
+            CHECK(v.canUndo && [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] > 0.3);
+            CHECK([v undo] && [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] == 0);
+            [v clear];
+        }
         // Undo and redo: each step puts the painting back as it was; a new step drops the redo states; clear is an undoable step.
         {
             [v clear];
