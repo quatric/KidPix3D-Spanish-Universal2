@@ -83,6 +83,7 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolCurve,
     KPToolText,
     KPToolDrippy,
+    KPToolPolyOutline,
     // not in the tool strip: reached from the custom brush, voice brush and touchless buttons
     KPToolCustomBrush,
     KPToolTouchless,

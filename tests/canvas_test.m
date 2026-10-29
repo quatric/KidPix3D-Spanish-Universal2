@@ -516,6 +516,19 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(30, 100)] alphaComponent] == 0);
         }
+        // The outlined polygon (ROPoly): the same events stroke the closed path, leaving the inside empty.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolPolyOutline; v.brushSize = 4;
+            NSPoint pts[4] = {{40, 40}, {120, 40}, {80, 120}, {80, 120}};
+            NSEvent *ev[4];
+            NSEventType types[4] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseUp};
+            for (int i = 0; i < 4; i++)
+                ev[i] = [NSEvent mouseEventWithType:types[i] location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:10 + i clickCount:1 pressure:i < 3];
+            [v mouseDown:ev[0]]; [v mouseDragged:ev[1]]; [v mouseDragged:ev[2]]; [v mouseUp:ev[3]];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 40)] blueComponent] > 0.95);     // on the bottom edge
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] alphaComponent] == 0);      // the inside stays empty
+        }
         // The spiral driven by real events and its timer: a press, a few timer ticks, a release leave paint around the press.
         {
             [v clear];

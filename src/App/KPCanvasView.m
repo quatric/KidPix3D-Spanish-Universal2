@@ -1361,13 +1361,17 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGContextSaveGState(_paint);
         CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+        CGContextSetLineWidth(_paint, MAX(_brushSize, 1));
+        CGContextSetLineJoin(_paint, kCGLineJoinRound);
         CGContextBeginPath(_paint);
         for (NSUInteger i = 0; i < [_polyPoints count]; i++) {
             NSPoint p = [[_polyPoints objectAtIndex:i] pointValue];
             if (i == 0) CGContextMoveToPoint(_paint, p.x, p.y); else CGContextAddLineToPoint(_paint, p.x, p.y);
         }
         CGContextClosePath(_paint);
-        CGContextEOFillPath(_paint);   // FUN_00141d58 fills even-odd
+        if (_tool == KPToolPolyOutline) CGContextStrokePath(_paint);
+        else CGContextEOFillPath(_paint);   // FUN_00141d58 fills even-odd
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
     }
@@ -2772,10 +2776,10 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool == KPToolPoly) {
+    if (_tool == KPToolPoly || _tool == KPToolPolyOutline) {
         // RPoly records the pointer path as a vertex list (FUN_00141cc8, at most 1000 points, with its bounding rectangle);
         // the shell closes it into a polygon filled in the brush colour when the stroke ends (the engine's RFilledPoly
-        // edge-table fill was not read).
+        // edge-table fill was not read); the outline tool (ROPoly) strokes the closed path with the brush width instead.
         if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
         if ([_polyPoints count] == 0)
             [_polyPoints addObject:[NSValue valueWithPoint:a]];
@@ -3765,7 +3769,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     _dragging = NO;
     [self endEngineStroke];
-    if (_tool == KPToolPoly || _tool == KPToolCutFree) [self finishPoly];
+    if (_tool == KPToolPoly || _tool == KPToolPolyOutline || _tool == KPToolCutFree) [self finishPoly];
     [self endEffectStroke];
 }
 
