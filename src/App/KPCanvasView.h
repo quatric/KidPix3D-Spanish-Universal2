@@ -97,6 +97,7 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // microphone, and the brush then paints with the section's fixed settings); the section's amplitudeBias (percent) scales it.
 // voiceInputHandler is told whether the microphone is wanted (a voice brush is the tool in hand).
 @property (nonatomic, assign) double voiceLevel;
+@property (nonatomic, readonly) NSString *activeBrushSection;   // the KPD3.cfg section of the real brush loaded last, nil when none
 @property (nonatomic, readonly) int voiceAmplitudeBias;
 // The pitch (FUN_0012d79e): voicePitchBin is the peak bin of the voice's spectrum on a 43 Hz grid (negative while unknown); with
 // the section's frequencyBias (percent) it turns the brush colour's hue by bin * 10 * frequencyBias / 100 degrees while the voice is loud enough.

@@ -1788,6 +1788,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 - (int)voiceAmplitudeBias { return _voiceAmplitudeBias; }
 - (int)voiceFrequencyBias { return _voiceFrequencyBias; }
+- (NSString *)activeBrushSection { return _customReady ? _customSection : nil; }
 
 // The engine's level (this + 0x5ac): the spectrum's peak times amplitudeBias / 100. The shell's loudness 0...1 stands for a peak of 100.
 - (double)voiceEngineLevel

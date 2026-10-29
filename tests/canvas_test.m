@@ -290,6 +290,7 @@ int main(void)
                     if (d > 9 && inked) far++;
                 }
             CHECK(painted > 20 && gaps > 20 && far == 0);
+            if (getenv("KP3D_RESOURCES")) CHECK([[v activeBrushSection] isEqualToString:@"Airbrush"]);       // the real brush path ran
         }
         // Bristle: opaque specks inside one brush size, about half of the pixels, nothing farther.
         {
