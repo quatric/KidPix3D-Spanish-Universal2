@@ -1004,6 +1004,32 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // Undo and redo: each step puts the painting back as it was; a new step drops the redo states; clear is an undoable step.
+        {
+            [v clear];
+            v.color = [NSColor greenColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            CHECK(!v.canRedo);
+            [v beginUndoStep];
+            [v strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(120, 60)];
+            CHECK(v.canUndo && [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] > 0.5);
+            [v beginUndoStep];
+            [v strokeFrom:NSMakePoint(40, 140) to:NSMakePoint(120, 140)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 140)] alphaComponent] > 0.5);
+            CHECK([v undo] && [[v paintColorAtPoint:NSMakePoint(80, 140)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] > 0.5 && v.canRedo);
+            CHECK([v redo] && [[v paintColorAtPoint:NSMakePoint(80, 140)] alphaComponent] > 0.5 && !v.canRedo);
+            [v undo]; [v undo];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] == 0);        // back before the first stroke
+            [v beginUndoStep];                                                              // a new step forgets what redo held
+            CHECK(!v.canRedo);
+            [v clear];                                                                      // clearing is a step too
+            CHECK([v undo] && v.canRedo);
+            // twenty five steps keep the last twenty
+            for (int i = 0; i < 25; i++) [v beginUndoStep];
+            int undone = 0;
+            while ([v undo]) undone++;
+            CHECK(undone == 20);
+            [v clear];
+        }
         // Documents: saved as a resource archive with the page and a thumbnail, and opened again with the painting (and its clear parts) intact.
         {
             [v clear];

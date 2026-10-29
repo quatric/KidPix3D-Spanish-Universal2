@@ -1246,6 +1246,16 @@ static NSImage *KPFirstLibraryImage(void)
     if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) NSBeep();
 }
 
+- (void)undoPainting:(id)sender { if (![self.canvas undo]) NSBeep(); }
+- (void)redoPainting:(id)sender { if (![self.canvas redo]) NSBeep(); }
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item
+{
+    if ([item action] == @selector(undoPainting:)) return self.canvas.canUndo;
+    if ([item action] == @selector(redoPainting:)) return self.canvas.canRedo;
+    return YES;
+}
+
 - (void)installMenus
 {
     NSMenu *bar = [[[NSMenu alloc] init] autorelease];
@@ -1260,6 +1270,13 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Open Picture\u2026" action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
     [[file addItemWithTitle:@"Save Picture\u2026" action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
     [fileItem setSubmenu:file];
+    NSMenuItem *editItem = [[[NSMenuItem alloc] init] autorelease];
+    [bar addItem:editItem];
+    NSMenu *edit = [[[NSMenu alloc] initWithTitle:@"Edit"] autorelease];
+    [[edit addItemWithTitle:@"Undo" action:@selector(undoPainting:) keyEquivalent:@"z"] setTarget:self];
+    NSMenuItem *redo = [edit addItemWithTitle:@"Redo" action:@selector(redoPainting:) keyEquivalent:@"Z"];
+    [redo setTarget:self];
+    [editItem setSubmenu:edit];
     [NSApp setMainMenu:bar];
 }
 

@@ -141,6 +141,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    NSMutableArray<NSData *> *_undoStack, *_redoStack;   // whole-painting snapshots, oldest first
     uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
     QDTERec *_te;                 // the text being edited (QDTextEdit, the shim of the original's TextEdit), drawn offscreen into _tePix
     QDPixMap _tePix;
@@ -211,6 +212,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
+    [_undoStack release];
+    [_redoStack release];
     [_color release];
     [_backgroundImage release];
     [super dealloc];
@@ -410,8 +413,51 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     self.abcText = target;
 }
 
+- (NSData *)paintSnapshot
+{
+    return [NSData dataWithBytes:CGBitmapContextGetData(_paint) length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
+}
+
+- (void)restorePaint:(NSData *)snapshot
+{
+    memcpy(CGBitmapContextGetData(_paint), [snapshot bytes], MIN([snapshot length], CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height));
+    [self setNeedsDisplay:YES];
+}
+
+- (void)beginUndoStep
+{
+    if (!_undoStack) { _undoStack = [[NSMutableArray alloc] init]; _redoStack = [[NSMutableArray alloc] init]; }
+    [_undoStack addObject:[self paintSnapshot]];
+    if ([_undoStack count] > 20) [_undoStack removeObjectAtIndex:0];
+    [_redoStack removeAllObjects];
+}
+
+- (BOOL)canUndo { return [_undoStack count] > 0; }
+- (BOOL)canRedo { return [_redoStack count] > 0; }
+
+- (BOOL)undo
+{
+    if (![_undoStack count]) return NO;
+    [self endTextEdit];
+    [_redoStack addObject:[self paintSnapshot]];
+    [self restorePaint:[_undoStack lastObject]];
+    [_undoStack removeLastObject];
+    return YES;
+}
+
+- (BOOL)redo
+{
+    if (![_redoStack count]) return NO;
+    [self endTextEdit];
+    [_undoStack addObject:[self paintSnapshot]];
+    [self restorePaint:[_redoStack lastObject]];
+    [_redoStack removeLastObject];
+    return YES;
+}
+
 - (void)clear
 {
+    [self beginUndoStep];
     [self endTextEdit];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
@@ -529,6 +575,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
     MHKArchiveClose(archive);
     if (!image) return NO;
+    [self beginUndoStep];
     [self endTextEdit];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     CGContextDrawImage(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), image);
@@ -545,6 +592,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
     CFRelease(source);
     if (!image) return NO;
+    [self beginUndoStep];
     [self endTextEdit];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
@@ -3056,9 +3104,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseDown:(NSEvent *)event
 {
     [self postQDEvent:event];
-    // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it
-    if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]]))
+    // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it and starts an undo step
+    if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]])) {
+        [self beginUndoStep];
         [self endTextEdit];
+    }
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
