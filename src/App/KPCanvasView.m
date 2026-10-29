@@ -466,6 +466,25 @@ static NSData *KPBitmapResource(CGImageRef image)
     return out;
 }
 
+// The tRem resource of a document (the shipped .kpt templates carry one): u16 entry count, u16 0xfffd, u32 0, then 22 byte entries of
+// 'kRem', the resource type, u16 id, u32 0, u16 width, u16 height, u32 0 for each picture the document holds (a sound has 0 x 0), the
+// whole padded to 120 bytes as in the templates.
+static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const uint16_t *widths, const uint16_t *heights, int count)
+{
+    NSMutableData *d = [NSMutableData dataWithLength:120];
+    uint8_t *p = [d mutableBytes];
+    p[0] = 0; p[1] = (uint8_t)count; p[2] = 0xff; p[3] = 0xfd;
+    for (int i = 0; i < count && i < 4; i++) {
+        uint8_t *e = p + 8 + i * 22;
+        memcpy(e, "kRem", 4);
+        e[4] = (uint8_t)(types[i] >> 24); e[5] = (uint8_t)(types[i] >> 16); e[6] = (uint8_t)(types[i] >> 8); e[7] = (uint8_t)types[i];
+        e[8] = (uint8_t)(ids[i] >> 8); e[9] = (uint8_t)ids[i];
+        e[14] = (uint8_t)(widths[i] >> 8); e[15] = (uint8_t)widths[i];
+        e[16] = (uint8_t)(heights[i] >> 8); e[17] = (uint8_t)heights[i];
+    }
+    return d;
+}
+
 - (BOOL)saveDocumentToPath:(NSString *)path
 {
     if (!path) return NO;
@@ -489,7 +508,11 @@ static NSData *KPBitmapResource(CGImageRef image)
     CGImageRelease(paint);
     if (!page || !thumb) return NO;
     MHKWriter *w = MHKWriterNew();
-    BOOL ok = w && MHKWriterAdd(w, MHK_TYPE('t', 'B', 'M', 'P'), 1, [page bytes], [page length]) == 0
+    uint32_t remTypes[2] = {MHK_TYPE('t', 'B', 'M', 'P'), MHK_TYPE('t', 'T', 'H', 'M')};
+    uint16_t remIDs[2] = {1, 1}, remW[2] = {(uint16_t)_pixelSize.width, (uint16_t)tw}, remH[2] = {(uint16_t)_pixelSize.height, (uint16_t)th};
+    NSData *rem = KPRemoteTable(remTypes, remIDs, remW, remH, 2);
+    BOOL ok = w && MHKWriterAdd(w, MHK_TYPE('t', 'R', 'e', 'm'), 1, [rem bytes], [rem length]) == 0
+                && MHKWriterAdd(w, MHK_TYPE('t', 'B', 'M', 'P'), 1, [page bytes], [page length]) == 0
                 && MHKWriterAdd(w, MHK_TYPE('t', 'T', 'H', 'M'), 1, [thumb bytes], [thumb length]) == 0
                 && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
