@@ -18,6 +18,13 @@
     NSTimer *_idleTimer;
 }
 
++ (NSString *)sectionForTransitionName:(NSString *)name
+{
+    if (![name length]) return nil;
+    if ([name isEqualToString:@"Vanish"]) return @"DisolveSnd";
+    return [name stringByAppendingString:@"Snd"];
+}
+
 + (NSString *)sectionForTool:(KPTool)tool custom:(int)custom
 {
     switch (tool) {

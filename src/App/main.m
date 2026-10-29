@@ -11,6 +11,7 @@
 #import "../MHK/MHKMovie.h"
 #import "../MHK/MHK3DA.h"
 #import "../MHK/MHKSWF.h"
+#import "KPToolSound.h"
 #import "KPCanvasView.h"
 #import "KPToonView.h"
 #import "KPLibraryPanelView.h"
@@ -1617,6 +1618,15 @@ static NSImage *KPFirstLibraryImage(void)
     self.slideView.transition = (KPTransition)self.slideTransition;
     self.slideView.transitionSeconds = self.slideTransition == KPTransitionFade ? 0.4 : 1.0;
     self.slideView.stopHandler = ^{ [view stop]; [window close]; };
+    self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's own start sound (the cfg's [<Name>Snd])
+        NSString *section = [KPToolSound sectionForTransitionName:KPTransitionName(kind)];
+        const char *root = getenv("KP3D_RESOURCES");
+        if (!section || !root || getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST")) return;
+        static KPToolSound *transitionSound;
+        if (!transitionSound) transitionSound = [[KPToolSound alloc] initWithResourcesPath:[NSString stringWithUTF8String:root]];
+        [transitionSound beginSection:section];
+        [transitionSound end];
+    };
     [self.slideWindow setContentView:self.slideView];
     [self.slideWindow center];
     [self.slideWindow makeKeyAndOrderFront:nil];

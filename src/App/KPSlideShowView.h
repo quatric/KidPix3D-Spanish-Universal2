@@ -14,6 +14,8 @@
 // transitionSeconds (default 0.4, 0.1 ... 3) is how long it lasts, at the end of the slide's time.
 @property (nonatomic, assign) KPTransition transition;
 @property (nonatomic, assign) double transitionSeconds;
+// Called once as each transition begins, with the transition and the slide it leaves; the app plays the transition's start sound.
+@property (nonatomic, copy) void (^transitionHandler)(KPTransition kind, NSUInteger fromIndex);
 // Slide sounds: a slide's sound starts when the slide comes on (at start for the first, on each change after that). soundEnabled (default YES)
 // turns the audio off; soundStartCount and lastSoundIndex say what was started (for tests, whether or not the audio engine would play).
 @property (nonatomic, assign) BOOL soundEnabled;

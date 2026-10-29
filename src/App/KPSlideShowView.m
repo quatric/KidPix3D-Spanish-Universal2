@@ -14,11 +14,13 @@
     KPSoundPlayer *_soundPlayer;
     NSTimer *_timer;
     void (^_stopHandler)(void);
+    void (^_transitionHandler)(KPTransition, NSUInteger);
+    NSInteger _transitionFired;                 // the slide whose transition has been announced, -1 for none
 }
 
 - (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show
 {
-    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; }
+    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; _transitionFired = -1; }
     return self;
 }
 
@@ -55,6 +57,17 @@
     [_soundPlayer playSamples:[pcm bytes] count:[pcm length] / sizeof(int16_t) rate:[_show soundRateAtIndex:_index]];
 }
 
+- (void (^)(KPTransition, NSUInteger))transitionHandler { return _transitionHandler; }
+- (void)setTransitionHandler:(void (^)(KPTransition, NSUInteger))handler { [_transitionHandler release]; _transitionHandler = [handler copy]; }
+
+// Announces a transition once, when it starts (the fade passes 0).
+- (void)announceTransition
+{
+    if (_transitionFired == (NSInteger)_index || [self fade] <= 0) return;
+    _transitionFired = (NSInteger)_index;
+    if (_transitionHandler) _transitionHandler(_transition, _index);
+}
+
 - (BOOL)loops { return _loops; }
 - (void)setLoops:(BOOL)on { _loops = on; }
 - (BOOL)paused { return _paused; }
@@ -85,9 +98,10 @@
     if (_paused || _finished || ![_show count] || seconds <= 0) return;
     if (!_soundStarted) { _soundStarted = YES; [self startSlideSound]; }
     _elapsed += seconds;
+    [self announceTransition];
     while (!_finished && _elapsed >= [_show secondsAtIndex:_index]) {
         _elapsed -= [_show secondsAtIndex:_index];
-        if ([self hasNext]) { _index = (_index + 1) % [_show count]; [self startSlideSound]; }
+        if ([self hasNext]) { _index = (_index + 1) % [_show count]; _transitionFired = -1; [self startSlideSound]; }
         else { _elapsed = [_show secondsAtIndex:_index]; [self finish]; }
     }
     [self setNeedsDisplay:YES];

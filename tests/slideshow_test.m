@@ -124,13 +124,18 @@ int main(void)
             KPSlideShowView *pv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:three] autorelease];
             __block int stopped = 0;
             pv.stopHandler = ^{ stopped++; };
+            __block int announced = 0; __block NSUInteger announcedFrom = 99;
+            pv.transitionHandler = ^(KPTransition kind, NSUInteger from) { announced++; announcedFrom = from; };
             CHECK(pv.currentIndex == 0 && pv.fade == 0 && !pv.finished);
             [pv tickBy:0.5];
             CHECK(pv.currentIndex == 0 && fabs(pv.slideElapsed - 0.5) < 1e-9 && pv.fade == 0);
             [pv tickBy:0.5];                                                                // 1.0: on to slide 2
             CHECK(pv.currentIndex == 1 && fabs(pv.slideElapsed) < 1e-9);
+            CHECK(announced == 1 && announcedFrom == 0);                                    // the 0.5 s step reached the end of slide 1, so its transition was announced
             [pv tickBy:0.8];                                                                // 0.2 s left of 0.4: half faded
             CHECK(fabs(pv.fade - 0.5) < 1e-6);
+            [pv tickBy:0.01];
+            CHECK(announced == 2 && announcedFrom == 1);                                    // slide 2's transition is announced once, as it starts
             NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:[pv bounds]];
             [pv cacheDisplayInRect:[pv bounds] toBitmapImageRep:rep];
             NSColor *mid = [rep colorAtX:40 y:20];                                          // blue and green half and half over black

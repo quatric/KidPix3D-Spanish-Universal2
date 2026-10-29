@@ -15,6 +15,8 @@
 @property (nonatomic, copy) NSTimeInterval (^play)(uint16_t soundID, BOOL loop);   // returns the sound's length in seconds, 0 when unknown
 @property (nonatomic, copy) void (^stopLoop)(void);
 // The cfg section of a tool's sounds ("GarlandSnd"), nil for a tool that has none. `custom` is the custom brush number (1 to 16).
+// The cfg section of a slide show transition by KPTransitionName ("WipeRight" -> "WipeRightSnd"; Vanish is "DisolveSnd").
++ (NSString *)sectionForTransitionName:(NSString *)name;
 + (NSString *)sectionForTool:(KPTool)tool custom:(int)custom;
 - (BOOL)beginSection:(NSString *)section;      // the press: NO when the section does not exist (nothing plays)
 - (void)moveByX:(double)dx y:(double)dy;       // pointer movement since the last event, y down
