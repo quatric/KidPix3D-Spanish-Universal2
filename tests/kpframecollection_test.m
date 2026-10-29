@@ -1,0 +1,45 @@
+#import <Cocoa/Cocoa.h>
+#import "../src/App/KPFrameCollection.h"
+
+static int fails;
+#define CHECK(c, m) do { if (!(c)) { fails++; puts("FAIL " m); } } while (0)
+
+@interface Src : NSObject <KPFrameCollectionDataSource> { @public NSMutableArray *items; NSInteger dbl; }
+@end
+@implementation Src
+- (NSUInteger)numberOfFrameItems { return items.count; }
+- (KPFrameItem *)frameItemAtIndex:(NSUInteger)i { return items[i]; }
+- (void)doubleClickedItemAtIndex:(NSUInteger)i { dbl = (NSInteger)i; }
+@end
+
+int main(void)
+{
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        Src *s = [[Src alloc] init];
+        s->items = [NSMutableArray array];
+        s->dbl = -1;
+        for (int i = 0; i < 7; i++)
+            [s->items addObject:[[KPFrameItem alloc] initWithId:i libraryURL:nil image:nil title:[NSString stringWithFormat:@"Frame %d", i + 1] category:@"Plain"]];
+        KPFrameCollectionView *v = [[KPFrameCollectionView alloc] initWithFrame:NSMakeRect(0, 0, 440, 100)];
+        v.dataSource = s;
+        [v layout];
+        // 440 / 140 = 3 columns, 7 items -> 3 rows
+        CHECK([v numberOfRows] == 3, "rows");
+        CHECK(NSEqualRects([s->items[4] frame], NSMakeRect(140, 112, 140, 112)), "item 4 in row 1 col 1");
+        CHECK([v requiredFrame].size.height == 336, "required height");
+        CHECK(v.selectedItemIndex == KPNoFrameSelected, "nothing selected at first");
+        [v selectItemAtIndex:2];
+        CHECK([s->items[2] isSelected], "item 2 selected");
+        [v selectItemAtIndex:5];
+        CHECK(![s->items[2] isSelected] && [s->items[5] isSelected], "selection moves");
+        [v setFrameSize:NSMakeSize(100, 100)];   // narrower than one cell: one column, no divide by zero
+        CHECK([v numberOfRows] == 7, "one column when narrow");
+
+        KPFrameItem *a = [[KPFrameItem alloc] initWithId:1 libraryURL:nil image:nil title:@"frame 10" category:nil];
+        KPFrameItem *b = [[KPFrameItem alloc] initWithId:2 libraryURL:nil image:nil title:@"Frame 9" category:nil];
+        CHECK([a compareTitles:b] == NSOrderedDescending, "numbers compare by value, case ignored");
+    }
+    puts(fails ? "kpframecollection FAILED" : "kpframecollection: all passed");
+    return fails != 0;
+}
