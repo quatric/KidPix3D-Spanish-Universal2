@@ -353,6 +353,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSButton *cutShape = [NSButton buttonWithTitle:@"Cut shape" target:self action:@selector(nextCutShape:)];   // the ten shapes of CutRgns.MHK for the cut tools
     [cutShape setFrame:NSMakeRect(952, 8, 90, 24)];
     [content addSubview:cutShape];
+    NSButton *starrySky = [NSButton buttonWithTitle:@"Starry sky" target:self action:@selector(useStarrySky:)];   // the backdrop of Data/StarySky.MHK
+    [starrySky setFrame:NSMakeRect(1046, 8, 90, 24)];
+    [content addSubview:starrySky];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
@@ -865,6 +868,24 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 // Steps through the 10 custom voice brushes. The original's strokes follow the microphone level (amplitudeBias and
 // frequencyBias of the section); the shell has no microphone and paints them like the custom brushes.
+// The starry sky backdrop of Data/StarySky.MHK (tBMP 6000, 2560 x 1440: a planet, a spiral galaxy and a nebula on black) as the page background;
+// needs KP3D_RESOURCES. The archive also holds five 256 x 256 star field tiles (tBMP 5001 to 5005) and a 30 x 30 five frame twinkle (tBMH 3600,
+// scripts 3600 and 3601), whose use is not known.
+- (void)useStarrySky:(id)sender
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root) return;
+    MHKArchive *archive = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/StarySky.MHK"] fileSystemRepresentation]);
+    size_t length = 0;
+    const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &length) : NULL;
+    CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+    if (image) {
+        self.canvas.backgroundImage = [[[NSImage alloc] initWithCGImage:image size:NSZeroSize] autorelease];
+        CGImageRelease(image);
+    } else NSBeep();
+    if (archive) MHKArchiveClose(archive);
+}
+
 // Steps through the ten cut shapes of Data/Tools/CutRgns.MHK (needs KP3D_RESOURCES) and then back to the plain cut; the shape applies to
 // Cut square and Cut circle, so the button chooses Cut square.
 - (void)nextCutShape:(NSButton *)sender
