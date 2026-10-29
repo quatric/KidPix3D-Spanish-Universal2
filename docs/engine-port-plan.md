@@ -227,3 +227,5 @@ File > Replace Selected Slide puts the page as it is now (with toons) in place o
 The open and save panels are modal, but every File menu action reaches them through `QDNavGetFile` / `QDNavPutFile`, which take a chooser hook. The app click test now installs a chooser and runs Save/Open Slide Show, Export/Import Slide Show Registry and Save/Open Picture (document and PNG): a cancel writes nothing, a pick writes the file, and opening restores the show or picture. Only the NSOpenPanel / NSSavePanel UI itself is untested.
 
 The slide list also takes + and - to change the selected slide's time by half a second (clamped 0.5 to 60), click-tested.
+
+D in the slide list duplicates the selected slide (picture, time and sound) right after it, click-tested.

@@ -1,6 +1,6 @@
 // The Slide Show's list: a strip of slide thumbnails (96 points wide, the page's shape) with the slide's time under each. Click selects,
 // double click calls openHandler (the slide goes back into the canvas), dragging a slide to a gap moves it, Delete removes the selected slide,
-// Left and Right Arrow move the selection, + and - change the selected slide's time by half a second (0.5 to 60). changeHandler is told after any edit (remove, move).
+// Left and Right Arrow move the selection, D duplicates the selected slide, + and - change the selected slide's time by half a second (0.5 to 60). changeHandler is told after any edit (remove, move).
 #import <Cocoa/Cocoa.h>
 #import "KPSlideShow.h"
 

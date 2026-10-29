@@ -512,6 +512,10 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT([self.slideShow secondsAtIndex:1] == 7.5);
             [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"-" charactersIgnoringModifiers:@"-" isARepeat:NO keyCode:27]];
             EXPECT([self.slideShow secondsAtIndex:1] == 7);
+            [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"d" charactersIgnoringModifiers:@"d" isARepeat:NO keyCode:2]];
+            EXPECT(self.slideShow.count == 4 && self.slideListView.selectedIndex == 2 && [self.slideShow secondsAtIndex:2] == 7 && [self.slideShow hasSoundAtIndex:2]);
+            [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
+            EXPECT(self.slideShow.count == 3);
             [self.slideListView setSelectedIndex:2];
             [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
             EXPECT(self.slideShow.count == 2 && self.slideListView.selectedIndex == 1);

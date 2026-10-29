@@ -114,6 +114,16 @@ static const CGFloat kThumbW = 96, kPad = 10, kCaption = 18;
             if (_changeHandler) _changeHandler();
             [self setNeedsDisplay:YES];
         }
+    } else if ((k == 'd' || k == 'D') && _selected >= 0) {                 // a copy of the selected slide (time and sound too) right after it
+        NSUInteger at = (NSUInteger)_selected;
+        NSData *sound = [[[_show soundSamplesAtIndex:at] retain] autorelease];
+        unsigned rate = [_show soundRateAtIndex:at];
+        if ([_show insertPage:[_show pageAtIndex:at] seconds:[_show secondsAtIndex:at] atIndex:at + 1]) {
+            if ([sound length]) [_show setSoundSamples:[sound bytes] count:[sound length] / sizeof(int16_t) rate:rate atIndex:at + 1];
+            _selected = (NSInteger)at + 1;
+            if (_changeHandler) _changeHandler();
+            [self setNeedsDisplay:YES];
+        }
     } else if ((k == '+' || k == '=' || k == '-') && _selected >= 0) {      // half a second more or less for the selected slide
         double seconds = [_show secondsAtIndex:(NSUInteger)_selected] + (k == '-' ? -0.5 : 0.5);
         if ([_show setSeconds:seconds atIndex:(NSUInteger)_selected]) { if (_changeHandler) _changeHandler(); [self setNeedsDisplay:YES]; }
