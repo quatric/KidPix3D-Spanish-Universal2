@@ -113,6 +113,10 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // The brush colour a voice stamp is painted with (the hue turned by the pitch); `rgb` goes in as the brush colour and comes back turned.
 - (void)voiceTurnColor:(uint8_t *)rgb;
 @property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
+// Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
+// written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
+- (BOOL)savePictureToPath:(NSString *)path;
+- (BOOL)openPictureAtPath:(NSString *)path;
 // The text being edited by the Text tool (nil when none): the QDTextEdit record's string.
 @property (nonatomic, readonly) NSString *editingText;
 // The style of the character before the caret in that text (the first when the caret is at the start): Command-B and Command-I toggle

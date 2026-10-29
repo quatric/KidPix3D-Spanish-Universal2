@@ -16,6 +16,7 @@
 #import "KPLibraryPanelView.h"
 #include "../Engine/RLibraryList.h"
 #include "../Engine/RStampSets.h"
+#import "../QuickDraw/QDNav.h"
 #import "KPSoundPlayer.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
@@ -312,6 +313,7 @@ static NSImage *KPFirstLibraryImage(void)
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
+    [self installMenus];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
@@ -1211,6 +1213,50 @@ static NSImage *KPFirstLibraryImage(void)
     }
     MHK3DAFree(toon);
     MHKArchiveClose(archive);
+}
+
+// File > Open Picture and Save Picture: the Navigation shim's dialogs (QDNavGetFile and QDNavPutFile) and the canvas's picture calls.
+- (void)openPicture:(id)sender
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, "Open Picture");
+    static const char *types[] = {"png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp"};
+    for (int i = 0; i < 7; i++) strcpy(options.fileExtensions[i], types[i]);
+    options.fileExtensionCount = 7;
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavGetFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (![self.canvas openPictureAtPath:[NSString stringWithUTF8String:path]]) NSBeep();
+}
+
+- (void)savePicture:(id)sender
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, "Save Picture");
+    strcpy(options.defaultName, "My Picture.png");
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (![self.canvas savePictureToPath:[NSString stringWithUTF8String:path]]) NSBeep();
+}
+
+- (void)installMenus
+{
+    NSMenu *bar = [[[NSMenu alloc] init] autorelease];
+    NSMenuItem *appItem = [[[NSMenuItem alloc] init] autorelease];
+    [bar addItem:appItem];
+    NSMenu *appMenu = [[[NSMenu alloc] initWithTitle:@"Kid Pix 3D"] autorelease];
+    [appMenu addItemWithTitle:@"Quit Kid Pix 3D" action:@selector(terminate:) keyEquivalent:@"q"];
+    [appItem setSubmenu:appMenu];
+    NSMenuItem *fileItem = [[[NSMenuItem alloc] init] autorelease];
+    [bar addItem:fileItem];
+    NSMenu *file = [[[NSMenu alloc] initWithTitle:@"File"] autorelease];
+    [[file addItemWithTitle:@"Open Picture\u2026" action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
+    [[file addItemWithTitle:@"Save Picture\u2026" action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
+    [fileItem setSubmenu:file];
+    [NSApp setMainMenu:bar];
 }
 
 - (void)toolChanged:(NSSegmentedControl *)sender

@@ -986,6 +986,23 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 130)] blueComponent] > 0.9);        // the apex of a quadratic is halfway to the control point
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);
         }
+        // Pictures: a painted stroke saved as PNG reads back with the stroke on white, and opening a file replaces the painting.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            [v strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(120, 60)];
+            NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_pic_test.png"];
+            CHECK([v savePictureToPath:file]);
+            NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithContentsOfFile:file];
+            CHECK(rep != nil && [rep pixelsWide] > 0 && [rep pixelsHigh] > 0);
+            CHECK(![v savePictureToPath:@"/nonexistent/x/y.png"] && ![v savePictureToPath:nil]);
+            [v clear];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] == 0);
+            CHECK([v openPictureAtPath:file] && [[v paintColorAtPoint:NSMakePoint(80, 60)] redComponent] > 0.8);
+            CHECK(![v openPictureAtPath:@"/nonexistent/x.png"] && ![v openPictureAtPath:nil]);
+            [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+            [v clear];
+        }
         // Text editing keys and a click inside the text: the caret moves with the arrows and the click, letters go in at the caret.
         {
             [v clear];

@@ -1,4 +1,5 @@
 #import "KPCanvasView.h"
+#import <ImageIO/ImageIO.h>
 #include "../QuickDraw/QDTextEdit.h"
 #include "../QuickDraw/QDEvent.h"
 #include "../QuickDraw/QDWindow.h"
@@ -412,6 +413,58 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [self endTextEdit];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
+}
+
+- (BOOL)savePictureToPath:(NSString *)path
+{
+    if (!path) return NO;
+    NSString *ext = [[path pathExtension] lowercaseString];
+    NSString *type = @"public.png";
+    if ([ext isEqualToString:@"jpg"] || [ext isEqualToString:@"jpeg"]) type = @"public.jpeg";
+    else if ([ext isEqualToString:@"tif"] || [ext isEqualToString:@"tiff"]) type = @"public.tiff";
+    else if ([ext isEqualToString:@"gif"]) type = @"com.compuserve.gif";
+    else if ([ext isEqualToString:@"bmp"]) type = @"com.microsoft.bmp";
+    size_t w = (size_t)_pixelSize.width, h = (size_t)_pixelSize.height;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef flat = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+    CGColorSpaceRelease(space);
+    if (!flat) return NO;
+    CGContextSetRGBFillColor(flat, 1, 1, 1, 1);
+    CGContextFillRect(flat, CGRectMake(0, 0, w, h));
+    CGImageRef paint = CGBitmapContextCreateImage(_paint);
+    CGContextDrawImage(flat, CGRectMake(0, 0, w, h), paint);
+    CGImageRelease(paint);
+    CGImageRef image = CGBitmapContextCreateImage(flat);
+    CGContextRelease(flat);
+    CGImageDestinationRef dest = CGImageDestinationCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path], (CFStringRef)type, 1, NULL);
+    BOOL ok = NO;
+    if (dest) {
+        CGImageDestinationAddImage(dest, image, NULL);
+        ok = CGImageDestinationFinalize(dest);
+        CFRelease(dest);
+    }
+    CGImageRelease(image);
+    return ok;
+}
+
+- (BOOL)openPictureAtPath:(NSString *)path
+{
+    if (!path) return NO;
+    CGImageSourceRef source = CGImageSourceCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path], NULL);
+    if (!source) return NO;
+    CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
+    CFRelease(source);
+    if (!image) return NO;
+    [self endTextEdit];
+    double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
+    double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
+    CGRect dest = CGRectMake((_pixelSize.width - iw * scale) / 2, (_pixelSize.height - ih * scale) / 2, iw * scale, ih * scale);
+    CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
+    CGContextSetInterpolationQuality(_paint, kCGInterpolationHigh);
+    CGContextDrawImage(_paint, dest, image);
+    CGImageRelease(image);
+    [self setNeedsDisplay:YES];
+    return YES;
 }
 
 // View points map to bitmap pixels by the ratio of the sizes.
