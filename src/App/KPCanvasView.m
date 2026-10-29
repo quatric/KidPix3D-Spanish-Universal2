@@ -187,7 +187,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     uint8_t *_texture;
     int _textureWidth, _textureHeight;
     NSTimer *_touchlessTimer;
-    CGPoint _touchlessPos, _touchlessVel;
+    CGPoint _touchlessPos, _touchlessVel, _touchlessAnchor;
     int _touchlessFrames;
     int _curvePhase;
     CGPoint _curveStart, _curveEnd;
@@ -1264,9 +1264,25 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
         _touchlessTimer = nil;
         return;
     }
-    _touchlessVel.x += (KPRandomRange(-100, 100) / 100.0) * 1.0;
-    _touchlessVel.y += (KPRandomRange(-100, 100) / 100.0) * 1.0 - 0.3;
-    _touchlessVel.x *= 0.99; _touchlessVel.y *= 0.99;
+    // The engine's step (FUN_00127188, with the pull from FUN_00126ab8): the velocity gains the sound's push (here a small random one,
+    // the engine takes it from the microphone's frequency and level) and the pull toward the anchor (the pointer), gravityBias 30
+    // x 0.001 x d^2 along the line to it once farther than gravityRange (1), times 0.1; each axis is clamped to -50 ... 50; damping
+    // takes dampBias (1) / 100 off each axis that is beyond it; the position adds the velocity.
+    _touchlessVel.x += (KPRandomRange(-100, 100) / 100.0) * 0.5;
+    _touchlessVel.y += (KPRandomRange(-100, 100) / 100.0) * 0.5;
+    {
+        double dx = _touchlessAnchor.x - _touchlessPos.x, dy = _touchlessAnchor.y - _touchlessPos.y, d = hypot(dx, dy);
+        if (d > 1.0) {
+            double pull = 30 * 0.001 * d * d * 0.1;
+            _touchlessVel.x += pull * dx / d;
+            _touchlessVel.y += pull * dy / d;
+        }
+        _touchlessVel.x = MAX(-50, MIN(50, _touchlessVel.x));
+        _touchlessVel.y = MAX(-50, MIN(50, _touchlessVel.y));
+        const double damp = 1 * 0.01;
+        if (_touchlessVel.x > damp) _touchlessVel.x -= damp; else if (_touchlessVel.x < -damp) _touchlessVel.x += damp;
+        if (_touchlessVel.y > damp) _touchlessVel.y -= damp; else if (_touchlessVel.y < -damp) _touchlessVel.y += damp;
+    }
     _touchlessPos.x += _touchlessVel.x; _touchlessPos.y += _touchlessVel.y;
     if (_touchlessPos.x < 0) _touchlessPos.x += _pixelSize.width; else if (_touchlessPos.x >= _pixelSize.width) _touchlessPos.x -= _pixelSize.width;
     if (_touchlessPos.y < 0) _touchlessPos.y += _pixelSize.height; else if (_touchlessPos.y >= _pixelSize.height) _touchlessPos.y -= _pixelSize.height;
@@ -2511,11 +2527,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolTouchless) {
         // RTouchless1 to 10 (KPD3.cfg [Touchless1..10]: the brush of the section, oscillation, wrap, gravityBias 30, gravityTime
         // 80, acceleratonBias 10, dampBias 1): a brush that moves without the mouse. The engine's motion code was not read; the
-        // shell lets the pad drift for 3 seconds from the click with random acceleration (accelerationBias 10), a downward pull
-        // (gravityBias 30) and damping (dampBias 1 percent), wrapping at the edges.
+        // shell lets the pad move for 3 seconds from the click: see touchlessStep (random push in place of the microphone, the pull
+        // toward the click point, the velocity limit and the damping), wrapping at the edges.
         if (!CGPointEqualToPoint(a, b) || !_customReady) return;
         _touchlessPos = b;
-        _touchlessVel = CGPointMake(KPRandomRange(-30, 30) / 10.0, KPRandomRange(-10, 30) / 10.0);
+        _touchlessAnchor = b;
+        _touchlessVel = CGPointMake(KPRandomRange(-30, 30) / 10.0, KPRandomRange(-30, 30) / 10.0);
         _touchlessFrames = 0;
         [_touchlessTimer invalidate];
         if ([self engineCanDrawBrush]) {
