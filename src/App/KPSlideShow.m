@@ -313,4 +313,73 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
     return ok ? file : nil;
 }
 
+// Registry form (see the header). The format version is compatibility 1 in the high half, modification 1 in the low half.
+- (BOOL)saveRegistryToPath:(NSString *)path transitionName:(NSString *)transition
+{
+    if (![_pages count]) return NO;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *folderName = [[[path lastPathComponent] stringByDeletingPathExtension] stringByAppendingString:@" Pages"];
+    NSString *folder = [[path stringByDeletingLastPathComponent] stringByAppendingPathComponent:folderName];
+    if (![fm createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:NULL]) return NO;
+    NSXMLElement *root = [NSXMLElement elementWithName:@"document"];
+    [root addChild:[NSXMLElement elementWithName:@"formatVersion" stringValue:[NSString stringWithFormat:@"%d", (1 << 16) | 1]]];
+    [root addChild:[NSXMLElement elementWithName:@"libraryVersion" stringValue:[NSString stringWithFormat:@"%d", (1 << 16) | 1]]];
+    [root addChild:[NSXMLElement elementWithName:@"creator" stringValue:@"Kid Pix 3D"]];
+    NSXMLElement *slides = [NSXMLElement elementWithName:@"slides"];
+    for (NSUInteger i = 0; i < [_pages count]; i++) {
+        NSString *name = [NSString stringWithFormat:@"Slide %lu.png", (unsigned long)i + 1];
+        NSMutableData *png = [NSMutableData data];
+        CGImageDestinationRef dest = CGImageDestinationCreateWithData((CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+        if (!dest) return NO;
+        CGImageDestinationAddImage(dest, [self pageAtIndex:i], NULL);
+        BOOL ok = CGImageDestinationFinalize(dest);
+        CFRelease(dest);
+        if (!ok || ![png writeToFile:[folder stringByAppendingPathComponent:name] atomically:YES]) return NO;
+        NSXMLElement *page = [NSXMLElement elementWithName:@"page"];
+        [page addChild:[NSXMLElement elementWithName:@"documentName" stringValue:[folderName stringByAppendingPathComponent:name]]];
+        [page addChild:[NSXMLElement elementWithName:@"documentIdentifier" stringValue:[NSString stringWithFormat:@"%lu", (unsigned long)i + 1]]];
+        [page addChild:[NSXMLElement elementWithName:@"transitionName" stringValue:transition ?: @""]];
+        [page addChild:[NSXMLElement elementWithName:@"advanceType" stringValue:@"timer"]];
+        [page addChild:[NSXMLElement elementWithName:@"advanceTime" stringValue:[NSString stringWithFormat:@"%g", [self secondsAtIndex:i]]]];
+        [slides addChild:page];
+    }
+    [root addChild:slides];
+    [root addChild:[NSXMLElement elementWithName:@"currentSlideDocumentName" stringValue:[folderName stringByAppendingPathComponent:@"Slide 1.png"]]];
+    NSXMLElement *options = [NSXMLElement elementWithName:@"defaultOptions"];
+    [options addChild:[NSXMLElement elementWithName:@"transitionName" stringValue:transition ?: @""]];
+    [root addChild:options];
+    NSXMLDocument *doc = [[[NSXMLDocument alloc] initWithRootElement:root] autorelease];
+    [doc setCharacterEncoding:@"UTF-8"];
+    return [[doc XMLDataWithOptions:NSXMLNodePrettyPrint] writeToFile:path atomically:YES];
+}
+
++ (KPSlideShow *)slideShowFromRegistryAtPath:(NSString *)path transitionName:(NSString **)transition
+{
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    NSXMLDocument *doc = data ? [[[NSXMLDocument alloc] initWithData:data options:0 error:NULL] autorelease] : nil;
+    NSXMLElement *root = [doc rootElement];
+    if (!root || ![[root name] isEqualToString:@"document"]) return nil;
+    NSArray *slides = [root elementsForName:@"slides"];
+    if (![slides count]) return nil;
+    NSString *dir = [path stringByDeletingLastPathComponent];
+    KPSlideShow *show = [[[KPSlideShow alloc] init] autorelease];
+    for (NSXMLElement *page in [[slides objectAtIndex:0] elementsForName:@"page"]) {
+        NSArray *names = [page elementsForName:@"documentName"], *times = [page elementsForName:@"advanceTime"];
+        if (![names count]) return nil;
+        NSString *file = [dir stringByAppendingPathComponent:[[names objectAtIndex:0] stringValue]];
+        CGImageSourceRef source = CGImageSourceCreateWithURL((CFURLRef)[NSURL fileURLWithPath:file], NULL);
+        CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
+        if (source) CFRelease(source);
+        double seconds = [times count] ? [[[times objectAtIndex:0] stringValue] doubleValue] : 3;
+        BOOL ok = image && [show addPage:image seconds:seconds];
+        CGImageRelease(image);
+        if (!ok) return nil;
+        if (transition && [show count] == 1) {
+            NSArray *t = [page elementsForName:@"transitionName"];
+            *transition = [t count] && [[[t objectAtIndex:0] stringValue] length] ? [[t objectAtIndex:0] stringValue] : nil;
+        }
+    }
+    return [show count] ? show : nil;
+}
+
 @end

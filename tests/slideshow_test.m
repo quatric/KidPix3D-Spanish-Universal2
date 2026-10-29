@@ -37,6 +37,20 @@ int main(void)
         CGImageRef red = Solid(64, 48, 1, 0, 0), green = Solid(64, 48, 0, 1, 0), blue = Solid(32, 48, 0, 0, 1);
         CHECK(show.count == 0 && ![show addPage:NULL seconds:1] && ![show saveToPath:[dir stringByAppendingPathComponent:@"empty.ksd"]] && ![show exportMovieToPath:[dir stringByAppendingPathComponent:@"e.mov"] reduced:NO]);
         CHECK([show addPage:red seconds:1] && [show addPage:green seconds:2] && [show addPage:blue seconds:0.1]);
+        {   // registry form: XML plus a folder of page PNGs, read back with times and the transition name
+            NSString *reg = [dir stringByAppendingPathComponent:@"reg-test.xml"];
+            CHECK([show saveRegistryToPath:reg transitionName:@"Fade"]);
+            NSString *xml = [NSString stringWithContentsOfFile:reg encoding:NSUTF8StringEncoding error:NULL];
+            CHECK([xml containsString:@"<formatVersion>65537</formatVersion>"] && [xml containsString:@"<advanceTime>2</advanceTime>"] && [xml containsString:@"<slides>"]);
+            NSString *tn = nil;
+            KPSlideShow *back = [KPSlideShow slideShowFromRegistryAtPath:reg transitionName:&tn];
+            CHECK(back && back.count == 3 && [back secondsAtIndex:1] == 2 && [back secondsAtIndex:2] == 0.5 && [tn isEqualToString:@"Fade"]);
+            uint8_t px[4];
+            if (back) { Pixel([back pageAtIndex:1], 5, 5, px); CHECK(px[1] > 200 && px[0] < 50); }
+            CHECK(![KPSlideShow slideShowFromRegistryAtPath:[dir stringByAppendingPathComponent:@"nonexistent.xml"] transitionName:NULL]);
+            [[NSFileManager defaultManager] removeItemAtPath:reg error:NULL];
+            [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"reg-test Pages"] error:NULL];
+        }
         CHECK(show.count == 3 && [show secondsAtIndex:2] == 0.5 && [show secondsAtIndex:1] == 2 && fabs(show.totalSeconds - 3.5) < 1e-9);      // clamped to 0.5
         CHECK([show setSeconds:500 atIndex:2] && [show secondsAtIndex:2] == 60 && [show setSeconds:1 atIndex:2] && ![show setSeconds:1 atIndex:3]);
         CHECK([show setSecondsForAllSlides:4] && [show secondsAtIndex:0] == 4 && [show secondsAtIndex:2] == 4 && [show setSecondsForAllSlides:1] && [show secondsAtIndex:1] == 1);

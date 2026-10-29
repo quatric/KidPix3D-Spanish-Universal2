@@ -1416,6 +1416,26 @@ static NSImage *KPFirstLibraryImage(void)
     if (seconds <= 0 || ![self.slideShow setSecondsForAllSlides:seconds]) NSBeep();
 }
 
+- (void)exportSlideRegistry:(id)sender
+{
+    if (![self.slideShow count]) { NSBeep(); return; }
+    NSString *path = [self slideShowPathFor:YES title:"Export Slide Show Registry" name:"My Slide Show.xml" extension:NULL];
+    if (path && ![self.slideShow saveRegistryToPath:path transitionName:KPTransitionName((KPTransition)self.slideTransition)]) NSBeep();
+}
+
+- (void)importSlideRegistry:(id)sender
+{
+    NSString *path = [self slideShowPathFor:NO title:"Import Slide Show Registry" name:"" extension:"xml"];
+    if (!path) return;
+    NSString *transition = nil;
+    KPSlideShow *show = [KPSlideShow slideShowFromRegistryAtPath:path transitionName:&transition];
+    if (!show) { NSBeep(); return; }
+    [self.slideListWindow close];
+    self.slideListView = nil;
+    self.slideShow = show;
+    for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:transition]) self.slideTransition = k;
+}
+
 - (void)chooseSlideTransition:(NSMenuItem *)item
 {
     self.slideTransition = [item tag];
@@ -1528,6 +1548,8 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Add Page to Slide Show" action:@selector(addSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Save Slide Show\u2026" action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Export Slide Show Registry\u2026" action:@selector(exportSlideRegistry:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Import Slide Show Registry\u2026" action:@selector(importSlideRegistry:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Time\u2026" action:@selector(setSlideTime:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Show Slides\u2026" action:@selector(showSlideList:) keyEquivalent:@""] setTarget:self];

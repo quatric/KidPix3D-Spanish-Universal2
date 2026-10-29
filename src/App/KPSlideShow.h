@@ -26,6 +26,13 @@
 @property (nonatomic, readonly) double totalSeconds;
 - (BOOL)saveToPath:(NSString *)path;
 + (KPSlideShow *)slideShowAtPath:(NSString *)path;            // nil when the file is not a slide show
+// The original's registry form of a slide show (decoded from KPSlideShowRegistryParser): an XML <document> with <formatVersion> (low 16 bits the
+// modification version, high 16 the compatibility version), <libraryVersion>, <author>, <creator>, <slides> holding one <page> per slide with
+// <documentName> (the page's picture, a PNG in the "<name> Pages" folder beside the file), <documentIdentifier>, <transitionName>, <advanceType>
+// ("timer") and <advanceTime> seconds, then <currentSlideDocumentName> and <defaultOptions>. Whether the original writes these as child
+// elements, and its sound references, are not decoded: slide sounds are not written. `transition` is the show-wide transition name.
+- (BOOL)saveRegistryToPath:(NSString *)path transitionName:(NSString *)transition;
++ (KPSlideShow *)slideShowFromRegistryAtPath:(NSString *)path transitionName:(NSString **)transition;
 // The movie: every slide at the size of the first (others are drawn to fit, centred on white), even dimensions, halved when `reduced`.
 - (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced;
 // The same with each slide leaving into the next through a transition (a KPTransition number) of `transitionSeconds` (0.1 ... 3, taken from
