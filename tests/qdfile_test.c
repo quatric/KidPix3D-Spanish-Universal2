@@ -8,11 +8,10 @@ static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 int main(void)
 {
-    char tmpl[] = "/tmp/qdfileXXXXXX";
     const char *scratch = getenv("TMPDIR");   // the session's scratch folder when set, else /tmp
     char buf[1024];
-    if (scratch) { snprintf(buf, sizeof buf, "%s/qdfileXXXXXX", scratch); strcpy(tmpl, buf); }
-    char *dir = mkdtemp(scratch ? buf : tmpl);
+    snprintf(buf, sizeof buf, "%s/qdfileXXXXXX", scratch && *scratch ? scratch : "/tmp");
+    char *dir = mkdtemp(buf);
     if (!dir) { printf("qdfile_test: no temp folder\n"); return 1; }
     int32_t d = QDFSRegisterDir(dir);
     CHECK(d >= 3 && QDFSRegisterDir(dir) == d && QDFSRegisterDir("/nonexistent/x") == 0);
