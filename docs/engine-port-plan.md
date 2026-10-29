@@ -190,3 +190,5 @@ File > Slide Time asks (a small dialog) for the seconds every slide stays, 0.5 t
 ## Slide list
 
 `KPSlideListView` shows the Slide Show as a strip of thumbnails with number, seconds and a note mark for slides with sound. Click selects, double click opens the slide back into the canvas (`setPaintingFromImage:`, an undo step; placed objects are dropped), dragging to a gap calls `movePage:before:`, Delete removes, arrows move the selection. File > Show Slides… opens it. Still open: original Slide Show file format, other export types.
+
+The slide list now follows the show: Add Page grows an open list, Open Slide Show closes the list of the old show, Delete is click-tested.

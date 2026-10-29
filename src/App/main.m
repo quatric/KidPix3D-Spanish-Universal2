@@ -487,6 +487,11 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(self.canvas.threeDObjectCount == 0 && [self.canvas canUndo]);
             [self.canvas undo];
             EXPECT(self.canvas.threeDObjectCount == placed + 1);
+            [self addSlide:nil];                                    // an open list takes the new slide in
+            EXPECT(self.slideShow.count == 3 && [self.slideListView contentSize].width > 3 * 106);
+            [self.slideListView setSelectedIndex:2];
+            [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
+            EXPECT(self.slideShow.count == 2 && self.slideListView.selectedIndex == 1);
             [self.slideListWindow close];
             // Play Slide Show opens the player on the show; time passing moves it on, and running past the end closes the window
             [self playSlideShow:nil];
@@ -1355,6 +1360,7 @@ static NSImage *KPFirstLibraryImage(void)
     CGImageRef page = [self.canvas flattenedPictureWithToons:YES anaglyph:self.canvas.threeDGlasses];
     if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
     if (!page || ![self.slideShow addPage:page seconds:3]) NSBeep();
+    else if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
     CGImageRelease(page);
     if (self.canvas.soundObjectCount) {   // the page's sounds, mixed, start with the slide
         NSMutableArray *sounds = [NSMutableArray array];
@@ -1390,7 +1396,7 @@ static NSImage *KPFirstLibraryImage(void)
     NSString *path = [self slideShowPathFor:NO title:"Open Slide Show" name:"" extension:"ksd"];
     if (!path) return;
     KPSlideShow *show = [KPSlideShow slideShowAtPath:path];
-    if (show) self.slideShow = show; else NSBeep();
+    if (show) { [self.slideListWindow close]; self.slideListView = nil; self.slideShow = show; } else NSBeep();     // a list of the old show goes
 }
 
 // File > Play Slide Show: a window that plays the show (Space and the arrows move, P pauses, Escape or the end closes it).
