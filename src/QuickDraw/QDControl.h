@@ -20,6 +20,8 @@ void QDDisposeControl(QDControl *c);
 void QDSetControlValue(QDControl *c, int32_t value);   // clamped to min...max
 int32_t QDGetControlValue(const QDControl *c);
 void QDSetControlRange(QDControl *c, int32_t min, int32_t max);
+void QDSetControlBounds(QDControl *c, const QDRect *bounds);   // SetControlBounds: moves and resizes
+void QDGetControlBounds(const QDControl *c, QDRect *bounds);
 void QDHiliteControl(QDControl *c, int part);          // 255 dims the control
 void QDShowControl(QDControl *c);
 void QDHideControl(QDControl *c);

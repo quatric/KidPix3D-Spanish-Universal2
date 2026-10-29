@@ -79,6 +79,15 @@ static void KPVoiceRun(void)
     KPVoiceEngine = engine;
 }
 
+// The desktop point (vertical first) at the middle of a panel's tab control, panel windows sitting at (40, 40) of the desktop.
+static QDPoint KPTabPoint(RLibraryPanel *panel, int tab)
+{
+    QDRect r;
+    QDGetControlBounds(panel->tabs[tab], &r);
+    QDPoint p = {(int16_t)(40 + (r.top + r.bottom) / 2), (int16_t)(40 + (r.left + r.right) / 2)};
+    return p;
+}
+
 static void KPVoiceWanted(BOOL wanted)
 {
     if (getenv("KP3D_NOMIC")) { if (!wanted) KPVoiceStop(); return; }   // tests and people who want no microphone
@@ -421,13 +430,13 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT([self.panelWindow isVisible] && self.panelView.panel->list->tab == 0);
             QDEventRecord ev;
             QDFlushEvents(QDEveryEvent, 0);
-            QDPoint row0 = {(int16_t)(40 + 24 + 4), (int16_t)(40 + 20)};
+            QDPoint row0 = {(int16_t)(40 + self.panelView.panel->topOffset + 4), (int16_t)(40 + 20)};
             QDPostEvent(QDMouseDown, 0, row0, 0, 100);
             QDPostEvent(QDMouseDown, 0, row0, 0, 110);
             EXPECT([self.panelView drainEvents] == 2);
             EXPECT(![[self.toonWindow title] length] || [self.toonWindow isVisible]);
             EXPECT([self.toonView frameCount] > 1);
-            QDPoint tab1 = {(int16_t)(40 + 5), (int16_t)(40 + 200)};
+            QDPoint tab1 = KPTabPoint(self.panelView.panel, 1);
             QDPostEvent(QDMouseDown, 0, tab1, 0, 300);
             EXPECT([self.panelView drainEvents] == 1 && self.panelView.panel->list->tab == 1);
             QDPoint nowhere = {0, 0};
@@ -443,7 +452,7 @@ static NSImage *KPFirstLibraryImage(void)
             // the tab strip is the original's art (tSCR 18289, 18290, 18315 of Tp.MHK) when the app has it
             NSString *tp = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
             if ([[NSFileManager defaultManager] fileExistsAtPath:tp])
-                EXPECT(self.panelView.hasChrome);
+                EXPECT(self.panelView.hasChrome && self.panelView.hasHandles && self.panelView.panel->handleWidth == 42 && self.panelView.panel->topOffset == 0);
             if (getenv("KP3D_PANEL_PNG"))
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_PANEL_PNG")] atomically:YES];
             printf("toon panel: %d dark pixels, tab %d, played %s\n", dark, self.panelView.panel->list->tab, [[self.toonWindow title] UTF8String]);
@@ -455,11 +464,11 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT([self.panelWindow isVisible] && self.panelKind == 1);
             QDFlushEvents(QDEveryEvent, 0);
             self.canvas.tool = KPToolPencil;
-            QDPoint row0 = {(int16_t)(40 + 24 + 4), (int16_t)(40 + 20)};
+            QDPoint row0 = {(int16_t)(40 + self.panelView.panel->topOffset + 4), (int16_t)(40 + 20)};
             QDPostEvent(QDMouseDown, 0, row0, 0, 100);
             QDPostEvent(QDMouseDown, 0, row0, 0, 110);
             EXPECT([self.panelView drainEvents] == 2 && self.canvas.tool == KPToolStamp);
-            QDPoint tab1 = {(int16_t)(40 + 5), (int16_t)(40 + 200)};
+            QDPoint tab1 = KPTabPoint(self.panelView.panel, 1);
             QDPostEvent(QDMouseDown, 0, tab1, 0, 300);
             EXPECT([self.panelView drainEvents] == 1 && self.panelView.panel->list->tab == 1);
             EXPECT(RLibraryPanelRowCount(self.panelView.panel) > 100);
@@ -497,10 +506,10 @@ static NSImage *KPFirstLibraryImage(void)
             RLibraryPanelRefresh(panel);
             EXPECT(total == (int)[[self stampEntries] count]);
             QDFlushEvents(QDEveryEvent, 0);
-            QDPoint tab2 = {(int16_t)(40 + 5), (int16_t)(40 + 2 * 260 / panel->tabCount + 3)};   // vertical first
+            QDPoint tab2 = KPTabPoint(panel, 2);
             QDPostEvent(QDMouseDown, 0, tab2, 0, 50);
             EXPECT([self.panelView drainEvents] == 1 && self.panelList->tab == 2 && RLibraryPanelRowCount(panel) > 0);
-            QDPoint tab0 = {(int16_t)(40 + 5), (int16_t)(40 + 3)};
+            QDPoint tab0 = KPTabPoint(panel, 0);
             QDPostEvent(QDMouseDown, 0, tab0, 0, 60);
             EXPECT([self.panelView drainEvents] == 1 && self.panelList->tab == 0);
             QDFlushEvents(QDEveryEvent, 0);

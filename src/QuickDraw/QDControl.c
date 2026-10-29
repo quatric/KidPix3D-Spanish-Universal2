@@ -56,6 +56,9 @@ void QDShowControl(QDControl *c) { c->visible = true; }
 void QDHideControl(QDControl *c) { c->visible = false; }
 void *QDGetControlRefCon(const QDControl *c) { return c->refCon; }
 
+void QDSetControlBounds(QDControl *c, const QDRect *bounds) { c->bounds = *bounds; }
+void QDGetControlBounds(const QDControl *c, QDRect *bounds) { *bounds = c->bounds; }
+
 int QDTestControl(const QDControl *c, QDPoint p)
 {
     if (!c->visible || c->hilite == 255 || !QDPtInRect(p, &c->bounds)) return QDNoPart;

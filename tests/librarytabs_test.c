@@ -48,6 +48,43 @@ int main(void)
     CHECK(dark > 100);
     QDDisposePixMap(&pix);
     RLibraryPanelDispose(p);
+    // the original's layout: two handles stacked on the right edge (42 wide, 45 high, the second 28 below the first), rows from the top
+    {
+        RLibraryList two; RLibraryListInit(&two);
+        for (int i = 0; i < 12; i++) { snprintf(name, sizeof name, "A%02d", i); RLibraryListAddCategory(&two, name, 0); }
+        for (int i = 0; i < 3; i++) { snprintf(name, sizeof name, "B%02d", i); RLibraryListAddCategory(&two, name, 1); }
+        RLibraryListSort(&two);
+        QDRect big; QDSetRect(&big, 0, 0, 200, 96);
+        int c2[2] = {0, 1};
+        RLibraryPanel *h = RLibraryPanelNewTabs(&two, &big, "Handles", c2, 2, onChoose, NULL);
+        CHECK(h->visibleRows == 4 && h->topOffset == 24);
+        RLibraryPanelUseHandles(h, 42, 45, 28);
+        CHECK(h->topOffset == 0 && h->visibleRows == 6 && h->handleWidth == 42 && h->skipTabs);
+        QDEventRecord ev = press(10, 5, 10);                       // the first row is at the very top now
+        CHECK(RLibraryPanelHandleEvent(h, &ev) && two.selection[0] == 3 && two.tab == 0);
+        ev = press(10, 16 * 2 + 3, 20); RLibraryPanelHandleEvent(h, &ev);
+        CHECK(two.selection[0] == 5);                              // category 1 sorts first: tab 0 starts at item 3
+        ev = press(190, 60, 30);                                   // the second handle, below the overlap
+        CHECK(RLibraryPanelHandleEvent(h, &ev) && two.tab == 1 && RLibraryPanelRowCount(h) == 3);
+        ev = press(190, 5, 40);                                    // the first handle, above the overlap
+        CHECK(RLibraryPanelHandleEvent(h, &ev) && two.tab == 0);
+        ev = press(100, 5, 50);                                    // left of the scroll bar is a row, not the handle column
+        RLibraryPanelHandleEvent(h, &ev);
+        CHECK(two.selection[0] == 3);
+        // the scroll bar sits left of the handles: its down arrow scrolls
+        ev = press(200 - 42 - 8, 90, 60);
+        CHECK(RLibraryPanelHandleEvent(h, &ev) && RLibraryPanelFirstRow(h) == 1);
+        QDRect b2; QDSetRect(&b2, 0, 0, 200, 96);
+        QDPixMap px; QDNewPixMap(&px, &b2);
+        QDGrafPort pt; QDOpenPort(&pt, &px);
+        RLibraryPanelDraw(h, &pt);                                 // draws with no tab strip
+        QDDisposePixMap(&px);
+        RLibraryPanelDispose(h);
+        RLibraryPanel *three = RLibraryPanelNewTabs(&two, &big, "Three", (int[]){0, 1, 2}, 3, onChoose, NULL);
+        RLibraryPanelUseHandles(three, 42, 45, 28);                // only for two tabs
+        CHECK(three->topOffset == 24 && three->handleWidth == 0);
+        RLibraryPanelDispose(three);
+    }
     // at most RLIB_MAX_TABS and at least two tabs
     int many[40]; for (int i = 0; i < 40; i++) many[i] = i;
     p = RLibraryPanelNewTabs(&list, &content, "Many", many, 40, onChoose, NULL); CHECK(p->tabCount == RLIB_MAX_TABS); RLibraryPanelDispose(p);

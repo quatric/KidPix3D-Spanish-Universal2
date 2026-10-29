@@ -27,7 +27,10 @@ typedef struct RLibraryPanel {
     void (*onChoose)(void *user, int itemIndex);   // an item was chosen (double press or Return)
     void *user;
     char tabTitles[RLIB_MAX_TABS][32];
+    int topOffset;                 // where the rows start below the top of the window: RLibraryPanelTabHeight, 0 with handles
+    int handleWidth;               // the width of the column the stacked tab handles take at the right edge (0 without them)
     int skipTabs;                  // set by a host that draws the tab strip itself (with the original's art): RLibraryPanelDraw leaves it out
+    int contentWidth, contentHeight;   // the window content size
     int lastRow;                   // the row of the last press and its time, for the double press
     uint32_t lastWhen;
 } RLibraryPanel;
@@ -38,6 +41,10 @@ RLibraryPanel *RLibraryPanelNew(RLibraryList *list, const QDRect *content, const
 // The same with `tabCount` tabs (2 to RLIB_MAX_TABS) side by side, tab t showing the items of category categoryOfTab[t].
 RLibraryPanel *RLibraryPanelNewTabs(RLibraryList *list, const QDRect *content, const char *title, const int *categoryOfTab, int tabCount,
                                     void (*onChoose)(void *user, int itemIndex), void *user);
+// The original's tab layout (the tSCR rectangles of MBTN 18901): the two tabs are handles stacked on the right edge, each `width` wide
+// and `height` high, the second `step` pixels below the first (and over it where they overlap); the rows then start at the top of the
+// window and the scroll bar sits left of the handles. Only for panels with two tabs; the host draws the handles (skipTabs is set).
+void RLibraryPanelUseHandles(RLibraryPanel *panel, int width, int height, int step);
 void RLibraryPanelSetTabTitle(RLibraryPanel *panel, int tab, const char *title);
 void RLibraryPanelDispose(RLibraryPanel *panel);
 // Re-reads the list (after it was rebuilt): the scroll bar's range, the tab's selection scrolled into view.
