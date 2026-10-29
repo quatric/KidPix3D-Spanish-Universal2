@@ -11,7 +11,7 @@ note() { printf '%s\n' "$*"; }
 for f in tests/*_test.c; do
     t=$(basename "$f" _test.c)
     case $t in mhk_*) continue ;; esac
-    if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c \
+    if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c \
         -lz -framework CoreText -framework CoreGraphics -framework CoreFoundation -framework ImageIO 2>build/${t}_all.log; then
         note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
     fi
@@ -22,7 +22,7 @@ done
 
 # the Objective-C shim tests (QuickTime movies over AVFoundation) as arm64 and x86_64
 for t in qdmovie qdnav; do
-    if ! clang -arch arm64 -arch x86_64 -fno-objc-arc -O1 -Wall -o "build/${t}_all" "tests/${t}_test.m" src/QuickDraw/QDMovie.m src/QuickDraw/QDNav.m src/QuickDraw/*.c src/MHK/MHK.c \
+    if ! clang -arch arm64 -arch x86_64 -fno-objc-arc -O1 -Wall -o "build/${t}_all" "tests/${t}_test.m" src/QuickDraw/QDMovie.m src/QuickDraw/QDNav.m src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c \
         -lz -framework Foundation -framework Cocoa -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework CoreText -framework CoreFoundation -framework ImageIO 2>build/${t}_all.log; then
         note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
     fi
