@@ -1286,6 +1286,19 @@ static NSImage *KPFirstLibraryImage(void)
     return YES;
 }
 
+// File > Export With Toons / Export As Anaglyph (tag 1): the painting with the placed 3D toons laid in, as a PNG, JPEG, TIFF, GIF or BMP.
+- (void)exportPicture:(NSMenuItem *)item
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, [item tag] == 1 ? "Export As Anaglyph" : "Export With Toons");
+    strcpy(options.defaultName, "My Picture.png");
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (![self.canvas exportPictureToPath:[NSString stringWithUTF8String:path] anaglyph:[item tag] == 1]) NSBeep();
+}
+
 // File > Add Sound: an audio file attached to the page as a sound object, played once to confirm it.
 - (void)addSound:(id)sender
 {
@@ -1315,6 +1328,10 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenu *file = [[[NSMenu alloc] initWithTitle:@"File"] autorelease];
     [[file addItemWithTitle:@"Open Picture\u2026" action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
     [[file addItemWithTitle:@"Save Picture\u2026" action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
+    [[file addItemWithTitle:@"Export With Toons\u2026" action:@selector(exportPicture:) keyEquivalent:@""] setTarget:self];
+    NSMenuItem *anaglyphItem = [file addItemWithTitle:@"Export As Anaglyph\u2026" action:@selector(exportPicture:) keyEquivalent:@""];
+    [anaglyphItem setTarget:self];
+    [anaglyphItem setTag:1];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"3D Glasses" action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];

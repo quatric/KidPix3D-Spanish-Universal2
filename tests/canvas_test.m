@@ -1180,6 +1180,20 @@ int main(void)
                     NSColor *glassColor = [r2 colorAtX:(NSInteger)(all2.size.width / 2) y:(NSInteger)(all2.size.height / 2)];
                     CHECK([glassColor redComponent] > 0.9 && [glassColor blueComponent] > 0.9 && [glassColor greenComponent] < 0.2);
                     v.threeDGlasses = NO;
+                    {   // exported: a plain save leaves the toon out; an export with toons lays the first picture in (red); as an anaglyph it is magenta
+                        NSString *plainFile = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_exp_plain.png"];
+                        NSString *toonFile = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_exp_toon.png"];
+                        NSString *glassFile = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_exp_glass.png"];
+                        CHECK([v savePictureToPath:plainFile] && [v exportPictureToPath:toonFile anaglyph:NO] && [v exportPictureToPath:glassFile anaglyph:YES]);
+                        NSBitmapImageRep *pr = [NSBitmapImageRep imageRepWithContentsOfFile:plainFile], *tr = [NSBitmapImageRep imageRepWithContentsOfFile:toonFile], *gr = [NSBitmapImageRep imageRepWithContentsOfFile:glassFile];
+                        NSInteger cx = [pr pixelsWide] / 2, cy = [pr pixelsHigh] / 2;
+                        NSColor *pc = [pr colorAtX:cx y:cy], *tc = [tr colorAtX:cx y:cy], *gc2 = [gr colorAtX:cx y:cy];
+                        CHECK([pc redComponent] > 0.95 && [pc greenComponent] > 0.95 && [pc blueComponent] > 0.95);               // white page, no toon
+                        CHECK([tc redComponent] > 0.9 && [tc blueComponent] < 0.2 && [tc greenComponent] < 0.2);                    // the first picture: red
+                        CHECK([gc2 redComponent] > 0.9 && [gc2 blueComponent] > 0.9 && [gc2 greenComponent] < 0.2);                 // anaglyph: red and blue
+                        CHECK(![v exportPictureToPath:@"/nonexistent/x/y.png" anaglyph:NO] && ![v exportPictureToPath:nil anaglyph:YES]);
+                        for (NSString *f in @[plainFile, toonFile, glassFile]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
+                    }
                     [v clear];
                     [v addThreeDObject:toon atPoint:NSMakePoint(300, 200)];
                 }

@@ -159,6 +159,9 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;
+// The same with the placed 3D toons laid in at their current frame: `anaglyph` mixes each toon's two pictures (red from the first, green
+// and blue from the second) whatever threeDGlasses says, as the original's export option ExportUseAnaglyphKey does (its mix is assumed).
+- (BOOL)exportPictureToPath:(NSString *)path anaglyph:(BOOL)anaglyph;
 - (BOOL)openPictureAtPath:(NSString *)path;
 // Documents in the original's container: a resource archive (src/MHK/MHKWriter) with the painting as tBMP 1 (a PNG packed bitmap, with
 // its alpha, so the painting comes back as it was) and a 96 pixel wide thumbnail as tTHM 1. Opening replaces the painting; NO when the

@@ -749,7 +749,10 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [self setNeedsDisplay:YES];
 }
 
-- (BOOL)savePictureToPath:(NSString *)path
+- (BOOL)savePictureToPath:(NSString *)path { return [self writePicture:path withToons:NO anaglyph:NO]; }
+- (BOOL)exportPictureToPath:(NSString *)path anaglyph:(BOOL)anaglyph { return [self writePicture:path withToons:YES anaglyph:anaglyph]; }
+
+- (BOOL)writePicture:(NSString *)path withToons:(BOOL)withToons anaglyph:(BOOL)anaglyph
 {
     if (!path) return NO;
     NSString *ext = [[path pathExtension] lowercaseString];
@@ -768,6 +771,18 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage(flat, CGRectMake(0, 0, w, h), paint);
     CGImageRelease(paint);
+    for (NSDictionary *object in withToons ? _threeDObjects : nil) {   // the placed toons at bitmap scale: the point is the centre, origin top left
+        NSData *data = object[@"data"];
+        MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
+        CGImageRef toonImage = toon ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), anaglyph) : NULL;
+        if (toonImage) {
+            NSPoint at = [object[@"point"] pointValue];
+            double tw = (double)CGImageGetWidth(toonImage), th = (double)CGImageGetHeight(toonImage);
+            CGContextDrawImage(flat, CGRectMake(at.x - tw / 2, (double)h - at.y - th / 2, tw, th), toonImage);
+            CGImageRelease(toonImage);
+        }
+        MHK3DAFree(toon);
+    }
     CGImageRef image = CGBitmapContextCreateImage(flat);
     CGContextRelease(flat);
     CGImageDestinationRef dest = CGImageDestinationCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path], (CFStringRef)type, 1, NULL);
