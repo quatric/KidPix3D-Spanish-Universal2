@@ -2552,7 +2552,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // angle that grows 6 degrees per stamp, drawn at the pointer with alpha 0.3 (0.65 with Control held,
         // 0.085 with Shift). s is a setting at this + 0x3a (unknown; the shell uses the brush size).
         NSEventModifierFlags flags = KPModifierFlags();
-        float scale = _brushSize * ((flags & NSEventModifierFlagOption) ? 2 : 1);
+        float scale = KPSizeScaled(10, _brushSize) * ((flags & NSEventModifierFlagOption) ? 2 : 1);     // s = the size table value 5, 10, 20 (this + 0x3a)
         float alpha = (flags & NSEventModifierFlagControl) ? 0.65f : (flags & NSEventModifierFlagShift) ? 0.085f : 0.3f;
         float cs = cosf(_triSpinAngle * (float)M_PI / 180), sn = sinf(_triSpinAngle * (float)M_PI / 180);
         uint8_t *data = CGBitmapContextGetData(_paint);
@@ -3175,10 +3175,10 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolScratchyPen) {
         // RScratchyPen (FUN_00137a8a): every pointer position is shaken by a random -j...j on both axes, a line is
         // drawn to it from the previous shaken position in the brush colour (a random colour with Shift held),
-        // width = pen size. j is the size field at this + 0x3a, the same value the pen width is made from (width =
-        // size x display scale), so the shell shakes by the pen width it draws with. A click only sets the start
-        // position (which is not shaken) and draws its first line from there.
-        const int jitter = (int)MAX(_brushSize / 4, 1);
+        // width from the field at this + 0x30. j is the size field at this + 0x3a, which the size slot (13, FUN_0013b1e0) fills
+        // with table[size index], the table 5, 10, 20 of FUN_0013b1c6 (the decompiler lost that lookup; the disassembly has
+        // movswl 0x3c(%ecx,%eax,2)). A click only sets the start position (which is not shaken) and draws its first line from there.
+        const int jitter = KPSizeScaled(10, _brushSize);
         CGPoint to = CGPointMake(b.x + KPRandomRange(-jitter, jitter), b.y + KPRandomRange(-jitter, jitter));
         if (CGPointEqualToPoint(a, b)) _scratchLast = a;
         CGFloat rgbv[3];
