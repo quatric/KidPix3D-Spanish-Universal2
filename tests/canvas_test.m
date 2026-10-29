@@ -1018,7 +1018,7 @@ int main(void)
             {   // the tRem table: two entries, the page and the thumbnail, with their sizes, padded to 120 bytes like the templates'
                 const uint8_t *rem = arc ? MHKArchiveResourceData(arc, MHK_TYPE('t', 'R', 'e', 'm'), 1, &n) : NULL;
                 CHECK(rem && n == 120 && rem[1] == 2 && rem[2] == 0xff && rem[3] == 0xfd && memcmp(rem + 8, "kRemtBMP", 8) == 0 && memcmp(rem + 30, "kRemtTHM", 8) == 0);
-                CHECK(rem && ((rem[22] << 8) | rem[23]) == 600 && ((rem[38] << 8) | rem[39]) == 96);
+                CHECK(rem && ((rem[22] << 8) | rem[23]) == 600 && ((rem[44] << 8) | rem[45]) == 96);
             }
             if (arc) MHKArchiveClose(arc);
             [v clear];
