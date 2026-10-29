@@ -142,7 +142,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
     NSMutableArray<NSDictionary *> *_textObjects;      // settled texts: @"bytes", @"style", @"box"
-    NSMutableArray<NSData *> *_undoStack, *_redoStack;   // whole-painting snapshots, oldest first
+    NSMutableArray<NSDictionary *> *_undoStack, *_redoStack;   // whole-painting snapshots (@"paint" bytes, @"objects" the text list), oldest first
     uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
     QDTERec *_te;                 // the text being edited (QDTextEdit, the shim of the original's TextEdit), drawn offscreen into _tePix
     QDPixMap _tePix;
@@ -425,14 +425,18 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     self.abcText = target;
 }
 
-- (NSData *)paintSnapshot
+- (NSDictionary *)paintSnapshot
 {
-    return [NSData dataWithBytes:CGBitmapContextGetData(_paint) length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
+    NSData *paint = [NSData dataWithBytes:CGBitmapContextGetData(_paint) length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
+    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[]};
 }
 
-- (void)restorePaint:(NSData *)snapshot
+- (void)restorePaint:(NSDictionary *)snapshot
 {
-    memcpy(CGBitmapContextGetData(_paint), [snapshot bytes], MIN([snapshot length], CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height));
+    NSData *paint = snapshot[@"paint"];
+    memcpy(CGBitmapContextGetData(_paint), [paint bytes], MIN([paint length], CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height));
+    [_textObjects release];
+    _textObjects = [snapshot[@"objects"] count] ? [snapshot[@"objects"] mutableCopy] : nil;
     [self setNeedsDisplay:YES];
 }
 

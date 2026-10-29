@@ -1044,6 +1044,19 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // undo covers the text objects: clearing a page with a text and undoing brings the object back (and redo takes it away again)
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"u"; v.tool = KPToolText;
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:0]];
+            CHECK(v.textObjectCount == 1);
+            [v clear];
+            CHECK(v.textObjectCount == 0);
+            CHECK([v undo] && v.textObjectCount == 1 && [[v textObjectTextAtIndex:0] isEqualToString:@"u"]);
+            CHECK([v redo] && v.textObjectCount == 0);
+            [v clear];
+        }
         // Undo and redo: each step puts the painting back as it was; a new step drops the redo states; clear is an undoable step.
         {
             [v clear];
