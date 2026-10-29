@@ -575,6 +575,23 @@ static NSImage *KPFirstLibraryImage(void)
                 strcpy(gChosenPath, [png fileSystemRepresentation]);
                 [self openPicture:nil];
                 QDNavSetChooser(NULL);
+                // the real panels: a timer in the common run loop modes (which include the modal one) looks at the panel that is up and cancels it
+                for (int put = 0; put < 2; put++) {
+                    __block NSString *seenTitle = nil;
+                    __block BOOL seenPanel = NO;
+                    NSTimer *timer = [NSTimer timerWithTimeInterval:0.3 repeats:NO block:^(NSTimer *t) {
+                        NSWindow *modal = [NSApp modalWindow];
+                        seenPanel = [modal isKindOfClass:[NSSavePanel class]];
+                        seenTitle = [[modal title] copy];
+                        [(NSSavePanel *)modal cancel:nil];
+                    }];
+                    [[NSRunLoop currentRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+                    NSUInteger textCount = self.canvas.textObjectCount;
+                    if (put) [self savePicture:nil]; else [self openPicture:nil];
+                    EXPECT(seenPanel && [seenTitle isEqualToString:put ? @"Save Picture" : @"Open Picture"]);       // the panel came up with the action's title, and Cancel changed nothing
+                    EXPECT(self.canvas.textObjectCount == textCount);
+                    [seenTitle release];
+                }
                 [[NSFileManager defaultManager] removeItemAtPath:tmp error:NULL];
             }
             NSBitmapImageRep *rep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];

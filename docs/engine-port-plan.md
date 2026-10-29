@@ -237,3 +237,6 @@ Sound objects can be taken off a page: `removeSoundObjectAtIndex:` (an undo step
 
 ### Leak check
 `leaks --atExit` on the click test app (the whole run: tools, toons, slide show, exports, documents) reports 565 leaks of 36 KB, all of them AppKit and system objects (`ListenerBinding`, `ParameterListenerBinding`, the linkd XPC connection); none comes from the shell's own code (KP*, QD*, MHK*), which is manual retain/release.
+
+### The real open and save panels
+The click test now also runs Open Picture and Save Picture with no chooser hook, so the real `NSOpenPanel` / `NSSavePanel` come up modally: a timer in the common run loop modes (which include the modal one) checks that the panel is up with the action's title and presses Cancel, and the test checks the canvas is unchanged. Choosing a file in the panel's own browser is not driven (that is the system's UI); the chosen-path handling is covered through the chooser hook.
