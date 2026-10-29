@@ -145,6 +145,51 @@ int main(void)
             QDDisposeGWorld(w); QDDisposeGWorld(w2);
             QDMovieDispose(m);
         }
+        // making a movie: five 64 x 48 frames of different colours, a tenth of a second each, read back through the player half
+        {
+            NSString *made = [dir stringByAppendingPathComponent:@"made.mov"];
+            QDRect fb; QDSetRect(&fb, 0, 0, 64, 48);
+            QDGWorld *fw = QDNewGWorld(&fb);
+            CHECK(QDMovieWriterNew("/nonexistent/folder/x.mov", 64, 48) == NULL && QDMovieWriterNew([made fileSystemRepresentation], 1, 48) == NULL && QDMovieWriterNew(NULL, 64, 48) == NULL);
+            QDMovieWriter *mw = QDMovieWriterNew([made fileSystemRepresentation], 64, 48);
+            CHECK(mw != NULL);
+            if (mw) {
+                static const uint32_t colours[5] = {0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffff00, 0xffffffff};
+                CHECK(QDMovieWriterAddFrame(mw, fw, 0) == QDMovieParamErr && QDMovieWriterAddFrame(mw, NULL, 60) == QDMovieParamErr);
+                for (int i = 0; i < 5; i++) {
+                    QDFillPixRect(QDGetGWorldPixMap(fw), &fb, colours[i]);
+                    CHECK(QDMovieWriterAddFrame(mw, fw, 60) == QDMovieNoErr);
+                }
+                CHECK(QDMovieWriterDuration(mw) == 300);
+                QDRect small; QDSetRect(&small, 0, 0, 10, 10);
+                QDGWorld *tiny = QDNewGWorld(&small);
+                CHECK(QDMovieWriterAddFrame(mw, tiny, 60) == QDMovieParamErr);       // too small for the movie
+                QDDisposeGWorld(tiny);
+                CHECK(QDMovieWriterFinish(mw) == QDMovieNoErr);
+                QDMovie *rm = QDMovieOpenFile([made fileSystemRepresentation]);
+                CHECK(rm != NULL);
+                if (rm) {
+                    CHECK(labs(QDMovieGetDuration(rm) - 300) <= 30 && QDMovieTrackTotal(rm) == 1);
+                    QDGWorld *rw = QDNewGWorld(&fb);
+                    QDMovieSetGWorld(rm, rw);
+                    for (int i = 0; i < 5; i++) {
+                        QDMovieSetTime(rm, i * 60 + 30);                            // the middle of each frame
+                        QDMovieTask(rm);
+                        uint32_t px = at(rw, 32, 24);
+                        uint32_t want = colours[i] & 0xffffff;
+                        int dr = abs((int)((px >> 16) & 0xff) - (int)((want >> 16) & 0xff)), dg = abs((int)((px >> 8) & 0xff) - (int)((want >> 8) & 0xff)), db = abs((int)(px & 0xff) - (int)(want & 0xff));
+                        CHECK(dr < 0x50 && dg < 0x50 && db < 0x50);   // pure primaries drift in H.264 with 4:2:0 chroma (green came back as 44fb00)
+                    }
+                    QDDisposeGWorld(rw);
+                    QDMovieDispose(rm);
+                }
+            }
+            CHECK(QDMovieWriterFinish(NULL) == QDMovieParamErr);
+            // a writer with no frames makes no movie
+            QDMovieWriter *empty = QDMovieWriterNew([[dir stringByAppendingPathComponent:@"empty.mov"] fileSystemRepresentation], 64, 48);
+            CHECK(empty && QDMovieWriterFinish(empty) == QDMovieNoMovie);
+            QDDisposeGWorld(fw);
+        }
         // an audio-only movie: a one second 440 Hz tone, AAC in an m4a. It has no video to draw, and its sound follows the movie.
         NSString *tone = [dir stringByAppendingPathComponent:@"tone.m4a"];
         {

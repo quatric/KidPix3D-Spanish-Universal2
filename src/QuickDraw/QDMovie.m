@@ -396,3 +396,89 @@ int QDMovieTask(QDMovie *m)
         return c ? QDMovieNoErr : QDMovieIOErr;
     }
 }
+
+
+struct QDMovieWriter {
+    AVAssetWriter *writer;
+    AVAssetWriterInput *input;
+    AVAssetWriterInputPixelBufferAdaptor *adaptor;
+    int width, height;
+    int32_t ticks;       // the start time of the next frame
+    int32_t lastTicks;   // the last frame's duration, which ends the movie
+    int frames;
+    int failed;
+};
+
+QDMovieWriter *QDMovieWriterNew(const char *path, int width, int height)
+{
+    if (!path || width < 2 || height < 2 || width > 8192 || height > 8192) return NULL;
+    @autoreleasepool {
+        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+        NSError *error = nil;
+        AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeQuickTimeMovie error:&error];
+        if (!writer) return NULL;
+        NSDictionary *settings = @{AVVideoCodecKey: AVVideoCodecTypeH264, AVVideoWidthKey: @(width), AVVideoHeightKey: @(height)};
+        AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:settings];
+        input.expectsMediaDataInRealTime = NO;
+        NSDictionary *attrs = @{(id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA), (id)kCVPixelBufferWidthKey: @(width), (id)kCVPixelBufferHeightKey: @(height)};
+        AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:attrs];
+        if (![writer canAddInput:input]) return NULL;
+        [writer addInput:input];
+        if (![writer startWriting]) return NULL;
+        [writer startSessionAtSourceTime:kCMTimeZero];
+        QDMovieWriter *w = calloc(1, sizeof *w);
+        w->writer = [writer retain]; w->input = [input retain]; w->adaptor = [adaptor retain];
+        w->width = width; w->height = height;
+        return w;
+    }
+}
+
+int QDMovieWriterAddFrame(QDMovieWriter *w, QDGWorld *world, int32_t ticks)
+{
+    if (!w || !world || ticks <= 0 || w->failed) return QDMovieParamErr;
+    QDPixMap *pm = QDGetGWorldPixMap(world);
+    if (pm->bounds.right - pm->bounds.left < w->width || pm->bounds.bottom - pm->bounds.top < w->height) return QDMovieParamErr;
+    @autoreleasepool {
+        while (!w->input.readyForMoreMediaData) [NSThread sleepForTimeInterval:0.002];
+        CVPixelBufferRef buffer = NULL;
+        if (CVPixelBufferPoolCreatePixelBuffer(NULL, w->adaptor.pixelBufferPool, &buffer) != kCVReturnSuccess || !buffer) { w->failed = 1; return QDMovieIOErr; }
+        CVPixelBufferLockBaseAddress(buffer, 0);
+        uint8_t *base = CVPixelBufferGetBaseAddress(buffer);
+        size_t stride = CVPixelBufferGetBytesPerRow(buffer);
+        for (int y = 0; y < w->height; y++) memcpy(base + y * stride, pm->pixels + (size_t)y * pm->rowWords, (size_t)w->width * 4);   // 0xAARRGGBB little endian is BGRA
+        CVPixelBufferUnlockBaseAddress(buffer, 0);
+        BOOL ok = [w->adaptor appendPixelBuffer:buffer withPresentationTime:CMTimeMake(w->ticks, QDMovieTimeScale)];
+        CVPixelBufferRelease(buffer);
+        if (!ok) { w->failed = 1; return QDMovieIOErr; }
+    }
+    w->ticks += ticks;
+    w->lastTicks = ticks;
+    w->frames++;
+    return QDMovieNoErr;
+}
+
+int32_t QDMovieWriterDuration(const QDMovieWriter *w) { return w ? w->ticks : 0; }
+
+int QDMovieWriterFinish(QDMovieWriter *w)
+{
+    if (!w) return QDMovieParamErr;
+    int result = QDMovieNoErr;
+    @autoreleasepool {
+        if (w->frames == 0 || w->failed) {
+            [w->writer cancelWriting];
+            result = w->frames == 0 ? QDMovieNoMovie : QDMovieIOErr;
+        } else {
+            [w->input markAsFinished];
+            [w->writer endSessionAtSourceTime:CMTimeMake(w->ticks, QDMovieTimeScale)];   // the last frame lasts its own duration
+            dispatch_semaphore_t done = dispatch_semaphore_create(0);
+            [w->writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
+            dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+            dispatch_release(done);
+            result = w->writer.status == AVAssetWriterStatusCompleted ? QDMovieNoErr : QDMovieIOErr;
+        }
+    }
+    [w->adaptor release]; [w->input release]; [w->writer release];
+    free(w);
+    return result;
+}

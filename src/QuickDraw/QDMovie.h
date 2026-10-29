@@ -86,6 +86,19 @@ void QDMovieSetClock(double (*clock)(void));
 // MoviesTask: draws the video frame at the current time, scaled into the box, over the GWorld. movieNoMovie... paramErr without a GWorld.
 int QDMovieTask(QDMovie *movie);
 
+// Making movies: what the export path does with NewMovie, NewMovieTrack, NewTrackMedia, BeginMediaEdits, AddMediaSample, EndMediaEdits,
+// InsertMediaIntoTrack and FlattenMovie, as one writer: frames from GWorlds with a duration in ticks of the movie time scale, written as an
+// H.264 QuickTime movie. Frames are encoded as they are added, so the writer is for in-order appends; finish it to get a playable file.
+typedef struct QDMovieWriter QDMovieWriter;
+// A movie file of width x height pixels at `path` (replaced if it exists). NULL on failure.
+QDMovieWriter *QDMovieWriterNew(const char *path, int width, int height);
+// Appends the GWorld's pixels (they must cover width x height; the top-left part is used) shown for `ticks` ticks (1/600 s).
+int QDMovieWriterAddFrame(QDMovieWriter *writer, QDGWorld *world, int32_t ticks);
+int32_t QDMovieWriterDuration(const QDMovieWriter *writer);   // the ticks added so far
+// Finishes the file and frees the writer (also when it fails); returns noErr, or ioErr when the file could not be completed. A writer
+// with no frames gives movieNoMovie.
+int QDMovieWriterFinish(QDMovieWriter *writer);
+
 #ifdef __cplusplus
 }
 #endif
