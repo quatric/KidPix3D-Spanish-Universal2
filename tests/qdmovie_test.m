@@ -264,6 +264,35 @@ int main(void)
             }
             QDDisposeGWorld(fw);
         }
+        // editing: the five-frame movie (half a second) cut, trimmed and spliced; each result is a new file, read back for its length
+        {
+            NSString *src = [dir stringByAppendingPathComponent:@"sound.mov"], *out = [dir stringByAppendingPathComponent:@"edit.mov"];
+            QDMovie *em = QDMovieOpenFile([src fileSystemRepresentation]);
+            CHECK(em != NULL);
+            if (em) {
+                int32_t whole = QDMovieGetDuration(em);
+                CHECK(QDMovieCopySegmentToFile(em, 0, 120, [out fileSystemRepresentation]) == QDMovieNoErr);
+                QDMovie *r = QDMovieOpenFile([out fileSystemRepresentation]);
+                CHECK(r && abs(QDMovieGetDuration(r) - 120) <= 30 && QDMovieTrackTotal(r) == 2);
+                if (r) QDMovieDispose(r);
+                CHECK(QDMovieDeleteSegmentToFile(em, 60, 120, [out fileSystemRepresentation]) == QDMovieNoErr);
+                r = QDMovieOpenFile([out fileSystemRepresentation]);
+                CHECK(r && abs(QDMovieGetDuration(r) - (whole - 120)) <= 30);
+                if (r) QDMovieDispose(r);
+                CHECK(QDMovieInsertSegmentToFile(em, 120, em, 0, 120, [out fileSystemRepresentation]) == QDMovieNoErr);
+                r = QDMovieOpenFile([out fileSystemRepresentation]);
+                CHECK(r && abs(QDMovieGetDuration(r) - (whole + 120)) <= 30);
+                if (r) QDMovieDispose(r);
+                CHECK(QDMovieCopySegmentToFile(em, 0, whole + 1, [out fileSystemRepresentation]) == QDMovieParamErr);
+                CHECK(QDMovieCopySegmentToFile(em, -1, 10, [out fileSystemRepresentation]) == QDMovieParamErr);
+                CHECK(QDMovieCopySegmentToFile(em, 0, 0, [out fileSystemRepresentation]) == QDMovieParamErr);
+                CHECK(QDMovieDeleteSegmentToFile(em, 0, whole, [out fileSystemRepresentation]) == QDMovieParamErr);   // nothing left
+                CHECK(QDMovieInsertSegmentToFile(em, whole + 1, em, 0, 10, [out fileSystemRepresentation]) == QDMovieParamErr);
+                CHECK(QDMovieCopySegmentToFile(em, 0, 60, "/nonexistent/x.mov") == QDMovieParamErr);
+                CHECK(QDMovieCopySegmentToFile(NULL, 0, 60, [out fileSystemRepresentation]) == QDMovieParamErr);
+                QDMovieDispose(em);
+            }
+        }
         CHECK(QDMovieAudioRate(NULL) == -1 && QDMovieAudioTime(NULL) == -1 && QDMovieGetVolume(NULL) == 0);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
         if (!fails) printf("qdmovie_test: ok\n");

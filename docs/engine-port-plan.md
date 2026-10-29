@@ -90,3 +90,6 @@ Note on the test suite: `canvas_test` (and the click test) used to fail now and 
 
 ### QDMovieWriterSetSoundFile
 A sound track for the movie writer: the audio file is decoded to 16-bit PCM and re-encoded as AAC beside the frames (read a second ahead of the pictures). The writer now starts with the first frame so the sound can be added before it; sound that runs past the last frame is cut. Test: a movie with five frames and a one-second tone reads back with a video and a sound track, both about half a second long. A missing file, a non-audio file, a second call and a call after the first frame give paramErr. Next: movie editing (InsertMovieSegment, DeleteMovieSegment) via AVMutableComposition.
+
+### Movie editing
+`QDMovieCopySegmentToFile`, `QDMovieDeleteSegmentToFile`, `QDMovieInsertSegmentToFile`: the Toolbox edits a movie in memory; the shim builds a new .mov from an `AVMutableComposition` with the passthrough export (no re-encode), in 1/600 s units. Ranges outside the movie, empty ranges, a delete that leaves nothing, and unwritable paths give paramErr. Test: copy, delete and insert on the sound movie, lengths read back within 30 units (frame boundaries). Next: rows/scroll bar art, tSTL fields.

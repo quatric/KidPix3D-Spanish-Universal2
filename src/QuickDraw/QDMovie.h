@@ -102,6 +102,16 @@ int32_t QDMovieWriterDuration(const QDMovieWriter *writer);   // the ticks added
 // with no frames gives movieNoMovie.
 int QDMovieWriterFinish(QDMovieWriter *writer);
 
+// Movie editing. The Toolbox edits a movie in memory (CutMovieSelection, InsertMovieSegment, DeleteMovieSegment); here each edit builds
+// a new movie file from the source(s) without re-encoding, in time scale units. paramErr for a range outside the movie, an empty
+// range or a path that cannot be written; the output replaces any file already there.
+// out = the part of `src` from `start` for `duration`.
+int QDMovieCopySegmentToFile(QDMovie *src, int32_t start, int32_t duration, const char *outPath);
+// out = `src` without the part from `start` for `duration` (the Toolbox's DeleteMovieSegment).
+int QDMovieDeleteSegmentToFile(QDMovie *src, int32_t start, int32_t duration, const char *outPath);
+// out = `dst` with `from`'s `srcStart` for `srcDuration` inserted at `at` (the Toolbox's InsertMovieSegment).
+int QDMovieInsertSegmentToFile(QDMovie *dst, int32_t at, QDMovie *from, int32_t srcStart, int32_t srcDuration, const char *outPath);
+
 #ifdef __cplusplus
 }
 #endif

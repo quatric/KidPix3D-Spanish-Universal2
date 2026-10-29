@@ -556,3 +556,79 @@ int QDMovieWriterFinish(QDMovieWriter *w)
     free(w);
     return result;
 }
+
+// Exports a composition as a QuickTime movie without re-encoding.
+static int exportComposition(AVMutableComposition *comp, const char *outPath)
+{
+    if (!outPath) return QDMovieParamErr;
+    NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:outPath]];
+    NSString *dir = [[url URLByDeletingLastPathComponent] path];
+    BOOL isDir = NO;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:dir isDirectory:&isDir] || !isDir) return QDMovieParamErr;
+    [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+    AVAssetExportSession *session = [[AVAssetExportSession alloc] initWithAsset:comp presetName:AVAssetExportPresetPassthrough];
+    if (!session) return QDMovieIOErr;
+    session.outputURL = url;
+    session.outputFileType = AVFileTypeQuickTimeMovie;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [session exportAsynchronouslyWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    int err = session.status == AVAssetExportSessionStatusCompleted ? QDMovieNoErr : QDMovieIOErr;
+    [session release];
+    return err;
+}
+
+static CMTimeRange segmentRange(QDMovie *m, int32_t start, int32_t duration)
+{
+    return CMTimeRangeMake(CMTimeMake(start, QDMovieTimeScale), CMTimeMake(duration, QDMovieTimeScale));
+}
+
+static int segmentValid(QDMovie *m, int32_t start, int32_t duration)
+{
+    return m && start >= 0 && duration > 0 && (int64_t)start + duration <= m->duration;
+}
+
+// Appends `range` of every track of `m`'s asset into `comp` at `at`; the composition's tracks are made as needed, one per media type.
+static int insertRange(AVMutableComposition *comp, QDMovie *m, CMTimeRange range, CMTime at)
+{
+    NSError *error = nil;
+    return [comp insertTimeRange:range ofAsset:m->asset atTime:at error:&error] ? QDMovieNoErr : QDMovieIOErr;
+}
+
+int QDMovieCopySegmentToFile(QDMovie *src, int32_t start, int32_t duration, const char *outPath)
+{
+    if (!segmentValid(src, start, duration)) return QDMovieParamErr;
+    @autoreleasepool {
+        AVMutableComposition *comp = [AVMutableComposition composition];
+        int err = insertRange(comp, src, segmentRange(src, start, duration), kCMTimeZero);
+        return err ? err : exportComposition(comp, outPath);
+    }
+}
+
+int QDMovieDeleteSegmentToFile(QDMovie *src, int32_t start, int32_t duration, const char *outPath)
+{
+    if (!segmentValid(src, start, duration)) return QDMovieParamErr;
+    @autoreleasepool {
+        AVMutableComposition *comp = [AVMutableComposition composition];
+        int err = QDMovieNoErr;
+        if (start > 0) err = insertRange(comp, src, segmentRange(src, 0, start), kCMTimeZero);
+        int32_t tail = src->duration - start - duration;
+        if (!err && tail > 0) err = insertRange(comp, src, segmentRange(src, start + duration, tail), CMTimeMake(start, QDMovieTimeScale));
+        if (!err && CMTimeCompare(comp.duration, kCMTimeZero) == 0) return QDMovieParamErr;   // nothing would be left
+        return err ? err : exportComposition(comp, outPath);
+    }
+}
+
+int QDMovieInsertSegmentToFile(QDMovie *dst, int32_t at, QDMovie *from, int32_t srcStart, int32_t srcDuration, const char *outPath)
+{
+    if (!dst || at < 0 || at > dst->duration || !segmentValid(from, srcStart, srcDuration)) return QDMovieParamErr;
+    @autoreleasepool {
+        AVMutableComposition *comp = [AVMutableComposition composition];
+        int err = QDMovieNoErr;
+        if (at > 0) err = insertRange(comp, dst, segmentRange(dst, 0, at), kCMTimeZero);
+        if (!err) err = insertRange(comp, from, segmentRange(from, srcStart, srcDuration), CMTimeMake(at, QDMovieTimeScale));
+        int32_t tail = dst->duration - at;
+        if (!err && tail > 0) err = insertRange(comp, dst, segmentRange(dst, at, tail), CMTimeMake(at + srcDuration, QDMovieTimeScale));
+        return err ? err : exportComposition(comp, outPath);
+    }
+}
