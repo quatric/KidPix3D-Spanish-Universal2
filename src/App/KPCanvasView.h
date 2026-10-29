@@ -144,6 +144,10 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSData *)threeDObjectDataAtIndex:(NSUInteger)index;
 - (NSPoint)threeDObjectPointAtIndex:(NSUInteger)index;
 - (NSUInteger)threeDObjectFrameCountAtIndex:(NSUInteger)index;
+// The placed toons are drawn over the painting (first picture of the current frame, centred on the point), and a timer steps the frame at
+// 12 a second while any is on the page; advanceThreeDFrame steps it by hand (tests). Each toon shows frame `threeDFrame % its frame count`.
+@property (nonatomic, readonly) NSUInteger threeDFrame;
+- (void)advanceThreeDFrame;
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;

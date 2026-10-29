@@ -1113,6 +1113,21 @@ int main(void)
             CHECK(v.threeDObjectCount == 0 && [v openDocumentAtPath:file] && v.threeDObjectCount == 1);
             CHECK([[v threeDObjectDataAtIndex:0] isEqualToData:toon] && NSEqualPoints([v threeDObjectPointAtIndex:0], NSMakePoint(120, -7)));
             CHECK([v threeDObjectDataAtIndex:3] == nil && [v threeDObjectFrameCountAtIndex:3] == 0);
+            {   // drawn over the painting: green where the toon sits, nothing elsewhere; one frame, so stepping keeps it
+                [v clear];
+                CHECK([v addThreeDObject:toon atPoint:NSMakePoint(300, 200)]);                  // the centre of the 600 x 400 picture
+                NSRect all = [v bounds];
+                NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:all];
+                [v cacheDisplayInRect:all toBitmapImageRep:rep];
+                NSColor *at = [rep colorAtX:(NSInteger)(all.size.width / 2) y:(NSInteger)(all.size.height / 2)];
+                NSColor *away = [rep colorAtX:20 y:20];
+                CHECK([at greenComponent] > 0.8 && [at redComponent] < 0.3 && [away greenComponent] > 0.9 && [away redComponent] > 0.9);   // away is the white page
+                NSUInteger before = v.threeDFrame;
+                [v advanceThreeDFrame];
+                CHECK(v.threeDFrame == before + 1);
+                [v clear];                                                                      // no toons: the timer is off again
+                CHECK(v.threeDObjectCount == 0);
+            }
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }

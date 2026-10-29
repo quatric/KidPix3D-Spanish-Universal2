@@ -145,6 +145,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    NSUInteger _threeDFrame;
+    NSTimer *_threeDTimer;
     NSMutableArray<NSDictionary *> *_threeDObjects;   // @"data", @"point"
     NSMutableArray<NSDictionary *> *_soundObjects;     // @"pcm" (int16 samples), @"rate"
     KPSoundPlayer *_soundPlayer;
@@ -220,6 +222,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
+    [_threeDTimer invalidate];
     [_threeDObjects release];
     [_soundObjects release];
     [_soundPlayer release];
@@ -501,6 +504,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     _soundObjects = [snapshot[@"sounds"] count] ? [snapshot[@"sounds"] mutableCopy] : nil;
     [_threeDObjects release];
     _threeDObjects = [snapshot[@"threeD"] count] ? [snapshot[@"threeD"] mutableCopy] : nil;
+    [self updateThreeDTimer];
     [self setNeedsDisplay:YES];
 }
 
@@ -536,6 +540,26 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 }
 
 - (NSUInteger)threeDObjectCount { return [_threeDObjects count]; }
+- (NSUInteger)threeDFrame { return _threeDFrame; }
+
+- (void)advanceThreeDFrame
+{
+    _threeDFrame++;
+    if ([_threeDObjects count]) [self setNeedsDisplay:YES];
+}
+
+// The animation timer runs only while there are toons on the page.
+- (void)updateThreeDTimer
+{
+    if ([_threeDObjects count] && !_threeDTimer) {
+        _threeDTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 12 target:self selector:@selector(threeDTick:) userInfo:nil repeats:YES];
+    } else if (![_threeDObjects count] && _threeDTimer) {
+        [_threeDTimer invalidate];
+        _threeDTimer = nil;
+    }
+}
+
+- (void)threeDTick:(NSTimer *)timer { [self advanceThreeDFrame]; }
 
 - (BOOL)addThreeDObject:(NSData *)data atPoint:(NSPoint)point
 {
@@ -547,6 +571,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [self beginUndoStep];
     if (!_threeDObjects) _threeDObjects = [[NSMutableArray alloc] init];
     [_threeDObjects addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:point]}];
+    [self updateThreeDTimer];
+    [self setNeedsDisplay:YES];
     return YES;
 }
 
@@ -625,6 +651,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [self updateThreeDTimer];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
 }
@@ -807,6 +834,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     [self endTextEdit];
     [_threeDObjects release];
     _threeDObjects = [toons count] ? [toons mutableCopy] : nil;
+    [self updateThreeDTimer];
     [_soundObjects release];
     _soundObjects = [sounds count] ? [sounds mutableCopy] : nil;
     [_textObjects release];
@@ -831,6 +859,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [self updateThreeDTimer];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
     CGRect dest = CGRectMake((_pixelSize.width - iw * scale) / 2, (_pixelSize.height - ih * scale) / 2, iw * scale, ih * scale);
@@ -3283,6 +3312,20 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], NSRectToCGRect(bounds), paint);
     CGImageRelease(paint);
+    for (NSDictionary *object in _threeDObjects) {   // the placed 3D toons: the current frame's first picture, centred on the point
+        NSData *data = object[@"data"];
+        MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
+        CGImageRef image = toon ? MHK3DACreateImage(toon, _threeDFrame % MHK3DAFrameCount(toon), 0) : NULL;
+        if (image) {
+            NSPoint at = [object[@"point"] pointValue];
+            double sx = bounds.size.width / _pixelSize.width, sy = bounds.size.height / _pixelSize.height;
+            double w = (double)CGImageGetWidth(image) * sx, h = (double)CGImageGetHeight(image) * sy;
+            CGRect r = CGRectMake(at.x * sx - w / 2, bounds.size.height - at.y * sy - h / 2, w, h);
+            CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], r, image);
+            CGImageRelease(image);
+        }
+        MHK3DAFree(toon);
+    }
     if (_te && _te->selStart == _te->selEnd) {
         // the caret: the line of the insertion point, in black, drawn over the view and never into the picture
         QDRect line;
