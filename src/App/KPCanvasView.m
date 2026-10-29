@@ -2417,15 +2417,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     // The bristle brush (RBristleBrush) is a real brush with its own section ([BristleBrush]: brushID 1022, dry-out 20, spatter 0, so
     // both of its hooks reduce to the plain blend); without the resources the shell keeps its synthetic bristles.
+    // The airbrush (RAirbrush, slot 19 is the real brush stamp FUN_001297a8) is one too: [Airbrush] has pad 1001, density 4, spatter 1,
+    // oscillation 2 and a shadow bias of 7; without the resources the shell keeps its synthetic spray.
     BOOL realBristle = NO;
-    if (_tool == KPToolBristle) {
+    if (_tool == KPToolBristle || _tool == KPToolAirbrush) {
         const char *root = getenv("KP3D_RESOURCES");
-        realBristle = root && ([_customSection isEqualToString:@"BristleBrush"] ||
-                               [self selectRealBrushSection:@"BristleBrush" resourcesPath:[NSString stringWithUTF8String:root]]);
+        NSString *own = _tool == KPToolBristle ? @"BristleBrush" : @"Airbrush";
+        realBristle = root && ([_customSection isEqualToString:own] ||
+                               [self selectRealBrushSection:own resourcesPath:[NSString stringWithUTF8String:root]]);
     }
     if ((KPIsRealBrushTool(_tool) && _tool != KPToolCustomBrush) || realBristle) {
         // The same real-brush machinery with the tool's own section; loaded on first use from KP3D_RESOURCES.
-        NSString *section = _tool == KPToolBristle ? @"BristleBrush" : _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
+        NSString *section = _tool == KPToolBristle ? @"BristleBrush" : _tool == KPToolAirbrush ? @"Airbrush" : _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
         if (![_customSection isEqualToString:section]) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root || ![self selectRealBrushSection:section resourcesPath:[NSString stringWithUTF8String:root]])
@@ -3553,7 +3556,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
-    if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle) && _customReady) {
+    if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle || _tool == KPToolAirbrush) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
             if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);
