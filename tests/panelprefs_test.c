@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "../src/Engine/RPanelPrefs.h"
+#include "../src/Engine/RPrefsStore.h"
+#include <stdlib.h>
+#include <unistd.h>
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 static RPrefs prefs;
@@ -44,6 +47,28 @@ int main(void)
     char key[16], last = 0;
     for (int i = 0; i < RPREFS_MAX_ENTRIES + 3; i++) { sprintf(key, "%d", i); if (RPrefsSetString(&prefs, "big", key, "1") < 0) last = 1; }
     CHECK(last == 1 && prefs.count == RPREFS_MAX_ENTRIES);
+    // the store on disk: CFPreferences with the plist given by an absolute path (kept in the scratch folder, not in ~/Library/Preferences)
+    {
+        const char *tmp = getenv("TMPDIR");
+        char app[1100], plist[1200];
+        snprintf(app, sizeof app, "%s/panelprefs%d", tmp && *tmp ? tmp : "/tmp", (int)getpid());
+        snprintf(plist, sizeof plist, "%s.plist", app);
+        RPrefsInit(&prefs);
+        RToonsPrefs saved = {0x00070008, 12}, loaded = {0, 0};
+        RToonsPrefsSave(&prefs, &saved);
+        RPanelPrefsSave(&prefs, "other", 2, (int16_t[]){5, -6});
+        CHECK(RPrefsSave(&prefs, app, "KidPixPrefs") == 0);
+        RPrefs fresh;
+        CHECK(RPrefsLoad(&fresh, app, "KidPixPrefs") == 5);                       // 3 + 2 entries
+        RToonsPrefsLoad(&fresh, &loaded);
+        CHECK(loaded.id == 0x00070008 && loaded.index == 12);
+        int16_t other[2]; RPanelPrefsLoad(&fresh, "other", 2, other);
+        CHECK(other[0] == 5 && other[1] == -6);
+        CHECK(RPrefsLoad(&fresh, app, "NoSuchStore") == 0 && fresh.count == 0);   // a missing store reads as empty
+        RPrefsRemove(app, "KidPixPrefs");
+        CHECK(RPrefsLoad(&fresh, app, "KidPixPrefs") == 0);
+        unlink(plist);
+    }
     if (!fails) printf("panelprefs_test: ok\n");
     return fails;
 }
