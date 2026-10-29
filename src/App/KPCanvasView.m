@@ -137,6 +137,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     KPToolSound *_toolSound;    // the tool sounds, created on first use
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
+    NSPoint _dragNow;           // the pointer while a box or line tool is being dragged (its preview)
     NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
     BOOL _polyHoverValid;
     NSTimeInterval _fxNext;     // when the Drippy effect sound is next due
@@ -3593,6 +3594,26 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
         MHK3DAFree(toon);
     }
+    if (_dragging && KPIsRectTool(_tool) && _tool != KPToolGradient && _tool != KPToolPattern && _tool != KPToolRainbow && _tool != KPToolColorTile) {
+        // the drag preview of the box and line tools (their move slots, FUN_001323bc for the line, FUN_00134b1a for the squares and
+        // FUN_00133a4e for the circles, are shared by the outline and the filled variants, so what shows while dragging is the outline of
+        // the shape from the first point to the pointer): drawn over the view only, never into the picture
+        NSBezierPath *shape;
+        NSRect box = NSMakeRect(MIN(_lineStart.x, _dragNow.x), MIN(_lineStart.y, _dragNow.y), fabs(_dragNow.x - _lineStart.x), fabs(_dragNow.y - _lineStart.y));
+        if (_tool == KPToolLine || _tool == KPToolCurve) {
+            shape = [NSBezierPath bezierPath];
+            [shape moveToPoint:_lineStart];
+            [shape lineToPoint:_dragNow];
+        } else if (_tool == KPToolCircle || _tool == KPToolCircleOutline || _tool == KPToolCutCircle) {
+            shape = [NSBezierPath bezierPathWithOvalInRect:box];
+        } else {
+            shape = [NSBezierPath bezierPathWithRect:box];
+        }
+        [(_tool == KPToolCutSquare || _tool == KPToolCutCircle ? [NSColor blackColor] : _color) set];
+        [shape setLineWidth:1];
+        if (_tool == KPToolCutSquare || _tool == KPToolCutCircle) { CGFloat dash[2] = {4, 3}; [shape setLineDash:dash count:2 phase:0]; }
+        [shape stroke];
+    }
     if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) && [_polyPoints count]) {
         // the rubber band of the modifier polygons (FUN_0013435c pushes the pointer onto the vertex list, draws the segments and pops
         // it): the vertices so far and a line to the pointer, drawn over the view only, never into the picture
@@ -3789,6 +3810,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
     [self toolSoundMoveTo:p];
+    if (KPIsRectTool(_tool)) { _dragNow = p; [self setNeedsDisplay:YES]; }
     if (_tool == KPToolStamp) {
         // A drag leaves a trail of stamps, one every few brush widths.
         CGFloat spacing = _brushSize * 2;
@@ -3827,6 +3849,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (KPIsRectTool(_tool) && _dragging) {
         _dragging = NO;
+        [self setNeedsDisplay:YES];                 // the drag preview goes
         NSPoint end = [self convertPoint:[event locationInWindow] fromView:nil];
         if ([self engineCanDrawBrush]) {
             // KP3D_ENGINE=1: the press, the drag and the release go through the tool manager and the drag-box tool, whose commit paints the box

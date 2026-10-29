@@ -552,6 +552,23 @@ int main(void)
             [v clear];
             v.tool = KPToolPencil;
         }
+        // A box tool shows its outline while it is dragged, over the view only; the release lays the real shape.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolSquare; v.brushSize = 6;
+            NSEvent *d = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:NSMakePoint(40, 40) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:60 clickCount:1 pressure:1];
+            NSEvent *g = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:[v convertPoint:NSMakePoint(120, 100) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:61 clickCount:1 pressure:1];
+            NSEvent *u = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:[v convertPoint:NSMakePoint(120, 100) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:62 clickCount:1 pressure:0];
+            [v mouseDown:d]; [v mouseDragged:g];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] alphaComponent] == 0);          // not in the picture yet
+            NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:[v bounds]];
+            [v cacheDisplayInRect:[v bounds] toBitmapImageRep:rep];
+            int inked = 0;
+            for (int x = 0; x < (int)[rep pixelsWide]; x++) for (int y = 0; y < (int)[rep pixelsHigh]; y++) if ([[rep colorAtX:x y:y] redComponent] < 0.5) inked++;
+            CHECK(inked > 100);                                                                  // the view shows the outline
+            [v mouseUp:u];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] blueComponent] > 0.95);         // the release lays the filled square
+        }
         // ColorCycle (RColorCycle): a click turns every colour's hue by 30 degrees (red goes to orange), -30 with Option.
         {
             [v clear];
