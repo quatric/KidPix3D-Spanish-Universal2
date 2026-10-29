@@ -234,3 +234,6 @@ Sound objects can be taken off a page: `removeSoundObjectAtIndex:` (an undo step
 
 ### The page-layer merge is part of the document save (not needed)
 `FUN_000bd44c` (3 KB) is the document save for page 1: it finds or creates the page's tBMP 1 object (`FUN_000b7016`, `FUN_000c5bae`, `FUN_000bb2c6`) and writes it through the stream's resource slots (+0x40 / +0x48). The object's two bitmaps (+0x50 the current one, +0x54 a second one) are merged by `FUN_000c2a48` with the difference mask of the anaglyph library (threshold 0.036 or 0.013), so the original saves a page by laying only the pixels that changed since load over the stored bitmap. The shell always writes the whole painting (`saveDocumentToPath:`), which gives the same picture, so this merge needs no port; `KPAnaglyphDifference` stays as the tested pixel routine in case a delta save is wanted.
+
+### Leak check
+`leaks --atExit` on the click test app (the whole run: tools, toons, slide show, exports, documents) reports 565 leaks of 36 KB, all of them AppKit and system objects (`ListenerBinding`, `ParameterListenerBinding`, the linkd XPC connection); none comes from the shell's own code (KP*, QD*, MHK*), which is manual retain/release.
