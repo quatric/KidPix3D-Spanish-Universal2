@@ -240,6 +240,30 @@ int main(void)
             QDMovieSetClock(NULL);
             QDMovieDispose(a);
         }
+        // a movie with sound: the same frames and the tone (a second long) under them; the sound is cut where the pictures end
+        {
+            NSString *withSound = [dir stringByAppendingPathComponent:@"sound.mov"];
+            QDRect fb; QDSetRect(&fb, 0, 0, 64, 48);
+            QDGWorld *fw = QDNewGWorld(&fb);
+            QDFillPixRect(QDGetGWorldPixMap(fw), &fb, 0xff2060c0);
+            QDMovieWriter *mw = QDMovieWriterNew([withSound fileSystemRepresentation], 64, 48);
+            CHECK(mw && QDMovieWriterSetSoundFile(mw, "/nonexistent.m4a") == QDMovieParamErr && QDMovieWriterSetSoundFile(mw, [junk fileSystemRepresentation]) == QDMovieParamErr);
+            CHECK(mw && QDMovieWriterSetSoundFile(mw, [tone fileSystemRepresentation]) == QDMovieNoErr && QDMovieWriterSetSoundFile(mw, [tone fileSystemRepresentation]) == QDMovieParamErr);   // once
+            for (int i = 0; mw && i < 5; i++) CHECK(QDMovieWriterAddFrame(mw, fw, 60) == QDMovieNoErr);        // half a second
+            CHECK(mw && QDMovieWriterSetSoundFile(mw, [tone fileSystemRepresentation]) == QDMovieParamErr);    // too late
+            CHECK(mw && QDMovieWriterFinish(mw) == QDMovieNoErr);
+            QDMovie *sm = QDMovieOpenFile([withSound fileSystemRepresentation]);
+            CHECK(sm != NULL);
+            if (sm) {
+                CHECK(QDMovieTrackTotal(sm) == 2 && QDMovieTrackCount(sm, QD_FOURCC('v', 'i', 'd', 'e')) == 1 && QDMovieTrackCount(sm, QD_FOURCC('s', 'o', 'u', 'n')) == 1);
+                QDTrack *st = QDMovieIndTrack(sm, 1), *sv = NULL;
+                for (int i = 1; i <= 2; i++) if (QDTrackMediaType(QDMovieIndTrack(sm, i)) == QD_FOURCC('s', 'o', 'u', 'n')) st = QDMovieIndTrack(sm, i); else sv = QDMovieIndTrack(sm, i);
+                CHECK(st && sv && QDTrackDuration(st) >= 270 && QDTrackDuration(st) <= 420);     // about half a second, not the tone's whole second
+                CHECK(QDMovieGetDuration(sm) >= 270 && QDMovieGetDuration(sm) <= 420);
+                QDMovieDispose(sm);
+            }
+            QDDisposeGWorld(fw);
+        }
         CHECK(QDMovieAudioRate(NULL) == -1 && QDMovieAudioTime(NULL) == -1 && QDMovieGetVolume(NULL) == 0);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
         if (!fails) printf("qdmovie_test: ok\n");

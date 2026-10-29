@@ -401,6 +401,11 @@ int QDMovieTask(QDMovie *m)
 struct QDMovieWriter {
     AVAssetWriter *writer;
     AVAssetWriterInput *input;
+    AVAssetWriterInput *audioInput;
+    AVAssetReader *audioReader;
+    AVAssetReaderTrackOutput *audioOutput;
+    CMSampleBufferRef pendingAudio;   // read from the file, not yet appended
+    int audioDone, started;
     AVAssetWriterInputPixelBufferAdaptor *adaptor;
     int width, height;
     int32_t ticks;       // the start time of the next frame
@@ -414,6 +419,8 @@ QDMovieWriter *QDMovieWriterNew(const char *path, int width, int height)
     if (!path || width < 2 || height < 2 || width > 8192 || height > 8192) return NULL;
     @autoreleasepool {
         NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+        BOOL isDir = NO;
+        if (![[NSFileManager defaultManager] fileExistsAtPath:[[url URLByDeletingLastPathComponent] path] isDirectory:&isDir] || !isDir) return NULL;
         [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
         NSError *error = nil;
         AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeQuickTimeMovie error:&error];
@@ -425,12 +432,73 @@ QDMovieWriter *QDMovieWriterNew(const char *path, int width, int height)
         AVAssetWriterInputPixelBufferAdaptor *adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input sourcePixelBufferAttributes:attrs];
         if (![writer canAddInput:input]) return NULL;
         [writer addInput:input];
-        if (![writer startWriting]) return NULL;
-        [writer startSessionAtSourceTime:kCMTimeZero];
-        QDMovieWriter *w = calloc(1, sizeof *w);
+        QDMovieWriter *w = calloc(1, sizeof *w);   // started with the first frame, once the sound (if any) is added
         w->writer = [writer retain]; w->input = [input retain]; w->adaptor = [adaptor retain];
         w->width = width; w->height = height;
         return w;
+    }
+}
+
+int QDMovieWriterSetSoundFile(QDMovieWriter *w, const char *path)
+{
+    if (!w || !path || w->started || w->audioInput) return QDMovieParamErr;
+    @autoreleasepool {
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:path]] options:nil];
+        NSArray<AVAssetTrack *> *tracks = [asset tracksWithMediaType:AVMediaTypeAudio];
+        if (![tracks count]) return QDMovieParamErr;
+        int channels = 1;
+        double rate = 44100;
+        NSArray *formats = [tracks[0] formatDescriptions];
+        if ([formats count]) {
+            const AudioStreamBasicDescription *d = CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)formats[0]);
+            if (d) { channels = (int)MIN(MAX(d->mChannelsPerFrame, 1u), 2u); rate = d->mSampleRate > 0 ? d->mSampleRate : 44100; }
+        }
+        NSError *error = nil;
+        AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:&error];
+        NSDictionary *pcm = @{AVFormatIDKey: @(kAudioFormatLinearPCM), AVLinearPCMBitDepthKey: @16, AVLinearPCMIsFloatKey: @NO,
+                              AVLinearPCMIsBigEndianKey: @NO, AVLinearPCMIsNonInterleaved: @NO, AVSampleRateKey: @(rate), AVNumberOfChannelsKey: @(channels)};
+        AVAssetReaderTrackOutput *out = reader ? [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:tracks[0] outputSettings:pcm] : nil;
+        if (!out || ![reader canAddOutput:out]) return QDMovieParamErr;
+        [reader addOutput:out];
+        NSDictionary *aac = @{AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @(rate), AVNumberOfChannelsKey: @(channels), AVEncoderBitRateKey: @(64000 * channels)};
+        AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:aac];
+        input.expectsMediaDataInRealTime = NO;
+        if (![w->writer canAddInput:input]) return QDMovieParamErr;
+        [w->writer addInput:input];
+        w->audioInput = [input retain]; w->audioReader = [reader retain]; w->audioOutput = [out retain];
+        return QDMovieNoErr;
+    }
+}
+
+// Starts the file: the writer and the audio reader, once (the inputs are all added by now).
+static int startWriter(QDMovieWriter *w)
+{
+    if (w->started) return QDMovieNoErr;
+    if (![w->writer startWriting]) { w->failed = 1; return QDMovieIOErr; }
+    [w->writer startSessionAtSourceTime:kCMTimeZero];
+    if (w->audioReader && ![w->audioReader startReading]) { w->audioDone = 1; }
+    w->started = 1;
+    return QDMovieNoErr;
+}
+
+// Appends the sound that belongs before `limit` seconds (everything when `all`), keeping the audio input fed beside the video; a buffer
+// that starts at or after the end of the pictures (`endSeconds`, when the movie is finished) is dropped.
+static void pumpAudio(QDMovieWriter *w, double limit, BOOL all)
+{
+    if (!w->audioInput || w->audioDone) return;
+    for (;;) {
+        if (!w->pendingAudio) w->pendingAudio = [w->audioOutput copyNextSampleBuffer];
+        if (!w->pendingAudio) { w->audioDone = 1; return; }
+        double at = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(w->pendingAudio));
+        if (all && at >= (double)w->ticks / QDMovieTimeScale) { CFRelease(w->pendingAudio); w->pendingAudio = NULL; w->audioDone = 1; [w->audioReader cancelReading]; return; }
+        if (!all && at > limit) return;
+        while (!w->audioInput.readyForMoreMediaData) {
+            if (!all) return;
+            [NSThread sleepForTimeInterval:0.002];
+        }
+        [w->audioInput appendSampleBuffer:w->pendingAudio];
+        CFRelease(w->pendingAudio);
+        w->pendingAudio = NULL;
     }
 }
 
@@ -439,8 +507,9 @@ int QDMovieWriterAddFrame(QDMovieWriter *w, QDGWorld *world, int32_t ticks)
     if (!w || !world || ticks <= 0 || w->failed) return QDMovieParamErr;
     QDPixMap *pm = QDGetGWorldPixMap(world);
     if (pm->bounds.right - pm->bounds.left < w->width || pm->bounds.bottom - pm->bounds.top < w->height) return QDMovieParamErr;
+    if (startWriter(w) != QDMovieNoErr) return QDMovieIOErr;
     @autoreleasepool {
-        while (!w->input.readyForMoreMediaData) [NSThread sleepForTimeInterval:0.002];
+        while (!w->input.readyForMoreMediaData) { pumpAudio(w, (double)w->ticks / QDMovieTimeScale + 1.0, NO); [NSThread sleepForTimeInterval:0.002]; }
         CVPixelBufferRef buffer = NULL;
         if (CVPixelBufferPoolCreatePixelBuffer(NULL, w->adaptor.pixelBufferPool, &buffer) != kCVReturnSuccess || !buffer) { w->failed = 1; return QDMovieIOErr; }
         CVPixelBufferLockBaseAddress(buffer, 0);
@@ -455,6 +524,7 @@ int QDMovieWriterAddFrame(QDMovieWriter *w, QDGWorld *world, int32_t ticks)
     w->ticks += ticks;
     w->lastTicks = ticks;
     w->frames++;
+    pumpAudio(w, (double)w->ticks / QDMovieTimeScale + 1.0, NO);   // the sound a second ahead of the pictures
     return QDMovieNoErr;
 }
 
@@ -466,10 +536,12 @@ int QDMovieWriterFinish(QDMovieWriter *w)
     int result = QDMovieNoErr;
     @autoreleasepool {
         if (w->frames == 0 || w->failed) {
-            [w->writer cancelWriting];
+            if (w->started) [w->writer cancelWriting];
             result = w->frames == 0 ? QDMovieNoMovie : QDMovieIOErr;
         } else {
             [w->input markAsFinished];
+            pumpAudio(w, 0, YES);
+            if (w->audioInput) [w->audioInput markAsFinished];
             [w->writer endSessionAtSourceTime:CMTimeMake(w->ticks, QDMovieTimeScale)];   // the last frame lasts its own duration
             dispatch_semaphore_t done = dispatch_semaphore_create(0);
             [w->writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
@@ -478,6 +550,8 @@ int QDMovieWriterFinish(QDMovieWriter *w)
             result = w->writer.status == AVAssetWriterStatusCompleted ? QDMovieNoErr : QDMovieIOErr;
         }
     }
+    if (w->pendingAudio) CFRelease(w->pendingAudio);
+    [w->audioOutput release]; [w->audioReader release]; [w->audioInput release];
     [w->adaptor release]; [w->input release]; [w->writer release];
     free(w);
     return result;

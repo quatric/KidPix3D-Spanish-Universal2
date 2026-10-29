@@ -92,6 +92,9 @@ int QDMovieTask(QDMovie *movie);
 typedef struct QDMovieWriter QDMovieWriter;
 // A movie file of width x height pixels at `path` (replaced if it exists). NULL on failure.
 QDMovieWriter *QDMovieWriterNew(const char *path, int width, int height);
+// Gives the movie a sound track from an audio file (any format AVFoundation reads, played from the movie's start; what runs past the
+// end of the pictures is cut). Only before the first frame: paramErr afterwards, or when the file has no audio.
+int QDMovieWriterSetSoundFile(QDMovieWriter *writer, const char *path);
 // Appends the GWorld's pixels (they must cover width x height; the top-left part is used) shown for `ticks` ticks (1/600 s).
 int QDMovieWriterAddFrame(QDMovieWriter *writer, QDGWorld *world, int32_t ticks);
 int32_t QDMovieWriterDuration(const QDMovieWriter *writer);   // the ticks added so far
