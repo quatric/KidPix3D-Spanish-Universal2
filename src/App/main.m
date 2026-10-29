@@ -1643,6 +1643,18 @@ static NSImage *KPFirstLibraryImage(void)
     if (![self.canvas exportMovieToPath:[NSString stringWithUTF8String:path] frames:36 anaglyph:self.canvas.threeDGlasses]) NSBeep();
 }
 
+// File > Export Movie to Music (the original's ExportIsToITunesKey): the movie is written to a temporary file and added to the Music library.
+- (void)exportMovieToMusic:(id)sender
+{
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"Kid Pix Movie.mov"];
+    if (![self.canvas exportMovieToPath:path frames:36 anaglyph:self.canvas.threeDGlasses]) { NSBeep(); return; }
+    NSString *source = [NSString stringWithFormat:@"tell application \"Music\" to add POSIX file \"%@\"", path];
+    NSDictionary *error = nil;
+    NSAppleScript *script = [[NSAppleScript alloc] initWithSource:source];
+    if (![script executeAndReturnError:&error]) NSBeep();
+    [script release];
+}
+
 - (void)removeLastSound:(id)sender
 {
     if (!self.canvas.soundObjectCount || ![self.canvas removeSoundObjectAtIndex:self.canvas.soundObjectCount - 1]) NSBeep();
@@ -1702,6 +1714,7 @@ static NSImage *KPFirstLibraryImage(void)
     [transitionsItem setSubmenu:transitions];
     [file addItem:transitionsItem];
     [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
+    [file addItemWithTitle:@"Export Movie to Music\u2026" action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];

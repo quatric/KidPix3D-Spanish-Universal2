@@ -24,10 +24,11 @@ The original cannot run on this macOS and no sample files exist, so these stay a
 - The microphone level scale (a runtime value of the audio capture, not in the code).
 
 ## Not ported on purpose
-iMovie HD, DV, iTunes and Slide Show To Go exports target applications and formats that no longer exist on current macOS.
+iMovie HD, DV and Slide Show To Go exports target applications and formats that no longer exist on current macOS.
 
 ## Checked, not open
 - The "wire a saved document's blob into the text tool" and "real open and save panels" notes in `docs/engine-port-plan.md` are superseded:
   `editingStyleBlob` / `applyEditingStyleBlob:` and the `QDNav` open and save panels are in the shell (see "tSTL blobs in the shell's text tool").
 - The original install (`kidpix3d-work/orig`) was searched in full: it holds no saved document, no `tSTL` resource, no slide show file and no
   `advanceType` value string (the name appears once, in the executable). The two evidence-blocked items above therefore cannot be settled from it.
+- iTunes export: ported as File > Export Movie to Music (the movie is written to a temporary file and added to the Music library by AppleScript; untested, as the add needs the Music app and a library).
