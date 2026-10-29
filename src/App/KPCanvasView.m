@@ -3,6 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "KPSoundPlayer.h"
 #include "../MHK/MHKScript.h"
+#include "../MHK/MHK3DA.h"
 #include "../MHK/MHKWriter.h"
 #import "../MHK/MHKImage.h"
 #include "../QuickDraw/QDTextEdit.h"
@@ -144,6 +145,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    NSMutableArray<NSDictionary *> *_threeDObjects;   // @"data", @"point"
     NSMutableArray<NSDictionary *> *_soundObjects;     // @"pcm" (int16 samples), @"rate"
     KPSoundPlayer *_soundPlayer;
     NSMutableArray<NSDictionary *> *_textObjects;      // settled texts: @"bytes", @"style", @"box"
@@ -218,6 +220,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
+    [_threeDObjects release];
     [_soundObjects release];
     [_soundPlayer release];
     [_textObjects release];
@@ -485,7 +488,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 - (NSDictionary *)paintSnapshot
 {
     NSData *paint = [NSData dataWithBytes:CGBitmapContextGetData(_paint) length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
-    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[], @"sounds": [[_soundObjects copy] autorelease] ?: @[]};
+    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[], @"sounds": [[_soundObjects copy] autorelease] ?: @[], @"threeD": [[_threeDObjects copy] autorelease] ?: @[]};
 }
 
 - (void)restorePaint:(NSDictionary *)snapshot
@@ -496,6 +499,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     _textObjects = [snapshot[@"objects"] count] ? [snapshot[@"objects"] mutableCopy] : nil;
     [_soundObjects release];
     _soundObjects = [snapshot[@"sounds"] count] ? [snapshot[@"sounds"] mutableCopy] : nil;
+    [_threeDObjects release];
+    _threeDObjects = [snapshot[@"threeD"] count] ? [snapshot[@"threeD"] mutableCopy] : nil;
     [self setNeedsDisplay:YES];
 }
 
@@ -528,6 +533,33 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [self restorePaint:[_redoStack lastObject]];
     [_redoStack removeLastObject];
     return YES;
+}
+
+- (NSUInteger)threeDObjectCount { return [_threeDObjects count]; }
+
+- (BOOL)addThreeDObject:(NSData *)data atPoint:(NSPoint)point
+{
+    if (!data || [_threeDObjects count] >= 60000) return NO;
+    NSData *copy = [[data copy] autorelease];
+    MHK3DA *toon = MHK3DACreate([copy bytes], [copy length]);
+    if (!toon) return NO;
+    MHK3DAFree(toon);
+    [self beginUndoStep];
+    if (!_threeDObjects) _threeDObjects = [[NSMutableArray alloc] init];
+    [_threeDObjects addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:point]}];
+    return YES;
+}
+
+- (NSData *)threeDObjectDataAtIndex:(NSUInteger)i { return i < [_threeDObjects count] ? _threeDObjects[i][@"data"] : nil; }
+- (NSPoint)threeDObjectPointAtIndex:(NSUInteger)i { return i < [_threeDObjects count] ? [_threeDObjects[i][@"point"] pointValue] : NSZeroPoint; }
+- (NSUInteger)threeDObjectFrameCountAtIndex:(NSUInteger)i
+{
+    if (i >= [_threeDObjects count]) return 0;
+    NSData *data = _threeDObjects[i][@"data"];
+    MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
+    NSUInteger frames = toon ? MHK3DAFrameCount(toon) : 0;
+    MHK3DAFree(toon);
+    return frames;
 }
 
 - (NSUInteger)soundObjectCount { return [_soundObjects count]; }
@@ -592,6 +624,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [self endTextEdit];
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
+    [_threeDObjects removeAllObjects];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
 }
@@ -711,6 +744,14 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
         ok = encoded && MHKWriterAdd(w, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(i + 1), encoded, encodedLength) == 0;
         free(encoded);
     }
+    for (NSUInteger i = 0; ok && i < MIN([_threeDObjects count], (NSUInteger)60000); i++) {   // the 3D toons: t3DA as they are, the point in k3DP
+        NSData *data = _threeDObjects[i][@"data"];
+        NSPoint at = [_threeDObjects[i][@"point"] pointValue];
+        int16_t xy[2] = {(int16_t)at.x, (int16_t)at.y};
+        uint8_t pos[4] = {(uint8_t)((uint16_t)xy[0] >> 8), (uint8_t)xy[0], (uint8_t)((uint16_t)xy[1] >> 8), (uint8_t)xy[1]};
+        uint16_t id = (uint16_t)(i + 1);
+        ok = MHKWriterAdd(w, MHK_TYPE('t', '3', 'D', 'A'), id, [data bytes], [data length]) == 0 && MHKWriterAdd(w, MHK_TYPE('k', '3', 'D', 'P'), id, pos, 4) == 0;
+    }
     ok = ok && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
     return ok;
@@ -747,10 +788,25 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
         if (count && rate) [sounds addObject:@{@"pcm": [NSData dataWithBytes:samples length:count * sizeof(int16_t)], @"rate": @(rate)}];
         free(samples);
     }
+    NSMutableArray *toons = [NSMutableArray array];
+    for (uint16_t id = 1; image && id < 60000; id++) {   // the 3D objects: ids from 1 up while there is a t3DA
+        size_t n = 0, posLength = 0;
+        const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', '3', 'D', 'A'), id, &n);
+        if (!data) break;
+        const uint8_t *pos = MHKArchiveResourceData(archive, MHK_TYPE('k', '3', 'D', 'P'), id, &posLength);
+        NSData *copy = [NSData dataWithBytes:data length:n];
+        MHK3DA *toon = MHK3DACreate([copy bytes], [copy length]);
+        if (!toon) continue;
+        MHK3DAFree(toon);
+        NSPoint at = posLength >= 4 ? NSMakePoint((int16_t)((pos[0] << 8) | pos[1]), (int16_t)((pos[2] << 8) | pos[3])) : NSZeroPoint;
+        [toons addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:at]}];
+    }
     MHKArchiveClose(archive);
     if (!image) return NO;
     [self beginUndoStep];
     [self endTextEdit];
+    [_threeDObjects release];
+    _threeDObjects = [toons count] ? [toons mutableCopy] : nil;
     [_soundObjects release];
     _soundObjects = [sounds count] ? [sounds mutableCopy] : nil;
     [_textObjects release];
@@ -774,6 +830,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     [self endTextEdit];
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
+    [_threeDObjects removeAllObjects];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
     CGRect dest = CGRectMake((_pixelSize.width - iw * scale) / 2, (_pixelSize.height - ih * scale) / 2, iw * scale, ih * scale);

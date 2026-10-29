@@ -136,6 +136,14 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSData *)soundObjectSamplesAtIndex:(NSUInteger)index;   // the native int16 samples
 - (unsigned)soundObjectRateAtIndex:(NSUInteger)index;
 - (NSTimeInterval)playSoundObjectAtIndex:(NSUInteger)index;   // the length in seconds, 0 when it cannot play
+// 3D page objects: 3D toons (t3DA resources) placed on the page at a point (bitmap pixels, top-left origin). The data is kept as it is, so
+// a toon from the library goes into a document unchanged (t3DA ids 1, 2, ... and a private k3DP resource for the point); undo covers
+// them, Clear and a plain picture open drop them. Not drawn into the painting (a live toon is a sprite on top).
+@property (nonatomic, readonly) NSUInteger threeDObjectCount;
+- (BOOL)addThreeDObject:(NSData *)t3DAData atPoint:(NSPoint)point;   // NO when the data is not a t3DA resource
+- (NSData *)threeDObjectDataAtIndex:(NSUInteger)index;
+- (NSPoint)threeDObjectPointAtIndex:(NSUInteger)index;
+- (NSUInteger)threeDObjectFrameCountAtIndex:(NSUInteger)index;
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;

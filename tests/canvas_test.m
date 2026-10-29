@@ -1082,6 +1082,40 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // 3D objects: a minimal t3DA (one frame holding a small PNG) is placed, undone, saved, and comes back unchanged at its point
+        {
+            [v clear];
+            NSMutableData *png = [NSMutableData data];
+            {
+                CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+                CGContextRef cx = CGBitmapContextCreate(NULL, 4, 4, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+                CGContextSetRGBFillColor(cx, 0, 1, 0, 1);
+                CGContextFillRect(cx, CGRectMake(0, 0, 4, 4));
+                CGImageRef img = CGBitmapContextCreateImage(cx);
+                CGImageDestinationRef dest = CGImageDestinationCreateWithData((CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+                CGImageDestinationAddImage(dest, img, NULL);
+                CGImageDestinationFinalize(dest);
+                CFRelease(dest); CGImageRelease(img); CGContextRelease(cx); CGColorSpaceRelease(space);
+            }
+            NSMutableData *toon = [NSMutableData dataWithLength:0x20];
+            uint8_t *hd = [toon mutableBytes];
+            hd[7] = 4; hd[11] = 4; hd[15] = 1; hd[0x15] = 4; hd[0x17] = 4; hd[0x1f] = 0x20;          // box 4 x 4, one frame, pictures 4 x 4, the frame at 0x20
+            uint32_t len = (uint32_t)[png length];
+            uint8_t lenBytes[4] = {(uint8_t)(len >> 24), (uint8_t)(len >> 16), (uint8_t)(len >> 8), (uint8_t)len};
+            [toon appendBytes:lenBytes length:4];
+            [toon appendData:png];
+            CHECK(v.threeDObjectCount == 0 && ![v addThreeDObject:nil atPoint:NSZeroPoint] && ![v addThreeDObject:[NSData dataWithBytes:"junk" length:4] atPoint:NSZeroPoint]);
+            CHECK([v addThreeDObject:toon atPoint:NSMakePoint(120, -7)] && v.threeDObjectCount == 1 && [v threeDObjectFrameCountAtIndex:0] == 1);
+            CHECK([v undo] && v.threeDObjectCount == 0 && [v redo] && v.threeDObjectCount == 1);
+            NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_3d_doc.kpx"];
+            CHECK([v saveDocumentToPath:file]);
+            [v clear];
+            CHECK(v.threeDObjectCount == 0 && [v openDocumentAtPath:file] && v.threeDObjectCount == 1);
+            CHECK([[v threeDObjectDataAtIndex:0] isEqualToData:toon] && NSEqualPoints([v threeDObjectPointAtIndex:0], NSMakePoint(120, -7)));
+            CHECK([v threeDObjectDataAtIndex:3] == nil && [v threeDObjectFrameCountAtIndex:3] == 0);
+            [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+            [v clear];
+        }
         // re-editing: a click on a kept text takes it back (object gone, text open with its text), typing goes on from its end, and settling
         // it again leaves one object with the longer text; a click elsewhere opens a new text instead
         {
