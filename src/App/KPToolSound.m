@@ -57,6 +57,13 @@
     case KPToolMadonna: return @"MadonaSnd";
     case KPToolDotToDot: return @"DotToDotSnd";
     case KPToolABC: return @"ABCSnd";
+    case KPToolLine: return @"ModifierLineSnd";
+    case KPToolCurve: return @"ModifierCurveSnd";
+    case KPToolSquare: return @"ModifierFSquareSnd";
+    case KPToolSquareOutline: return @"ModifierOSquareSnd";
+    case KPToolCutSquare: return @"ModifierCutSquareSnd";
+    case KPToolCutCircle: return @"ModifierCutCircleSnd";
+    case KPToolCutFree: return @"ModifierCutFreeSnd";
     case KPToolEraser: return @"EraserSnd";
     case KPToolGreyscale: return @"GreyScaleBrushSnd";
     case KPToolSolarize: return @"SolarizeBrushSnd";
@@ -201,6 +208,13 @@
         else if (_dir[2] > 0 && dy < 0 && _vState != 6) { sound = _dir[2]; _vState = 6; }
     }
     if (sound && _play) _play((uint16_t)sound, NO);
+}
+
+- (void)playStartOf:(NSString *)section
+{
+    if (!_config || !section || !_play || !KPConfigHasSection(_config, [section UTF8String])) return;
+    int sound = KPConfigGetInt(_config, [section UTF8String], "startSoundID", 0);
+    if (sound > 0) _play((uint16_t)sound, NO);
 }
 
 - (void)playSpecialFx:(BOOL)onlyIfIdle

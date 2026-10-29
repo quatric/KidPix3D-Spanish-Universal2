@@ -1340,6 +1340,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
             CGImageRelease(whole);
             if (_cutImage) CGImageRelease(_cutImage);
             _cutImage = CGBitmapContextCreateImage(piece);
+            [[self toolSound] playStartOf:@"CutShapeActiveSnd"];  // a piece is lifted out
             CGContextRelease(piece);
             CGContextSaveGState(_paint);
             CGContextAddPath(_paint, path);
@@ -2790,6 +2791,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGContextDrawImage(_paint, CGRectMake(b.x - cw / 2, b.y - ch / 2, cw, ch), _cutImage);
             CGImageRelease(_cutImage);
             _cutImage = NULL;
+            [[self toolSound] playStartOf:@"CutShapeEndSnd"];     // the piece is put down
             [self setNeedsDisplay:YES];
             return;
         }
@@ -2807,6 +2809,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGContextDrawImage(_paint, CGRectMake(b.x - cw / 2, b.y - ch / 2, cw, ch), _cutImage);
             CGImageRelease(_cutImage);
             _cutImage = NULL;
+            [[self toolSound] playStartOf:@"CutShapeEndSnd"];     // the piece is put down
             [self setNeedsDisplay:YES];
             return;
         }
@@ -2825,6 +2828,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGImageRelease(piece);
         if (_cutImage) CGImageRelease(_cutImage);
         _cutImage = CGBitmapContextCreateImage(mask);
+        [[self toolSound] playStartOf:@"CutShapeActiveSnd"];      // a piece is lifted out
         CGContextRelease(mask);
         CGContextSaveGState(_paint);
         if (_tool == KPToolCutCircle) {

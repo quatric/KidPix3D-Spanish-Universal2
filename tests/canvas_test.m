@@ -1664,6 +1664,20 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7384'"]].count == 2);
             [log removeAllObjects];
+            v.tool = KPToolLine;                                                           // a shape tool: the Modifier section's loop for the stroke, its stop sound at the release
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK(([log isEqualToArray:@[@"7314L", @"7315"]]));
+            [log removeAllObjects];
+            v.tool = KPToolCutSquare;                                                      // lifting a piece, then putting it down
+            NSEvent *drag2 = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:NSMakePoint(120, 100) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+            NSEvent *up2 = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(120, 100) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+            [v mouseDown:down]; [v mouseDragged:drag2]; [v mouseUp:up2];
+            CHECK([log containsObject:@"7428"]);
+            [log removeAllObjects];
+            NSEvent *click = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(50, 50) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+            [v mouseDown:down]; [v mouseUp:click];
+            CHECK([log containsObject:@"7430"]);
+            [log removeAllObjects];
             v.tool = KPToolABC;                                                            // the effect sound for each letter laid
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7431'"]].count >= 1);
