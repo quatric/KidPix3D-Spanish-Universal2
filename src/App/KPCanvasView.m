@@ -95,6 +95,13 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     px[0] = (uint8_t)lroundf(r * 255); px[1] = (uint8_t)lroundf(g * 255); px[2] = (uint8_t)lroundf(b * 255); px[3] = 255;
 }
 
+// A tool setting that the original takes from its three sizes: `base` at the middle size (brush size 12), half at Small, double at Large, at least 1.
+static int KPSizeScaled(int base, CGFloat brushSize)
+{
+    int n = (int)lround(base * brushSize / 12.0);
+    return n < 1 ? 1 : n;
+}
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -1599,7 +1606,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
             static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
             static const int strengths[] = {1, 1, 2, 1};
             warp = tool == KPToolBubbles ? KPWarpBubbles : tool == KPToolBurlap ? KPWarpBurlap : tool == KPToolWavelet ? KPWarpWavelet : tool == KPToolKaleidoscope ? KPWarpKaleidoscope : tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
-            strength = tool == KPToolBubbles ? 6 : tool == KPToolBurlap ? 2 : (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strengths[tool - KPToolPinch];
+            strength = KPSizeScaled(tool == KPToolBubbles ? 6 : tool == KPToolBurlap ? 2 : (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strengths[tool - KPToolPinch], _brushSize);
         }
         KPEnginePage page;
         KPEnginePageInit(&page, data, w, h, rowBytes);
@@ -1622,7 +1629,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
         static const KPWarp warps[] = {KPWarpPinch, KPWarpSpherize, KPWarpRipple, KPWarpWhirl};
         static const int strength[] = {1, 1, 2, 1};
         KPWarp warp = tool == KPToolBubbles ? KPWarpBubbles : tool == KPToolBurlap ? KPWarpBurlap : tool == KPToolWavelet ? KPWarpWavelet : tool == KPToolKaleidoscope ? KPWarpKaleidoscope : tool == KPToolPulse ? KPWarpPulse : warps[tool - KPToolPinch];
-        int n = tool == KPToolBubbles ? 6 : tool == KPToolBurlap ? 2 : (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strength[tool - KPToolPinch];
+        int n = KPSizeScaled(tool == KPToolBubbles ? 6 : tool == KPToolBurlap ? 2 : (tool == KPToolKaleidoscope || tool == KPToolWavelet) ? 3 : tool == KPToolPulse ? 1 : strength[tool - KPToolPinch], _brushSize);
         KPWarpImage(copy, (uint32_t *)data, w, h, rowWords, warp, n, 0, (int)point.x, h - 1 - (int)point.y, 0);
     }
     free(copy);
@@ -3033,7 +3040,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // random angles (the engine passes the integer 0...360 to cosf and sinf as radians, and so does this),
         // each in a random colour, or all in the brush colour with Shift held; the pen is 2 wide.
         // r is a setting at this + 0x3a, unknown; the shell uses 20.
-        const int r = 20;
+        const int r = KPSizeScaled(20, _brushSize);        // the size table doubled for the Garland: 10, 20, 40 at Small, Medium, Large
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         BOOL shift = KPModifierFlags() & NSEventModifierFlagShift;
         CGContextSaveGState(_paint);

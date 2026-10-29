@@ -630,6 +630,21 @@ int main(void)
             CHECK(painted > 100 && far == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.5);   // the middle is inked too
         }
+        // Garland follows the tool size: its eleven lines reach 10, 20 or 40 bitmap pixels at Small, Medium and Large (brush size 6, 12, 24)
+        {
+            int reach[2];
+            for (int k = 0; k < 2; k++) {
+                [v clear];
+                v.tool = KPToolGarland; v.brushSize = k ? 24 : 6;
+                srand48(5);
+                [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
+                reach[k] = 0;
+                for (int x = 90; x < 210; x++) for (int y = 40; y < 160; y++)
+                    if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5) reach[k] = MAX(reach[k], (int)hypot(x - 150, y - 100));
+            }
+            CHECK(reach[0] >= 2 && reach[0] <= 6 && reach[1] >= 12 && reach[1] <= 22);          // view points: half the 20 / 40 bitmap pixels
+            v.brushSize = 12;
+        }
         // Scratchy pen: a drag leaves a line that wanders within a few pixels of the straight path.
         {
             [v clear];
