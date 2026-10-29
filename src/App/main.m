@@ -35,6 +35,8 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSoundPlayer.h"
 #import "KPPreferences.h"
 #import "KPVideoRecording.h"
+#import "KPSlideShowControls.h"
+#import "KPImportAccessory.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -150,6 +152,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
+@property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
 @property (nonatomic, assign) NSSegmentedControl *sizeControl;     // Small, Medium, Large
@@ -1865,7 +1868,14 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.soundEnabled = [KPPreferences boolForTag:KPPrefSlideShowSounds];
-    self.slideView.stopHandler = ^{ [view stop]; [window close]; };
+    KPSlideShowControls *controls = [[[KPSlideShowControls alloc] init] autorelease];
+    self.slideControls = controls;
+    self.slideView.stopHandler = ^{ [view stop]; [controls.panel orderOut:nil]; [window removeChildWindow:controls.panel]; [window close]; };
+    [controls setEventsHandler:^(int event) {
+        if (event == KPSlideControlPrevious) [view previousSlide];
+        else if (event == KPSlideControlNext) [view nextSlide];
+        else if (event == KPSlideControlStop) { [view stop]; [controls.panel orderOut:nil]; [window removeChildWindow:controls.panel]; [window close]; }
+    }];
     NSInteger soundChoice = self.slideTransitionSound;
     self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's sound: TransitionSounds.MHK's, else the cfg's [<Name>Snd]
         const char *root = getenv("KP3D_RESOURCES");
@@ -1895,6 +1905,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [self.slideWindow makeKeyAndOrderFront:nil];
     [self.slideWindow makeFirstResponder:self.slideView];
     [self.slideView start];
+    [controls setCanvasRect:[self.slideWindow frame]];
+    [self.slideWindow addChildWindow:controls.panel ordered:NSWindowAbove];
 }
 
 - (void)exportSlideShow:(id)sender
@@ -1945,6 +1957,24 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     }];
     [c runModal];
     [c release];
+}
+
+// File > Import Picture: an Open panel with the import accessory (type filter, preview, how the picture fills the page);
+// the picture is laid out on a page-sized white canvas as the accessory previews it and becomes the painting.
+- (void)importPicture:(id)sender
+{
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    NSDictionary *types = @{@"PNG": @"png", @"JPEG": @"jpg", @"TIFF": @"tiff", @"GIF": @"gif", @"BMP": @"bmp"};
+    CGImageRef current = [self.canvas flattenedPictureWithToons:NO anaglyph:NO];
+    NSSize page = current ? NSMakeSize(CGImageGetWidth(current), CGImageGetHeight(current)) : NSMakeSize(640, 480);
+    KPImportAccessory *accessory = [[KPImportAccessory alloc] initWithPanel:panel types:types canvasSize:page];
+    panel.accessoryView = [accessory view];
+    if ([panel runModal] == NSModalResponseOK && panel.URL) {
+        [accessory openPanelSelectionDidChangeToURL:panel.URL];
+        CGImageRef image = [[accessory previewImage] CGImageForProposedRect:NULL context:nil hints:nil];
+        if (!image || ![self.canvas setPaintingFromImage:image]) NSBeep();
+    }
+    [accessory release];
 }
 
 - (void)removeLastSound:(id)sender
@@ -2054,6 +2084,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [file addItemWithTitle:@"Export Movie to Music\u2026" action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
+    [[file addItemWithTitle:@"Import Picture\u2026" action:@selector(importPicture:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Record Video\u2026" action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Remove Last Sound" action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];
