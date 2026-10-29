@@ -21,6 +21,10 @@ int MHKWriterAdd(MHKWriter *writer, uint32_t type, uint16_t resourceID, const vo
 // The archive as bytes (malloc'd, free it), or NULL when it would not fit the format (a directory over 64 KB, about 4400 resources) or
 // has no resources.
 uint8_t *MHKWriterBuild(const MHKWriter *writer, size_t *length);
+// A 'tWAV' resource for mono 16 bit samples: a "Data" chunk (tag, u32 size, then u16 rate, u32 sample count, u8 bits 16, u8 channels 1,
+// u16 encoding 0 = PCM, padded to the decoder's 28 byte header) and the samples big endian: what `MHKSoundDecode` reads back. malloc'd,
+// free it; NULL for no samples, a rate of 0 or over 65535, or more than 2^28 samples.
+uint8_t *MHKSoundEncode(const int16_t *samples, size_t count, unsigned rate, size_t *length);
 // Builds and writes to a file; 0 on success, -1 otherwise.
 int MHKWriterSave(const MHKWriter *writer, const char *path);
 

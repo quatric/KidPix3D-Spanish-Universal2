@@ -1,5 +1,8 @@
 #import "KPCanvasView.h"
 #import <ImageIO/ImageIO.h>
+#import <AVFoundation/AVFoundation.h>
+#import "KPSoundPlayer.h"
+#include "../MHK/MHKScript.h"
 #include "../MHK/MHKWriter.h"
 #import "../MHK/MHKImage.h"
 #include "../QuickDraw/QDTextEdit.h"
@@ -141,6 +144,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    NSMutableArray<NSDictionary *> *_soundObjects;     // @"pcm" (int16 samples), @"rate"
+    KPSoundPlayer *_soundPlayer;
     NSMutableArray<NSDictionary *> *_textObjects;      // settled texts: @"bytes", @"style", @"box"
     NSMutableArray<NSDictionary *> *_undoStack, *_redoStack;   // whole-painting snapshots (@"paint" bytes, @"objects" the text list), oldest first
     uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
@@ -213,6 +218,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
+    [_soundObjects release];
+    [_soundPlayer release];
     [_textObjects release];
     [_undoStack release];
     [_redoStack release];
@@ -478,7 +485,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 - (NSDictionary *)paintSnapshot
 {
     NSData *paint = [NSData dataWithBytes:CGBitmapContextGetData(_paint) length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
-    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[]};
+    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[], @"sounds": [[_soundObjects copy] autorelease] ?: @[]};
 }
 
 - (void)restorePaint:(NSDictionary *)snapshot
@@ -487,6 +494,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     memcpy(CGBitmapContextGetData(_paint), [paint bytes], MIN([paint length], CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height));
     [_textObjects release];
     _textObjects = [snapshot[@"objects"] count] ? [snapshot[@"objects"] mutableCopy] : nil;
+    [_soundObjects release];
+    _soundObjects = [snapshot[@"sounds"] count] ? [snapshot[@"sounds"] mutableCopy] : nil;
     [self setNeedsDisplay:YES];
 }
 
@@ -521,6 +530,54 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     return YES;
 }
 
+- (NSUInteger)soundObjectCount { return [_soundObjects count]; }
+
+- (BOOL)addSoundSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate
+{
+    if (!samples || !count || !rate || rate > 0xffff || [_soundObjects count] >= 60000) return NO;
+    [self beginUndoStep];
+    if (!_soundObjects) _soundObjects = [[NSMutableArray alloc] init];
+    [_soundObjects addObject:@{@"pcm": [NSData dataWithBytes:samples length:count * sizeof(int16_t)], @"rate": @(rate)}];
+    return YES;
+}
+
+- (BOOL)addSoundFromFile:(NSString *)path
+{
+    if (!path) return NO;
+    NSError *error = nil;
+    AVAudioFile *file = [[[AVAudioFile alloc] initForReading:[NSURL fileURLWithPath:path] error:&error] autorelease];
+    if (!file || file.length <= 0) return NO;
+    unsigned rate = (unsigned)file.processingFormat.sampleRate;
+    AVAudioFrameCount frames = (AVAudioFrameCount)MIN(file.length, (AVAudioFramePosition)rate * 300);
+    AVAudioPCMBuffer *buffer = [[[AVAudioPCMBuffer alloc] initWithPCMFormat:file.processingFormat frameCapacity:frames] autorelease];
+    if (!buffer || ![file readIntoBuffer:buffer frameCount:frames error:&error] || buffer.frameLength == 0 || !buffer.floatChannelData) return NO;
+    NSUInteger channels = file.processingFormat.channelCount;
+    NSMutableData *pcm = [NSMutableData dataWithLength:buffer.frameLength * sizeof(int16_t)];
+    int16_t *out = [pcm mutableBytes];
+    for (AVAudioFrameCount i = 0; i < buffer.frameLength; i++) {
+        float sum = 0;
+        for (NSUInteger ch = 0; ch < channels; ch++) sum += buffer.floatChannelData[ch][i];
+        float v = sum / (float)channels;
+        out[i] = (int16_t)lrintf(MAX(-1.0f, MIN(1.0f, v)) * 32767.0f);
+    }
+    return [self addSoundSamples:out count:buffer.frameLength rate:rate];
+}
+
+- (NSTimeInterval)soundObjectDurationAtIndex:(NSUInteger)i
+{
+    return i < [_soundObjects count] ? (NSTimeInterval)([_soundObjects[i][@"pcm"] length] / sizeof(int16_t)) / [_soundObjects[i][@"rate"] unsignedIntValue] : 0;
+}
+- (NSData *)soundObjectSamplesAtIndex:(NSUInteger)i { return i < [_soundObjects count] ? _soundObjects[i][@"pcm"] : nil; }
+- (unsigned)soundObjectRateAtIndex:(NSUInteger)i { return i < [_soundObjects count] ? [_soundObjects[i][@"rate"] unsignedIntValue] : 0; }
+
+- (NSTimeInterval)playSoundObjectAtIndex:(NSUInteger)i
+{
+    if (i >= [_soundObjects count]) return 0;
+    if (!_soundPlayer) _soundPlayer = [[KPSoundPlayer alloc] init];
+    NSData *pcm = _soundObjects[i][@"pcm"];
+    return [_soundPlayer playSamples:[pcm bytes] count:[pcm length] / sizeof(int16_t) rate:[_soundObjects[i][@"rate"] unsignedIntValue]];
+}
+
 - (NSUInteger)textObjectCount { return [_textObjects count]; }
 - (NSString *)textObjectTextAtIndex:(NSUInteger)i
 {
@@ -534,6 +591,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [self beginUndoStep];
     [self endTextEdit];
     [_textObjects removeAllObjects];
+    [_soundObjects removeAllObjects];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
 }
@@ -646,6 +704,13 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
           && ([style length] == 0 || MHKWriterAdd(w, MHK_TYPE('t', 'S', 'T', 'L'), id, [style bytes], [style length]) == 0)
           && MHKWriterAdd(w, MHK_TYPE('k', 'P', 'O', 'S'), id, pos8, 8) == 0;
     }
+    for (NSUInteger i = 0; ok && i < MIN([_soundObjects count], (NSUInteger)60000); i++) {   // the sounds: tWAV, PCM encoded
+        NSData *pcm = _soundObjects[i][@"pcm"];
+        size_t encodedLength = 0;
+        uint8_t *encoded = MHKSoundEncode([pcm bytes], [pcm length] / sizeof(int16_t), [_soundObjects[i][@"rate"] unsignedIntValue], &encodedLength);
+        ok = encoded && MHKWriterAdd(w, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(i + 1), encoded, encodedLength) == 0;
+        free(encoded);
+    }
     ok = ok && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
     return ok;
@@ -671,10 +736,23 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
         [objects addObject:@{@"bytes": [NSData dataWithBytes:bytes length:n], @"style": style ? [NSData dataWithBytes:style length:styleLength] : [NSData data],
                              @"box": [NSValue valueWithRect:NSMakeRect(box[0], box[1], box[2], box[3])]}];
     }
+    NSMutableArray *sounds = [NSMutableArray array];
+    for (uint16_t id = 1; image && id < 60000; id++) {   // the sound objects: ids from 1 up while there is a tWAV
+        size_t n = 0;
+        const uint8_t *wav = MHKArchiveResourceData(archive, MHK_TYPE('t', 'W', 'A', 'V'), id, &n);
+        if (!wav) break;
+        int16_t *samples = NULL;
+        unsigned rate = 0;
+        size_t count = MHKSoundDecode(wav, n, &samples, &rate);
+        if (count && rate) [sounds addObject:@{@"pcm": [NSData dataWithBytes:samples length:count * sizeof(int16_t)], @"rate": @(rate)}];
+        free(samples);
+    }
     MHKArchiveClose(archive);
     if (!image) return NO;
     [self beginUndoStep];
     [self endTextEdit];
+    [_soundObjects release];
+    _soundObjects = [sounds count] ? [sounds mutableCopy] : nil;
     [_textObjects release];
     _textObjects = [objects count] ? [objects mutableCopy] : nil;
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
@@ -695,6 +773,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     [self beginUndoStep];
     [self endTextEdit];
     [_textObjects removeAllObjects];
+    [_soundObjects removeAllObjects];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
     CGRect dest = CGRectMake((_pixelSize.width - iw * scale) / 2, (_pixelSize.height - ih * scale) / 2, iw * scale, ih * scale);

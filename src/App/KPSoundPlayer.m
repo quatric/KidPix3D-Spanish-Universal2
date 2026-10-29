@@ -30,17 +30,20 @@
     int16_t *samples = NULL;
     unsigned rate = 0;
     size_t count = data ? MHKSoundDecode(data, length, &samples, &rate) : 0;
-    if (!count || !rate) {
-        free(samples);
-        return 0;
-    }
+    NSTimeInterval seconds = count && rate ? [self playSamples:samples count:count rate:rate] : 0;
+    free(samples);
+    return seconds;
+}
+
+- (NSTimeInterval)playSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate
+{
+    if (!samples || !count || !rate) return 0;
     AVAudioFormat *format = [[[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:rate channels:1 interleaved:NO] autorelease];
     AVAudioPCMBuffer *buffer = [[[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:(AVAudioFrameCount)count] autorelease];
     buffer.frameLength = (AVAudioFrameCount)count;
     float *out = buffer.floatChannelData[0];
     for (size_t i = 0; i < count; i++)
         out[i] = samples[i] / 32768.0f;
-    free(samples);
     [self stop];
     _engine = [[AVAudioEngine alloc] init];
     _node = [[AVAudioPlayerNode alloc] init];

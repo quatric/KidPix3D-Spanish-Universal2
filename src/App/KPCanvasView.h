@@ -127,6 +127,15 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSString *)textObjectTextAtIndex:(NSUInteger)index;
 - (NSData *)textObjectStyleBlobAtIndex:(NSUInteger)index;
 - (NSRect)textObjectBoxAtIndex:(NSUInteger)index;
+// Sound objects: sounds attached to the page (mono 16 bit samples and a rate), kept in order, played on request, saved in documents as
+// tWAV (PCM encoded) under ids 1, 2, ... and brought back. Undo covers them; Clear and a plain picture open drop them.
+@property (nonatomic, readonly) NSUInteger soundObjectCount;
+- (BOOL)addSoundSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate;
+- (BOOL)addSoundFromFile:(NSString *)path;       // any audio file AVFoundation reads; channels averaged to mono, at most 5 minutes
+- (NSTimeInterval)soundObjectDurationAtIndex:(NSUInteger)index;
+- (NSData *)soundObjectSamplesAtIndex:(NSUInteger)index;   // the native int16 samples
+- (unsigned)soundObjectRateAtIndex:(NSUInteger)index;
+- (NSTimeInterval)playSoundObjectAtIndex:(NSUInteger)index;   // the length in seconds, 0 when it cannot play
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;

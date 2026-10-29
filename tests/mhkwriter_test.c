@@ -62,6 +62,15 @@ int main(void)
         CHECK(MHKWriterBuild(many, NULL) == NULL);
         MHKWriterFree(many);
     }
+    {   // the tWAV encoder: layout and limits (the decode round trip is in canvas_test)
+        int16_t pcm[3] = {1, -2, 0x1234};
+        size_t n = 0;
+        uint8_t *wav = MHKSoundEncode(pcm, 3, 22050, &n);
+        CHECK(wav && n == 8 + 28 + 6 && memcmp(wav, "Data", 4) == 0 && wav[8] == 0x56 && wav[9] == 0x22 && wav[13] == 3 && wav[14] == 16 && wav[15] == 1);
+        CHECK(wav && wav[36] == 0 && wav[37] == 1 && wav[38] == 0xff && wav[39] == 0xfe && wav[40] == 0x12 && wav[41] == 0x34);
+        free(wav);
+        CHECK(!MHKSoundEncode(NULL, 3, 8000, NULL) && !MHKSoundEncode(pcm, 0, 8000, NULL) && !MHKSoundEncode(pcm, 3, 0, NULL) && !MHKSoundEncode(pcm, 3, 70000, NULL));
+    }
     MHKWriterFree(w);
     if (failures) { printf("%d failures\n", failures); return 1; }
     printf("all passed\n");

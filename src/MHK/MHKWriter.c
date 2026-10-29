@@ -137,3 +137,22 @@ int MHKWriterSave(const MHKWriter *w, const char *path)
     free(bytes);
     return ok ? 0 : -1;
 }
+
+uint8_t *MHKSoundEncode(const int16_t *samples, size_t count, unsigned rate, size_t *length)
+{
+    if (!samples || !count || !rate || rate > 0xffff || count > (1u << 28)) return NULL;
+    size_t total = 8 + 28 + count * 2;
+    uint8_t *out = calloc(1, total);
+    if (!out) return NULL;
+    memcpy(out, "Data", 4);
+    put32(out + 4, (uint32_t)(total - 8));
+    uint8_t *header = out + 8;
+    put16(header, rate);
+    put32(header + 2, (uint32_t)count);
+    header[6] = 16;
+    header[7] = 1;
+    put16(header + 8, 0);
+    for (size_t i = 0; i < count; i++) put16(header + 28 + i * 2, (uint16_t)samples[i]);
+    if (length) *length = total;
+    return out;
+}

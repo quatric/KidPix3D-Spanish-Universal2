@@ -1256,6 +1256,22 @@ static NSImage *KPFirstLibraryImage(void)
     return YES;
 }
 
+// File > Add Sound: an audio file attached to the page as a sound object, played once to confirm it.
+- (void)addSound:(id)sender
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, "Add Sound");
+    static const char *types[] = {"wav", "aif", "aiff", "mp3", "m4a", "caf"};
+    for (int i = 0; i < 6; i++) strcpy(options.fileExtensions[i], types[i]);
+    options.fileExtensionCount = 6;
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavGetFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (![self.canvas addSoundFromFile:[NSString stringWithUTF8String:path]]) { NSBeep(); return; }
+    [self.canvas playSoundObjectAtIndex:self.canvas.soundObjectCount - 1];
+}
+
 - (void)installMenus
 {
     NSMenu *bar = [[[NSMenu alloc] init] autorelease];
@@ -1269,6 +1285,7 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenu *file = [[[NSMenu alloc] initWithTitle:@"File"] autorelease];
     [[file addItemWithTitle:@"Open Picture\u2026" action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
     [[file addItemWithTitle:@"Save Picture\u2026" action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
+    [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];
     NSMenuItem *editItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:editItem];

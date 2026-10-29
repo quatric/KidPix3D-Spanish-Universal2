@@ -1,4 +1,5 @@
 #include "../src/MHK/MHK.h"
+#import <AVFoundation/AVFoundation.h>
 #import "../src/App/KPCanvasView.h"
 #include "../src/QuickDraw/QDEvent.h"
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -1041,6 +1042,43 @@ int main(void)
             CHECK([v openDocumentAtPath:file] && v.textObjectCount == 1 && [[v textObjectTextAtIndex:0] isEqualToString:@"hi!"]);
             CHECK([[v textObjectStyleBlobAtIndex:0] isEqualToData:style] && NSEqualRects([v textObjectBoxAtIndex:0], box));
             CHECK([v openPictureAtPath:file] == NO && v.textObjectCount == 1);              // not a picture: nothing changes
+            [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+            [v clear];
+        }
+        // Sound objects: samples added (and undone), a tone file read in, saved as tWAV and brought back with the same samples
+        {
+            [v clear];
+            int16_t tone[8000];
+            for (int i = 0; i < 8000; i++) tone[i] = (int16_t)(12000 * sin(i * 0.1));
+            CHECK(v.soundObjectCount == 0 && ![v addSoundSamples:NULL count:5 rate:8000] && ![v addSoundSamples:tone count:0 rate:8000] && ![v addSoundSamples:tone count:5 rate:0]);
+            CHECK([v addSoundSamples:tone count:8000 rate:8000] && v.soundObjectCount == 1 && fabs([v soundObjectDurationAtIndex:0] - 1.0) < 0.001);
+            CHECK([v undo] && v.soundObjectCount == 0 && [v redo] && v.soundObjectCount == 1);
+            // an m4a-free file: a WAV written here, read back through AVFoundation (stereo averaged to mono)
+            NSString *wavPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_tone.wav"];
+            {
+                NSError *error = nil;
+                AVAudioFormat *fmt = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:22050 channels:2 interleaved:NO];
+                AVAudioFile *out = [[AVAudioFile alloc] initForWriting:[NSURL fileURLWithPath:wavPath] settings:@{AVFormatIDKey: @(kAudioFormatLinearPCM), AVSampleRateKey: @22050, AVNumberOfChannelsKey: @2, AVLinearPCMBitDepthKey: @16} commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
+                AVAudioPCMBuffer *buf = [[AVAudioPCMBuffer alloc] initWithPCMFormat:fmt frameCapacity:2205];
+                buf.frameLength = 2205;
+                for (int i = 0; i < 2205; i++) { buf.floatChannelData[0][i] = 0.5f; buf.floatChannelData[1][i] = 0.25f; }
+                [out writeFromBuffer:buf error:&error];
+                [out release]; [buf release]; [fmt release];
+            }
+            CHECK([v addSoundFromFile:wavPath] && v.soundObjectCount == 2 && [v soundObjectRateAtIndex:1] == 22050);
+            const int16_t *mono = [[v soundObjectSamplesAtIndex:1] bytes];
+            CHECK(abs(mono[100] - (int)(0.375f * 32767.0f)) < 400 && fabs([v soundObjectDurationAtIndex:1] - 0.1) < 0.01);
+            CHECK(![v addSoundFromFile:@"/nonexistent/x.wav"] && ![v addSoundFromFile:nil]);
+            [[NSFileManager defaultManager] removeItemAtPath:wavPath error:nil];
+            NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_sound_doc.kpx"];
+            CHECK([v saveDocumentToPath:file]);
+            NSData *first = [[v soundObjectSamplesAtIndex:0] copy];
+            [v clear];
+            CHECK(v.soundObjectCount == 0 && [v openDocumentAtPath:file] && v.soundObjectCount == 2);
+            CHECK([[v soundObjectSamplesAtIndex:0] isEqualToData:first] && [v soundObjectRateAtIndex:0] == 8000 && [v soundObjectRateAtIndex:1] == 22050);
+            [first release];
+            [v playSoundObjectAtIndex:0];                                                   // headless audio may refuse: only that it does not crash
+            CHECK([v playSoundObjectAtIndex:9] == 0 && [v soundObjectSamplesAtIndex:9] == nil);
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
