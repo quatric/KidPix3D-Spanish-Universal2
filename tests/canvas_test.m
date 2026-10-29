@@ -1,4 +1,5 @@
 #include "../src/MHK/MHK.h"
+#include "../src/QuickDraw/QDMovie.h"
 #import <AVFoundation/AVFoundation.h>
 #import "../src/App/KPCanvasView.h"
 #include "../src/QuickDraw/QDEvent.h"
@@ -1194,7 +1195,28 @@ int main(void)
                         CHECK(![v exportPictureToPath:@"/nonexistent/x/y.png" anaglyph:NO] && ![v exportPictureToPath:nil anaglyph:YES]);
                         for (NSString *f in @[plainFile, toonFile, glassFile]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
                     }
+                    {   // a movie of the page: six frames at 12 a second, readable, half a second long, the toon red at the centre of its frame
+                        NSString *movieFile = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_toon.mov"];
+                        NSUInteger frameBefore = v.threeDFrame;
+                        CHECK([v exportMovieToPath:movieFile frames:6 anaglyph:NO] && v.threeDFrame == frameBefore);
+                        QDMovie *mv = QDMovieOpenFile([movieFile fileSystemRepresentation]);
+                        CHECK(mv != NULL);
+                        if (mv) {
+                            CHECK(abs(QDMovieGetDuration(mv) - 300) <= 60);
+                            QDRect mb; QDSetRect(&mb, 0, 0, 600, 400);
+                            QDGWorld *mw = QDNewGWorld(&mb);
+                            QDMovieSetGWorld(mv, mw);
+                            CHECK(QDMovieSetTime(mv, 10) == QDMovieNoErr && QDMovieTask(mv) == QDMovieNoErr);
+                            uint32_t px = *QDPixelAddr(QDGetGWorldPixMap(mw), 300, 200), page = *QDPixelAddr(QDGetGWorldPixMap(mw), 5, 5);
+                            CHECK(((px >> 16) & 0xff) > 200 && (px & 0xff) < 60 && ((page >> 8) & 0xff) > 230);   // red toon, white page (H.264 colour tolerance)
+                            QDDisposeGWorld(mw);
+                            QDMovieDispose(mv);
+                        }
+                        CHECK(![v exportMovieToPath:movieFile frames:0 anaglyph:NO] && ![v exportMovieToPath:nil frames:3 anaglyph:NO] && ![v exportMovieToPath:@"/nonexistent/x/y.mov" frames:3 anaglyph:NO]);
+                        [[NSFileManager defaultManager] removeItemAtPath:movieFile error:nil];
+                    }
                     [v clear];
+                    CHECK(![v exportMovieToPath:@"/tmp/none.mov" frames:3 anaglyph:NO]);            // no toons: nothing to animate
                     [v addThreeDObject:toon atPoint:NSMakePoint(300, 200)];
                 }
                 KPCanvasSetModifierFlagsOverride(YES, NSEventModifierFlagCommand);

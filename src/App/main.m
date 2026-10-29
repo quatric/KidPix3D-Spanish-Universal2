@@ -1299,6 +1299,20 @@ static NSImage *KPFirstLibraryImage(void)
     if (![self.canvas exportPictureToPath:[NSString stringWithUTF8String:path] anaglyph:[item tag] == 1]) NSBeep();
 }
 
+// File > Export Movie: the page with its placed toons animating, 3 seconds (36 frames at 12 a second), as a QuickTime movie; the glasses
+// menu setting chooses the anaglyph mix.
+- (void)exportMovie:(id)sender
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, "Export Movie");
+    strcpy(options.defaultName, "My Movie.mov");
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (![self.canvas exportMovieToPath:[NSString stringWithUTF8String:path] frames:36 anaglyph:self.canvas.threeDGlasses]) NSBeep();
+}
+
 // File > Add Sound: an audio file attached to the page as a sound object, played once to confirm it.
 - (void)addSound:(id)sender
 {
@@ -1332,6 +1346,8 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenuItem *anaglyphItem = [file addItemWithTitle:@"Export As Anaglyph\u2026" action:@selector(exportPicture:) keyEquivalent:@""];
     [anaglyphItem setTarget:self];
     [anaglyphItem setTag:1];
+    NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
+    [movieItem setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"3D Glasses" action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];

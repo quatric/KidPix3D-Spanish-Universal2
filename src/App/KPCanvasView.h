@@ -162,6 +162,10 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // The same with the placed 3D toons laid in at their current frame: `anaglyph` mixes each toon's two pictures (red from the first, green
 // and blue from the second) whatever threeDGlasses says, as the original's export option ExportUseAnaglyphKey does (its mix is assumed).
 - (BOOL)exportPictureToPath:(NSString *)path anaglyph:(BOOL)anaglyph;
+// A QuickTime movie of the page with its placed toons animating: `frames` frames (1...600) at the toons' 12 a second, H.264 in a .mov
+// (QDMovieWriter), the picture sized down to even dimensions; NO when there is nothing to animate or the movie cannot be written.
+// The toons' frame counter is put back afterwards.
+- (BOOL)exportMovieToPath:(NSString *)path frames:(int)frames anaglyph:(BOOL)anaglyph;
 - (BOOL)openPictureAtPath:(NSString *)path;
 // Documents in the original's container: a resource archive (src/MHK/MHKWriter) with the painting as tBMP 1 (a PNG packed bitmap, with
 // its alpha, so the painting comes back as it was) and a 96 pixel wide thumbnail as tTHM 1. Opening replaces the painting; NO when the

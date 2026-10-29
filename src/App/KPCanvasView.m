@@ -4,6 +4,8 @@
 #import "KPSoundPlayer.h"
 #include "../MHK/MHKScript.h"
 #include "../MHK/MHK3DA.h"
+#include "../QuickDraw/QDMovie.h"
+#include "../QuickDraw/QDGWorld.h"
 #include "../MHK/MHKWriter.h"
 #import "../MHK/MHKImage.h"
 #include "../QuickDraw/QDTextEdit.h"
@@ -752,20 +754,14 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 - (BOOL)savePictureToPath:(NSString *)path { return [self writePicture:path withToons:NO anaglyph:NO]; }
 - (BOOL)exportPictureToPath:(NSString *)path anaglyph:(BOOL)anaglyph { return [self writePicture:path withToons:YES anaglyph:anaglyph]; }
 
-- (BOOL)writePicture:(NSString *)path withToons:(BOOL)withToons anaglyph:(BOOL)anaglyph
+// The painting flattened on white (a new image the caller releases), with the placed toons at their current frame when asked.
+- (CGImageRef)flattenedPictureWithToons:(BOOL)withToons anaglyph:(BOOL)anaglyph
 {
-    if (!path) return NO;
-    NSString *ext = [[path pathExtension] lowercaseString];
-    NSString *type = @"public.png";
-    if ([ext isEqualToString:@"jpg"] || [ext isEqualToString:@"jpeg"]) type = @"public.jpeg";
-    else if ([ext isEqualToString:@"tif"] || [ext isEqualToString:@"tiff"]) type = @"public.tiff";
-    else if ([ext isEqualToString:@"gif"]) type = @"com.compuserve.gif";
-    else if ([ext isEqualToString:@"bmp"]) type = @"com.microsoft.bmp";
     size_t w = (size_t)_pixelSize.width, h = (size_t)_pixelSize.height;
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
     CGContextRef flat = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
     CGColorSpaceRelease(space);
-    if (!flat) return NO;
+    if (!flat) return NULL;
     CGContextSetRGBFillColor(flat, 1, 1, 1, 1);
     CGContextFillRect(flat, CGRectMake(0, 0, w, h));
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
@@ -783,8 +779,53 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
         }
         MHK3DAFree(toon);
     }
-    CGImageRef image = CGBitmapContextCreateImage(flat);
+    CGImageRef flatImage = CGBitmapContextCreateImage(flat);
     CGContextRelease(flat);
+    return flatImage;
+}
+
+- (BOOL)exportMovieToPath:(NSString *)path frames:(int)frames anaglyph:(BOOL)anaglyph
+{
+    if (!path || frames < 1 || frames > 600 || ![_threeDObjects count]) return NO;
+    int w = (int)_pixelSize.width & ~1, h = (int)_pixelSize.height & ~1;
+    QDRect bounds;
+    QDSetRect(&bounds, 0, 0, (int16_t)w, (int16_t)h);
+    QDGWorld *world = QDNewGWorld(&bounds);
+    QDMovieWriter *writer = world ? QDMovieWriterNew([path fileSystemRepresentation], w, h) : NULL;
+    BOOL ok = writer != NULL;
+    NSUInteger savedFrame = _threeDFrame;
+    for (int i = 0; ok && i < frames; i++) {
+        _threeDFrame = savedFrame + (NSUInteger)i;
+        CGImageRef image = [self flattenedPictureWithToons:YES anaglyph:anaglyph];
+        QDPixMap *pm = QDGetGWorldPixMap(world);
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGContextRef cx = image ? CGBitmapContextCreate(pm->pixels, (size_t)w, (size_t)h, 8, (size_t)pm->rowWords * 4, space, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst) : NULL;
+        CGColorSpaceRelease(space);
+        if (cx) {   // the picture's top rows go to the map's first rows: draw it with its own height so only a odd last row is cut
+            CGContextDrawImage(cx, CGRectMake(0, (double)h - (double)CGImageGetHeight(image), (double)CGImageGetWidth(image), (double)CGImageGetHeight(image)), image);
+            CGContextRelease(cx);
+        }
+        ok = cx != NULL && QDMovieWriterAddFrame(writer, world, 50) == QDMovieNoErr;   // 600 / 12 ticks
+        if (image) CGImageRelease(image);
+    }
+    _threeDFrame = savedFrame;
+    if (writer) ok = (QDMovieWriterFinish(writer) == QDMovieNoErr) && ok;
+    if (world) QDDisposeGWorld(world);
+    if (!ok) [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    return ok;
+}
+
+- (BOOL)writePicture:(NSString *)path withToons:(BOOL)withToons anaglyph:(BOOL)anaglyph
+{
+    if (!path) return NO;
+    NSString *ext = [[path pathExtension] lowercaseString];
+    NSString *type = @"public.png";
+    if ([ext isEqualToString:@"jpg"] || [ext isEqualToString:@"jpeg"]) type = @"public.jpeg";
+    else if ([ext isEqualToString:@"tif"] || [ext isEqualToString:@"tiff"]) type = @"public.tiff";
+    else if ([ext isEqualToString:@"gif"]) type = @"com.compuserve.gif";
+    else if ([ext isEqualToString:@"bmp"]) type = @"com.microsoft.bmp";
+    CGImageRef image = [self flattenedPictureWithToons:withToons anaglyph:anaglyph];
+    if (!image) return NO;
     CGImageDestinationRef dest = CGImageDestinationCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path], (CFStringRef)type, 1, NULL);
     BOOL ok = NO;
     if (dest) {
