@@ -146,6 +146,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
+@property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
 @property (nonatomic, assign) NSSegmentedControl *sizeControl;     // Small, Medium, Large
@@ -227,6 +228,19 @@ static NSImage *KPFirstLibraryImage(void)
     }
     return nil;
 }
+
+// The Slide Show's transition picker: the first 30 entries are STRL 7500 of Data/Soundfx/TransitionSounds.MHK (and GFXTransitions.MHK) in order,
+// and the transition sound picker's STRL 8500 and tWAV 12000 + n run parallel to them; then No Transition (-1), Random (-2) and the shell's extras.
+static const struct { const char *title; NSInteger kind; } picker[] = {
+    {"Barn Door", KPTransitionBarnDoor}, {"Clock Face", KPTransitionClockFace}, {"Engulf", KPTransitionEngulf}, {"Explode", KPTransitionExplode},
+    {"Fade", KPTransitionFade}, {"Implode", KPTransitionImplode}, {"Iris Circle", KPTransitionIrisCircle}, {"Iris Heart", KPTransitionIrisHeart},
+    {"Iris Rectangle", KPTransitionIrisBox}, {"Iris Star", KPTransitionIrisStar}, {"Jaws", KPTransitionJaws}, {"Kaleidoscope", KPTransitionKaleidoscope},
+    {"Lawnmower", KPTransitionLawnMower}, {"Open Sesame", KPTransitionOpenSesame}, {"Page Tear", KPTransitionPageTear}, {"Push", KPTransitionPush},
+    {"Slide Down", KPTransitionSlideDown}, {"Slide Left", KPTransitionSlideLeft}, {"Slide Right", KPTransitionSlideRight}, {"Slide Up", KPTransitionSlideUp},
+    {"Spiral", KPTransitionSquareSpiral}, {"Spotlight", KPTransitionSpotLight}, {"Waterfall", KPTransitionWaterfall}, {"Windmill", KPTransitionWindmill},
+    {"Wipe Diagonal", KPTransitionWiper}, {"Wipe Down", KPTransitionWipeDown}, {"Wipe", KPTransitionWipeAcross}, {"Wipe Right", KPTransitionWipeRight},
+    {"Wipe Up", KPTransitionWipeUp}, {"Zoom", KPTransitionZoom}, {"No Transition", -1}, {"Random", -2},
+    {"Vanish", KPTransitionVanish}, {"Marching Ants", KPTransitionMarchingAnts}, {"Firecracker", KPTransitionFirecracker}};
 
 @implementation KPAppDelegate
 
@@ -1526,6 +1540,12 @@ static NSImage *KPFirstLibraryImage(void)
     for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:transition]) self.slideTransition = k;
 }
 
+- (void)chooseSlideTransitionSound:(NSMenuItem *)item
+{
+    self.slideTransitionSound = [item tag];
+    for (NSMenuItem *other in [[item menu] itemArray]) [other setState:other == item ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
 - (void)chooseSlideTransition:(NSMenuItem *)item
 {
     self.slideTransition = [item tag];
@@ -1607,10 +1627,25 @@ static NSImage *KPFirstLibraryImage(void)
     self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.stopHandler = ^{ [view stop]; [window close]; };
-    self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's own start sound (the cfg's [<Name>Snd])
-        NSString *section = [KPToolSound sectionForTransitionName:KPTransitionName(kind)];
+    NSInteger soundChoice = self.slideTransitionSound;
+    self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's sound: TransitionSounds.MHK's, else the cfg's [<Name>Snd]
         const char *root = getenv("KP3D_RESOURCES");
-        if (!section || !root || getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST")) return;
+        if (soundChoice == -2 || !root || getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST")) return;
+        NSInteger index = soundChoice;
+        if (soundChoice == -3) index = (NSInteger)arc4random_uniform(30);
+        else if (soundChoice == -1) {
+            index = -1;
+            for (NSInteger k = 0; k < 30; k++) if (picker[k].kind == (NSInteger)kind) index = k;
+        }
+        if (index >= 0) {
+            static MHKArchive *sounds;
+            static KPSoundPlayer *player;
+            if (!sounds) sounds = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Soundfx/TransitionSounds.MHK"] fileSystemRepresentation]);
+            if (!player) player = [[KPSoundPlayer alloc] init];
+            if (sounds) { [player playSound:(uint16_t)(12000 + index) fromArchive:sounds]; return; }
+        }
+        NSString *section = [KPToolSound sectionForTransitionName:KPTransitionName(kind)];
+        if (!section) return;
         static KPToolSound *transitionSound;
         if (!transitionSound) transitionSound = [[KPToolSound alloc] initWithResourcesPath:[NSString stringWithUTF8String:root]];
         [transitionSound beginSection:section];
@@ -1709,16 +1744,6 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
     // The picker of the original's Slide Show (GFXTransitions.MHK: STRL 7500 names in this order, tBMP 7500 on the icons), then the shell's
     // own Vanish, Marching Ants and Firecracker; tags -1 and -2 are No Transition (a cut) and Random.
-    static const struct { const char *title; NSInteger kind; } picker[] = {
-        {"Barn Door", KPTransitionBarnDoor}, {"Clock Face", KPTransitionClockFace}, {"Engulf", KPTransitionEngulf}, {"Explode", KPTransitionExplode},
-        {"Fade", KPTransitionFade}, {"Implode", KPTransitionImplode}, {"Iris Circle", KPTransitionIrisCircle}, {"Iris Heart", KPTransitionIrisHeart},
-        {"Iris Rectangle", KPTransitionIrisBox}, {"Iris Star", KPTransitionIrisStar}, {"Jaws", KPTransitionJaws}, {"Kaleidoscope", KPTransitionKaleidoscope},
-        {"Lawnmower", KPTransitionLawnMower}, {"Open Sesame", KPTransitionOpenSesame}, {"Page Tear", KPTransitionPageTear}, {"Push", KPTransitionPush},
-        {"Slide Down", KPTransitionSlideDown}, {"Slide Left", KPTransitionSlideLeft}, {"Slide Right", KPTransitionSlideRight}, {"Slide Up", KPTransitionSlideUp},
-        {"Spiral", KPTransitionSquareSpiral}, {"Spotlight", KPTransitionSpotLight}, {"Waterfall", KPTransitionWaterfall}, {"Windmill", KPTransitionWindmill},
-        {"Wipe Diagonal", KPTransitionWiper}, {"Wipe Down", KPTransitionWipeDown}, {"Wipe", KPTransitionWipeAcross}, {"Wipe Right", KPTransitionWipeRight},
-        {"Wipe Up", KPTransitionWipeUp}, {"Zoom", KPTransitionZoom}, {"No Transition", -1}, {"Random", -2},
-        {"Vanish", KPTransitionVanish}, {"Marching Ants", KPTransitionMarchingAnts}, {"Firecracker", KPTransitionFirecracker}};
     MHKArchive *transitionArchive = NULL;
     if (getenv("KP3D_RESOURCES"))
         transitionArchive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/GFXTransitions.MHK"] fileSystemRepresentation]);
@@ -1739,6 +1764,35 @@ static NSImage *KPFirstLibraryImage(void)
     if (transitionArchive) MHKArchiveClose(transitionArchive);
     [transitionsItem setSubmenu:transitions];
     [file addItem:transitionsItem];
+    // The transition sound picker (STRL 8500 of TransitionSounds.MHK: 30 sounds, No Sound, Random sound); needs the original's Resources folder.
+    self.slideTransitionSound = -1;
+    if (getenv("KP3D_RESOURCES")) {
+        MHKArchive *soundArchive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/Soundfx/TransitionSounds.MHK"] fileSystemRepresentation]);
+        size_t listLength = 0;
+        const uint8_t *list = soundArchive ? MHKArchiveResourceData(soundArchive, MHK_TYPE('S', 'T', 'R', 'L'), 8500, &listLength) : NULL;
+        if (list && listLength > 1) {
+            NSMenuItem *soundsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition Sound" action:nil keyEquivalent:@""] autorelease];
+            NSMenu *soundsMenu = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition Sound"] autorelease];
+            NSMenuItem *own = [soundsMenu addItemWithTitle:@"Transition's own" action:@selector(chooseSlideTransitionSound:) keyEquivalent:@""];
+            [own setTarget:self]; [own setTag:-1]; [own setState:NSControlStateValueOn];
+            size_t start = 1;                                   // the first byte is the count of names (32)
+            NSInteger n = 0;
+            for (size_t k = 1; k <= listLength; k++) {
+                if (k < listLength && list[k]) continue;
+                if (k > start) {
+                    NSString *name = [[[NSString alloc] initWithBytes:list + start length:k - start encoding:NSMacOSRomanStringEncoding] autorelease];
+                    NSMenuItem *entry = [soundsMenu addItemWithTitle:name action:@selector(chooseSlideTransitionSound:) keyEquivalent:@""];
+                    [entry setTarget:self];
+                    [entry setTag:n < 30 ? n : (n == 30 ? -2 : -3)];
+                    n++;
+                }
+                start = k + 1;
+            }
+            [soundsItem setSubmenu:soundsMenu];
+            [file addItem:soundsItem];
+        }
+        if (soundArchive) MHKArchiveClose(soundArchive);
+    }
     [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
     [file addItemWithTitle:@"Export Movie to Music\u2026" action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
