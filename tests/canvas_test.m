@@ -1848,7 +1848,7 @@ int main(void)
         // Splat: six blobs of random colours around the click, none farther than 3 * 8 * size from it.
         {
             [v clear];
-            v.tool = KPToolSplat; v.brushSize = 6; // size 2 in the engine's units: radius 6..16, centre up to 32 away
+            v.tool = KPToolSplat; v.brushSize = 6; // Small: the size field is 5, so radius 15..40, centre up to 80 away (bitmap pixels)
             srand48(21);
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
             int painted = 0, far = 0;
@@ -1859,8 +1859,8 @@ int main(void)
                     if ([c alphaComponent] > 0.5) {
                         painted++;
                         [hues addObject:@((int)([c redComponent] * 3) * 16 + (int)([c greenComponent] * 3) * 4 + (int)([c blueComponent] * 3))];
-                        // Radius 16 plus an offset of 32 in each axis, in bitmap pixels (half that in the view).
-                        if (abs(x - 150) > 24 || abs(y - 100) > 24) far++;
+                        // Radius 40 plus an offset of 80 in each axis, in bitmap pixels (half that in the view).
+                        if (abs(x - 150) > 62 || abs(y - 100) > 62) far++;
                     }
                 }
             CHECK(painted > 50 && far == 0 && [hues count] >= 3);

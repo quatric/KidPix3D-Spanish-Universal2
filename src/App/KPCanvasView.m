@@ -1733,7 +1733,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 {
     NSEventModifierFlags flags = KPModifierFlags();
     BOOL shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption, command = flags & NSEventModifierFlagCommand;
-    int size = MAX((int)(_brushSize / 3), 1);
+    int size = KPSizeScaled(10, _brushSize);       // the size field (this + 0x3a): 5, 10, 20
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     for (int i = 0; i < 6; i++) {
         CGFloat color[3];
@@ -3129,7 +3129,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // colour with every channel halved and inverted, and from R - 1 to R in the brush colour, with alpha 60 of
         // 255 (25 with Shift held). s is the size setting (float at the constructor's third argument).
         // The engine draws these with OpenGL disks; the shell strokes circles of the same bands.
-        int s = MAX((int)(_brushSize / 6), 1);
+        int s = _brushSize < 9 ? 1 : _brushSize < 18 ? 2 : 3;       // Small, Medium, Large of the S/M/L control; FUN_00140056 sets its size field to start argument * 10 - 5, the argument being 1, 2, 3
         int R = s * 10 - 5;
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
@@ -3209,7 +3209,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGContextSaveGState(_paint);
         CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
-        if (_leakyRadius <= 0) _leakyRadius = MAX(_brushSize / 2, 1);
+        if (_leakyRadius <= 0) _leakyRadius = KPSizeScaled(10, _brushSize);       // starts at the size field: 5, 10, 20
         CGFloat length = hypot(b.x - a.x, b.y - a.y);
         int steps = MAX((int)length, 1);
         for (int i = 1; i <= steps; i++) {
@@ -3234,7 +3234,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         int steps = MAX((int)length, 1);
         for (int i = 1; i <= steps; i++) {
             CGFloat x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
-            CGPoint pt = CGPointMake(x + cos(_loopAngle) * _brushSize, y + sin(_loopAngle) * _brushSize);
+            CGPoint pt = CGPointMake(x + cos(_loopAngle) * KPSizeScaled(10, _brushSize), y + sin(_loopAngle) * KPSizeScaled(10, _brushSize));
             _loopAngle += _tool == KPToolLoopingLine ? 0.4 : 3.0;
             if (_loopAngle > 6.2831855) _loopAngle -= 6.2831855;
             if (KPModifierFlags() & NSEventModifierFlagShift)   // FUN_00218f3e(4) is the Shift key: a random colour per stamp
