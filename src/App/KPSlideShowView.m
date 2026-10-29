@@ -1,19 +1,19 @@
 #import "KPSlideShowView.h"
 
-static const double kFadeSeconds = 0.4;
-
 @implementation KPSlideShowView {
     KPSlideShow *_show;
     NSUInteger _index;
     double _elapsed;
     BOOL _paused, _finished, _loops;
+    KPTransition _transition;
+    double _transitionSeconds;
     NSTimer *_timer;
     void (^_stopHandler)(void);
 }
 
 - (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show
 {
-    if ((self = [super initWithFrame:frame])) _show = [show retain];
+    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; }
     return self;
 }
 
@@ -29,6 +29,10 @@ static const double kFadeSeconds = 0.4;
 - (BOOL)isFlipped { return NO; }
 - (NSUInteger)currentIndex { return _index; }
 - (double)slideElapsed { return _elapsed; }
+- (KPTransition)transition { return _transition; }
+- (void)setTransition:(KPTransition)kind { _transition = kind; }
+- (double)transitionSeconds { return _transitionSeconds; }
+- (void)setTransitionSeconds:(double)seconds { _transitionSeconds = MAX(0.1, MIN(3, seconds)); }
 - (BOOL)loops { return _loops; }
 - (void)setLoops:(BOOL)on { _loops = on; }
 - (BOOL)paused { return _paused; }
@@ -43,7 +47,8 @@ static const double kFadeSeconds = 0.4;
 {
     if (![self hasNext] || _finished) return 0;
     double left = [_show secondsAtIndex:_index] - _elapsed;
-    return left >= kFadeSeconds ? 0 : MAX(0, MIN(1, 1 - left / kFadeSeconds));
+    double span = MIN(_transitionSeconds, [_show secondsAtIndex:_index]);
+    return left >= span ? 0 : MAX(0, MIN(1, 1 - left / span));
 }
 
 - (void)finish
@@ -119,7 +124,29 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
     CGContextRef cx = [[NSGraphicsContext currentContext] CGContext];
     DrawFitted(cx, [_show pageAtIndex:_index], bounds, 1);
     double fade = [self fade];
-    if (fade > 0) DrawFitted(cx, [_show pageAtIndex:(_index + 1) % [_show count]], bounds, (CGFloat)fade);
+    if (fade <= 0) return;
+    NSUInteger next = (_index + 1) % [_show count];
+    if (_transition == KPTransitionFade) { DrawFitted(cx, [_show pageAtIndex:next], bounds, (CGFloat)fade); return; }
+    // the next slide shows through where the outgoing one has been cleared: draw it, then the outgoing one with the transition applied
+    DrawFitted(cx, [_show pageAtIndex:next], bounds, 1);
+    long w = (long)bounds.size.width, h = (long)bounds.size.height;
+    if (w < 1 || h < 1) return;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef source = CGBitmapContextCreate(NULL, (size_t)w, (size_t)h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextRef result = CGBitmapContextCreate(NULL, (size_t)w, (size_t)h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (source && result) {
+        CGContextSetRGBFillColor(source, 0, 0, 0, 1);
+        CGContextFillRect(source, CGRectMake(0, 0, w, h));                                    // the outgoing slide keeps its black letterbox
+        DrawFitted(source, [_show pageAtIndex:_index], NSMakeRect(0, 0, w, h), 1);
+        // the memory rows of a bitmap context run from the top, as the transitions' snapshots do
+        KPTransitionApply(_transition, fade, CGBitmapContextGetData(source), CGBitmapContextGetData(result), w, h, CGBitmapContextGetBytesPerRow(source));
+        CGImageRef over = CGBitmapContextCreateImage(result);
+        CGContextDrawImage(cx, bounds, over);
+        CGImageRelease(over);
+    }
+    if (source) CGContextRelease(source);
+    if (result) CGContextRelease(result);
 }
 
 @end

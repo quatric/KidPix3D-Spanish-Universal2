@@ -1,0 +1,136 @@
+#import "KPTransition.h"
+#include <math.h>
+#include <string.h>
+
+NSString *KPTransitionName(KPTransition kind)
+{
+    static NSString *names[] = {@"Fade", @"WipeRight", @"ClockFace", @"IrisHeart", @"IrisStar", @"Windmill", @"SquareSpiral", @"Waterfall", @"Vanish", @"MarchingAnts", @"Firecracker", @"PageTear", @"Engulf", @"Implode", @"Explode", @"Kaleidoscope"};
+    return (NSUInteger)kind < sizeof names / sizeof names[0] ? names[kind] : @"";
+}
+
+static unsigned KPHash(unsigned x, unsigned y)
+{
+    unsigned h = x * 374761393u + y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+// The sixteen transitions of the engine's tool table are named but their code was not found; the shell's versions clear the
+// picture in the pattern the name says: ClockFace sweeps like a clock hand from twelve o'clock, IrisHeart and IrisStar close a
+// heart or a star in on the centre, Windmill sweeps four blades, SquareSpiral peels square rings from the outside in along a
+// spiral, Waterfall lets every column slide down and out after its own delay, Vanish dissolves pixel by pixel. MarchingAnts eats
+// in from the border behind a dashed line, Firecracker bursts from the centre in twelve rays, PageTear tears the page off from the
+// top left along a ragged line, Engulf swallows it from the top left corner in a circle, Implode shrinks the picture into its centre,
+// Explode throws it apart in blocks that fly outward, and Kaleidoscope folds it in six mirrored wedges while it shrinks away.
+
+void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uint8_t *out, long w, long h, size_t rowBytes)
+{
+    t = MIN(MAX(t, 0), 1);
+    if (t <= 0) {
+        memcpy(out, snapshot, rowBytes * (size_t)h);
+        return;
+    }
+    if (kind == KPTransitionImplode || kind == KPTransitionKaleidoscope) {
+        // the picture is looked up again through a shrinking, and for the kaleidoscope folded, view of itself
+        double s = 1 - t, cx = w / 2.0, cy = h / 2.0;
+        if (s < 1e-9) memset(out, 0, rowBytes * (size_t)h);
+        else for (long y = 0; y < h; y++)
+            for (long x = 0; x < w; x++) {
+                uint8_t *to = out + (size_t)y * rowBytes + (size_t)x * 4;
+                double dx = (x + 0.5 - cx) / s, dy = (y + 0.5 - cy) / s;
+                if (kind == KPTransitionKaleidoscope) {
+                    double r = hypot(dx, dy), a = atan2(dx, -dy) + t * M_PI;
+                    double wedge = M_PI / 3, f = fmod(fmod(a, 2 * wedge) + 2 * wedge, 2 * wedge);
+                    if (f > wedge) f = 2 * wedge - f;                     // mirrored at every other wedge edge
+                    dx = r * sin(f); dy = -r * cos(f);
+                }
+                long sx = (long)floor(cx + dx), sy = (long)floor(cy + dy);
+                const uint8_t *from = sx >= 0 && sx < w && sy >= 0 && sy < h ? snapshot + (size_t)sy * rowBytes + (size_t)sx * 4 : NULL;
+                for (int k = 0; k < 4; k++) to[k] = from ? from[k] : 0;
+            }
+        return;
+    }
+    if (kind == KPTransitionExplode) {
+        // blocks of the picture fly outward from the centre, each at its own speed, and what leaves the picture is gone
+        memset(out, 0, rowBytes * (size_t)h);
+        double cx = w / 2.0, cy = h / 2.0, reach = 2.4 * 0.5 * hypot((double)w, (double)h);
+        for (long y = 0; y < h; y++)
+            for (long x = 0; x < w; x++) {
+                unsigned bx = (unsigned)(x / 16), by = (unsigned)(y / 16);
+                double dx = bx * 16 + 8 - cx, dy = by * 16 + 8 - cy, len = hypot(dx, dy);
+                unsigned hv = KPHash(bx, by);
+                if (len < 1) { double a = (hv % 6283) / 1000.0; dx = cos(a); dy = sin(a); len = 1; }
+                double move = t * t * reach * (0.5 + 0.5 * ((hv >> 8) % 1000) / 1000.0);
+                long nx = x + (long)lround(dx / len * move), ny = y + (long)lround(dy / len * move);
+                if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                memcpy(out + (size_t)ny * rowBytes + (size_t)nx * 4, snapshot + (size_t)y * rowBytes + (size_t)x * 4, 4);
+            }
+        return;
+    }
+    long wipe = (long)floor(t * w);
+    double cx = w / 2.0, cy = h / 2.0, diag = 0.5 * hypot((double)w, (double)h);
+    double ringMax = MIN(w, h) / 2.0;
+    for (long y = 0; y < h; y++)
+        for (long x = 0; x < w; x++) {
+            const uint8_t *from = snapshot + (size_t)y * rowBytes + (size_t)x * 4;
+            uint8_t *to = out + (size_t)y * rowBytes + (size_t)x * 4;
+            double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+            double angle = atan2(dx, -dy);                      // 0 at twelve o'clock, clockwise
+            if (angle < 0) angle += 2 * M_PI;
+            double turn = angle / (2 * M_PI);
+            BOOL cleared = NO;
+            switch (kind) {
+            case KPTransitionFade:
+                for (int k = 0; k < 4; k++) to[k] = (uint8_t)lround(from[k] * (1 - t));
+                continue;
+            case KPTransitionWipeRight: cleared = x < wipe; break;
+            case KPTransitionClockFace: cleared = turn < t; break;
+            case KPTransitionWindmill: { double q = turn * 4; cleared = (q - floor(q)) < t; break; }
+            case KPTransitionIrisStar: {
+                double r = 0.75 + 0.25 * cos(5 * angle), s = 2.0 * (1 - t);
+                cleared = hypot(dx, dy) / diag > s * r;
+                break;
+            }
+            case KPTransitionIrisHeart: {
+                double s = 4.0 * (1 - t) * 0.5 * diag / 1.6;
+                double X = dx / s, Y = -dy / s * 1.0;
+                double a = X * X + Y * Y - 1;
+                cleared = s <= 0 || a * a * a - X * X * Y * Y * Y > 0;
+                break;
+            }
+            case KPTransitionSquareSpiral: {
+                double edge = MIN(MIN((double)x, (double)y), MIN((double)(w - 1 - x), (double)(h - 1 - y)));
+                cleared = (edge + turn) / (ringMax + 1) < t;
+                break;
+            }
+            case KPTransitionWaterfall: {
+                double delay = (KPHash((unsigned)x, 7) % 1000) / 2000.0;          // 0...0.5
+                long shift = (long)(fmin(fmax((t - delay) / 0.5, 0), 1) * h);
+                const uint8_t *src = y >= shift ? snapshot + (size_t)(y - shift) * rowBytes + (size_t)x * 4 : NULL;
+                for (int k = 0; k < 4; k++) to[k] = src ? src[k] : 0;
+                continue;
+            }
+            case KPTransitionMarchingAnts: {
+                double edge = MIN(MIN((double)x, (double)y), MIN((double)(w - 1 - x), (double)(h - 1 - y)));
+                double front = t * (ringMax + 6);
+                cleared = edge < front - 6 || (edge < front && (((x + y) / 4) & 1) == (long)(t * 40 + 0.5) % 2);   // a dashed line that walks
+                break;
+            }
+            case KPTransitionFirecracker: {
+                double f = 0.35 + 0.65 * fabs(cos(6 * angle));                // twelve rays
+                cleared = hypot(dx, dy) / diag < t * 2.86 * f;
+                break;
+            }
+            case KPTransitionPageTear: {
+                double jag = 0.03 * sin(y * 0.15 + x * 0.05) * ((KPHash((unsigned)(y / 3), 11) % 100) / 100.0 * 0.5 + 0.5);
+                cleared = (double)(x + y) / (double)(w + h) + jag < t * 1.07 - 0.035;
+                break;
+            }
+            case KPTransitionEngulf: cleared = hypot((double)x, (double)y) < t * hypot((double)w, (double)h) * 1.001; break;
+            case KPTransitionVanish: cleared = (KPHash((unsigned)x, (unsigned)y) % 10000) / 10000.0 < t; break;
+            default: break;
+            }
+            for (int k = 0; k < 4; k++) to[k] = cleared ? 0 : from[k];
+        }
+}
+

@@ -22,7 +22,7 @@ done
 
 # the Objective-C shim tests (QuickTime movies over AVFoundation) as arm64 and x86_64
 for t in qdmovie qdnav slideshow; do
-    if ! clang -arch arm64 -arch x86_64 -fno-objc-arc -O1 -Wall -o "build/${t}_all" "tests/${t}_test.m" src/QuickDraw/QDMovie.m src/QuickDraw/QDNav.m src/App/KPSlideShow.m src/App/KPSlideShowView.m src/MHK/MHKImage.m src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c \
+    if ! clang -arch arm64 -arch x86_64 -fno-objc-arc -O1 -Wall -o "build/${t}_all" "tests/${t}_test.m" src/QuickDraw/QDMovie.m src/QuickDraw/QDNav.m src/App/KPSlideShow.m src/App/KPSlideShowView.m src/App/KPTransition.m src/MHK/MHKImage.m src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c \
         -lz -framework Foundation -framework Cocoa -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework CoreText -framework CoreFoundation -framework ImageIO 2>build/${t}_all.log; then
         note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
     fi
@@ -37,7 +37,7 @@ if [ -z "$KP3D_LIBRARIES" ] && [ -d "/Volumes/SSD/Applications/Kid Pix 3D.app/Co
 fi
 export KP3D_LIBRARIES
 clang -fno-objc-arc -framework Cocoa -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreText -lz \
-    tests/canvas_test.m src/App/KPCanvasView.m src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/App/KPToonView.m \
+    tests/canvas_test.m src/App/KPCanvasView.m src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/App/KPToonView.m src/App/KPTransition.m \
     src/App/KPSoundPlayer.m src/QuickDraw/QDMovie.m src/MHK/*.c src/MHK/*.m -o build/canvas_test 2>build/canvas_test.log || { note "BUILD FAIL canvas_test"; fails=$((fails + 1)); }
 if [ -x build/canvas_test ]; then
     build/canvas_test >build/canvas_plain.out 2>&1 || { note "FAIL canvas plain"; fails=$((fails + 1)); }

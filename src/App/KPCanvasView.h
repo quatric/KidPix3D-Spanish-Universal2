@@ -2,15 +2,7 @@
 // an optional background picture.
 #import <Cocoa/Cocoa.h>
 
-// Screen transitions that clear the picture (the engine's tool table 122 to 137 names sixteen; the shell has the two simplest).
-typedef NS_ENUM(NSInteger, KPTransition) {
-    KPTransitionFade, KPTransitionWipeRight, KPTransitionClockFace, KPTransitionIrisHeart, KPTransitionIrisStar,
-    KPTransitionWindmill, KPTransitionSquareSpiral, KPTransitionWaterfall, KPTransitionVanish, KPTransitionMarchingAnts, KPTransitionFirecracker, KPTransitionPageTear,
-    KPTransitionEngulf, KPTransitionImplode, KPTransitionExplode, KPTransitionKaleidoscope,
-    KPTransitionCount
-};
-// The name of a transition, as the tool table of the engine spells it.
-NSString *KPTransitionName(KPTransition kind);
+#import "KPTransition.h"
 
 typedef NS_ENUM(NSInteger, KPTool) {
     KPToolPencil,

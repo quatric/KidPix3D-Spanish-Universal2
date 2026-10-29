@@ -107,6 +107,36 @@ int main(void)
             KPSlideShowView *ev = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:[[[KPSlideShow alloc] init] autorelease]] autorelease];
             [ev tickBy:1];                                                                  // an empty show does nothing
             CHECK(ev.currentIndex == 0 && !ev.finished);
+            {   // the player's transitions: WipeRight clears the outgoing slide from the left, so halfway the left half shows the next slide
+                KPSlideShowView *wv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 40, 40) slideShow:three] autorelease];
+                wv.transition = KPTransitionWipeRight;
+                wv.transitionSeconds = 1;                                                     // the whole of slide 1
+                CHECK(wv.transition == KPTransitionWipeRight && wv.transitionSeconds == 1);
+                wv.transitionSeconds = 100;
+                CHECK(wv.transitionSeconds == 3);
+                wv.transitionSeconds = 1;
+                [wv tickBy:0.5];
+                CHECK(fabs(wv.fade - 0.5) < 1e-6);
+                NSBitmapImageRep *wr = [wv bitmapImageRepForCachingDisplayInRect:[wv bounds]];
+                [wv cacheDisplayInRect:[wv bounds] toBitmapImageRep:wr];
+                NSColor *left = [wr colorAtX:5 y:20], *right = [wr colorAtX:35 y:20];
+                CHECK([left blueComponent] > 0.9 && [left redComponent] < 0.1);               // the next slide (blue) where it was wiped
+                CHECK([right redComponent] > 0.9 && [right blueComponent] < 0.1);             // the outgoing slide (red) still on the right
+                [wv tickBy:0.45];
+                wr = [wv bitmapImageRepForCachingDisplayInRect:[wv bounds]];
+                [wv cacheDisplayInRect:[wv bounds] toBitmapImageRep:wr];
+                CHECK([[wr colorAtX:35 y:20] blueComponent] > 0.9);                           // nearly done: blue nearly everywhere
+                wv.transition = KPTransitionVanish;                                           // the dissolve: a mix of both at the half way point
+                KPSlideShowView *dv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 40, 40) slideShow:three] autorelease];
+                dv.transition = KPTransitionVanish;
+                dv.transitionSeconds = 1;
+                [dv tickBy:0.5];
+                NSBitmapImageRep *dr = [dv bitmapImageRepForCachingDisplayInRect:[dv bounds]];
+                [dv cacheDisplayInRect:[dv bounds] toBitmapImageRep:dr];
+                int reds = 0, blues = 0;
+                for (int y = 0; y < 40; y += 2) for (int x = 0; x < 40; x += 2) { NSColor *p = [dr colorAtX:x y:y]; if ([p redComponent] > 0.9) reds++; if ([p blueComponent] > 0.9) blues++; }
+                CHECK(reds > 60 && blues > 60);
+            }
             CGImageRelease(a); CGImageRelease(b); CGImageRelease(c);
         }
         for (NSString *f in @[file, junk, movie]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];

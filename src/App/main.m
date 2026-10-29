@@ -142,6 +142,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
+@property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
 @property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
@@ -470,7 +471,14 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(self.slideShow.count == 2 && [self.slideShow secondsAtIndex:1] == 3 && [self.slideShow pageAtIndex:0] != NULL);
             // Play Slide Show opens the player on the show; time passing moves it on, and running past the end closes the window
             [self playSlideShow:nil];
-            EXPECT([self.slideWindow isVisible] && self.slideView.currentIndex == 0);
+            EXPECT([self.slideWindow isVisible] && self.slideView.currentIndex == 0 && self.slideView.transition == KPTransitionFade);
+            NSMenuItem *wipe = [[[NSMenuItem alloc] init] autorelease];                  // choosing a transition from the menu sets what the next play uses
+            [wipe setTag:KPTransitionWipeRight];
+            [self chooseSlideTransition:wipe];
+            [self playSlideShow:nil];
+            EXPECT(self.slideView.transition == KPTransitionWipeRight && self.slideView.transitionSeconds == 1.0);
+            self.slideTransition = KPTransitionFade;
+            [self playSlideShow:nil];
             [self.slideView stop];
             [self.slideView tickBy:3.5];
             EXPECT(self.slideView.currentIndex == 1);
@@ -1360,6 +1368,12 @@ static NSImage *KPFirstLibraryImage(void)
 }
 
 // File > Play Slide Show: a window that plays the show (Space and the arrows move, P pauses, Escape or the end closes it).
+- (void)chooseSlideTransition:(NSMenuItem *)item
+{
+    self.slideTransition = [item tag];
+    for (NSMenuItem *other in [[item menu] itemArray]) [other setState:other == item ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
 - (void)playSlideShow:(id)sender
 {
     if (![self.slideShow count]) { NSBeep(); return; }
@@ -1371,6 +1385,8 @@ static NSImage *KPFirstLibraryImage(void)
     self.slideView = [[[KPSlideShowView alloc] initWithFrame:frame slideShow:self.slideShow] autorelease];
     NSWindow *window = self.slideWindow;
     KPSlideShowView *view = self.slideView;
+    self.slideView.transition = (KPTransition)self.slideTransition;
+    self.slideView.transitionSeconds = self.slideTransition == KPTransitionFade ? 0.4 : 1.0;
     self.slideView.stopHandler = ^{ [view stop]; [window close]; };
     [self.slideWindow setContentView:self.slideView];
     [self.slideWindow center];
@@ -1437,6 +1453,16 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
+    NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
+    NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
+    for (NSInteger k = 0; k < KPTransitionCount; k++) {
+        NSMenuItem *entry = [transitions addItemWithTitle:KPTransitionName((KPTransition)k) action:@selector(chooseSlideTransition:) keyEquivalent:@""];
+        [entry setTarget:self];
+        [entry setTag:k];
+        [entry setState:k == 0 ? NSControlStateValueOn : NSControlStateValueOff];
+    }
+    [transitionsItem setSubmenu:transitions];
+    [file addItem:transitionsItem];
     [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
