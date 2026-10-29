@@ -31,6 +31,11 @@ for t in qdmovie qdnav; do
     done
 done
 
+# the original's Libraries folder (toons, stamps) for the canvas test's real toon: KP3D_LIBRARIES, else the installed app's
+if [ -z "$KP3D_LIBRARIES" ] && [ -d "/Volumes/SSD/Applications/Kid Pix 3D.app/Contents/Libraries/Toons" ]; then
+    KP3D_LIBRARIES="/Volumes/SSD/Applications/Kid Pix 3D.app/Contents/Libraries"
+fi
+export KP3D_LIBRARIES
 clang -fno-objc-arc -framework Cocoa -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreText -lz \
     tests/canvas_test.m src/App/KPCanvasView.m src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/App/KPToonView.m \
     src/App/KPSoundPlayer.m src/MHK/*.c src/MHK/*.m -o build/canvas_test 2>build/canvas_test.log || { note "BUILD FAIL canvas_test"; fails=$((fails + 1)); }

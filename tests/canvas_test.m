@@ -1205,6 +1205,41 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // a real library toon (KP3D_LIBRARIES: the original's Libraries folder; tools/test_all.sh finds the installed app's): placed, drawn over the page where it sits, saved and
+        // opened with every byte and frame, the stereo pair present
+        if (getenv("KP3D_LIBRARIES")) {
+            NSString *lib = [[NSString stringWithUTF8String:getenv("KP3D_LIBRARIES")] stringByAppendingPathComponent:@"Toons/3D Animals.klb"];
+            MHKArchive *arc = MHKArchiveOpen([lib fileSystemRepresentation]);
+            uint16_t ids[8];
+            size_t n = 0;
+            const uint8_t *real = arc && MHKArchiveResourceIDs(arc, MHK_TYPE('t', '3', 'D', 'A'), ids, 8) ? MHKArchiveResourceData(arc, MHK_TYPE('t', '3', 'D', 'A'), ids[0], &n) : NULL;
+            if (real) {
+                NSData *toonData = [NSData dataWithBytes:real length:n];
+                [v clear];
+                CHECK([v addThreeDObject:toonData atPoint:NSMakePoint(300, 200)] && [v threeDObjectFrameCountAtIndex:0] > 10);
+                NSRect all = [v bounds];
+                NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:all];
+                [v cacheDisplayInRect:all toBitmapImageRep:rep];
+                int inked = 0;                                                                  // the toon's pixels differ from the white page around the centre
+                for (NSInteger y = (NSInteger)all.size.height / 2 - 40; y < (NSInteger)all.size.height / 2 + 40; y += 4)
+                    for (NSInteger x = (NSInteger)all.size.width / 2 - 40; x < (NSInteger)all.size.width / 2 + 40; x += 4)
+                        if (([[rep colorAtX:x y:y] redComponent] < 0.95 || [[rep colorAtX:x y:y] blueComponent] < 0.95)) inked++;
+                CHECK(inked > 30 && ([[rep colorAtX:5 y:5] redComponent] > 0.99 && [[rep colorAtX:5 y:5] blueComponent] > 0.99));
+                v.threeDGlasses = YES;
+                [v advanceThreeDFrame];
+                rep = [v bitmapImageRepForCachingDisplayInRect:all];
+                [v cacheDisplayInRect:all toBitmapImageRep:rep];
+                CHECK(([[rep colorAtX:5 y:5] redComponent] > 0.99 && [[rep colorAtX:5 y:5] blueComponent] > 0.99));                            // the next frame in glasses mode still draws on the page
+                v.threeDGlasses = NO;
+                NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_real_toon.kpx"];
+                CHECK([v saveDocumentToPath:file]);
+                [v clear];
+                CHECK([v openDocumentAtPath:file] && [v threeDObjectCount] == 1 && [[v threeDObjectDataAtIndex:0] isEqualToData:toonData]);
+                [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+                [v clear];
+            }
+            if (arc) MHKArchiveClose(arc);
+        }
         // re-editing: a click on a kept text takes it back (object gone, text open with its text), typing goes on from its end, and settling
         // it again leaves one object with the longer text; a click elsewhere opens a new text instead
         {
