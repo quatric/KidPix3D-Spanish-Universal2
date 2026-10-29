@@ -96,3 +96,6 @@ A sound track for the movie writer: the audio file is decoded to 16-bit PCM and 
 
 ### Rows and scroll bar art, FSRef bridge
 Looked through `Tp.MHK` tSCR 18270 to 18329 for row or scroll bar art: the narrow pieces are tool icons (37 x 56 backgrounds and stickers), 18326 (754 x 137) is the panel body in two pieces (a trapezoid and a long bar) and the rest are blank at frame 0. No scroll bar art found there; the panels' bar and rows stay plain shapes (the original may draw them with the Control Manager's own look). FSRef calls (FSPathMakeRef, FSRefMakePath) are native on 64 bit macOS, so the File Manager shim only adds `QDFSPathMakeSpec` (absolute path to FSSpec), tested for found, missing, relative and unknown-folder paths and a round trip through `QDFSSpecPath`.
+
+### GraphicsImport status
+Every graphics importer and exporter symbol found in the decompiled app (GraphicsImportSetDataHandle, SetMatrix, GetAsPicture, GraphicsExportSetInputGWorld) is shimmed in `QDGraphics`; the earlier "not shimmed yet" note on line 71 is out of date. The remaining open items are the `tSTL` fields (they need a saved document with styled text) and the real open and save panels.
