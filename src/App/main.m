@@ -489,6 +489,11 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(self.canvas.threeDObjectCount == placed + 1);
             [self addSlide:nil];                                    // an open list takes the new slide in
             EXPECT(self.slideShow.count == 3 && [self.slideListView contentSize].width > 3 * 106);
+            [self.slideListView setSelectedIndex:1];                // Replace Selected Slide keeps the time and takes the page's sound
+            [self.slideShow setSeconds:7 atIndex:1];
+            CGImageRef before = [self.slideShow pageAtIndex:1];
+            [self replaceSlide:nil];
+            EXPECT(self.slideShow.count == 3 && [self.slideShow secondsAtIndex:1] == 7 && [self.slideShow pageAtIndex:1] != before && [self.slideShow hasSoundAtIndex:1]);
             [self.slideListView setSelectedIndex:2];
             [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
             EXPECT(self.slideShow.count == 2 && self.slideListView.selectedIndex == 1);
@@ -1359,9 +1364,10 @@ static NSImage *KPFirstLibraryImage(void)
 {
     CGImageRef page = [self.canvas flattenedPictureWithToons:YES anaglyph:self.canvas.threeDGlasses];
     if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
-    if (!page || ![self.slideShow addPage:page seconds:3]) NSBeep();
-    else if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
+    BOOL added = page && [self.slideShow addPage:page seconds:3];
     CGImageRelease(page);
+    if (!added) { NSBeep(); return; }
+    if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
     if (self.canvas.soundObjectCount) {   // the page's sounds, mixed, start with the slide
         NSMutableArray *sounds = [NSMutableArray array];
         for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
@@ -1440,6 +1446,31 @@ static NSImage *KPFirstLibraryImage(void)
 {
     self.slideTransition = [item tag];
     for (NSMenuItem *other in [[item menu] itemArray]) [other setState:other == item ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
+// Slides > Replace Slide: the page as it is now takes the place of the slide selected in the list, keeping its time (and its sound, unless
+// the page has sounds of its own, which then replace it).
+- (void)replaceSlide:(id)sender
+{
+    NSInteger at = self.slideListView.selectedIndex;
+    if (at < 0 || (NSUInteger)at >= [self.slideShow count]) { NSBeep(); return; }
+    NSUInteger index = (NSUInteger)at;
+    double seconds = [self.slideShow secondsAtIndex:index];
+    NSData *sound = [[[self.slideShow soundSamplesAtIndex:index] retain] autorelease];
+    unsigned rate = [self.slideShow soundRateAtIndex:index];
+    CGImageRef page = [self.canvas flattenedPictureWithToons:YES anaglyph:self.canvas.threeDGlasses];
+    BOOL ok = page && [self.slideShow insertPage:page seconds:seconds atIndex:index] && [self.slideShow removePageAtIndex:index + 1];
+    CGImageRelease(page);
+    if (!ok) { NSBeep(); return; }
+    if ([sound length]) [self.slideShow setSoundSamples:[sound bytes] count:[sound length] / sizeof(int16_t) rate:rate atIndex:index];
+    if (self.canvas.soundObjectCount) {
+        NSMutableArray *sounds = [NSMutableArray array];
+        for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
+            [sounds addObject:@{@"pcm": [self.canvas soundObjectSamplesAtIndex:i], @"rate": @([self.canvas soundObjectRateAtIndex:i])}];
+        NSData *mix = KPMixSounds(sounds, 44100);
+        if (mix) [self.slideShow setSoundSamples:[mix bytes] count:[mix length] / sizeof(int16_t) rate:44100 atIndex:index];
+    }
+    if (self.slideListView.changeHandler) self.slideListView.changeHandler();
 }
 
 - (void)showSlideList:(id)sender
@@ -1553,6 +1584,7 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Time\u2026" action:@selector(setSlideTime:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Show Slides\u2026" action:@selector(showSlideList:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Replace Selected Slide" action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
