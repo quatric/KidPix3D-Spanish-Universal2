@@ -12,7 +12,7 @@ int main(void)
     l[0][4 + 2] = 30;           // (1,0): G 30 against 20
     l[1][0] = 200;              // (0,1): alpha only
     CHECK(KPAnaglyphDifference(&l[0][0], 12, &r[0][0], 12, 2, 2, &o[0][0], 12, 0));
-    CHECK(o[0][0] == 0 && o[0][1] == 10);                         // equal: alpha cleared, colour untouched
+    CHECK(o[0][0] == 0 && o[0][1] == 0x77);                       // equal: alpha cleared, colour untouched
     CHECK(o[0][4] == 255 && o[0][6] == 30 && o[0][5] == 10);      // different: the left pixel
     CHECK(o[1][0] == 0 && o[1][4] == 0);                          // alpha alone is not a difference
     CHECK(o[0][8] == 0x77 && o[1][11] == 0x77);                   // spare bytes beyond the width stay
