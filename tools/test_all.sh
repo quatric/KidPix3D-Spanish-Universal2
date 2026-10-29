@@ -20,6 +20,17 @@ for f in tests/*_test.c; do
     done
 done
 
+# the Objective-C shim tests (QuickTime movies over AVFoundation) as arm64 and x86_64
+for t in qdmovie; do
+    if ! clang -arch arm64 -arch x86_64 -fno-objc-arc -O1 -Wall -o "build/${t}_all" "tests/${t}_test.m" src/QuickDraw/QDMovie.m src/QuickDraw/*.c src/MHK/MHK.c \
+        -lz -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework CoreText -framework CoreFoundation -framework ImageIO 2>build/${t}_all.log; then
+        note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
+    fi
+    for a in arm64 x86_64; do
+        if ! arch -$a "build/${t}_all" >"build/${t}_$a.out" 2>&1; then note "FAIL $t $a"; fails=$((fails + 1)); fi
+    done
+done
+
 clang -fno-objc-arc -framework Cocoa -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreText -lz \
     tests/canvas_test.m src/App/KPCanvasView.m src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/App/KPToonView.m \
     src/App/KPSoundPlayer.m src/MHK/*.c src/MHK/*.m -o build/canvas_test 2>build/canvas_test.log || { note "BUILD FAIL canvas_test"; fails=$((fails + 1)); }
