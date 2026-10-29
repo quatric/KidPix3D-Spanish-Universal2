@@ -1678,6 +1678,14 @@ int main(void)
             [v mouseDown:down]; [v mouseUp:click];
             CHECK([log containsObject:@"7430"]);
             [log removeAllObjects];
+            v.tool = KPToolBricks;                                                         // the effect sound for each brick laid (the press and the 70 pixel drag)
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7353'"]].count >= 2);
+            [log removeAllObjects];
+            v.tool = KPToolLog;
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7371'"]].count >= 2);
+            [log removeAllObjects];
             v.tool = KPToolABC;                                                            // the effect sound for each letter laid
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7431'"]].count >= 1);

@@ -3002,6 +3002,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGImageRef log = _logs[KPRandomRange(0, 6)];
             if (!log) log = _logs[0];
             CGContextDrawImage(_paint, CGRectMake(cell.x, cell.y, lw, lh), log);
+            [_toolSound playSpecialFx:NO];                       // the shared stamp (FUN_0011ad72) plays the effect sound for each log
             [self setNeedsDisplay:YES];
         }
         return;
@@ -3039,6 +3040,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGImageRef brick = _bricks[KPRandomRange(0, 5)];
             if (!brick) brick = _bricks[0];
             CGContextDrawImage(_paint, CGRectMake(cell.x, cell.y, bw, bh), brick);
+            [_toolSound playSpecialFx:NO];                       // ... and for each brick
             [self setNeedsDisplay:YES];
         }
         return;
