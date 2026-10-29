@@ -35,3 +35,18 @@
 - (NSRect)requiredFrame;
 - (void)selectItemAtIndex:(NSUInteger)index;
 @end
+
+// RMovieFrameWindowController: the "pick a frame" window; one tab per category over a KPFrameCollectionView.
+// Output keys follow the original's: RIsSelectedFrameKey, RSelectedFrameIdKey, RFrameLibraryURLKey (NSNull when none).
+@interface KPMovieFramePicker : NSObject <KPFrameCollectionDataSource, NSTabViewDelegate>
+- (instancetype)initWithFrameItems:(NSArray *)items categories:(NSArray *)categories;
+- (NSWindow *)window;
+- (NSArray *)framesWithCategoryName:(NSString *)name;     // "Other Frames" collects items without a category
+- (NSArray *)selectedTabFrameItems;
+- (void)selectTabNamed:(NSString *)name;                   // as the tab view does: clear, switch, select the first item
+- (void)selectItemAtIndex:(NSUInteger)index;
+- (void)addFrame:(id)sender;
+- (void)cancel:(id)sender;
+- (NSDictionary *)outputOptions;
+- (NSInteger)runModal;                                     // 1 after Add, 0 after Cancel
+@end

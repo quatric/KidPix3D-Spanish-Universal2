@@ -139,3 +139,118 @@
 - (void)viewDidMoveToSuperview { [super viewDidMoveToSuperview]; [self layout]; }
 
 @end
+
+@implementation KPMovieFramePicker {
+    NSArray *_items, *_categories, *_tabItems;
+    NSWindow *_window;
+    NSTabView *_tabs;
+    KPFrameCollectionView *_collection;
+    NSScrollView *_scroll;
+    BOOL _isSelected;
+    int _selectedItemId;
+    NSURL *_libraryURL;
+}
+
+- (instancetype)initWithFrameItems:(NSArray *)items categories:(NSArray *)categories
+{
+    if ((self = [super init])) {
+        _items = [items copy];
+        _categories = [categories copy];
+        _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 420) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+                                                backing:NSBackingStoreBuffered defer:NO];
+        _window.releasedWhenClosed = NO;
+        _window.title = @"Frames";
+        _scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 480, 320)];
+        _scroll.hasVerticalScroller = YES;
+        _collection = [[KPFrameCollectionView alloc] initWithFrame:NSMakeRect(0, 0, 465, 320)];
+        _collection.dataSource = self;
+        _scroll.documentView = _collection;
+        _tabs = [[[NSTabView alloc] initWithFrame:NSMakeRect(10, 50, 500, 360)] autorelease];
+        _tabs.delegate = self;
+        for (NSString *c in categories) {
+            NSTabViewItem *t = [[[NSTabViewItem alloc] initWithIdentifier:c] autorelease];
+            t.label = c;
+            [_tabs addTabViewItem:t];
+        }
+        [_window.contentView addSubview:_tabs];
+        NSButton *add = [NSButton buttonWithTitle:@"Add" target:self action:@selector(addFrame:)];
+        add.frame = NSMakeRect(430, 12, 80, 28);
+        add.keyEquivalent = @"\r";
+        NSButton *cancel = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
+        cancel.frame = NSMakeRect(340, 12, 80, 28);
+        [_window.contentView addSubview:add];
+        [_window.contentView addSubview:cancel];
+        if ([categories count]) [self selectTabNamed:categories[0]];
+        [_window center];
+    }
+    return self;
+}
+
+- (NSWindow *)window { return _window; }
+
+- (NSArray *)framesWithCategoryName:(NSString *)name
+{
+    NSMutableArray *out = [NSMutableArray array];
+    for (KPFrameItem *i in _items) {
+        if ([[i categoryName] isEqualToString:name] || ([name isEqualToString:@"Other Frames"] && ![i categoryName])) [out addObject:i];
+    }
+    return out;
+}
+
+- (NSArray *)selectedTabFrameItems { return _tabItems; }
+- (NSUInteger)numberOfFrameItems { return [_tabItems count]; }
+- (KPFrameItem *)frameItemAtIndex:(NSUInteger)i { return _tabItems[i]; }
+
+- (void)selectTabNamed:(NSString *)name
+{
+    [_collection selectItemAtIndex:KPNoFrameSelected];      // willSelectTabViewItem
+    [_tabItems release];
+    _tabItems = nil;
+    _tabItems = [[self framesWithCategoryName:name] retain];  // didSelectTabViewItem
+    [_collection layout];
+    if ([_tabItems count]) [_collection selectItemAtIndex:0];
+    [_collection setNeedsDisplay:YES];
+}
+
+- (void)tabView:(NSTabView *)tv didSelectTabViewItem:(NSTabViewItem *)item
+{
+    item.view = _scroll;
+    [self selectTabNamed:item.label];
+}
+
+- (void)selectItemAtIndex:(NSUInteger)i { [_collection selectItemAtIndex:i]; }
+
+- (void)doubleClickedItemAtIndex:(NSUInteger)i { if (i != KPNoFrameSelected) [self addFrame:nil]; }
+
+- (void)addFrame:(id)sender
+{
+    NSUInteger i = _collection.selectedItemIndex;
+    if (i != KPNoFrameSelected) {
+        KPFrameItem *it = _tabItems[i];
+        _isSelected = YES;
+        _selectedItemId = [it identifier];
+        [_libraryURL release];
+        _libraryURL = [[it libraryURL] retain];
+    }
+    [self finish];
+}
+
+- (void)cancel:(id)sender { _isSelected = NO; [self finish]; }
+
+- (void)finish
+{
+    if ([NSApp modalWindow] == _window) [NSApp stopModalWithCode:_isSelected ? 1 : 0];
+    [_window orderOut:nil];
+}
+
+- (NSDictionary *)outputOptions
+{
+    return @{@"RIsSelectedFrameKey": @(_isSelected), @"RSelectedFrameIdKey": @(_selectedItemId),
+             @"RFrameLibraryURLKey": _libraryURL ?: (id)[NSNull null]};
+}
+
+- (NSInteger)runModal { return [NSApp runModalForWindow:_window]; }
+
+- (void)dealloc { [_items release]; [_categories release]; [_tabItems release]; [_window release]; [_collection release]; [_scroll release]; [_libraryURL release]; [super dealloc]; }
+
+@end

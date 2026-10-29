@@ -11,6 +11,8 @@ RChooseFileDialogController (`KPChooseFileDialog`); RImportGraphicAccessoryViewC
 RFrameCollectionView and RFrameItem (`KPFrameCollection`: grid layout, selection, title ordering); the Export, Import Sound, GarageBand and Save as Template accessories (`KPPanelAccessories`; the movie-type string and the dialog-type numbers are inferred).
 None of the five dialogs is opened from a menu or slide show yet apart from Record Video.
 
+RLimitedStringFormatter, RNumberTextFormatter, RLinkButton, RProgressIndicator and KPXMLBufferWriter (`KPControls`; the XML writer is plain Foundation, not libxml2).
+
 ## Replaced by existing shell code
 - **Resource containers and chunks** (KPResource, KPResourceChunksGroup, KPMHKResourceContainer, KPArchiveResourceContainer,
   KPDirectoryResourceContainer, KPDirectoryResourceContainerReadingChunk, KPArchiveCompositeChunk/Key/Constructor,
@@ -32,5 +34,6 @@ None of the five dialogs is opened from a menu or slide show yet apart from Reco
 ## Dead
 RYouTubePublishWindowController (35 methods): YouTube's upload API this used was retired.
 
-## Still to port (candidates)
-- RMovieFrameWindowController (19 methods): the window that hosts the picker's tabs (the grid, `KPFrameCollection`, is ported; the shell's Frame panel in `main.m` already offers the same frames).
+## Still to port
+Nothing user-facing: RMovieFrameWindowController is ported as `KPMovieFramePicker` (the library loading, `loadLibraryBySpec:categories:`, is Carbon file glue; the picker takes items from the caller).
+The five dialogs and this picker are not yet reachable from menus.

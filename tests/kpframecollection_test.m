@@ -40,6 +40,24 @@ int main(void)
         KPFrameItem *b = [[KPFrameItem alloc] initWithId:2 libraryURL:nil image:nil title:@"Frame 9" category:nil];
         CHECK([a compareTitles:b] == NSOrderedDescending, "numbers compare by value, case ignored");
     }
+    @autoreleasepool {
+        NSURL *u = [NSURL fileURLWithPath:@"/tmp/frames.klb"];
+        NSArray *items = @[[[KPFrameItem alloc] initWithId:10 libraryURL:u image:nil title:@"A" category:@"Wood"],
+                           [[KPFrameItem alloc] initWithId:11 libraryURL:u image:nil title:@"B" category:@"Wood"],
+                           [[KPFrameItem alloc] initWithId:12 libraryURL:u image:nil title:@"C" category:@"Metal"],
+                           [[KPFrameItem alloc] initWithId:13 libraryURL:u image:nil title:@"D" category:nil]];
+        KPMovieFramePicker *p = [[KPMovieFramePicker alloc] initWithFrameItems:items categories:@[@"Wood", @"Metal", @"Other Frames"]];
+        CHECK([[p framesWithCategoryName:@"Wood"] count] == 2, "Wood has two");
+        CHECK([[p framesWithCategoryName:@"Other Frames"] count] == 1, "uncategorised go to Other Frames");
+        CHECK([[p selectedTabFrameItems] count] == 2, "first tab shown");
+        CHECK([[p outputOptions][@"RIsSelectedFrameKey"] boolValue] == NO && [p outputOptions][@"RFrameLibraryURLKey"] == [NSNull null], "nothing chosen yet");
+        [p selectTabNamed:@"Metal"];
+        [p addFrame:nil];
+        NSDictionary *o = [p outputOptions];
+        CHECK([o[@"RIsSelectedFrameKey"] boolValue] && [o[@"RSelectedFrameIdKey"] intValue] == 12 && [o[@"RFrameLibraryURLKey"] isEqual:u], "adds the first Metal frame");
+        [p cancel:nil];
+        CHECK(![[p outputOptions][@"RIsSelectedFrameKey"] boolValue], "cancel clears the choice");
+    }
     puts(fails ? "kpframecollection FAILED" : "kpframecollection: all passed");
     return fails != 0;
 }
