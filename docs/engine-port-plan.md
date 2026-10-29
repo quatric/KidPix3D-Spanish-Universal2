@@ -240,3 +240,6 @@ Sound objects can be taken off a page: `removeSoundObjectAtIndex:` (an undo step
 
 ### The real open and save panels
 The click test now also runs Open Picture and Save Picture with no chooser hook, so the real `NSOpenPanel` / `NSSavePanel` come up modally: a timer in the common run loop modes (which include the modal one) checks that the panel is up with the action's title and presses Cancel, and the test checks the canvas is unchanged. Choosing a file in the panel's own browser is not driven (that is the system's UI); the chosen-path handling is covered through the chooser hook.
+
+### Tool size control
+The original's tools have three sizes (table 5, 10, 20, middle by default; see the size notes in `docs/inventory.md`). The shell has an S / M / L control (right column) that sets the canvas brush size to 6, 12 or 24 (default M = 12), which the brushes, the Scratchy pen's jitter and width follow. Click-tested.

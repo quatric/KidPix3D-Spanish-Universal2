@@ -159,6 +159,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
+@property (nonatomic, assign) NSSegmentedControl *sizeControl;     // Small, Medium, Large
 @property (nonatomic, retain) NSWindow *slideListWindow;   // the Slide Show's thumbnail list
 @property (nonatomic, retain) KPSlideListView *slideListView;
 @property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
@@ -306,6 +307,13 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *patternButton = [NSButton buttonWithTitle:@"Pattern" target:self action:@selector(nextPattern:)];
     [patternButton setFrame:NSMakeRect(984, 188, 100, 24)];
     [content addSubview:patternButton];
+    // The original's tools have three sizes (a table of 5, 10 and 20; the middle one by default): Small, Medium and Large here take the
+    // brush size 6, 12 and 24 of the canvas's 2x pixels.
+    NSSegmentedControl *sizes = [NSSegmentedControl segmentedControlWithLabels:@[@"S", @"M", @"L"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(chooseToolSize:)];
+    [sizes setFrame:NSMakeRect(984, 218, 100, 24)];
+    [sizes setSelectedSegment:1];
+    [content addSubview:sizes];
+    self.sizeControl = sizes;
     NSButton *sticker = [NSButton buttonWithTitle:@"Sticker" target:self action:@selector(nextSticker:)];
     [sticker setFrame:NSMakeRect(574, 8, 80, 24)];
     [content addSubview:sticker];
@@ -367,7 +375,7 @@ static NSImage *KPFirstLibraryImage(void)
     NSSegmentedControl *tools = nil;
     NSMutableDictionary *buttons = [NSMutableDictionary dictionary];
     for (NSView *v in [content subviews]) {
-        if ([v isKindOfClass:[NSSegmentedControl class]]) tools = (NSSegmentedControl *)v;
+        if ([v isKindOfClass:[NSSegmentedControl class]] && v != self.sizeControl) tools = (NSSegmentedControl *)v;
         if ([v isKindOfClass:[NSButton class]]) [buttons setObject:v forKey:[(NSButton *)v title]];
     }
     EXPECT(tools != nil && [tools segmentCount] == 78);
@@ -495,6 +503,12 @@ static NSImage *KPFirstLibraryImage(void)
                 [self removeLastSound:nil];
                 EXPECT(sounds >= 1 && self.canvas.soundObjectCount == sounds - 1 && [self.canvas undo] && self.canvas.soundObjectCount == sounds);
             }
+            [self.sizeControl setSelectedSegment:2];                                      // Large: brush size 24; Medium puts it back
+            [self chooseToolSize:self.sizeControl];
+            EXPECT(self.canvas.brushSize == 24);
+            [self.sizeControl setSelectedSegment:1];
+            [self chooseToolSize:self.sizeControl];
+            EXPECT(self.canvas.brushSize == 12);
             // The slide list shows the two slides; selecting and opening one puts its page back as the canvas painting (and can be undone)
             [self showSlideList:nil];
             EXPECT([self.slideListWindow isVisible] && [self.slideListView slideAtPoint:NSMakePoint(15, 15)] == 0);
@@ -1552,6 +1566,13 @@ static NSImage *KPFirstLibraryImage(void)
         if (mix) [self.slideShow setSoundSamples:[mix bytes] count:[mix length] / sizeof(int16_t) rate:44100 atIndex:index];
     }
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();
+}
+
+- (void)chooseToolSize:(NSSegmentedControl *)control
+{
+    static const int sizes[3] = {6, 12, 24};
+    NSInteger index = [control selectedSegment];
+    if (index >= 0 && index < 3) [self.canvas setBrushSize:sizes[index]];
 }
 
 - (void)showSlideList:(id)sender
