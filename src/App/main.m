@@ -121,6 +121,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *panelWindow;      // the toon panel on the QuickDraw shim (RLibraryPanel)
 @property (nonatomic, retain) KPLibraryPanelView *panelView;
 @property (nonatomic, assign) RLibraryList *panelList;
+@property (nonatomic, assign) int panelKind;
 @property (nonatomic, retain) NSMutableDictionary *panelEntries;
 @property (nonatomic, assign) BOOL pickerStamps;     // the picker lists the stamp pictures (one list, no tabs)
 @property (nonatomic, assign) BOOL pickerStickers;   // the picker lists stickers (tab 1: the flags) instead of toons
@@ -285,6 +286,12 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *toonPanel = [NSButton buttonWithTitle:@"Toon panel" target:self action:@selector(showToonPanel:)];
     [toonPanel setFrame:NSMakeRect(1174, 8, 90, 24)];
     [content addSubview:toonPanel];
+    NSButton *stickerPanel = [NSButton buttonWithTitle:@"Sticker panel" target:self action:@selector(showStickerPanel:)];
+    [stickerPanel setFrame:NSMakeRect(1274, 8, 100, 24)];
+    [content addSubview:stickerPanel];
+    NSButton *stampPanel = [NSButton buttonWithTitle:@"Stamp panel" target:self action:@selector(showStampPanel:)];
+    [stampPanel setFrame:NSMakeRect(1384, 8, 100, 24)];
+    [content addSubview:stampPanel];
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
@@ -346,7 +353,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Toon panel", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Toon panel", @"Sticker panel", @"Stamp panel", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -430,6 +437,34 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(dark > 500);
             printf("toon panel: %d dark pixels, tab %d, played %s\n", dark, self.panelView.panel->list->tab, [[self.toonWindow title] UTF8String]);
             (void)ev;
+            [self.panelWindow orderOut:nil];
+        }
+        if ([title isEqualToString:@"Sticker panel"]) {
+            // the sticker panel: a double press on a row makes the sticker the stamp, the second tab lists the flags
+            EXPECT([self.panelWindow isVisible] && self.panelKind == 1);
+            QDFlushEvents(QDEveryEvent, 0);
+            self.canvas.tool = KPToolPencil;
+            QDPoint row0 = {(int16_t)(40 + 24 + 4), (int16_t)(40 + 20)};
+            QDPostEvent(QDMouseDown, 0, row0, 0, 100);
+            QDPostEvent(QDMouseDown, 0, row0, 0, 110);
+            EXPECT([self.panelView drainEvents] == 2 && self.canvas.tool == KPToolStamp);
+            QDPoint tab1 = {(int16_t)(40 + 5), (int16_t)(40 + 200)};
+            QDPostEvent(QDMouseDown, 0, tab1, 0, 300);
+            EXPECT([self.panelView drainEvents] == 1 && self.panelView.panel->list->tab == 1);
+            EXPECT(RLibraryPanelRowCount(self.panelView.panel) > 100);
+            int flagItem = RLibraryPanelItemAtRow(self.panelView.panel, 0);
+            EXPECT(flagItem >= 0 && self.panelList->items[flagItem].category == 1 && strncmp(self.panelList->items[flagItem].name, "Flags", 5) == 0);
+            printf("sticker panel: %d flags\n", RLibraryPanelRowCount(self.panelView.panel));
+            [self.panelWindow orderOut:nil];
+        }
+        if ([title isEqualToString:@"Stamp panel"]) {
+            EXPECT([self.panelWindow isVisible] && self.panelKind == 2 && RLibraryPanelRowCount(self.panelView.panel) > 500);
+            QDFlushEvents(QDEveryEvent, 0);
+            QDPoint row1 = {(int16_t)(40 + 24 + 16 + 4), (int16_t)(40 + 20)};
+            QDPostEvent(QDMouseDown, 0, row1, 0, 100);
+            QDPostEvent(QDMouseDown, 0, row1, 0, 110);
+            EXPECT([self.panelView drainEvents] == 2);
+            printf("stamp panel: %d stamps\n", RLibraryPanelRowCount(self.panelView.panel));
             [self.panelWindow orderOut:nil];
         }
         if ([title isEqualToString:@"Movie"]) {
@@ -909,35 +944,49 @@ static NSImage *KPFirstLibraryImage(void)
         RLibraryListSelect(self.pickerList, [rows[(NSUInteger)row] intValue]);   // remembered for this tab
 }
 
-// The toon panel: the same tabs and list as the toon list window, but on the QuickDraw shim (RLibraryPanel on QDWindow and QDControl),
-// its presses and keys going through the QDEvent queue.
-- (void)showToonPanel:(id)sender
+// The library panels on the QuickDraw shim (RLibraryPanel on QDWindow and QDControl), their presses and keys going through the QDEvent
+// queue: kind 0 the toons (tabs: toons, 3D toons), 1 the stickers (stickers, flags), 2 the stamp pictures (one list).
+- (void)showToonPanel:(id)sender { [self showLibraryPanelKind:0]; }
+- (void)showStickerPanel:(id)sender { [self showLibraryPanelKind:1]; }
+- (void)showStampPanel:(id)sender { [self showLibraryPanelKind:2]; }
+
+- (void)showLibraryPanelKind:(int)kind
 {
-    NSArray *toons = [self toonEntries];
-    if (![toons count])
+    NSArray *entries = kind == 0 ? [self toonEntries] : kind == 1 ? [self stickerEntries] : [self stampEntries];
+    if (![entries count])
         return;
     if (!self.panelList)
         self.panelList = malloc(sizeof(RLibraryList));
     RLibraryListInit(self.panelList);
     self.panelEntries = [NSMutableDictionary dictionary];
-    for (NSArray *entry in toons) {
+    self.panelKind = kind;
+    for (NSArray *entry in entries) {
         NSString *name = [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
         self.panelEntries[name] = entry;
-        RLibraryListAdd(self.panelList, [name UTF8String], ![entry[2] boolValue]);
+        // the toons' first category is the 2D ones (1), the stickers' second the flags, the stamps have one list
+        int category = kind == 0 ? ![entry[2] boolValue] : kind == 1 ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : 0;
+        RLibraryListAdd(self.panelList, [name UTF8String], category);
     }
     RLibraryListSort(self.panelList);
-    static const int categories[2] = {1, 0};
+    static const int toonCategories[2] = {1, 0}, stickerCategories[2] = {0, 1}, stampCategories[2] = {0, 2};
     KPAppDelegate *me = self;
-    self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:categories tabTitles:@[@"Toons", @"3D toons"] onChoose:^(int item) {
+    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : @[@"Stamps", @""];
+    self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:kind == 0 ? toonCategories : kind == 1 ? stickerCategories : stampCategories tabTitles:titles onChoose:^(int item) {
         NSArray *entry = me.panelEntries[[NSString stringWithUTF8String:me.panelList->items[item].name]];
-        if (entry)
+        if (!entry)
+            return;
+        if (me.panelKind == 0)
             [me playToonEntry:entry];
+        else if (me.panelKind == 1)
+            [me useStickerEntry:entry];
+        else
+            [me useStampEntry:entry];
     }] autorelease];
     if (!self.panelWindow) {
         self.panelWindow = [[[NSWindow alloc] initWithContentRect:[self.panelView frame] styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
         [self.panelWindow setReleasedWhenClosed:NO];
-        [self.panelWindow setTitle:@"Toon panel"];
     }
+    [self.panelWindow setTitle:kind == 0 ? @"Toon panel" : kind == 1 ? @"Sticker panel" : @"Stamp panel"];
     [self.panelWindow setContentView:self.panelView];
     [self.panelWindow center];
     [self.panelWindow makeKeyAndOrderFront:nil];
