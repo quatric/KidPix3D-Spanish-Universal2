@@ -49,6 +49,22 @@ int16_t QDMovieGetVolume(const QDMovie *movie);
 // The audio player's rate and its time in the time scale (-1 for no audio), for the tests and the host's meters.
 float QDMovieAudioRate(const QDMovie *movie);
 int32_t QDMovieAudioTime(const QDMovie *movie);
+// Tracks and media (GetMovieIndTrack, GetMovieTrack, GetTrackMedia, GetMediaTimeScale, GetMediaDuration, GetTrackDuration, GetTrackDimensions,
+// GetTrackEnabled and SetTrackEnabled): the tracks of a movie in file order, each with the movie-scale duration of the track and the
+// time scale and duration of its media. A track belongs to its movie and goes away with it. A disabled video track is not drawn by
+// MoviesTask and a disabled audio track is muted.
+typedef struct QDTrack QDTrack;
+int QDMovieTrackTotal(const QDMovie *movie);                       // GetMovieTrackCount: every track
+QDTrack *QDMovieIndTrack(const QDMovie *movie, int index);         // GetMovieIndTrack, 1 based; NULL when out of range
+QDTrack *QDMovieTrackByID(const QDMovie *movie, int32_t trackID);  // GetMovieTrack
+int32_t QDTrackID(const QDTrack *track);
+uint32_t QDTrackMediaType(const QDTrack *track);                   // 'vide', 'soun', or the media's own type ('text', 'tmcd', ...)
+int32_t QDTrackDuration(const QDTrack *track);                     // in the movie's time scale
+int32_t QDMediaTimeScale(const QDTrack *track);                    // GetMediaTimeScale of the track's media
+int32_t QDMediaDuration(const QDTrack *track);                     // in the media's own time scale
+int QDTrackDimensions(const QDTrack *track, double *width, double *height);   // a video track's size (paramErr for others)
+int QDTrackSetEnabled(QDTrack *track, int enabled);
+int QDTrackGetEnabled(const QDTrack *track);
 // The clock MoviesTask reads, in seconds (the default is the host's). Tests give it a fake one; NULL restores the default.
 void QDMovieSetClock(double (*clock)(void));
 // MoviesTask: draws the video frame at the current time, scaled into the box, over the GWorld. movieNoMovie... paramErr without a GWorld.

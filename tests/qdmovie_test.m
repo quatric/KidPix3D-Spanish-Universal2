@@ -89,6 +89,21 @@ int main(void)
             CHECK(((p >> 16) & 0xff) > 0xd0 && at(w2, 10, 10) == 0x808080 && at(w2, 100, 90) == 0x808080);
             QDRect empty; QDSetRect(&empty, 3, 3, 3, 9);
             CHECK(QDMovieSetBox(m, &empty) == QDMovieParamErr);
+            // tracks and media: one video track in a movie with no sound
+            CHECK(QDMovieTrackTotal(m) == 1 && QDMovieIndTrack(m, 0) == NULL && QDMovieIndTrack(m, 2) == NULL);
+            QDTrack *vt = QDMovieIndTrack(m, 1);
+            CHECK(vt && QDTrackMediaType(vt) == QD_FOURCC('v', 'i', 'd', 'e') && QDMovieTrackByID(m, QDTrackID(vt)) == vt && QDMovieTrackByID(m, 9999) == NULL);
+            CHECK(labs(QDTrackDuration(vt) - QDMovieGetDuration(m)) <= 60 && QDMediaTimeScale(vt) > 0 && QDMediaDuration(vt) > 0);
+            double tw = 0, th = 0; CHECK(QDTrackDimensions(vt, &tw, &th) == QDMovieNoErr && tw == 64 && th == 48);
+            // a disabled video track draws nothing, enabled again it does
+            QDMovieSetBox(m, &nat); QDMovieSetGWorld(m, w);                    // back to the whole of the first world
+            QDRect allw; QDSetRect(&allw, 0, 0, 64, 48);
+            QDFillPixRect(QDGetGWorldPixMap(w), &allw, 0xff808080);
+            QDMovieSetTime(m, 0);
+            CHECK(QDTrackGetEnabled(vt) == 1 && QDTrackSetEnabled(vt, 0) == QDMovieNoErr && QDTrackGetEnabled(vt) == 0);
+            QDMovieTask(m); CHECK(at(w, 32, 24) == 0x808080);
+            QDTrackSetEnabled(vt, 1); QDMovieTask(m); p = at(w, 32, 24); CHECK(((p >> 16) & 0xff) > 0xd0);
+            CHECK(QDTrackID(NULL) == 0 && QDTrackMediaType(NULL) == 0 && QDTrackDimensions(NULL, &tw, &th) == QDMovieParamErr && QDMovieTrackTotal(NULL) == 0);
             // playing, on a fake clock: the time follows the clock times the rate, stops at the end, loops, runs backwards
             QDMovieSetClock(fakeClock);
             QDMovieSetBox(m, &nat); QDMovieSetGWorld(m, w);
@@ -140,6 +155,12 @@ int main(void)
             QDMovieSetVolume(a, 0);                                              // silent for the rest of the test
             QDMovieSetClock(fakeClock);
             fakeNow = 200.0;
+            CHECK(QDMovieTrackTotal(a) == 1);
+            QDTrack *at0 = QDMovieIndTrack(a, 1);
+            double nw = 0, nh = 0;
+            CHECK(at0 && QDTrackMediaType(at0) == QD_FOURCC('s', 'o', 'u', 'n') && QDMediaTimeScale(at0) == 44100 && QDTrackDimensions(at0, &nw, &nh) == QDMovieParamErr);
+            CHECK(labs(QDTrackDuration(at0) - QDMovieGetDuration(a)) <= 30 && labs(QDMediaDuration(at0) - 44100) < 2500);
+            CHECK(QDTrackSetEnabled(at0, 0) == QDMovieNoErr && QDTrackSetEnabled(at0, 1) == QDMovieNoErr && QDTrackGetEnabled(at0) == 1);
             CHECK(QDMovieAudioRate(a) == 0 && QDMovieAudioTime(a) == 0);
             CHECK(QDMovieStart(a) == QDMovieNoErr && QDMovieAudioRate(a) == 1.0f);   // the sound plays with the movie
             QDMovieSetRate(a, 2 * QDMovieRateNormal); CHECK(QDMovieAudioRate(a) == 2.0f);

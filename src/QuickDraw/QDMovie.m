@@ -10,10 +10,18 @@ static double (*clockFunction)(void);
 static double now(void) { return clockFunction ? clockFunction() : CFAbsoluteTimeGetCurrent(); }
 void QDMovieSetClock(double (*clock)(void)) { clockFunction = clock; }
 
+struct QDTrack {
+    AVAssetTrack *track;
+    int enabled;
+    QDMovie *movie;
+};
+
 struct QDMovie {
     AVURLAsset *asset;
     AVAssetImageGenerator *generator;
     AVPlayer *player;      // the audio, when the movie has an audio track
+    QDTrack *tracks;       // every track in file order
+    int trackCount;
     int16_t volume;
     int32_t duration;
     int32_t time;
@@ -47,6 +55,10 @@ QDMovie *QDMovieOpenFile(const char *path)
             m->generator.requestedTimeToleranceBefore = kCMTimeZero;
             m->generator.requestedTimeToleranceAfter = kCMTimeZero;
         }
+        NSArray<AVAssetTrack *> *all = [asset tracks];
+        m->trackCount = (int)[all count];
+        m->tracks = calloc((size_t)(m->trackCount ? m->trackCount : 1), sizeof(QDTrack));
+        for (int i = 0; i < m->trackCount; i++) { m->tracks[i].track = [all[i] retain]; m->tracks[i].enabled = 1; m->tracks[i].movie = m; }
         m->box = m->natural;
         m->volume = QDMovieVolumeFull;
         if ([audio count]) {
@@ -61,6 +73,8 @@ QDMovie *QDMovieOpenFile(const char *path)
 void QDMovieDispose(QDMovie *m)
 {
     if (!m) return;
+    for (int i = 0; i < m->trackCount; i++) [m->tracks[i].track release];
+    free(m->tracks);
     [m->player pause];
     [m->player release];
     [m->generator release];
@@ -84,6 +98,64 @@ int QDMovieTrackCount(const QDMovie *m, uint32_t mediaType)
     NSString *type = mediaType == QD_FOURCC('v', 'i', 'd', 'e') ? AVMediaTypeVideo : mediaType == QD_FOURCC('s', 'o', 'u', 'n') ? AVMediaTypeAudio : nil;
     return type ? (int)[[m->asset tracksWithMediaType:type] count] : 0;
 }
+
+int QDMovieTrackTotal(const QDMovie *m) { return m ? m->trackCount : 0; }
+QDTrack *QDMovieIndTrack(const QDMovie *m, int index) { return m && index >= 1 && index <= m->trackCount ? &m->tracks[index - 1] : NULL; }
+
+QDTrack *QDMovieTrackByID(const QDMovie *m, int32_t trackID)
+{
+    for (int i = 0; m && i < m->trackCount; i++) if ((int32_t)[m->tracks[i].track trackID] == trackID) return &m->tracks[i];
+    return NULL;
+}
+
+int32_t QDTrackID(const QDTrack *t) { return t ? (int32_t)[t->track trackID] : 0; }
+
+uint32_t QDTrackMediaType(const QDTrack *t)
+{
+    if (!t) return 0;
+    NSString *type = [t->track mediaType];
+    uint8_t c[4] = {' ', ' ', ' ', ' '};
+    NSData *data = [type dataUsingEncoding:NSMacOSRomanStringEncoding];
+    memcpy(c, [data bytes], MIN([data length], (NSUInteger)4));
+    return QD_FOURCC(c[0], c[1], c[2], c[3]);
+}
+
+int32_t QDTrackDuration(const QDTrack *t)
+{
+    return t ? (int32_t)(CMTimeGetSeconds([t->track timeRange].duration) * QDMovieTimeScale + 0.5) : 0;
+}
+
+int32_t QDMediaTimeScale(const QDTrack *t) { return t ? (int32_t)[t->track naturalTimeScale] : 0; }
+
+int32_t QDMediaDuration(const QDTrack *t)
+{
+    if (!t) return 0;
+    CMTimeRange r = [t->track timeRange];
+    return (int32_t)(CMTimeGetSeconds(r.duration) * [t->track naturalTimeScale] + 0.5);
+}
+
+int QDTrackDimensions(const QDTrack *t, double *width, double *height)
+{
+    if (!t || ![[t->track mediaType] isEqualToString:AVMediaTypeVideo]) return QDMovieParamErr;
+    CGSize s = [t->track naturalSize];
+    if (width) *width = s.width;
+    if (height) *height = s.height;
+    return QDMovieNoErr;
+}
+
+int QDTrackSetEnabled(QDTrack *t, int enabled)
+{
+    if (!t) return QDMovieParamErr;
+    t->enabled = enabled != 0;
+    // a disabled audio track is muted (any audio track of the movie that is still enabled keeps the sound on)
+    BOOL anyAudio = NO;
+    for (int i = 0; i < t->movie->trackCount; i++)
+        if ([[t->movie->tracks[i].track mediaType] isEqualToString:AVMediaTypeAudio] && t->movie->tracks[i].enabled) anyAudio = YES;
+    t->movie->player.muted = !anyAudio;
+    return QDMovieNoErr;
+}
+
+int QDTrackGetEnabled(const QDTrack *t) { return t ? t->enabled : 0; }
 
 int QDMovieSetBox(QDMovie *m, const QDRect *box)
 {
@@ -191,6 +263,10 @@ int QDMovieTask(QDMovie *m)
     if (!m) return QDMovieParamErr;
     advance(m);   // the time moves even with nowhere to draw
     if (!m->generator) return QDMovieNoErr;   // audio only: nothing to draw, no GWorld needed
+    BOOL videoOn = NO;
+    for (int i = 0; i < m->trackCount; i++)
+        if ([[m->tracks[i].track mediaType] isEqualToString:AVMediaTypeVideo] && m->tracks[i].enabled) videoOn = YES;
+    if (!videoOn) return QDMovieNoErr;       // every video track is disabled: nothing is drawn
     if (!m->world) return QDMovieParamErr;
     @autoreleasepool {
         CMTime when = CMTimeMake(m->time, QDMovieTimeScale);
