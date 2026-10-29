@@ -122,7 +122,7 @@ int main(void)
         r1[2] = 0; r1[3] = 0; r1[4] = 0; r1[5] = 7;
         strcpy((char *)r1 + 6, "Chalkboard");
         r1[0x26] = 5; r1[0x28] = 0; r1[0x29] = 24;
-        r1[0x2a] = 0x80; r1[0x2b] = 0x01; r1[0x2d] = 0x10; r1[0x2e] = 0xff; r1[0x2f] = 0xfe;
+        r1[0x2a] = 0x01; r1[0x2b] = 0x80; r1[0x2c] = 0x10; r1[0x2e] = 0xfe; r1[0x2f] = 0xff;     // little-endian words
         QDTEStyleRun run;
         CHECK(QDTEGetStyleRun(two, sizeof two, 1, &run) && run.offset == 7 && strcmp(run.font, "Chalkboard") == 0 && run.face == 5 && run.size == 24);
         CHECK(run.red == 0x8001 && run.green == 0x0010 && run.blue == 0xfffe);

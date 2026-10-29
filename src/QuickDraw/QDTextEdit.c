@@ -430,9 +430,11 @@ int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun 
     run->font[31] = 0;
     run->face = rec[0x26];
     run->size = (int16_t)((unsigned)rec[0x28] << 8 | rec[0x29]);
-    run->red = (uint16_t)(rec[0x2a] << 8 | rec[0x2b]);
-    run->green = (uint16_t)(rec[0x2c] << 8 | rec[0x2d]);
-    run->blue = (uint16_t)(rec[0x2e] << 8 | rec[0x2f]);
+    // the colour words are copied raw between the record and ATSU's RGBColor (FUN_0018330e / FUN_00183336), unlike the offset and size which
+    // are swapped, so the i386 original keeps them little-endian
+    run->red = (uint16_t)(rec[0x2a] | rec[0x2b] << 8);
+    run->green = (uint16_t)(rec[0x2c] | rec[0x2d] << 8);
+    run->blue = (uint16_t)(rec[0x2e] | rec[0x2f] << 8);
     return 1;
 }
 
@@ -471,7 +473,7 @@ uint8_t *QDTEGetStyleBlob(const QDTERec *te, size_t *length)
         uint32_t c = te->runColors[i];
         uint16_t comp[3] = {(uint16_t)(((c >> 16) & 0xff) * 0x101), (uint16_t)(((c >> 8) & 0xff) * 0x101), (uint16_t)((c & 0xff) * 0x101)};
         if (!c) comp[0] = comp[1] = comp[2] = 0;
-        for (int k = 0; k < 3; k++) { rec[0x2a + 2 * k] = comp[k] >> 8; rec[0x2b + 2 * k] = (uint8_t)comp[k]; }
+        for (int k = 0; k < 3; k++) { rec[0x2a + 2 * k] = (uint8_t)comp[k]; rec[0x2b + 2 * k] = comp[k] >> 8; }
     }
     if (length) *length = size;
     return blob;
