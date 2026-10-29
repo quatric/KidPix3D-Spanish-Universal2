@@ -550,11 +550,24 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     for (NSInteger i = (NSInteger)[_threeDObjects count] - 1; i >= 0; i--) {
         NSData *data = _threeDObjects[(NSUInteger)i][@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
-        size_t w = 0, h = 0;
-        if (toon) MHK3DASize(toon, &w, &h);
+        CGImageRef image = toon ? MHK3DACreateImage(toon, _threeDFrame % MHK3DAFrameCount(toon), 0) : NULL;
         MHK3DAFree(toon);
+        if (!image) continue;
+        size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
         NSPoint at = [_threeDObjects[(NSUInteger)i][@"point"] pointValue];
-        if (w && fabs(p.x - at.x) <= w / 2.0 && fabs(p.y - at.y) <= h / 2.0) return i;
+        double dx = p.x - at.x + w / 2.0, dy = p.y - at.y + h / 2.0;   // the picture's own pixel, top-left origin
+        BOOL hit = NO;
+        if (dx >= 0 && dy >= 0 && dx < (double)w && dy < (double)h) {   // a transparent pixel is not a hit: read its alpha through a 1 x 1 context
+            uint8_t px[4] = {0, 0, 0, 0};
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGContextRef one = CGBitmapContextCreate(px, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGColorSpaceRelease(space);
+            CGContextDrawImage(one, CGRectMake(-floor(dx), -((double)h - 1 - floor(dy)), (double)w, (double)h), image);
+            CGContextRelease(one);
+            hit = px[3] > 8;
+        }
+        CGImageRelease(image);
+        if (hit) return i;
     }
     return -1;
 }

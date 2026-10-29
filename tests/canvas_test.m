@@ -1127,6 +1127,26 @@ int main(void)
                 CHECK(v.threeDFrame == before + 1);
                 // editing the placed toon: hit test, Command-drag moves it (one undo step), Option-Command-press removes it, undo brings it back
                 CHECK([v threeDObjectIndexAtPoint:NSMakePoint(301, 199)] == 0 && [v threeDObjectIndexAtPoint:NSMakePoint(310, 199)] == -1);
+                {   // the hit test follows the picture's alpha: a toon whose left half is clear is hit on the right half only
+                    NSMutableData *half = [NSMutableData data];
+                    CGColorSpaceRef hs = CGColorSpaceCreateDeviceRGB();
+                    CGContextRef hc = CGBitmapContextCreate(NULL, 4, 4, 8, 0, hs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+                    CGContextSetRGBFillColor(hc, 0, 0, 1, 1);
+                    CGContextFillRect(hc, CGRectMake(2, 0, 2, 4));
+                    CGImageRef himg = CGBitmapContextCreateImage(hc);
+                    CGImageDestinationRef hd2 = CGImageDestinationCreateWithData((CFMutableDataRef)half, CFSTR("public.png"), 1, NULL);
+                    CGImageDestinationAddImage(hd2, himg, NULL);
+                    CGImageDestinationFinalize(hd2);
+                    CFRelease(hd2); CGImageRelease(himg); CGContextRelease(hc); CGColorSpaceRelease(hs);
+                    NSMutableData *halfToon = [NSMutableData dataWithData:[toon subdataWithRange:NSMakeRange(0, 0x20)]];
+                    uint32_t hl = (uint32_t)[half length];
+                    uint8_t hb[4] = {(uint8_t)(hl >> 24), (uint8_t)(hl >> 16), (uint8_t)(hl >> 8), (uint8_t)hl};
+                    [halfToon appendBytes:hb length:4];
+                    [halfToon appendData:half];
+                    CHECK([v addThreeDObject:halfToon atPoint:NSMakePoint(100, 100)]);          // pixels 98..101: the right half (100, 101) is blue
+                    CHECK([v threeDObjectIndexAtPoint:NSMakePoint(100.5, 100.5)] == 1 && [v threeDObjectIndexAtPoint:NSMakePoint(98.5, 100.5)] == -1);
+                    CHECK([v removeThreeDObjectAtIndex:1] && v.threeDObjectCount == 1);
+                }
                 KPCanvasSetModifierFlagsOverride(YES, NSEventModifierFlagCommand);
                 NSPoint start = [v convertPoint:NSMakePoint(150, 100) toView:nil], end = [v convertPoint:NSMakePoint(200, 60) toView:nil];
                 [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:start modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:1 pressure:1]];
