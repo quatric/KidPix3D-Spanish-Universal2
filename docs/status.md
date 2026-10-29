@@ -25,3 +25,9 @@ The original cannot run on this macOS and no sample files exist, so these stay a
 
 ## Not ported on purpose
 iMovie HD, DV, iTunes and Slide Show To Go exports target applications and formats that no longer exist on current macOS.
+
+## Checked, not open
+- The "wire a saved document's blob into the text tool" and "real open and save panels" notes in `docs/engine-port-plan.md` are superseded:
+  `editingStyleBlob` / `applyEditingStyleBlob:` and the `QDNav` open and save panels are in the shell (see "tSTL blobs in the shell's text tool").
+- The original install (`kidpix3d-work/orig`) was searched in full: it holds no saved document, no `tSTL` resource, no slide show file and no
+  `advanceType` value string (the name appears once, in the executable). The two evidence-blocked items above therefore cannot be settled from it.
