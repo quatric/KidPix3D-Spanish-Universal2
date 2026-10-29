@@ -12,6 +12,7 @@
 #import "../MHK/MHK3DA.h"
 #import "../MHK/MHKSWF.h"
 #import "KPToolSound.h"
+#import "../Effects/KPVoice.h"
 #import "KPCanvasView.h"
 #import "KPToonView.h"
 #import "KPLibraryPanelView.h"
@@ -70,19 +71,9 @@ static void KPVoiceRun(void)
         // peak is |X(k)| / sqrt(1024) / 256 for 16-bit samples, k the bin. A tone of amplitude A (16-bit units) has |X| = 512 A, so the
         // peak is A / 16. voiceLevel is that peak / 100 (the canvas multiplies by 100 and the section's amplitudeBias / 100); the pitch
         // bin is k on that 21.53 Hz grid, looked for in the bins 1...96 (up to 2 kHz).
-        AVAudioFrameCount n = MIN(buffer.frameLength, (AVAudioFrameCount)2048);
-        double best = 0;
-        int bin = -1;
-        for (int k = 1; k <= 96; k++) {
-            double w = 2 * M_PI * k * (22050.0 / 1024) / format.sampleRate, re = 0, im = 0;
-            for (AVAudioFrameCount i = 0; i < n; i++) { re += samples[i] * cos(w * i); im += samples[i] * sin(w * i); }
-            double mag = sqrt(re * re + im * im);
-            if (mag > best) { best = mag; bin = k; }
-        }
-        double amplitude16 = 2 * best / n * 32768;          // the tone's amplitude in 16-bit units
-        double peak = floor(amplitude16 / 16);              // the engine's integer level
-        double shown = peak / 100;
-        if (peak < 1) bin = -1;
+        int peak, bin;
+        KPVoiceAnalyze(samples, MIN(buffer.frameLength, (AVAudioFrameCount)2048), format.sampleRate, 96, &peak, &bin);
+        double shown = peak / 100.0;
         dispatch_async(dispatch_get_main_queue(), ^{ if (KPVoiceEngine) { [KPVoiceCanvas setVoiceLevel:shown]; [KPVoiceCanvas setVoicePitchBin:bin]; } });
     }];
     NSError *error = nil;
