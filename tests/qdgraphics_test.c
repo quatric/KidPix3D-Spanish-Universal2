@@ -42,6 +42,26 @@ int main(void)
     int same = 1;
     for (int v = 0; v < 30; v++) for (int h = 0; h < 40; h++) if (at(dst, h, v) != at(src, h, v)) same = 0;
     CHECK(same);
+    // SetMatrix: scale and translate become the destination rect, rotation is refused
+    CHECK(QDGraphicsImportSetMatrix(imp, 1, 0.5, 0, 1, 0, 0) == QDGraphicsParamErr && QDGraphicsImportSetMatrix(imp, 0, 0, 0, 1, 0, 0) == QDGraphicsParamErr);
+    QDRect mbounds; QDSetRect(&mbounds, 0, 0, 100, 80);
+    QDGWorld *mw = QDNewGWorld(&mbounds);
+    QDFillPixRect(QDGetGWorldPixMap(mw), &mbounds, 0xff808080);
+    QDGraphicsImportSetGWorld(imp, mw);
+    CHECK(QDGraphicsImportSetMatrix(imp, 2, 0, 0, 2, 10, 5) == QDGraphicsNoErr);   // 80 x 60 at (10, 5)
+    QDGraphicsImportDraw(imp);
+    CHECK(at(mw, 30, 30) == 0xff0000 && at(mw, 80, 30) == 0x0000ff && at(mw, 5, 30) == 0x808080 && at(mw, 50, 70) == 0x808080);
+    QDDisposeGWorld(mw);
+    // GetAsPicture: one CopyBits of the natural size, replayed into a port it gives the picture back
+    QDPicture *pic = NULL;
+    CHECK(QDGraphicsImportGetAsPicture(imp, &pic) == QDGraphicsNoErr && pic != NULL);
+    QDRect frame; QDGetPictureFrame(pic, &frame);
+    CHECK(frame.left == 0 && frame.top == 0 && frame.right == 40 && frame.bottom == 30 && QDPictureOpCount(pic) == 1);
+    QDGWorld *pw = QDNewGWorld(&bounds);
+    QDDrawPicture(pic, &pw->port, &bounds);
+    CHECK(at(pw, 10, 15) == 0xff0000 && at(pw, 30, 15) == 0x0000ff && at(pw, 4, 4) == 0x00ff00);
+    QDKillPicture(pic); QDDisposeGWorld(pw);
+    CHECK(QDGraphicsImportGetAsPicture(NULL, &pic) == QDGraphicsParamErr);
     QDGraphicsImportClose(imp);
     // the picture drawn scaled into a destination rect of a bigger world, over what is there
     QDRect big; QDSetRect(&big, 0, 0, 80, 60);
@@ -57,7 +77,8 @@ int main(void)
     QDGraphicsImportSetDestRect(imp, &twice);
     QDGraphicsImportDraw(imp);
     CHECK(at(world2, 10, 30) == 0xff0000 && at(world2, 70, 30) == 0x0000ff && at(world2, 8, 8) == 0x00ff00);
-    CHECK(QDGraphicsImportSetDestRect(imp, &(QDRect){5, 5, 5, 9}) == QDGraphicsParamErr);   // empty
+    QDRect empty; QDSetRect(&empty, 5, 5, 5, 9);
+    CHECK(QDGraphicsImportSetDestRect(imp, &empty) == QDGraphicsParamErr);   // empty
     QDGraphicsImportClose(imp);
     // JPEG: lossy but close; quality is clamped; a GIF too
     QDGraphicsExportSetOutputFile(ex, jpg); QDGraphicsExportSetOutputType(ex, QD_FOURCC('J', 'P', 'E', 'G'));

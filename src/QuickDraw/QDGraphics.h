@@ -5,6 +5,7 @@
 #ifndef QDGRAPHICS_H
 #define QDGRAPHICS_H
 #include "QDGWorld.h"
+#include "QDPicture.h"
 
 enum { QDGraphicsNoErr = 0, QDGraphicsParamErr = -50, QDGraphicsIOErr = -36, QDGraphicsNoImage = -2014 };
 // QuickTime's image type codes ('PNGf', 'jpeg', 'GIFf', 'TIFF', 'BMPf') and the exporter's file types ('PNGf', 'JPEG', 'TIFF', 'BMPf', 'GIFf').
@@ -21,6 +22,11 @@ void QDGraphicsImportClose(QDGraphicsImporter *imp);      // CloseComponent
 int QDGraphicsImportGetNaturalBounds(const QDGraphicsImporter *imp, QDRect *bounds);   // (0, 0, width, height)
 int QDGraphicsImportGetImageDescription(const QDGraphicsImporter *imp, QDImageDescription *desc);
 int QDGraphicsImportSetDestRect(QDGraphicsImporter *imp, const QDRect *rect);   // the default is the natural bounds
+// GraphicsImportSetMatrix, for the matrices the engine uses: a scale (a, d) and a translation (tx, ty) of the natural bounds, which set the
+// destination rect (rounded to whole pixels). A matrix with rotation or skew (b or c not 0) or a scale of 0 or less is paramErr.
+int QDGraphicsImportSetMatrix(QDGraphicsImporter *imp, double a, double b, double c, double d, double tx, double ty);
+// GraphicsImportGetAsPicture: the picture at its natural size as a QDPicture whose one CopyBits holds the pixels (QDKillPicture it).
+int QDGraphicsImportGetAsPicture(QDGraphicsImporter *imp, QDPicture **picture);
 int QDGraphicsImportSetGWorld(QDGraphicsImporter *imp, QDGWorld *world);
 // GraphicsImportDraw: draws the picture into the GWorld's pixel map, scaled to the destination rect (in the map's coordinates) and clipped
 // to the map. paramErr without a GWorld.

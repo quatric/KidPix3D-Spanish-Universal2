@@ -23,6 +23,17 @@ static int KPRandomRange(int lo, int hi)
     return (int)((float)(hi - lo) * (float)drand48() + 0.5f) + lo;
 }
 
+// The modifier keys the tools look at. The original polled the keyboard (FUN_00218f3e), so this reads the physical state; the tests pin it
+// (KPCanvasSetModifierFlagsOverride) so that a key held on the machine running them cannot change what a tool paints.
+static BOOL kpModifierOverride;
+static NSEventModifierFlags kpModifierOverrideFlags;
+void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags)
+{
+    kpModifierOverride = enabled;
+    kpModifierOverrideFlags = flags;
+}
+static NSEventModifierFlags KPModifierFlags(void) { return kpModifierOverride ? kpModifierOverrideFlags : [NSEvent modifierFlags]; }
+
 static BOOL KPIsWarpTool(KPTool tool)
 {
     return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap || tool == KPToolBubbles;
@@ -1080,7 +1091,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 // Option it is a triangle of points scattered up to 5s, 11s and 17s around the click.
 - (void)splatAtBitmapPoint:(CGPoint)click
 {
-    NSEventModifierFlags flags = [NSEvent modifierFlags];
+    NSEventModifierFlags flags = KPModifierFlags();
     BOOL shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption, command = flags & NSEventModifierFlagCommand;
     int size = MAX((int)(_brushSize / 3), 1);
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
@@ -1534,7 +1545,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     tool->texture = _texture;
     tool->textureWidth = _textureWidth;
     tool->textureHeight = _textureHeight;
-    tool->textureInvert = ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
+    tool->textureInvert = (KPModifierFlags() & NSEventModifierFlagOption) != 0;
 }
 
 - (void)endEngineStroke
@@ -1613,7 +1624,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     int pw = _customPadSizes[index][0], ph = _customPadSizes[index][1];
     int dx = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     int dy = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
-    KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)
+    KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, (KPModifierFlags() & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)
     KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
                      _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48, &_customDry);
     KPRealBrushSetTexture(NULL, 0, 0, 0);
@@ -1632,7 +1643,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 // One step of the spiral, from the pen position to the next point (see the comment on _spiralAngle).
 - (void)spiralStep
 {
-    NSEventModifierFlags flags = [NSEvent modifierFlags];
+    NSEventModifierFlags flags = KPModifierFlags();
     BOOL control = flags & NSEventModifierFlagControl, shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption;
     int palette = (!control && shift) ? 1 : 0;
     float growth = control ? 0.2f : shift ? 0.075f : 0.08f;
@@ -1854,7 +1865,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // (-1, -1) blue and (1, -1) yellow, colours blended smoothly, scaled by s (2 s with Option), turned by an
         // angle that grows 6 degrees per stamp, drawn at the pointer with alpha 0.3 (0.65 with Control held,
         // 0.085 with Shift). s is a setting at this + 0x3a (unknown; the shell uses the brush size).
-        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        NSEventModifierFlags flags = KPModifierFlags();
         float scale = _brushSize * ((flags & NSEventModifierFlagOption) ? 2 : 1);
         float alpha = (flags & NSEventModifierFlagControl) ? 0.65f : (flags & NSEventModifierFlagShift) ? 0.085f : 0.3f;
         float cs = cosf(_triSpinAngle * (float)M_PI / 180), sn = sinf(_triSpinAngle * (float)M_PI / 180);
@@ -1998,7 +2009,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
                 QDPoint at;
                 at.h = (int16_t)b.x;
                 at.v = (int16_t)(_pixelSize.height - 1 - b.y);
-                QDTEClick(_te, at, ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0);
+                QDTEClick(_te, at, (KPModifierFlags() & NSEventModifierFlagShift) != 0);
                 [self setNeedsDisplay:YES];
                 return;
             }
@@ -2067,7 +2078,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // FUN_0013f3bc branches from the trunk's top with a spread of 5 to 30 degrees, stopping at length 10.
         // The shell draws it on the click only (a drag does nothing).
         if (!CGPointEqualToPoint(a, b)) return;
-        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        NSEventModifierFlags flags = KPModifierFlags();
         BOOL shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption;
         int lo = shift ? 21 : (option ? 25 : 18), hi = shift ? 25 : (option ? 31 : 22);
         int h = KPRandomRange(lo, hi);
@@ -2351,7 +2362,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
         const int bw = (int)CGImageGetWidth(_bricks[0]), bh = (int)CGImageGetHeight(_bricks[0]);
         long row = (long)floor((b.y - _brickOrigin.y) / bh);
-        long shift = (!(row & 1) && !([NSEvent modifierFlags] & NSEventModifierFlagShift)) ? -bw / 2 : 0;
+        long shift = (!(row & 1) && !(KPModifierFlags() & NSEventModifierFlagShift)) ? -bw / 2 : 0;
         long col = (long)floor((b.x - _brickOrigin.x - shift) / bw);
         CGPoint cell = CGPointMake(_brickOrigin.x + shift + col * bw, _brickOrigin.y + row * bh);
         if (!CGPointEqualToPoint(cell, _brickLast)) {
@@ -2369,7 +2380,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // with Control held; the destination is scaled by 1 - alpha, or by 1 - source colour with Shift held. The tile is
         // a rectangle of a tile region the engine keeps (its size is not known; the shell uses a 24 pixel grid cell
         // under the pointer).
-        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        NSEventModifierFlags flags = KPModifierFlags();
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         float c[3] = {(float)lround([rgb redComponent] * 255), (float)lround([rgb greenComponent] * 255), (float)lround([rgb blueComponent] * 255)};
         int alpha = (c[0] + c[1] + c[2] < 450) ? 100 : 207;
@@ -2427,7 +2438,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         int R = s * 10 - 5;
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
-        CGFloat alpha = (([NSEvent modifierFlags] & NSEventModifierFlagShift) ? 25 : 60) / 255.0;
+        CGFloat alpha = ((KPModifierFlags() & NSEventModifierFlagShift) ? 25 : 60) / 255.0;
         CGContextSaveGState(_paint);
         CGContextSetLineWidth(_paint, 1);
         CGContextSetRGBStrokeColor(_paint, (uint8_t)~(c[0] >> 1) / 255.0, (uint8_t)~(c[1] >> 1) / 255.0, (uint8_t)~(c[2] >> 1) / 255.0, alpha);
@@ -2445,7 +2456,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // r is a setting at this + 0x3a, unknown; the shell uses 20.
         const int r = 20;
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-        BOOL shift = [NSEvent modifierFlags] & NSEventModifierFlagShift;
+        BOOL shift = KPModifierFlags() & NSEventModifierFlagShift;
         CGContextSaveGState(_paint);
         CGContextSetLineWidth(_paint, 2);
         CGContextSetLineJoin(_paint, kCGLineJoinRound);
@@ -2475,7 +2486,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGPoint to = CGPointMake(b.x + KPRandomRange(-jitter, jitter), b.y + KPRandomRange(-jitter, jitter));
         if (CGPointEqualToPoint(a, b)) _scratchLast = a;
         CGFloat rgbv[3];
-        if ([NSEvent modifierFlags] & NSEventModifierFlagShift) {
+        if (KPModifierFlags() & NSEventModifierFlagShift) {
             for (int c = 0; c < 3; c++) rgbv[c] = KPRandomRange(0, 255) / 255.0;
         } else {
             NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
@@ -2530,7 +2541,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGPoint pt = CGPointMake(x + cos(_loopAngle) * _brushSize, y + sin(_loopAngle) * _brushSize);
             _loopAngle += _tool == KPToolLoopingLine ? 0.4 : 3.0;
             if (_loopAngle > 6.2831855) _loopAngle -= 6.2831855;
-            if ([NSEvent modifierFlags] & NSEventModifierFlagShift)   // FUN_00218f3e(4) is the Shift key: a random colour per stamp
+            if (KPModifierFlags() & NSEventModifierFlagShift)   // FUN_00218f3e(4) is the Shift key: a random colour per stamp
                 CGContextSetRGBStrokeColor(_paint, drand48(), drand48(), drand48(), 1);
             if (_loopHavePoint) {
                 CGContextMoveToPoint(_paint, _loopPoint.x, _loopPoint.y);
@@ -2547,7 +2558,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolRainbow) {
         // RRainbow (FUN_00136d16): dragging a rectangle draws a rainbow arch standing on its bottom edge, see KPRainbow.h. Option makes the band
         // thinner (inner edge at 0.85 instead of 0.7), Command makes it opaque and Shift faint (alpha 1.0 and 0.3, else 0.6).
-        NSEventModifierFlags flags = [NSEvent modifierFlags];
+        NSEventModifierFlags flags = KPModifierFlags();
         double alpha = (flags & NSEventModifierFlagShift) ? 0.3 : (flags & NSEventModifierFlagCommand) ? 1.0 : 0.6;
         long h = (long)_pixelSize.height;
         KPRainbowDraw(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)h, CGBitmapContextGetBytesPerRow(_paint),
@@ -2593,7 +2604,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolStripColor) {
         // RStripColor (FUN_0001aaae): saturation to 0; with Option held (the key test at stroke start) one step down instead.
-        _effectAlternate = ([NSEvent modifierFlags] & NSEventModifierFlagOption) != 0;
+        _effectAlternate = (KPModifierFlags() & NSEventModifierFlagOption) != 0;
         [self strokeEffect:KPEffectStripColor from:a to:b];
         return;
     }

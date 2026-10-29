@@ -4,6 +4,16 @@
 int main(void)
 {
     @autoreleasepool {
+        // the screen set-up is printed so a flaky run can be told apart from a real failure (the views take their scale from it)
+        // no key held, whatever the keyboard of this machine says; KP3D_TEST_MODIFIERS=shift (or option, command) holds one on purpose, which
+        // shows what a key pressed while the tests run does to them (Splat colours, the text caret and the like)
+        NSEventModifierFlags held = 0;
+        const char *mods = getenv("KP3D_TEST_MODIFIERS");
+        if (mods && strstr(mods, "shift")) held |= NSEventModifierFlagShift;
+        if (mods && strstr(mods, "option")) held |= NSEventModifierFlagOption;
+        if (mods && strstr(mods, "command")) held |= NSEventModifierFlagCommand;
+        KPCanvasSetModifierFlagsOverride(YES, held);
+        printf("screens: %lu, main scale %.1f\n", (unsigned long)[[NSScreen screens] count], [[NSScreen mainScreen] backingScaleFactor]);
         int fails = 0;
         [NSApplication sharedApplication];
         KPCanvasView *v = [[KPCanvasView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200) size:NSMakeSize(600, 400)];

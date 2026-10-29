@@ -322,8 +322,10 @@ static NSImage *KPFirstLibraryImage(void)
         NSLog(@"selftest ok: bundle id %@, FourCC %@", [EXBundleID identifier], [NSString stringWithFourCharCode:'KPXD']);
         [NSApp terminate:nil];
     }
-    if (getenv("KP3D_CLICKTEST"))
+    if (getenv("KP3D_CLICKTEST")) {
+        KPCanvasSetModifierFlagsOverride(YES, 0);   // a key held on this machine must not change what the tools paint
         [self performSelector:@selector(clickTest) withObject:nil afterDelay:0.5];
+    }
 }
 
 // KP3D_CLICKTEST=1: presses every button and every tool of the window, draws with each tool and

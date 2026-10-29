@@ -104,6 +104,15 @@ int QDGraphicsImportSetGWorld(QDGraphicsImporter *imp, QDGWorld *world)
     return QDGraphicsNoErr;
 }
 
+int QDGraphicsImportSetMatrix(QDGraphicsImporter *imp, double a, double b, double c, double d, double tx, double ty)
+{
+    if (!imp || b != 0 || c != 0 || a <= 0 || d <= 0) return QDGraphicsParamErr;
+    QDRect r;
+    int w = (int)CGImageGetWidth(imp->image), h = (int)CGImageGetHeight(imp->image);
+    QDSetRect(&r, (int16_t)(tx + 0.5), (int16_t)(ty + 0.5), (int16_t)(tx + w * a + 0.5), (int16_t)(ty + h * d + 0.5));
+    return QDGraphicsImportSetDestRect(imp, &r);
+}
+
 static CGContextRef contextFor(QDPixMap *pm)
 {
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -127,6 +136,28 @@ int QDGraphicsImportDraw(QDGraphicsImporter *imp)
     CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
     CGContextDrawImage(c, r, imp->image);
     CGContextRelease(c);
+    return QDGraphicsNoErr;
+}
+
+int QDGraphicsImportGetAsPicture(QDGraphicsImporter *imp, QDPicture **picture)
+{
+    if (!imp || !picture) return QDGraphicsParamErr;
+    QDRect natural;
+    QDGraphicsImportGetNaturalBounds(imp, &natural);
+    QDGWorld *world = QDNewGWorld(&natural);
+    if (!world) return QDGraphicsIOErr;
+    QDGWorld *saved = imp->world;
+    QDRect savedDest = imp->dest;
+    imp->world = world;
+    imp->dest = natural;
+    QDGraphicsImportDraw(imp);
+    imp->world = saved;
+    imp->dest = savedDest;
+    QDPicture *pic = QDOpenPicture(&natural);
+    QDPicCopyBits(pic, QDGetGWorldPixMap(world), &natural, &natural, QDSrcCopy);
+    QDClosePicture(pic);
+    QDDisposeGWorld(world);
+    *picture = pic;
     return QDGraphicsNoErr;
 }
 

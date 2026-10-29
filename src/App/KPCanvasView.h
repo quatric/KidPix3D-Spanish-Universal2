@@ -96,6 +96,9 @@ typedef NS_ENUM(NSInteger, KPTool) {
     KPToolTouchless,
 };
 
+// Pins the modifier keys the tools see to `flags` (enabled YES) instead of the keyboard's state; NO goes back to the keyboard. For tests.
+void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
+
 @interface KPCanvasView : NSView
 @property (nonatomic, assign) KPTool tool;
 // The voice brushes (CustomVoiceBrushN) follow the microphone: voiceLevel is the loudness 0...1 (negative while there is no
