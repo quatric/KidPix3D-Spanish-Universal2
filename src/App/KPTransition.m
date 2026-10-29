@@ -10,6 +10,9 @@ NSString *KPTransitionName(KPTransition kind)
     return (NSUInteger)kind < sizeof names / sizeof names[0] ? names[kind] : @"";
 }
 
+// the feathered edge: how much of the picture stays, 0 to 1, from the signed distance inside the shape in units of the feather width
+static double KPFeather(double d) { return d <= -0.5 ? 0 : (d >= 0.5 ? 1 : d + 0.5); }
+
 static unsigned KPHash(unsigned x, unsigned y)
 {
     unsigned h = x * 374761393u + y * 668265263u;
@@ -23,7 +26,7 @@ static unsigned KPHash(unsigned x, unsigned y)
 // spiral, Waterfall lets every column slide down and out after its own delay, Vanish dissolves pixel by pixel. MarchingAnts eats
 // in from the border behind a dashed line, Firecracker bursts from the centre in twelve rays, PageTear tears the page off from the
 // top left along a ragged line, Engulf swallows it from the top left corner in a circle, Implode shrinks the picture into its centre,
-// Explode throws it apart in blocks that fly outward, and Kaleidoscope folds it in six mirrored wedges while it shrinks away.
+// Explode throws it apart in blocks that fly outward, and Kaleidoscope (Kaleidoscope.qfx names SMPTE wipe 102, a diamond iris, tiled three times across and down with a soft edge) closes a feathered diamond in each of nine tiles.
 // The Slide Show's list (GFXTransitions.MHK, STRL 7500, with its sound sections in the cfg) adds, again from the names: BarnDoor opens
 // vertical doors from the centre, OpenSesame horizontal ones, IrisCircle and IrisBox close a circle and a rectangle in, Jaws bites from
 // top and bottom with teeth, LawnMower cuts rows alternately from the left and the right, SpotLight closes a circle that drifts to the
@@ -37,7 +40,7 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
         memcpy(out, snapshot, rowBytes * (size_t)h);
         return;
     }
-    if (kind == KPTransitionImplode || kind == KPTransitionKaleidoscope) {
+    if (kind == KPTransitionImplode) {
         // the picture is looked up again through a shrinking, and for the kaleidoscope folded, view of itself
         double s = 1 - t, cx = w / 2.0, cy = h / 2.0;
         if (s < 1e-9) memset(out, 0, rowBytes * (size_t)h);
@@ -119,6 +122,7 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
             if (angle < 0) angle += 2 * M_PI;
             double turn = angle / (2 * M_PI);
             BOOL cleared = NO;
+            double soft = -1;     // >= 0: the share of the picture that stays at this pixel (a feathered edge)
             switch (kind) {
             case KPTransitionFade:
                 for (int k = 0; k < 4; k++) to[k] = (uint8_t)lround(from[k] * (1 - t));
@@ -169,8 +173,15 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
             case KPTransitionEngulf: cleared = hypot((double)x, (double)y) < t * hypot((double)w, (double)h) * 1.001; break;
             case KPTransitionBarnDoor: cleared = fabs(dx) < t * w / 2.0; break;
             case KPTransitionOpenSesame: cleared = fabs(dy) < t * h / 2.0; break;
-            case KPTransitionIrisCircle: cleared = hypot(dx, dy) > (1 - t) * diag; break;
-            case KPTransitionIrisBox: cleared = MAX(fabs(dx) / (w / 2.0), fabs(dy) / (h / 2.0)) > 1 - t; break;
+            case KPTransitionIrisCircle: soft = KPFeather(((1 - t) * diag - t * 0.06 * diag - hypot(dx, dy)) / (0.06 * diag)); break;
+            case KPTransitionIrisBox: soft = KPFeather(((1 - t) * 1.04 - t * 0.06 - MAX(fabs(dx) / (w / 2.0), fabs(dy) / (h / 2.0))) / 0.06); break;
+            case KPTransitionKaleidoscope: {
+                // SMPTE wipe 102 (a diamond iris) repeated three times across and down, feathered (Kaleidoscope.qfx: smp2, hori 3, vert 3, soft 1)
+                double tw = w / 3.0, th = h / 3.0, ux = fmod(x + 0.5, tw) - tw / 2, uy = fmod(y + 0.5, th) - th / 2;
+                double norm = fabs(ux) / (tw / 2) + fabs(uy) / (th / 2);
+                soft = KPFeather(((1 - t) * 2.05 - t * 0.1 - norm) / 0.1);
+                break;
+            }
             case KPTransitionJaws: {
                 // each jaw's edge is a triangle wave of teeth, 32 wide and 12 high, that meets in the middle at the end
                 double tooth = fabs(fmod((double)x, 32.0) - 16.0) / 16.0, edge = t * (h / 2.0 + 12) - tooth * 12;
@@ -190,7 +201,8 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
             case KPTransitionVanish: cleared = (KPHash((unsigned)x, (unsigned)y) % 10000) / 10000.0 < t; break;
             default: break;
             }
-            for (int k = 0; k < 4; k++) to[k] = cleared ? 0 : from[k];
+            if (soft >= 0) { for (int k = 0; k < 4; k++) to[k] = (uint8_t)lround(from[k] * soft); }
+            else for (int k = 0; k < 4; k++) to[k] = cleared ? 0 : from[k];
         }
 }
 

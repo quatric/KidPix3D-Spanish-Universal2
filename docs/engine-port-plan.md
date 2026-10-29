@@ -326,3 +326,24 @@ The shell's "Cut shape" button steps through the ten (needs KP3D_RESOURCES) and 
 
 ### StarySky.MHK and PuffEffect.MHK
 Both are file sets of their own in KPD3.cfg (`[StarySky]`, `[PuffEffect]`) that no tool section names. `Data/StarySky.MHK` holds `tBMP 6000` (a 2560 x 1440 space picture: a blue planet at the left, a spiral galaxy at the top right, nebulae and asteroids on black), `tBMP 5001` to `5005` (256 x 256 star fields on black, five of them), a 30 x 30 five frame twinkle (`tBMH 3600`, scripts `3600` and `3601`, `REGS` 3600 and 3601). The shell's "Starry sky" button sets `tBMP 6000` as the page background. The tiles and the twinkle are not used (what draws them is not known; stars scattered over the sky in the five tiles' layouts, each twinkling, is the likely reading). `Data/PuffEffect.MHK` holds one `tBMH 1250` and its script `1250`: a 100 x 100, seven frame puff of grey smoke that grows from a small cluster of rings into scattered blobs. Its use is not known either (a poof when something is removed, such as Clear or a sticker, is the likely reading) and the shell does not play it.
+
+### The transitions are QuickTime effects (`Data/Quicktimefx/*.qfx`)
+Correction to "their code was not found": the engine has no per-frame transition drawing because it runs Apple's QuickTime effects. The transition class (`FUN_00019270`, base `FUN_00019390`, vtable 0x346a08) has one large slot, `FUN_0001941a`, which looks the transition up in a 13 entry table at 0x36e800 (a short index 125 to 137 and a name: Clock Face, Iris Heart, Iris Star, Windmill, Page Tear, Spiral, Implode, Engulf, Fade, Explode, Kaleidoscope, Waterfall, Wipe Right; the same order as the tool table's 0x7d to 0x89 plus Spiral), appends the extension `.qfx`, opens that file in `Data/Quicktimefx/` (31 files, 274 bytes and up) and runs the QuickTime effects machinery on it (`FUN_00142f8c` and the `FUN_0014...` effect runner, over a 32 bit GWorld, one step per tick until the effect reports done). Each file is a QuickTime effect description (an atom container: `sean` holding `what` (the effect), parameter atoms and a `pcnt` tween), so the exact effect and parameters of every transition are known:
+
+| Transition | effect | parameters |
+|---|---|---|
+| Wipe Right, Wipe Down, Wipe Diagonal | `smpt` SMPTE wipe | `wpID` 1, 2, 41 |
+| Barn Door, Open Sesame, Jaws | `smpt` | `wpID` 21, 47, 74 |
+| Iris Rectangle, Iris Circle, Iris Star, Iris Heart | `smp2` | `wpID` 101, 119, 128, 130, `soft` 1 |
+| Kaleidoscope | `smp2` | `wpID` 102 tiled `hori` 3, `vert` 3, `soft` 1 |
+| Clock Face, Windmill, Spotlight, Wiper | `smp3` | `wpID` 201, 207, 231, 223 |
+| Lawnmower, Spiral, Waterfall | `smp4` | `wpID` 301, 310, 350 (Lawnmower and Spiral `soft` 1) |
+| Fade | `dslv` cross dissolve | none |
+| Push | `push` | `from` 1 |
+| Slide Down, Left, Up, Right | `slid` | `angl` 0, 90, 180, 270 degrees (16.16 fixed) |
+| Zoom | `zoom` | `zvar` 1, `zdst` 5.0 (16.16) |
+| Explode, Engulf, Page Tear | `xplo` | `xcnt` and `ycnt` 0 (Page Tear has none) |
+| Implode | `mplo` | `xcnt`, `ycnt` 0 |
+| Wipe Up | `matt` gradient wipe | a 256 step ramp and `fuzz` 255 |
+
+So the SMPTE ids (SMPTE 258M, as QuickTime numbers them) say what each wipe is, and `soft` says which edges are feathered. The shell's versions are still drawn from the names; the change this time is Kaleidoscope, which is not the folded wedges but a feathered diamond iris (102) tiled three times across and down, and the feathered edges of the circle and box irises. Not yet matched: the shapes of ids 47, 74, 207, 223, 231, 301, 310 and 350 by the standard (Open Sesame, Jaws, Windmill, Wiper, Spotlight, Lawnmower, Spiral, Waterfall) and Heart and Star's feathering; the tween (`pcnt`'s `twnt` and `data`, an easing curve) is not read; Engulf and Page Tear sharing Explode's effect is as the files say, the difference sitting in atoms not read.
