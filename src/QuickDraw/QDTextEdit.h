@@ -63,4 +63,8 @@ int QDTEParseStyleBlob(const uint8_t *blob, size_t length, const uint8_t **recor
 typedef struct { uint32_t offset; char font[32]; uint8_t face; int16_t size; uint16_t red, green, blue; } QDTEStyleRun;
 // The index'th run (0 up to N - 1) of a blob that fits; 0 when the blob does not fit or index is out of range, else 1.
 int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun *run);
+// Applies a `tSTL` blob to the text: each run's font and size from its offset to the next run's (the last to the end); offsets past the
+// text are ignored. Face bits and colour are not drawn by this record (one colour and the font's own weight), so they are left out.
+// Returns the number of runs applied, 0 for a blob that does not fit.
+int QDTESetStyleBlob(QDTERec *te, const uint8_t *blob, size_t length);
 #endif

@@ -111,6 +111,15 @@ int main(void)
         CHECK(QDTEGetStyleRun(two, sizeof two, 1, &run) && run.offset == 7 && strcmp(run.font, "Chalkboard") == 0 && run.face == 5 && run.size == 24);
         CHECK(run.red == 0x8001 && run.green == 0x0010 && run.blue == 0xfffe);
         CHECK(QDTEGetStyleRun(two, sizeof two, 0, &run) && run.offset == 0 && run.font[0] == 0 && run.size == 0);
+        {   // applied to a text: the second run (from 7) gets its font and size, the first stays on the base style
+            QDTESetText(te, "Kid Pix 3D");
+            CHECK(QDTESetStyleBlob(te, two, sizeof two) == 2);     // both runs apply; run 0 (0 to 7) is the base style (empty font, size 0)
+            int r = QDTERunAt(te, 8);
+            CHECK(te->runSizes[r] == 24 && strcmp(te->runFonts[r], "Chalkboard") == 0 && QDTERunAt(te, 8) != QDTERunAt(te, 2));
+            CHECK(QDTESetStyleBlob(te, two, sizeof two - 1) == 0 && QDTESetStyleBlob(NULL, two, sizeof two) == 0);
+            QDTESetText(te, "Kid");      // the second run starts past the end: only the first applies
+            CHECK(QDTESetStyleBlob(te, two, sizeof two) == 1);
+        }
         CHECK(!QDTEGetStyleRun(two, sizeof two, 2, &run) && !QDTEGetStyleRun(two, sizeof two, -1, &run) && !QDTEGetStyleRun(two, sizeof two - 1, 0, &run));
     }
     QDTEDispose(te);

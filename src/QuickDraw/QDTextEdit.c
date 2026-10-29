@@ -396,3 +396,19 @@ int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun 
     run->blue = (uint16_t)(rec[0x2e] << 8 | rec[0x2f]);
     return 1;
 }
+
+int QDTESetStyleBlob(QDTERec *te, const uint8_t *blob, size_t length)
+{
+    int n = QDTEParseStyleBlob(blob, length, NULL), applied = 0;
+    if (!te || !n) return 0;
+    for (int i = 0; i < n; i++) {
+        QDTEStyleRun run, next;
+        QDTEGetStyleRun(blob, length, i, &run);
+        int end = te->length;
+        if (i + 1 < n) { QDTEGetStyleRun(blob, length, i + 1, &next); if (next.offset < (uint32_t)te->length) end = (int)next.offset; }
+        if (run.offset >= (uint32_t)te->length || (int)run.offset >= end) continue;
+        QDTESetRunStyle(te, (int)run.offset, end, run.font, run.size > 0 ? run.size : 0);
+        applied++;
+    }
+    return applied;
+}
