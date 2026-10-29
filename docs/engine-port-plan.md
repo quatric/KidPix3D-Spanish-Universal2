@@ -245,3 +245,5 @@ The click test now also runs Open Picture and Save Picture with no chooser hook,
 The original's tools have three sizes (table 5, 10, 20, middle by default; see the size notes in `docs/inventory.md`). The shell has an S / M / L control (right column) that sets the canvas brush size to 6, 12 or 24 (default M = 12), which the brushes, the Scratchy pen's jitter and width follow. Click-tested.
 
 The S / M / L control also scales the Garland's radius (10, 20, 40 bitmap pixels, the original's doubled size table) and the warp strengths (`KPSizeScaled`: the shell's middle value at Medium, half at Small, double at Large, at least 1). The Garland reach is tested at Small and Large.
+
+Checked against the size control: the Leaky pen's radius already starts from the brush size (half of it, 6 / 12 / 24 gives 3 / 6 / 12) and its cap of 40 is the engine's own constant at +0xf0, so it needs nothing; the Colour tile's grid cell comes from an object the engine builds (`FUN_00120452`) rather than from the size table, so it stays 24.
