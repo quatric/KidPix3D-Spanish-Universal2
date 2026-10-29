@@ -1,4 +1,5 @@
 #import "KPSlideShowView.h"
+#import "KPSoundPlayer.h"
 
 @implementation KPSlideShowView {
     KPSlideShow *_show;
@@ -7,19 +8,24 @@
     BOOL _paused, _finished, _loops;
     KPTransition _transition;
     double _transitionSeconds;
+    BOOL _soundEnabled, _soundStarted;
+    NSUInteger _soundStartCount;
+    NSInteger _lastSoundIndex;
+    KPSoundPlayer *_soundPlayer;
     NSTimer *_timer;
     void (^_stopHandler)(void);
 }
 
 - (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show
 {
-    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; }
+    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; }
     return self;
 }
 
 - (void)dealloc
 {
     [_timer invalidate];
+    [_soundPlayer release];
     [_show release];
     [_stopHandler release];
     [super dealloc];
@@ -33,6 +39,22 @@
 - (void)setTransition:(KPTransition)kind { _transition = kind; }
 - (double)transitionSeconds { return _transitionSeconds; }
 - (void)setTransitionSeconds:(double)seconds { _transitionSeconds = MAX(0.1, MIN(3, seconds)); }
+- (BOOL)soundEnabled { return _soundEnabled; }
+- (void)setSoundEnabled:(BOOL)on { _soundEnabled = on; if (!on) [_soundPlayer stop]; }
+- (NSUInteger)soundStartCount { return _soundStartCount; }
+- (NSInteger)lastSoundIndex { return _lastSoundIndex; }
+
+// Starts the current slide's sound, if it has one.
+- (void)startSlideSound
+{
+    if (!_soundEnabled || ![_show hasSoundAtIndex:_index]) { [_soundPlayer stop]; return; }
+    _soundStartCount++;
+    _lastSoundIndex = (NSInteger)_index;
+    if (!_soundPlayer) _soundPlayer = [[KPSoundPlayer alloc] init];
+    NSData *pcm = [_show soundSamplesAtIndex:_index];
+    [_soundPlayer playSamples:[pcm bytes] count:[pcm length] / sizeof(int16_t) rate:[_show soundRateAtIndex:_index]];
+}
+
 - (BOOL)loops { return _loops; }
 - (void)setLoops:(BOOL)on { _loops = on; }
 - (BOOL)paused { return _paused; }
@@ -61,10 +83,11 @@
 - (void)tickBy:(double)seconds
 {
     if (_paused || _finished || ![_show count] || seconds <= 0) return;
+    if (!_soundStarted) { _soundStarted = YES; [self startSlideSound]; }
     _elapsed += seconds;
     while (!_finished && _elapsed >= [_show secondsAtIndex:_index]) {
         _elapsed -= [_show secondsAtIndex:_index];
-        if ([self hasNext]) _index = (_index + 1) % [_show count];
+        if ([self hasNext]) { _index = (_index + 1) % [_show count]; [self startSlideSound]; }
         else { _elapsed = [_show secondsAtIndex:_index]; [self finish]; }
     }
     [self setNeedsDisplay:YES];
@@ -75,6 +98,8 @@
     if (_finished || ![self hasNext]) return;
     _index = (_index + 1) % [_show count];
     _elapsed = 0;
+    _soundStarted = YES;
+    [self startSlideSound];
     [self setNeedsDisplay:YES];
 }
 
@@ -84,16 +109,19 @@
     if (_index > 0) _index--;
     else if (_loops && [_show count] > 1) _index = [_show count] - 1;
     _elapsed = 0;
+    _soundStarted = YES;
+    [self startSlideSound];
     [self setNeedsDisplay:YES];
 }
 
 - (void)start
 {
     if (_timer || _finished) return;
+    if (!_soundStarted) { _soundStarted = YES; [self startSlideSound]; }
     _timer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 target:self selector:@selector(timerTick:) userInfo:nil repeats:YES];
 }
 
-- (void)stop { [_timer invalidate]; _timer = nil; }
+- (void)stop { [_timer invalidate]; _timer = nil; [_soundPlayer stop]; }
 - (void)timerTick:(NSTimer *)timer { [self tickBy:1.0 / 30]; }
 
 - (void)keyDown:(NSEvent *)event

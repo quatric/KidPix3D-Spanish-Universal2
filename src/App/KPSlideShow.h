@@ -14,6 +14,13 @@
 - (CGImageRef)pageAtIndex:(NSUInteger)index;                  // not retained
 - (double)secondsAtIndex:(NSUInteger)index;
 - (BOOL)setSeconds:(double)seconds atIndex:(NSUInteger)index;
+// A slide's sound: mono 16 bit samples and a rate, started when the slide comes on screen (replacing a sound already there; NULL samples or a
+// count of 0 remove it). Saved with the show as tWAV (ids = slide number from 1) and mixed into the exported movie at the slide's start time.
+- (BOOL)setSoundSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate atIndex:(NSUInteger)index;
+- (BOOL)hasSoundAtIndex:(NSUInteger)index;
+- (NSData *)soundSamplesAtIndex:(NSUInteger)index;            // native int16
+- (unsigned)soundRateAtIndex:(NSUInteger)index;
+- (double)startSecondsAtIndex:(NSUInteger)index;              // when the slide comes on in the show
 @property (nonatomic, readonly) double totalSeconds;
 - (BOOL)saveToPath:(NSString *)path;
 + (KPSlideShow *)slideShowAtPath:(NSString *)path;            // nil when the file is not a slide show

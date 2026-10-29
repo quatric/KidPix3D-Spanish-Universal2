@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "../src/App/KPSlideShow.h"
 #import "../src/App/KPSlideShowView.h"
+#include <math.h>
 #include "../src/QuickDraw/QDMovie.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -162,6 +163,46 @@ int main(void)
                 int reds = 0, blues = 0;
                 for (int y = 0; y < 40; y += 2) for (int x = 0; x < 40; x += 2) { NSColor *p = [dr colorAtX:x y:y]; if ([p redComponent] > 0.9) reds++; if ([p blueComponent] > 0.9) blues++; }
                 CHECK(reds > 60 && blues > 60);
+            }
+            {   // slide sounds: set, replaced, removed; saved and opened; started when their slide comes on; mixed into the movie at the start time
+                int16_t tone[800];
+                for (int i = 0; i < 800; i++) tone[i] = (int16_t)(8000 * sin(i * 0.3));
+                CHECK(![three hasSoundAtIndex:1] && [three setSoundSamples:tone count:800 rate:8000 atIndex:1] && [three hasSoundAtIndex:1] && [three soundRateAtIndex:1] == 8000);
+                CHECK([[three soundSamplesAtIndex:1] length] == sizeof tone && ![three setSoundSamples:tone count:800 rate:0 atIndex:1] && ![three setSoundSamples:tone count:800 rate:8000 atIndex:7]);
+                CHECK([three setSoundSamples:tone count:400 rate:16000 atIndex:2] && [three setSoundSamples:NULL count:0 rate:0 atIndex:2] && ![three hasSoundAtIndex:2]);
+                CHECK(fabs([three startSecondsAtIndex:2] - 2) < 1e-9 && [three startSecondsAtIndex:0] == 0 && [three startSecondsAtIndex:9] == 0);
+                CHECK([three setSeconds:3 atIndex:0] && fabs([three startSecondsAtIndex:1] - 3) < 1e-9 && [three hasSoundAtIndex:1]);   // retiming keeps the sound
+                [three setSeconds:1 atIndex:0];
+                NSString *sf = [dir stringByAppendingPathComponent:@"show_sound.ksd"];
+                CHECK([three saveToPath:sf]);
+                KPSlideShow *sb = [KPSlideShow slideShowAtPath:sf];
+                CHECK(sb && sb.count == 3 && [sb hasSoundAtIndex:1] && ![sb hasSoundAtIndex:0] && ![sb hasSoundAtIndex:2] && [sb soundRateAtIndex:1] == 8000 && [[sb soundSamplesAtIndex:1] isEqualToData:[three soundSamplesAtIndex:1]]);
+                KPSlideShowView *sv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 40, 40) slideShow:three] autorelease];
+                CHECK(sv.soundEnabled && sv.soundStartCount == 0 && sv.lastSoundIndex == -1);
+                [sv tickBy:0.5];
+                CHECK(sv.soundStartCount == 0);                                              // slide 0 has none
+                [sv tickBy:0.6];
+                CHECK(sv.soundStartCount == 1 && sv.lastSoundIndex == 1);                    // slide 1 came on
+                [sv tickBy:1.0];
+                CHECK(sv.soundStartCount == 1);                                              // slide 2 has none
+                sv.soundEnabled = NO;
+                [sv previousSlide]; [sv nextSlide];
+                CHECK(sv.soundStartCount == 1);                                              // off: not started
+                sv.soundEnabled = YES;
+                [sv previousSlide];
+                CHECK(sv.soundStartCount == 2 && sv.lastSoundIndex == 1);
+                NSString *sm = [dir stringByAppendingPathComponent:@"show_sound.mov"];
+                CHECK([three exportMovieToPath:sm reduced:NO]);
+                QDMovie *smv = QDMovieOpenFile([sm fileSystemRepresentation]);
+                CHECK(smv && QDMovieTrackCount(smv, QD_FOURCC('v', 'i', 'd', 'e')) == 1 && QDMovieTrackCount(smv, QD_FOURCC('s', 'o', 'u', 'n')) == 1);
+                if (smv) QDMovieDispose(smv);
+                KPSlideShow *quiet = [[[KPSlideShow alloc] init] autorelease];
+                [quiet addPage:a seconds:1];
+                CHECK([quiet exportMovieToPath:sm reduced:NO]);
+                smv = QDMovieOpenFile([sm fileSystemRepresentation]);
+                CHECK(smv && QDMovieTrackCount(smv, QD_FOURCC('s', 'o', 'u', 'n')) == 0);   // no sounds: no sound track
+                if (smv) QDMovieDispose(smv);
+                for (NSString *f in @[sf, sm]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
             }
             CGImageRelease(a); CGImageRelease(b); CGImageRelease(c);
         }

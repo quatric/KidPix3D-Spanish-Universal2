@@ -3,6 +3,8 @@
 #import <ImageIO/ImageIO.h>
 #include "../MHK/MHK.h"
 #include "../MHK/MHKWriter.h"
+#include "../MHK/MHKScript.h"
+#import <AVFoundation/AVFoundation.h>
 #import "../MHK/MHKImage.h"
 #include "../QuickDraw/QDMovie.h"
 #include "../QuickDraw/QDGWorld.h"
@@ -60,8 +62,32 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 - (BOOL)setSeconds:(double)seconds atIndex:(NSUInteger)index
 {
     if (index >= [_pages count]) return NO;
-    _pages[index] = @{@"image": _pages[index][@"image"], @"seconds": @(Clamp(seconds))};
+    NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
+    page[@"seconds"] = @(Clamp(seconds));
+    _pages[index] = page;
     return YES;
+}
+
+- (BOOL)setSoundSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate atIndex:(NSUInteger)index
+{
+    if (index >= [_pages count]) return NO;
+    NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
+    if (!samples || !count) [page removeObjectForKey:@"pcm"], [page removeObjectForKey:@"rate"];
+    else if (!rate || rate > 0xffff || count > (1u << 26)) return NO;
+    else { page[@"pcm"] = [NSData dataWithBytes:samples length:count * sizeof(int16_t)]; page[@"rate"] = @(rate); }
+    _pages[index] = page;
+    return YES;
+}
+
+- (BOOL)hasSoundAtIndex:(NSUInteger)index { return index < [_pages count] && _pages[index][@"pcm"] != nil; }
+- (NSData *)soundSamplesAtIndex:(NSUInteger)index { return index < [_pages count] ? _pages[index][@"pcm"] : nil; }
+- (unsigned)soundRateAtIndex:(NSUInteger)index { return index < [_pages count] ? [_pages[index][@"rate"] unsignedIntValue] : 0; }
+
+- (double)startSecondsAtIndex:(NSUInteger)index
+{
+    double at = 0;
+    for (NSUInteger i = 0; i < index && i < [_pages count]; i++) at += [_pages[i][@"seconds"] doubleValue];
+    return index < [_pages count] ? at : 0;
 }
 
 - (double)totalSeconds
@@ -100,6 +126,13 @@ static NSData *PageResource(CGImageRef image)
     for (NSUInteger i = 0; ok && i < [_pages count]; i++) {
         NSData *res = PageResource([_pages[i][@"image"] pointerValue]);
         ok = res && MHKWriterAdd(w, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(i + 1), [res bytes], [res length]) == 0;
+        if (ok && _pages[i][@"pcm"]) {
+            NSData *pcm = _pages[i][@"pcm"];
+            size_t wavLength = 0;
+            uint8_t *wav = MHKSoundEncode([pcm bytes], [pcm length] / sizeof(int16_t), [_pages[i][@"rate"] unsignedIntValue], &wavLength);
+            ok = wav && MHKWriterAdd(w, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(i + 1), wav, wavLength) == 0;
+            free(wav);
+        }
         uint32_t ms = (uint32_t)([_pages[i][@"seconds"] doubleValue] * 1000 + 0.5);
         t[2 + i * 4] = (uint8_t)(ms >> 24); t[3 + i * 4] = (uint8_t)(ms >> 16); t[4 + i * 4] = (uint8_t)(ms >> 8); t[5 + i * 4] = (uint8_t)ms;
     }
@@ -125,6 +158,13 @@ static NSData *PageResource(CGImageRef image)
             double seconds = ((uint32_t)t[2 + i * 4] << 24 | (uint32_t)t[3 + i * 4] << 16 | (uint32_t)t[4 + i * 4] << 8 | t[5 + i * 4]) / 1000.0;
             if (!image || ![show addPage:image seconds:seconds]) { CGImageRelease(image); show = nil; break; }
             CGImageRelease(image);
+            size_t wavLength = 0;
+            const uint8_t *wav = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(i + 1), &wavLength);
+            int16_t *samples = NULL;
+            unsigned rate = 0;
+            size_t count = wav ? MHKSoundDecode(wav, wavLength, &samples, &rate) : 0;
+            if (count && rate) [show setSoundSamples:samples count:count rate:rate atIndex:i];
+            free(samples);
         }
         if (show && ![show count]) show = nil;
     }
@@ -192,6 +232,8 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
     QDGWorld *world = QDNewGWorld(&bounds);
     QDMovieWriter *writer = world ? QDMovieWriterNew([path fileSystemRepresentation], w, h) : NULL;
     BOOL ok = writer != NULL;
+    NSString *soundFile = ok ? [self writeSoundTrackFile] : nil;
+    if (soundFile && QDMovieWriterSetSoundFile(writer, [soundFile fileSystemRepresentation]) != QDMovieNoErr) soundFile = nil;
     for (NSUInteger i = 0; ok && i < [_pages count]; i++) {
         CGImageRef image = [_pages[i][@"image"] pointerValue];
         CGImageRef next = i + 1 < [_pages count] ? [_pages[i + 1][@"image"] pointerValue] : NULL;
@@ -204,9 +246,57 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
             ok = ComposeFrame(QDGetGWorldPixMap(world), w, h, image, next, transition, (k + 1.0) / (steps + 1.0)) && QDMovieWriterAddFrame(writer, world, 50) == QDMovieNoErr;
     }
     if (writer) ok = (QDMovieWriterFinish(writer) == QDMovieNoErr) && ok;
+    if (soundFile) [[NSFileManager defaultManager] removeItemAtPath:soundFile error:nil];
     if (world) QDDisposeGWorld(world);
     if (!ok) [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
     return ok;
+}
+
+// The slides' sounds on one 44100 Hz mono timeline, each starting at its slide's start time (resampled linearly, overlaps summed and
+// clipped), written to a temporary WAV; nil when no slide has a sound.
+- (NSString *)writeSoundTrackFile
+{
+    const unsigned rate = 44100;
+    size_t total = 0;
+    BOOL any = NO;
+    for (NSUInteger i = 0; i < [_pages count]; i++) {
+        if (!_pages[i][@"pcm"]) continue;
+        any = YES;
+        size_t n = [_pages[i][@"pcm"] length] / sizeof(int16_t);
+        size_t end = (size_t)([self startSecondsAtIndex:i] * rate) + (size_t)((double)n * rate / [_pages[i][@"rate"] unsignedIntValue]);
+        if (end > total) total = end;
+    }
+    if (!any || !total) return nil;
+    NSMutableData *mix = [NSMutableData dataWithLength:total * sizeof(int16_t)];
+    int16_t *m = [mix mutableBytes];
+    for (NSUInteger i = 0; i < [_pages count]; i++) {
+        if (!_pages[i][@"pcm"]) continue;
+        const int16_t *in = [_pages[i][@"pcm"] bytes];
+        size_t n = [_pages[i][@"pcm"] length] / sizeof(int16_t);
+        double step = (double)[_pages[i][@"rate"] unsignedIntValue] / rate;
+        size_t start = (size_t)([self startSecondsAtIndex:i] * rate);
+        for (size_t k = 0; start + k < total; k++) {
+            double at = (double)k * step;
+            size_t j = (size_t)at;
+            if (j >= n) break;
+            double frac = at - (double)j, a = in[j], b = j + 1 < n ? in[j + 1] : in[j];
+            int v = m[start + k] + (int)lrint(a + (b - a) * frac);
+            m[start + k] = (int16_t)MAX(-32768, MIN(32767, v));
+        }
+    }
+    NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"kp3d_show_sound_%d.wav", (int)getpid()]];
+    NSError *error = nil;
+    AVAudioFormat *fmt = [[[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16 sampleRate:rate channels:1 interleaved:YES] autorelease];
+    AVAudioFile *out = [[AVAudioFile alloc] initForWriting:[NSURL fileURLWithPath:file] settings:fmt.settings commonFormat:AVAudioPCMFormatInt16 interleaved:YES error:&error];
+    AVAudioPCMBuffer *buffer = [[[AVAudioPCMBuffer alloc] initWithPCMFormat:fmt frameCapacity:(AVAudioFrameCount)total] autorelease];
+    BOOL ok = out && buffer;
+    if (ok) {
+        buffer.frameLength = (AVAudioFrameCount)total;
+        memcpy(buffer.int16ChannelData[0], m, total * sizeof(int16_t));
+        ok = [out writeFromBuffer:buffer error:&error];
+    }
+    [out release];   // closed and complete before the writer reads it
+    return ok ? file : nil;
 }
 
 @end

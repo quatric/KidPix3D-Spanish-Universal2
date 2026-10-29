@@ -467,8 +467,13 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT([self.canvas threeDObjectPointAtIndex:placed].x > 100);
             // Add Page to Slide Show takes the page as it is, with the placed toon; two pages make a two slide show
             [self addSlide:nil];
+            int16_t blip[400];
+            for (int i = 0; i < 400; i++) blip[i] = (int16_t)(6000 * sin(i * 0.2));
+            [self.canvas addSoundSamples:blip count:400 rate:8000];                        // a sound on the page goes with the slide added next
             [self addSlide:nil];
             EXPECT(self.slideShow.count == 2 && [self.slideShow secondsAtIndex:1] == 3 && [self.slideShow pageAtIndex:0] != NULL);
+            EXPECT(![self.slideShow hasSoundAtIndex:0] && [self.slideShow hasSoundAtIndex:1] && [self.slideShow soundRateAtIndex:1] == 44100);
+            self.slideView = nil;
             // Play Slide Show opens the player on the show; time passing moves it on, and running past the end closes the window
             [self playSlideShow:nil];
             EXPECT([self.slideWindow isVisible] && self.slideView.currentIndex == 0 && self.slideView.transition == KPTransitionFade);
@@ -1337,6 +1342,13 @@ static NSImage *KPFirstLibraryImage(void)
     if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
     if (!page || ![self.slideShow addPage:page seconds:3]) NSBeep();
     CGImageRelease(page);
+    if (self.canvas.soundObjectCount) {   // the page's sounds, mixed, start with the slide
+        NSMutableArray *sounds = [NSMutableArray array];
+        for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
+            [sounds addObject:@{@"pcm": [self.canvas soundObjectSamplesAtIndex:i], @"rate": @([self.canvas soundObjectRateAtIndex:i])}];
+        NSData *mix = KPMixSounds(sounds, 44100);
+        if (mix) [self.slideShow setSoundSamples:[mix bytes] count:[mix length] / sizeof(int16_t) rate:44100 atIndex:self.slideShow.count - 1];
+    }
 }
 
 - (NSString *)slideShowPathFor:(BOOL)save title:(const char *)title name:(const char *)name extension:(const char *)ext

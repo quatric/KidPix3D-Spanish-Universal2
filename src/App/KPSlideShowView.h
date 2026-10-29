@@ -14,6 +14,11 @@
 // transitionSeconds (default 0.4, 0.1 ... 3) is how long it lasts, at the end of the slide's time.
 @property (nonatomic, assign) KPTransition transition;
 @property (nonatomic, assign) double transitionSeconds;
+// Slide sounds: a slide's sound starts when the slide comes on (at start for the first, on each change after that). soundEnabled (default YES)
+// turns the audio off; soundStartCount and lastSoundIndex say what was started (for tests, whether or not the audio engine would play).
+@property (nonatomic, assign) BOOL soundEnabled;
+@property (nonatomic, readonly) NSUInteger soundStartCount;
+@property (nonatomic, readonly) NSInteger lastSoundIndex;     // -1 before any
 @property (nonatomic, assign) BOOL loops;                     // after the last slide go back to the first (default NO)
 @property (nonatomic, assign) BOOL paused;
 @property (nonatomic, readonly) BOOL finished;                // the last slide's time ran out (never when looping)
