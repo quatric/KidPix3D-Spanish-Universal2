@@ -529,6 +529,16 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(80, 40)] blueComponent] > 0.95);     // on the bottom edge
             CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] alphaComponent] == 0);      // the inside stays empty
         }
+        // ColorCycle (RColorCycle): a click turns every colour's hue by 30 degrees (red goes to orange), -30 with Option.
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(120, 120)];
+            NSColor *before = [v paintColorAtPoint:NSMakePoint(80, 80)];
+            CHECK([before redComponent] > 0.95 && [before greenComponent] < 0.05);
+            v.tool = KPToolColorCycle; [v strokeFrom:NSMakePoint(80, 80) to:NSMakePoint(80, 80)];
+            NSColor *after = [v paintColorAtPoint:NSMakePoint(80, 80)];
+            CHECK([after redComponent] > 0.95 && [after greenComponent] > 0.4 && [after greenComponent] < 0.6 && [after blueComponent] < 0.05);
+        }
         // The spiral driven by real events and its timer: a press, a few timer ticks, a release leave paint around the press.
         {
             [v clear];

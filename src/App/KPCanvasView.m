@@ -46,7 +46,7 @@ static NSEventModifierFlags KPModifierFlags(void) { return kpModifierOverride ? 
 
 static BOOL KPIsWarpTool(KPTool tool)
 {
-    return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap || tool == KPToolBubbles;
+    return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap || tool == KPToolBubbles || tool == KPToolColorCycle;
 }
 
 static BOOL KPIsRealBrushTool(KPTool t)
@@ -1630,6 +1630,24 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     uint8_t *data = CGBitmapContextGetData(_paint);
     size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
     int w = (int)_pixelSize.width, h = (int)_pixelSize.height;
+    if (tool == KPToolColorCycle) {
+        // RColorCycle (class 0x345ac8, slot 53 FUN_00016fc0 over the whole picture, per pixel FUN_000171f2 / FUN_0001712a): the pixel's
+        // colour goes through HSV, its hue turns by 30 degrees (330, that is -30, when the flag at this + 0x1ca is set; the shell
+        // takes Option for that flag) and comes back with alpha 255.
+        int turn = (KPModifierFlags() & NSEventModifierFlagOption) ? 330 : 30;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
+                if (px[3] == 0) continue;
+                int16_t hh, ss, vv;
+                KPRGBToHSV(px[0], px[1], px[2], &hh, &ss, &vv);
+                hh = (int16_t)((hh + turn) % 360);
+                KPHSVToRGB(hh, ss, vv, &px[0], &px[1], &px[2]);
+                px[3] = 255;
+            }
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if ([self engineCanDrawBrush]) {
         // the effect runs as a base tool under the tool manager (RWarpTool): a press applies it to the whole picture around the point
         [self endEngineStroke];
