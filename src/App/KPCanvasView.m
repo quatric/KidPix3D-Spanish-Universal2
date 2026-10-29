@@ -3057,11 +3057,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     }
     if (_tool == KPToolScratchyPen) {
-        // RScratchyPen (FUN_00137a8a): every pointer position is shaken by a random -j...j on both axes (j is a
-        // setting at this + 0x3a, unknown; the shell uses 3), a line is drawn to it from the previous shaken
-        // position in the brush colour (a random colour with Shift held), width = pen size. A click only sets the
-        // start position (which is not shaken) and draws its first line from there.
-        const int jitter = 3;
+        // RScratchyPen (FUN_00137a8a): every pointer position is shaken by a random -j...j on both axes, a line is
+        // drawn to it from the previous shaken position in the brush colour (a random colour with Shift held),
+        // width = pen size. j is the size field at this + 0x3a, the same value the pen width is made from (width =
+        // size x display scale), so the shell shakes by the pen width it draws with. A click only sets the start
+        // position (which is not shaken) and draws its first line from there.
+        const int jitter = (int)MAX(_brushSize / 4, 1);
         CGPoint to = CGPointMake(b.x + KPRandomRange(-jitter, jitter), b.y + KPRandomRange(-jitter, jitter));
         if (CGPointEqualToPoint(a, b)) _scratchLast = a;
         CGFloat rgbv[3];

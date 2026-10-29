@@ -633,7 +633,7 @@ int main(void)
         // Scratchy pen: a drag leaves a line that wanders within a few pixels of the straight path.
         {
             [v clear];
-            v.color = [NSColor redColor]; v.tool = KPToolScratchyPen; v.brushSize = 4;
+            v.color = [NSColor redColor]; v.tool = KPToolScratchyPen; v.brushSize = 12;       // jitter = pen width = 12 / 4
             srand48(2);
             NSPoint prev = NSMakePoint(40, 100);
             [v strokeFrom:prev to:prev];
