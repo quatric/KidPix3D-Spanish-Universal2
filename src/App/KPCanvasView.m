@@ -3353,7 +3353,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
             CGGradientRef gradient = CGGradientCreateWithColorComponents(space, comps, locations, (size_t)n);
             CGContextSaveGState(_paint);
-            CGContextSetBlendMode(_paint, kCGBlendModeDestinationOver);
+            // The GL buffer's setup slot (FUN_0025dd52) turns blending on with (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA): the gradient goes
+            // over the picture with its own alpha (normal blending), not behind it.
+            CGContextSetBlendMode(_paint, kCGBlendModeNormal);
             if (_gradient.type == 0) {
                 CGFloat radius = sqrt((W / 2 + 2) * (W / 2 + 2) + (H / 2 + 2) * (H / 2 + 2));
                 CGContextDrawRadialGradient(_paint, gradient, b, 0, CGPointMake(W / 2, H / 2), radius, 0);
