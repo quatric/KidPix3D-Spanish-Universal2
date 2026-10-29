@@ -140,6 +140,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
+@property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 @end
@@ -262,6 +263,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *playToonButton = [NSButton buttonWithTitle:@"Play toon" target:self action:@selector(playToon:)];
     [playToonButton setFrame:NSMakeRect(864, 38, 96, 24)];
     [content addSubview:playToonButton];
+    NSButton *placeToonButton = [NSButton buttonWithTitle:@"Place toon" target:self action:@selector(placeToon:)];
+    [placeToonButton setFrame:NSMakeRect(964, 38, 96, 24)];
+    [content addSubview:placeToonButton];
     NSButton *customButton = [NSButton buttonWithTitle:@"Custom brush" target:self action:@selector(nextCustomBrush:)];
     [customButton setFrame:NSMakeRect(864, 8, 110, 24)];
     [content addSubview:customButton];
@@ -450,6 +454,11 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT([self.panelView drainEvents] == 1);
             QDPostEvent(QDKeyDown, 13, nowhere, 0, 500);
             EXPECT([self.panelView drainEvents] == 1 && [[self.toonWindow title] containsString:@"(3D)"]);
+            // Place toon puts the 3D toon just played on the page as an object, with all its frames, at the centre of the picture
+            NSUInteger placed = self.canvas.threeDObjectCount;
+            [self placeToon:nil];
+            EXPECT(self.canvas.threeDObjectCount == placed + 1 && [self.canvas threeDObjectFrameCountAtIndex:placed] > 1);
+            EXPECT([self.canvas threeDObjectPointAtIndex:placed].x > 100);
             NSBitmapImageRep *rep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];
             [self.panelView cacheDisplayInRect:[self.panelView bounds] toBitmapImageRep:rep];
             int dark = 0;
@@ -880,8 +889,24 @@ static NSImage *KPFirstLibraryImage(void)
     [self playToonEntry:entry];
 }
 
+// Place toon: the toon last played, when it is a 3D one, goes on the page as a 3D object at the centre of the picture (the canvas keeps
+// the t3DA data and the point; see KPCanvasView addThreeDObject:atPoint:).
+- (void)placeToon:(id)sender
+{
+    NSArray *entry = self.lastToonEntry;
+    if (!entry || ![entry[2] boolValue]) { NSBeep(); return; }
+    MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    size_t length = 0;
+    const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', '3', 'D', 'A'), [entry[1] unsignedShortValue], &length) : NULL;
+    NSData *copy = data ? [NSData dataWithBytes:data length:length] : nil;
+    if (archive) MHKArchiveClose(archive);
+    NSSize size = [self.canvas bounds].size;
+    if (!copy || ![self.canvas addThreeDObject:copy atPoint:NSMakePoint(size.width, size.height)]) NSBeep();   // bitmap pixels: twice the view
+}
+
 - (void)playToonEntry:(NSArray *)entry
 {
+    self.lastToonEntry = entry;
     BOOL is3D = [entry[2] boolValue];
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
     if (!archive)
