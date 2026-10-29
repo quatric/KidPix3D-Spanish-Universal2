@@ -379,3 +379,20 @@ int QDTEParseStyleBlob(const uint8_t *blob, size_t length, const uint8_t **recor
     if (records) *records = blob + 2;
     return (int)n;
 }
+
+int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun *run)
+{
+    const uint8_t *rec;
+    int n = QDTEParseStyleBlob(blob, length, &rec);
+    if (!n || index < 0 || index >= n || !run) return 0;
+    rec += (size_t)index * 48;
+    run->offset = (uint32_t)rec[2] << 24 | (uint32_t)rec[3] << 16 | (uint32_t)rec[4] << 8 | rec[5];
+    memcpy(run->font, rec + 6, 31);
+    run->font[31] = 0;
+    run->face = rec[0x26];
+    run->size = (int16_t)((unsigned)rec[0x28] << 8 | rec[0x29]);
+    run->red = (uint16_t)(rec[0x2a] << 8 | rec[0x2b]);
+    run->green = (uint16_t)(rec[0x2c] << 8 | rec[0x2d]);
+    run->blue = (uint16_t)(rec[0x2e] << 8 | rec[0x2f]);
+    return 1;
+}

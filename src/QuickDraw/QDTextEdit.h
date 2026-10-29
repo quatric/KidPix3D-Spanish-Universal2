@@ -52,6 +52,15 @@ void QDTEUpdate(QDTERec *te);                          // draws the lines (and t
 
 // The container of the original's `tSTL` style blob (FUN_00183444, which accepts a blob only when it fits): a big-endian u16 record
 // count N (not 0), then N records of 48 bytes, so the size is N * 48 + 2. The fields inside a record were not read (no sample blob
-// exists in the shipped resources). Returns N, or 0 when the blob does not fit; `records` points at the first record.
+// exists in the shipped resources, but `FUN_0010f016` (the style blob turned into ATSU runs) reads each record through accessors, which
+// give the layout below). Returns N, or 0 when the blob does not fit; `records` points at the first record.
 int QDTEParseStyleBlob(const uint8_t *blob, size_t length, const uint8_t **records);
+
+// One 48 byte record: +0 u16 (not read by the accessors), +2 u32 offset of the run's first character (big-endian), +6 font name (a C string,
+// at most 31 characters), +0x26 face bits (1 bold, 2 italic, 4 underline), +0x28 i16 size in points (big-endian), +0x2a three u16 colour
+// components. The colour is copied as it is by the original (`FUN_0018330e`, six bytes into an ATSU colour value); here the components
+// are read as big-endian, the order the file's other numbers use, which a saved document would confirm.
+typedef struct { uint32_t offset; char font[32]; uint8_t face; int16_t size; uint16_t red, green, blue; } QDTEStyleRun;
+// The index'th run (0 up to N - 1) of a blob that fits; 0 when the blob does not fit or index is out of range, else 1.
+int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun *run);
 #endif

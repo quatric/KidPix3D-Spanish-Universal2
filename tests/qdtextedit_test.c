@@ -100,6 +100,18 @@ int main(void)
         CHECK(QDTEParseStyleBlob(blob, sizeof blob - 1, NULL) == 0 && QDTEParseStyleBlob(blob, 2, NULL) == 0);
         blob[0] = 0; blob[1] = 0; CHECK(QDTEParseStyleBlob(blob, sizeof blob, NULL) == 0);
         blob[1] = 2; CHECK(QDTEParseStyleBlob(blob, sizeof blob, NULL) == 0);
+        // the record fields: two runs, the second at character 7 in Chalkboard 24 bold + underline, a purple colour
+        uint8_t two[2 + 2 * 48] = {0, 2};
+        uint8_t *r1 = two + 2 + 48;
+        r1[2] = 0; r1[3] = 0; r1[4] = 0; r1[5] = 7;
+        strcpy((char *)r1 + 6, "Chalkboard");
+        r1[0x26] = 5; r1[0x28] = 0; r1[0x29] = 24;
+        r1[0x2a] = 0x80; r1[0x2b] = 0x01; r1[0x2d] = 0x10; r1[0x2e] = 0xff; r1[0x2f] = 0xfe;
+        QDTEStyleRun run;
+        CHECK(QDTEGetStyleRun(two, sizeof two, 1, &run) && run.offset == 7 && strcmp(run.font, "Chalkboard") == 0 && run.face == 5 && run.size == 24);
+        CHECK(run.red == 0x8001 && run.green == 0x0010 && run.blue == 0xfffe);
+        CHECK(QDTEGetStyleRun(two, sizeof two, 0, &run) && run.offset == 0 && run.font[0] == 0 && run.size == 0);
+        CHECK(!QDTEGetStyleRun(two, sizeof two, 2, &run) && !QDTEGetStyleRun(two, sizeof two, -1, &run) && !QDTEGetStyleRun(two, sizeof two - 1, 0, &run));
     }
     QDTEDispose(te);
     QDDisposePixMap(&pm);
