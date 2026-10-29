@@ -57,6 +57,7 @@
     case KPToolMadonna: return @"MadonaSnd";
     case KPToolDotToDot: return @"DotToDotSnd";
     case KPToolABC: return @"ABCSnd";
+    case KPToolStamp: return @"SimpleBitmapSnd";
     case KPToolLine: return @"ModifierLineSnd";
     case KPToolCurve: return @"ModifierCurveSnd";
     case KPToolSquare: return @"ModifierFSquareSnd";
