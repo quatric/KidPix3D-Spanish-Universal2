@@ -75,7 +75,8 @@
     case KPToolMosaic: return @"MosaicBrushSnd";
     case KPToolSmear: return @"SmearBrushSnd";
     case KPToolXRay: return @"XRayBrushSnd";
-    case KPToolLighten: return @"LightenBrushSnd";
+    case KPToolLighten: return @"LightenSnd";
+    case KPToolFlip: case KPToolFlipV: return @"FlipSnd";
     case KPToolColorize: return @"ColorizeBrushSnd";
     case KPToolSpray: return @"SprayGunSnd";
     case KPToolRainbow: return @"RainbowSnd";
@@ -97,7 +98,8 @@
     case KPToolKaleidoscope: return @"KaleidoscopeSnd";
     case KPToolSpiral: return @"SpiralSnd";
     case KPToolParticle: return @"ParticleSnd";
-    case KPToolCircle: case KPToolCircleOutline: return @"CircleSnd";
+    case KPToolCircle: return @"ModifierFCircleSnd";
+    case KPToolCircleOutline: return @"ModifierOCircleSnd";
     case KPToolCustomBrush: return custom >= 1 && custom <= 16 ? [NSString stringWithFormat:@"CustomBrush%dSnd", custom] : nil;
     default: return nil;
     }
