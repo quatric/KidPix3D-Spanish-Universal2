@@ -38,7 +38,7 @@ fi
 export KP3D_LIBRARIES
 clang -fno-objc-arc -framework Cocoa -framework ImageIO -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreText -lz \
     tests/canvas_test.m src/App/KPCanvasView.m src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/App/KPToonView.m src/App/KPTransition.m \
-    src/App/KPSoundPlayer.m src/QuickDraw/QDMovie.m src/MHK/*.c src/MHK/*.m -o build/canvas_test 2>build/canvas_test.log || { note "BUILD FAIL canvas_test"; fails=$((fails + 1)); }
+    src/App/KPSoundPlayer.m src/App/KPToolSound.m src/QuickDraw/QDMovie.m src/MHK/*.c src/MHK/*.m -o build/canvas_test 2>build/canvas_test.log || { note "BUILD FAIL canvas_test"; fails=$((fails + 1)); }
 if [ -x build/canvas_test ]; then
     build/canvas_test >build/canvas_plain.out 2>&1 || { note "FAIL canvas plain"; fails=$((fails + 1)); }
     KP3D_ENGINE=1 build/canvas_test >build/canvas_engine.out 2>&1 || { note "FAIL canvas engine"; fails=$((fails + 1)); }

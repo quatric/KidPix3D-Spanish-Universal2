@@ -91,12 +91,17 @@ typedef NS_ENUM(NSInteger, KPTool) {
 // Pins the modifier keys the tools see to `flags` (enabled YES) instead of the keyboard's state; NO goes back to the keyboard. For tests.
 void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 
+@class KPToolSound;
+
 @interface KPCanvasView : NSView
 @property (nonatomic, assign) KPTool tool;
 // The voice brushes (CustomVoiceBrushN) follow the microphone: voiceLevel is the loudness 0...1 (negative while there is no
 // microphone, and the brush then paints with the section's fixed settings); the section's amplitudeBias (percent) scales it.
 // voiceInputHandler is told whether the microphone is wanted (a voice brush is the tool in hand).
 @property (nonatomic, assign) double voiceLevel;
+// The sounds the tool in hand makes while it paints (see KPToolSound); created from KP3D_RESOURCES on first use, nil without it, and
+// silent under KP3D_NOSOUND or KP3D_CLICKTEST. A test replaces its `play` block to hear what would sound.
+@property (nonatomic, readonly) KPToolSound *toolSound;
 @property (nonatomic, readonly) NSString *activeBrushSection;   // the KPD3.cfg section of the real brush loaded last, nil when none
 @property (nonatomic, readonly) int voiceAmplitudeBias;
 // The pitch (FUN_0012d79e): voicePitchBin is the peak bin of the voice's spectrum on a 43 Hz grid (negative while unknown); with

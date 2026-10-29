@@ -2,6 +2,7 @@
 #include "../src/QuickDraw/QDMovie.h"
 #import <AVFoundation/AVFoundation.h>
 #import "../src/App/KPCanvasView.h"
+#import "../src/App/KPToolSound.h"
 #include "../src/QuickDraw/QDEvent.h"
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 int main(void)
@@ -1636,6 +1637,31 @@ int main(void)
             for (int x = 0; x < 300; x += 2) for (int y = 0; y < 200; y += 2)
                 if (hypot(x - 150, y - 100) > 40 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) far++;
             CHECK(far > 3);   // it has wandered away from the click
+        }
+        // Tool sounds: [GarlandSnd] plays its loop sound for the stroke (continuous on), [MarkerSnd] a start sound and then the direction sounds.
+        if (getenv("KP3D_RESOURCES")) {
+            KPToolSound *snd = [v toolSound];
+            CHECK(snd != nil);
+            NSMutableArray *log = [NSMutableArray array];
+            __block int stops = 0;
+            snd.play = ^(uint16_t soundID, BOOL loop) { [log addObject:[NSString stringWithFormat:@"%u%@", soundID, loop ? @"L" : @""]]; };
+            snd.stopLoop = ^{ stops++; };
+            [v clear];
+            v.tool = KPToolGarland;
+            NSEvent *down = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(50, 50) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+            NSEvent *drag = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:NSMakePoint(120, 50) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+            NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(120, 50) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log isEqualToArray:@[@"7377L"]] && stops == 1);                       // the loop sound, repeating, until the release
+            [log removeAllObjects];
+            v.tool = KPToolMarker;
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log count] == 2 && [log[0] isEqualToString:@"7273"] && [log[1] isEqualToString:@"7277"]);   // start, then east
+            [log removeAllObjects];
+            v.tool = KPToolPencil;                                                         // a tool without sounds says nothing
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log count] == 0);
+            CHECK([KPToolSound sectionForTool:KPToolCustomBrush custom:3] != nil && [[KPToolSound sectionForTool:KPToolCustomBrush custom:3] isEqualToString:@"CustomBrush3Snd"] && [KPToolSound sectionForTool:KPToolCustomBrush custom:0] == nil);
         }
         // Touchless with a live microphone: the loudness pushes along the pitch's angle (bin 0 is angle 0: to the right), not at random.
         if (getenv("KP3D_RESOURCES")) {

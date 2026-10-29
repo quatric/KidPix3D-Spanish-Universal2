@@ -1,4 +1,5 @@
 #import "KPCanvasView.h"
+#import "KPToolSound.h"
 #import <ImageIO/ImageIO.h>
 #import <AVFoundation/AVFoundation.h>
 #import "KPSoundPlayer.h"
@@ -134,6 +135,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     uint8_t *_customOriginal[3];  // the pads as loaded, restored at the start of each stroke
     unsigned _customDry;
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
+    KPToolSound *_toolSound;    // the tool sounds, created on first use
+    CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
     int _customPadSizes[3][2];
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
@@ -232,6 +235,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self endEffectStroke];
     [self endEngineStroke];
     [self endTextEdit];
+    [_toolSound release];
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
@@ -1789,6 +1793,40 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 - (int)voiceAmplitudeBias { return _voiceAmplitudeBias; }
 - (int)voiceFrequencyBias { return _voiceFrequencyBias; }
 - (NSString *)activeBrushSection { return _customReady ? _customSection : nil; }
+
+- (KPToolSound *)toolSound
+{
+    if (!_toolSound) {
+        const char *root = getenv("KP3D_RESOURCES");
+        if (!root) return nil;
+        _toolSound = [[KPToolSound alloc] initWithResourcesPath:[NSString stringWithUTF8String:root]];
+        if (getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST")) {
+            _toolSound.play = ^(uint16_t soundID, BOOL loop) {};
+            _toolSound.stopLoop = ^{};
+        }
+    }
+    return _toolSound;
+}
+
+- (void)toolSoundBeginAt:(NSPoint)viewPoint
+{
+    KPToolSound *sound = [self toolSound];
+    if (!sound) return;
+    int custom = 0;
+    if (_tool == KPToolCustomBrush && [_customSection hasPrefix:@"CustomBrush"]) custom = [[_customSection substringFromIndex:11] intValue];
+    NSString *section = [KPToolSound sectionForTool:_tool custom:custom];
+    if (!section) { [sound end]; return; }
+    _soundLast = [self bitmapPoint:viewPoint];
+    [sound beginSection:section];
+}
+
+- (void)toolSoundMoveTo:(NSPoint)viewPoint
+{
+    if (!_toolSound || !_toolSound.active) return;
+    CGPoint b = [self bitmapPoint:viewPoint];
+    [_toolSound moveByX:b.x - _soundLast.x y:_soundLast.y - b.y];       // bitmap points run up; the sounds' y is down
+    _soundLast = b;
+}
 
 // The engine's level (this + 0x5ac): the spectrum's peak times amplitudeBias / 100. The shell's loudness 0...1 stands for a peak of 100.
 - (double)voiceEngineLevel
@@ -3557,6 +3595,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _last = [self convertPoint:[event locationInWindow] fromView:nil];
     _lineStart = _last;
     _dragging = YES;
+    [self toolSoundBeginAt:_last];
     if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle || _tool == KPToolAirbrush) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
@@ -3628,6 +3667,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (!_dragging || _tool == KPToolSpiral)
         return;
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
+    [self toolSoundMoveTo:p];
     if (_tool == KPToolStamp) {
         // A drag leaves a trail of stamps, one every few brush widths.
         CGFloat spacing = _brushSize * 2;
@@ -3655,6 +3695,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 {
     [self postQDEvent:event];
     if (_toonDragging) { _toonDragging = NO; return; }
+    [_toolSound end];
     [_spiralTimer invalidate];
     _spiralTimer = nil;
     _particleEmitting = NO;

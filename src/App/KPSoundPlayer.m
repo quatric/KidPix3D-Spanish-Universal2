@@ -5,6 +5,7 @@
 @implementation KPSoundPlayer {
     AVAudioEngine *_engine;
     AVAudioPlayerNode *_node;
+    BOOL _loops;
 }
 
 - (void)dealloc
@@ -25,12 +26,19 @@
 
 - (NSTimeInterval)playSound:(uint16_t)soundID fromArchive:(MHKArchive *)archive
 {
+    return [self playSound:soundID fromArchive:archive loop:NO];
+}
+
+- (NSTimeInterval)playSound:(uint16_t)soundID fromArchive:(MHKArchive *)archive loop:(BOOL)loop
+{
     size_t length;
     const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'W', 'A', 'V'), soundID, &length);
     int16_t *samples = NULL;
     unsigned rate = 0;
     size_t count = data ? MHKSoundDecode(data, length, &samples, &rate) : 0;
+    _loops = loop;
     NSTimeInterval seconds = count && rate ? [self playSamples:samples count:count rate:rate] : 0;
+    _loops = NO;
     free(samples);
     return seconds;
 }
@@ -55,7 +63,7 @@
         [self stop];
         return 0;
     }
-    [_node scheduleBuffer:buffer completionHandler:nil];
+    [_node scheduleBuffer:buffer atTime:nil options:_loops ? AVAudioPlayerNodeBufferLoops : 0 completionHandler:nil];
     [_node play];
     return (NSTimeInterval)count / rate;
 }
