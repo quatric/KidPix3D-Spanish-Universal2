@@ -16,7 +16,7 @@ for f in tests/*_test.c; do
         note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
     fi
     for a in arm64 x86_64; do
-        if ! arch -$a "build/${t}_all" >"build/${t}_$a.out" 2>&1; then note "FAIL $t $a"; fails=$((fails + 1)); fi
+        if ! KP3D_ORIG="$ORIG/" arch -$a "build/${t}_all" >"build/${t}_$a.out" 2>&1; then note "FAIL $t $a"; fails=$((fails + 1)); fi
     done
 done
 
