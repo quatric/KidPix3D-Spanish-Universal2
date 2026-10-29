@@ -4,6 +4,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "KPSoundPlayer.h"
 #include "../MHK/MHKScript.h"
+#import "../MHK/MHKPlayer.h"
 #include "../MHK/MHK3DA.h"
 #include "../QuickDraw/QDMovie.h"
 #include "../QuickDraw/QDGWorld.h"
@@ -137,6 +138,9 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     KPToolSound *_toolSound;    // the tool sounds, created on first use
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
+    NSMutableArray *_movieEffects;   // the movie tool effects playing: player, frame, view point
+    NSTimer *_movieTimer;
+    int _movieToolIndex;
     CGImageRef _gradientBase;   // the picture as the Gradient press found it: each move redraws the gradient over it
     NSPoint _dragNow;           // the pointer while a box or line tool is being dragged (its preview)
     NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
@@ -245,6 +249,9 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     if (_gradientBase) CGImageRelease(_gradientBase);
+    [_movieTimer invalidate];
+    for (NSMutableDictionary *effect in _movieEffects) MHKPlayerFree([effect[@"player"] pointerValue]);
+    [_movieEffects release];
     CGContextRelease(_paint);
     [_threeDTimer invalidate];
     [_threeDObjects release];
@@ -1954,6 +1961,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 - (void)setTool:(KPTool)tool
 {
+    _movieToolIndex = 0;   // choosing a tool turns a movie tool off
     if (tool != _tool) [self endTextEdit];
     if (tool != _tool) [self endEngineStroke];   // a stroke on the engine path belongs to the tool that began it
     _tool = tool;
@@ -3596,6 +3604,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
         MHK3DAFree(toon);
     }
+    [self drawMovieEffects];
     if (_dragging && KPIsRectTool(_tool) && _tool != KPToolGradient && _tool != KPToolPattern && _tool != KPToolRainbow && _tool != KPToolColorTile) {
         // the drag preview of the box and line tools (their move slots, FUN_001323bc for the line, FUN_00134b1a for the squares and
         // FUN_00133a4e for the circles, are shared by the outline and the filled variants, so what shows while dragging is the outline of
@@ -3710,8 +3719,100 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGContextRestoreGState(_paint);
 }
 
+// The movie tools: Data/Tools/Anims.MHK holds 20 animations (tBMH cel sets 24000, 24100, ... 25900); each has many tSCR variants with ids from
+// its set's number up, which place the same cels along different paths (rectangles 93 x 163 and the like, the balloons of 24000 inflate at the
+// bottom and float away, ending on empty frames). A press plays one variant at the pointer, its bottom centre on the click, at 12 frames a
+// second (the shell's guess: the script's tempo op reads 100) with the variant's tWAV when it has one.
+- (int)movieToolIndex { return _movieToolIndex; }
+- (void)setMovieToolIndex:(int)index { _movieToolIndex = index >= 0 && index <= 20 ? index : 0; }
+- (NSUInteger)movieEffectCount { return [_movieEffects count]; }
+
+- (BOOL)addMovieEffectAtViewPoint:(NSPoint)point
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (_movieToolIndex < 1 || !root) return NO;
+    static MHKArchive *anims;
+    static uint16_t *scripts;
+    static uint32_t scriptCount;
+    if (!anims) {
+        anims = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Anims.MHK"] fileSystemRepresentation]);
+        if (anims) {
+            uint32_t total = MHKArchiveResourceCount(anims, MHK_TYPE('t', 'S', 'C', 'R'));
+            scripts = malloc(sizeof(uint16_t) * (total ? total : 1));
+            scriptCount = MHKArchiveResourceIDs(anims, MHK_TYPE('t', 'S', 'C', 'R'), scripts, total);
+        }
+    }
+    if (!anims) return NO;
+    uint16_t base = (uint16_t)(24000 + 100 * (_movieToolIndex - 1)), variants[100];
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < scriptCount && count < 100; i++) if (scripts[i] >= base && scripts[i] < base + 100) variants[count++] = scripts[i];
+    if (!count) return NO;
+    uint16_t script = variants[arc4random_uniform(count)];
+    MHKPlayer *player = MHKPlayerCreate(anims, script);
+    if (!player || !MHKPlayerFrameCount(player)) { if (player) MHKPlayerFree(player); return NO; }
+    if (!_movieEffects) _movieEffects = [[NSMutableArray alloc] init];
+    [_movieEffects addObject:[NSMutableDictionary dictionaryWithObjectsAndKeys:[NSValue valueWithPointer:player], @"player", @0, @"frame",
+                              [NSValue valueWithPoint:point], @"point", nil]];
+    if (!_movieTimer) _movieTimer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / 12 target:self selector:@selector(tickMovieEffects) userInfo:nil repeats:YES] retain];
+    if (!getenv("KP3D_NOSOUND") && !getenv("KP3D_CLICKTEST")) {
+        size_t length = 0;
+        const uint8_t *wav = MHKArchiveResourceData(anims, MHK_TYPE('t', 'W', 'A', 'V'), script, &length);
+        if (!wav) wav = MHKArchiveResourceData(anims, MHK_TYPE('t', 'W', 'A', 'V'), base, &length);
+        int16_t *samples = NULL;
+        unsigned rate = 0;
+        size_t samplesCount = wav ? MHKSoundDecode(wav, length, &samples, &rate) : 0;
+        if (samplesCount && rate) {
+            if (!_soundPlayer) _soundPlayer = [[KPSoundPlayer alloc] init];
+            [_soundPlayer playSamples:samples count:samplesCount rate:rate];
+        }
+        free(samples);
+    }
+    [self setNeedsDisplay:YES];
+    return YES;
+}
+
+- (void)tickMovieEffects
+{
+    for (NSInteger i = (NSInteger)[_movieEffects count] - 1; i >= 0; i--) {
+        NSMutableDictionary *effect = _movieEffects[i];
+        MHKPlayer *player = [effect[@"player"] pointerValue];
+        int frame = [effect[@"frame"] intValue] + 1;
+        if ((uint32_t)frame >= MHKPlayerFrameCount(player)) {
+            MHKPlayerFree(player);
+            [_movieEffects removeObjectAtIndex:(NSUInteger)i];
+        } else {
+            effect[@"frame"] = @(frame);
+        }
+    }
+    if (![_movieEffects count]) { [_movieTimer invalidate]; [_movieTimer release]; _movieTimer = nil; }
+    [self setNeedsDisplay:YES];
+}
+
+- (void)drawMovieEffects
+{
+    CGContextRef context = [[NSGraphicsContext currentContext] CGContext];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    for (NSDictionary *effect in _movieEffects) {
+        MHKPlayer *player = [effect[@"player"] pointerValue];
+        CGSize size = MHKPlayerSize(player);
+        if (size.width < 1 || size.height < 1) continue;
+        CGContextRef frame = CGBitmapContextCreate(NULL, (size_t)size.width, (size_t)size.height, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        MHKPlayerDrawFrame(player, (uint32_t)[effect[@"frame"] intValue], frame);
+        CGImageRef image = CGBitmapContextCreateImage(frame);
+        NSPoint at = [effect[@"point"] pointValue];
+        CGContextDrawImage(context, CGRectMake(at.x - size.width / 2, at.y, size.width, size.height), image);
+        CGImageRelease(image);
+        CGContextRelease(frame);
+    }
+    CGColorSpaceRelease(space);
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
+    if (_movieToolIndex) {   // a movie tool: the press plays its animation and paints nothing
+        [self addMovieEffectAtViewPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        return;
+    }
     [self postQDEvent:event];
     _toonDragging = NO;
     if ((KPModifierFlags() & NSEventModifierFlagCommand) && [_threeDObjects count]) {   // Command on a placed toon: drag it (with Option: remove it)
@@ -3812,6 +3913,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseDragged:(NSEvent *)event
 {
+    if (_movieToolIndex) return;
     if (_toonDragging) {
         if (_toonDragIndex >= 0 && (NSUInteger)_toonDragIndex < [_threeDObjects count]) {
             CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
@@ -3855,6 +3957,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseUp:(NSEvent *)event
 {
+    if (_movieToolIndex) return;
     [self postQDEvent:event];
     if (_toonDragging) { _toonDragging = NO; return; }
     [_toolSound end];

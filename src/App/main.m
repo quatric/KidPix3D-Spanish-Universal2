@@ -347,6 +347,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
+    NSButton *movieTool = [NSButton buttonWithTitle:@"Movie tool" target:self action:@selector(nextMovieTool:)];   // the 20 animations of Anims.MHK, one per press of the button
+    [movieTool setFrame:NSMakeRect(858, 8, 90, 24)];
+    [content addSubview:movieTool];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
@@ -859,6 +862,15 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 // Steps through the 10 custom voice brushes. The original's strokes follow the microphone level (amplitudeBias and
 // frequencyBias of the section); the shell has no microphone and paints them like the custom brushes.
+// Steps through the 20 movie tool animations of Data/Tools/Anims.MHK (needs KP3D_RESOURCES); the next click on the picture plays one.
+- (void)nextMovieTool:(NSButton *)sender
+{
+    if (!getenv("KP3D_RESOURCES")) return;
+    int next = self.canvas.movieToolIndex % 20 + 1;
+    self.canvas.movieToolIndex = next;
+    [sender setTitle:[NSString stringWithFormat:@"Movie tool %d", next]];
+}
+
 - (void)nextVoiceBrush:(id)sender
 {
     const char *root = getenv("KP3D_RESOURCES");

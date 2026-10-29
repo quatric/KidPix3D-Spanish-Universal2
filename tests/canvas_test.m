@@ -314,6 +314,25 @@ int main(void)
             else
                 CHECK(painted > 20 && gaps > 20 && far == 0);
         }
+        // Movie tools (KP3D_RESOURCES: Anims.MHK): a press plays an animation over the picture and paints nothing; it ends by itself and choosing
+        // another tool turns the movie tool off.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.movieToolIndex = 1;
+            CHECK([v addMovieEffectAtViewPoint:NSMakePoint(200, 100)]);
+            CHECK(v.movieEffectCount == 1);
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 130)] alphaComponent] == 0);
+            for (int i = 0; i < 200 && v.movieEffectCount; i++) [v tickMovieEffects];
+            CHECK(v.movieEffectCount == 0);
+            for (int index = 1; index <= 20; index++) { v.movieToolIndex = index; CHECK([v addMovieEffectAtViewPoint:NSMakePoint(100, 50)]); }
+            CHECK(v.movieEffectCount == 20);
+            for (int i = 0; i < 2000 && v.movieEffectCount; i++) [v tickMovieEffects];
+            CHECK(v.movieEffectCount == 0);
+            v.movieToolIndex = 3;
+            v.tool = KPToolBrush;
+            CHECK(v.movieToolIndex == 0);
+            CHECK(![v addMovieEffectAtViewPoint:NSMakePoint(10, 10)]);
+        }
         // Rainbow: dragging a rectangle draws an arch on its bottom edge: ink in the band under the apex, none in the hole below it or outside the box.
         {
             [v clear];
