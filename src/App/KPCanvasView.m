@@ -137,6 +137,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     KPToolSound *_toolSound;    // the tool sounds, created on first use
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
+    CGImageRef _gradientBase;   // the picture as the Gradient press found it: each move redraws the gradient over it
     NSPoint _dragNow;           // the pointer while a box or line tool is being dragged (its preview)
     NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
     BOOL _polyHoverValid;
@@ -243,6 +244,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
+    if (_gradientBase) CGImageRelease(_gradientBase);
     CGContextRelease(_paint);
     [_threeDTimer invalidate];
     [_threeDObjects release];
@@ -3699,6 +3701,15 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     QDPostEvent(what, message, where, mods, (uint32_t)([event timestamp] * 60.0));
 }
 
+- (void)restoreGradientBase
+{
+    if (!_gradientBase) return;
+    CGContextSaveGState(_paint);
+    CGContextSetBlendMode(_paint, kCGBlendModeCopy);
+    CGContextDrawImage(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), _gradientBase);
+    CGContextRestoreGState(_paint);
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
     [self postQDEvent:event];
@@ -3730,6 +3741,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _lineStart = _last;
     _dragging = YES;
     [self toolSoundBeginAt:_last];
+    if (_gradientBase) { CGImageRelease(_gradientBase); _gradientBase = NULL; }
+    if (_tool == KPToolGradient) _gradientBase = CGBitmapContextCreateImage(_paint);
     if (_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) {
         // The modifier polygons (ROPoly / RFilledPoly, FUN_001347b4): each press adds a vertex to the list (FUN_00141cc8); the first press
         // starts it (with the size field as the line width, FUN_00141aa8), and a press within 9 pixels of the first vertex (the test
@@ -3811,6 +3824,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
     [self toolSoundMoveTo:p];
     if (KPIsRectTool(_tool)) { _dragNow = p; [self setNeedsDisplay:YES]; }
+    if (_tool == KPToolGradient && _gradientBase) {
+        // the fill's move slot (FUN_0012ea5e, shared by the three fills) redraws at the pointer while the button is down, and the draw
+        // (FUN_00131a78) first reloads the page: the gradient follows the pointer over the picture as it was at the press
+        [self restoreGradientBase];
+        [self strokeFrom:_lineStart to:p];
+    }
     if (_tool == KPToolStamp) {
         // A drag leaves a trail of stamps, one every few brush widths.
         CGFloat spacing = _brushSize * 2;
@@ -3850,6 +3869,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (KPIsRectTool(_tool) && _dragging) {
         _dragging = NO;
         [self setNeedsDisplay:YES];                 // the drag preview goes
+        if (_gradientBase) { [self restoreGradientBase]; CGImageRelease(_gradientBase); _gradientBase = NULL; }
         NSPoint end = [self convertPoint:[event locationInWindow] fromView:nil];
         if ([self engineCanDrawBrush]) {
             // KP3D_ENGINE=1: the press, the drag and the release go through the tool manager and the drag-box tool, whose commit paints the box
