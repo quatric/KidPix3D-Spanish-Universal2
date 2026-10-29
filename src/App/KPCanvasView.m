@@ -141,6 +141,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSTimer *_particleTimer;
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
+    NSMutableArray<NSDictionary *> *_textObjects;      // settled texts: @"bytes", @"style", @"box"
     NSMutableArray<NSData *> *_undoStack, *_redoStack;   // whole-painting snapshots, oldest first
     uint8_t *_textSnapshot;       // the picture as it was before the text being edited went down (NULL when none is being edited)
     QDTERec *_te;                 // the text being edited (QDTextEdit, the shim of the original's TextEdit), drawn offscreen into _tePix
@@ -212,6 +213,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
     CGContextRelease(_paint);
+    [_textObjects release];
     [_undoStack release];
     [_redoStack release];
     [_color release];
@@ -300,6 +302,15 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     free(_textSnapshot);
     _textSnapshot = NULL;
     if (_te) {
+        if (_te->length > 0) {   // the settled text stays an object next to its pixels
+            size_t styleLength = 0;
+            uint8_t *style = QDTEGetStyleBlob(_te, &styleLength);
+            NSRect box = NSMakeRect(_te->destRect.left, _te->destRect.top, _te->destRect.right - _te->destRect.left, QDTEGetHeight(_te));
+            if (!_textObjects) _textObjects = [[NSMutableArray alloc] init];
+            [_textObjects addObject:@{@"bytes": [NSData dataWithBytes:_te->text length:(NSUInteger)_te->length],
+                                      @"style": style ? [NSData dataWithBytesNoCopy:style length:styleLength freeWhenDone:YES] : [NSData data],
+                                      @"box": [NSValue valueWithRect:box]}];
+        }
         QDTEDispose(_te);
         _te = NULL;
         QDDisposePixMap(&_tePix);
@@ -368,6 +379,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     if (!editingText && _tool != KPToolABC) { [super keyDown:event]; return; }
     if (editingText && k == 27) {   // Escape takes the text back
         if (_textSnapshot) memcpy(CGBitmapContextGetData(_paint), _textSnapshot, CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height);
+        _te->length = 0;   // taken back: not kept as an object
         [self endTextEdit];
         [self setNeedsDisplay:YES];
         return;
@@ -455,10 +467,19 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     return YES;
 }
 
+- (NSUInteger)textObjectCount { return [_textObjects count]; }
+- (NSString *)textObjectTextAtIndex:(NSUInteger)i
+{
+    return i < [_textObjects count] ? [[[NSString alloc] initWithData:_textObjects[i][@"bytes"] encoding:NSMacOSRomanStringEncoding] autorelease] : nil;
+}
+- (NSData *)textObjectStyleBlobAtIndex:(NSUInteger)i { return i < [_textObjects count] ? _textObjects[i][@"style"] : nil; }
+- (NSRect)textObjectBoxAtIndex:(NSUInteger)i { return i < [_textObjects count] ? [_textObjects[i][@"box"] rectValue] : NSZeroRect; }
+
 - (void)clear
 {
     [self beginUndoStep];
     [self endTextEdit];
+    [_textObjects removeAllObjects];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
 }
@@ -559,8 +580,19 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     NSData *rem = KPRemoteTable(remTypes, remIDs, remW, remH, 2);
     BOOL ok = w && MHKWriterAdd(w, MHK_TYPE('t', 'R', 'e', 'm'), 1, [rem bytes], [rem length]) == 0
                 && MHKWriterAdd(w, MHK_TYPE('t', 'B', 'M', 'P'), 1, [page bytes], [page length]) == 0
-                && MHKWriterAdd(w, MHK_TYPE('t', 'T', 'H', 'M'), 1, [thumb bytes], [thumb length]) == 0
-                && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
+                && MHKWriterAdd(w, MHK_TYPE('t', 'T', 'H', 'M'), 1, [thumb bytes], [thumb length]) == 0;
+    for (NSUInteger i = 0; ok && i < MIN([_textObjects count], (NSUInteger)60000); i++) {   // the texts: tTXT bytes and tSTL style under one id, the box in kPOS
+        NSData *bytes = _textObjects[i][@"bytes"], *style = _textObjects[i][@"style"];
+        NSRect box = [_textObjects[i][@"box"] rectValue];
+        int16_t pos[4] = {(int16_t)box.origin.x, (int16_t)box.origin.y, (int16_t)box.size.width, (int16_t)box.size.height};
+        uint8_t pos8[8];
+        for (int k = 0; k < 4; k++) { pos8[2 * k] = (uint8_t)((uint16_t)pos[k] >> 8); pos8[2 * k + 1] = (uint8_t)pos[k]; }
+        uint16_t id = (uint16_t)(i + 1);
+        ok = MHKWriterAdd(w, MHK_TYPE('t', 'T', 'X', 'T'), id, [bytes bytes], [bytes length]) == 0
+          && ([style length] == 0 || MHKWriterAdd(w, MHK_TYPE('t', 'S', 'T', 'L'), id, [style bytes], [style length]) == 0)
+          && MHKWriterAdd(w, MHK_TYPE('k', 'P', 'O', 'S'), id, pos8, 8) == 0;
+    }
+    ok = ok && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
     return ok;
 }
@@ -573,10 +605,24 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     size_t length = 0;
     const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 1, &length);
     CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+    NSMutableArray *objects = [NSMutableArray array];
+    for (uint16_t id = 1; image && id < 60000; id++) {   // the text objects: ids from 1 up while there is a tTXT
+        size_t n = 0, styleLength = 0, posLength = 0;
+        const uint8_t *bytes = MHKArchiveResourceData(archive, MHK_TYPE('t', 'T', 'X', 'T'), id, &n);
+        if (!bytes) break;
+        const uint8_t *style = MHKArchiveResourceData(archive, MHK_TYPE('t', 'S', 'T', 'L'), id, &styleLength);
+        const uint8_t *pos = MHKArchiveResourceData(archive, MHK_TYPE('k', 'P', 'O', 'S'), id, &posLength);
+        int16_t box[4] = {0, 0, 0, 0};
+        for (int k = 0; pos && posLength >= 8 && k < 4; k++) box[k] = (int16_t)((pos[2 * k] << 8) | pos[2 * k + 1]);
+        [objects addObject:@{@"bytes": [NSData dataWithBytes:bytes length:n], @"style": style ? [NSData dataWithBytes:style length:styleLength] : [NSData data],
+                             @"box": [NSValue valueWithRect:NSMakeRect(box[0], box[1], box[2], box[3])]}];
+    }
     MHKArchiveClose(archive);
     if (!image) return NO;
     [self beginUndoStep];
     [self endTextEdit];
+    [_textObjects release];
+    _textObjects = [objects count] ? [objects mutableCopy] : nil;
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     CGContextDrawImage(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), image);
     CGImageRelease(image);
@@ -594,6 +640,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     if (!image) return NO;
     [self beginUndoStep];
     [self endTextEdit];
+    [_textObjects removeAllObjects];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
     CGRect dest = CGRectMake((_pixelSize.width - iw * scale) / 2, (_pixelSize.height - ih * scale) / 2, iw * scale, ih * scale);

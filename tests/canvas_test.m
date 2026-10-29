@@ -1016,6 +1016,34 @@ int main(void)
             CHECK([v undo] && [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] == 0);
             [v clear];
         }
+        // Text objects: a settled text is kept with its style blob and box; Escape takes one back; a document carries them (tTXT, tSTL, kPOS)
+        {
+            [v clear];
+            CHECK(v.textObjectCount == 0);
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"hi"; v.tool = KPToolText;
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            CHECK([v.editingText isEqualToString:@"hi"] && v.textObjectCount == 0);          // still being edited
+            void (^press)(unichar) = ^(unichar c) {
+                NSString *k = [NSString stringWithCharacters:&c length:1];
+                [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:k charactersIgnoringModifiers:k isARepeat:NO keyCode:0]];
+            };
+            press('!'); press('\r');
+            CHECK(v.textObjectCount == 1 && [[v textObjectTextAtIndex:0] isEqualToString:@"hi!"] && [[v textObjectStyleBlobAtIndex:0] length] >= 50 && [v textObjectBoxAtIndex:0].size.height > 0);
+            [v strokeFrom:NSMakePoint(30, 40) to:NSMakePoint(30, 40)];
+            press(27);                                                                      // Escape: taken back, not an object
+            CHECK(v.textObjectCount == 1);
+            NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_text_doc.kpx"];
+            CHECK([v saveDocumentToPath:file]);
+            NSRect box = [v textObjectBoxAtIndex:0];
+            NSData *style = [v textObjectStyleBlobAtIndex:0];
+            [v clear];
+            CHECK(v.textObjectCount == 0);
+            CHECK([v openDocumentAtPath:file] && v.textObjectCount == 1 && [[v textObjectTextAtIndex:0] isEqualToString:@"hi!"]);
+            CHECK([[v textObjectStyleBlobAtIndex:0] isEqualToData:style] && NSEqualRects([v textObjectBoxAtIndex:0], box));
+            CHECK([v openPictureAtPath:file] == NO && v.textObjectCount == 1);              // not a picture: nothing changes
+            [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+            [v clear];
+        }
         // Undo and redo: each step puts the painting back as it was; a new step drops the redo states; clear is an undoable step.
         {
             [v clear];

@@ -120,6 +120,13 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (BOOL)redo;
 @property (nonatomic, readonly) BOOL canUndo;
 @property (nonatomic, readonly) BOOL canRedo;
+// Text objects: every text the Text tool settles is also kept as an object (its MacRoman bytes, its tSTL style blob and its box in bitmap
+// pixels, top-left origin); the pixels stay in the painting. Clear and the opens drop them; documents save them as tTXT and tSTL
+// (plus a private kPOS resource for the box) under ids 1, 2, ... and bring them back.
+@property (nonatomic, readonly) NSUInteger textObjectCount;
+- (NSString *)textObjectTextAtIndex:(NSUInteger)index;
+- (NSData *)textObjectStyleBlobAtIndex:(NSUInteger)index;
+- (NSRect)textObjectBoxAtIndex:(NSUInteger)index;
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;
