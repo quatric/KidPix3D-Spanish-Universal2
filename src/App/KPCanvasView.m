@@ -146,6 +146,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
     NSUInteger _threeDFrame;
+    BOOL _threeDGlasses;
     NSInteger _toonDragIndex;       // the placed toon being dragged (valid while _toonDragging)
     NSPoint _toonDragOffset;
     BOOL _toonDragging;
@@ -544,6 +545,42 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 
 - (NSUInteger)threeDObjectCount { return [_threeDObjects count]; }
 - (NSUInteger)threeDFrame { return _threeDFrame; }
+- (BOOL)threeDGlasses { return _threeDGlasses; }
+- (void)setThreeDGlasses:(BOOL)on { _threeDGlasses = on; [self setNeedsDisplay:YES]; }
+
+// The picture of a toon's frame to show: the first one, or with the glasses on and two pictures, the red and cyan combination of both.
+static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
+{
+    CGImageRef left = MHK3DACreateImage(toon, frame, 0);
+    if (!glasses || !left || MHK3DAPictureCount(toon) < 2) return left;
+    CGImageRef right = MHK3DACreateImage(toon, frame, 1);
+    if (!right) return left;
+    size_t w = CGImageGetWidth(left), h = CGImageGetHeight(left);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef a = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGContextRef b = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGImageRef out = NULL;
+    if (a && b) {
+        CGContextDrawImage(a, CGRectMake(0, 0, w, h), left);
+        CGContextDrawImage(b, CGRectMake(0, 0, w, h), right);
+        uint8_t *pa = CGBitmapContextGetData(a), *pb = CGBitmapContextGetData(b);
+        size_t rowA = CGBitmapContextGetBytesPerRow(a), rowB = CGBitmapContextGetBytesPerRow(b);
+        for (size_t y = 0; y < h; y++)
+            for (size_t x = 0; x < w; x++) {
+                uint8_t *l = pa + y * rowA + x * 4, *r = pb + y * rowB + x * 4;
+                l[1] = r[1];                                   // green and blue from the other eye
+                l[2] = r[2];
+                if (r[3] > l[3]) l[3] = r[3];
+            }
+        out = CGBitmapContextCreateImage(a);
+    }
+    if (a) CGContextRelease(a);
+    if (b) CGContextRelease(b);
+    CGImageRelease(left);
+    CGImageRelease(right);
+    return out;
+}
 
 - (NSInteger)threeDObjectIndexAtPoint:(NSPoint)p
 {
@@ -3371,7 +3408,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     for (NSDictionary *object in _threeDObjects) {   // the placed 3D toons: the current frame's first picture, centred on the point
         NSData *data = object[@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
-        CGImageRef image = toon ? MHK3DACreateImage(toon, _threeDFrame % MHK3DAFrameCount(toon), 0) : NULL;
+        CGImageRef image = toon ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), _threeDGlasses) : NULL;
         if (image) {
             NSPoint at = [object[@"point"] pointValue];
             double sx = bounds.size.width / _pixelSize.width, sy = bounds.size.height / _pixelSize.height;

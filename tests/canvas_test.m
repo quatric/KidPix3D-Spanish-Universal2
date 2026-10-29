@@ -1147,6 +1147,42 @@ int main(void)
                     CHECK([v threeDObjectIndexAtPoint:NSMakePoint(100.5, 100.5)] == 1 && [v threeDObjectIndexAtPoint:NSMakePoint(98.5, 100.5)] == -1);
                     CHECK([v removeThreeDObjectAtIndex:1] && v.threeDObjectCount == 1);
                 }
+                {   // the glasses: a frame with a red picture and a blue one shows red without them and magenta (red from the left, blue from the right) with them
+                    NSMutableData *pngs[2] = {[NSMutableData data], [NSMutableData data]};
+                    for (int k = 0; k < 2; k++) {
+                        CGColorSpaceRef gs = CGColorSpaceCreateDeviceRGB();
+                        CGContextRef gc = CGBitmapContextCreate(NULL, 4, 4, 8, 0, gs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+                        CGContextSetRGBFillColor(gc, k == 0 ? 1 : 0, 0, k == 0 ? 0 : 1, 1);
+                        CGContextFillRect(gc, CGRectMake(0, 0, 4, 4));
+                        CGImageRef gi = CGBitmapContextCreateImage(gc);
+                        CGImageDestinationRef gd = CGImageDestinationCreateWithData((CFMutableDataRef)pngs[k], CFSTR("public.png"), 1, NULL);
+                        CGImageDestinationAddImage(gd, gi, NULL);
+                        CGImageDestinationFinalize(gd);
+                        CFRelease(gd); CGImageRelease(gi); CGContextRelease(gc); CGColorSpaceRelease(gs);
+                    }
+                    NSMutableData *pair = [NSMutableData dataWithData:[toon subdataWithRange:NSMakeRange(0, 0x20)]];
+                    for (int k = 0; k < 2; k++) {
+                        uint32_t gl = (uint32_t)[pngs[k] length];
+                        uint8_t gb[4] = {(uint8_t)(gl >> 24), (uint8_t)(gl >> 16), (uint8_t)(gl >> 8), (uint8_t)gl};
+                        [pair appendBytes:gb length:4];
+                        [pair appendData:pngs[k]];
+                    }
+                    [v clear];
+                    CHECK([v addThreeDObject:pair atPoint:NSMakePoint(300, 200)] && !v.threeDGlasses);
+                    NSRect all2 = [v bounds];
+                    NSBitmapImageRep *r2 = [v bitmapImageRepForCachingDisplayInRect:all2];
+                    [v cacheDisplayInRect:all2 toBitmapImageRep:r2];
+                    NSColor *plainColor = [r2 colorAtX:(NSInteger)(all2.size.width / 2) y:(NSInteger)(all2.size.height / 2)];
+                    CHECK([plainColor redComponent] > 0.9 && [plainColor blueComponent] < 0.2);
+                    v.threeDGlasses = YES;
+                    r2 = [v bitmapImageRepForCachingDisplayInRect:all2];
+                    [v cacheDisplayInRect:all2 toBitmapImageRep:r2];
+                    NSColor *glassColor = [r2 colorAtX:(NSInteger)(all2.size.width / 2) y:(NSInteger)(all2.size.height / 2)];
+                    CHECK([glassColor redComponent] > 0.9 && [glassColor blueComponent] > 0.9 && [glassColor greenComponent] < 0.2);
+                    v.threeDGlasses = NO;
+                    [v clear];
+                    [v addThreeDObject:toon atPoint:NSMakePoint(300, 200)];
+                }
                 KPCanvasSetModifierFlagsOverride(YES, NSEventModifierFlagCommand);
                 NSPoint start = [v convertPoint:NSMakePoint(150, 100) toView:nil], end = [v convertPoint:NSMakePoint(200, 60) toView:nil];
                 [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:start modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:1 pressure:1]];

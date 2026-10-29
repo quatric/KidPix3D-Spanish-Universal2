@@ -151,6 +151,9 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSInteger)threeDObjectIndexAtPoint:(NSPoint)bitmapPoint;
 - (BOOL)moveThreeDObjectAtIndex:(NSUInteger)index toPoint:(NSPoint)point;
 - (BOOL)removeThreeDObjectAtIndex:(NSUInteger)index;
+// 3D glasses: a toon whose frames carry two pictures (one per eye) is drawn as a red and cyan anaglyph when on (the red channel from the
+// first picture, green and blue from the second); off (the default) shows the first picture only.
+@property (nonatomic, assign) BOOL threeDGlasses;
 @property (nonatomic, readonly) NSUInteger threeDFrame;
 - (void)advanceThreeDFrame;
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be

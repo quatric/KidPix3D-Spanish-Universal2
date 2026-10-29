@@ -1271,6 +1271,11 @@ static NSImage *KPFirstLibraryImage(void)
     if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) NSBeep();
 }
 
+- (void)toggleGlasses:(NSMenuItem *)item
+{
+    self.canvas.threeDGlasses = !self.canvas.threeDGlasses;
+    [item setState:self.canvas.threeDGlasses ? NSControlStateValueOn : NSControlStateValueOff];
+}
 - (void)undoPainting:(id)sender { if (![self.canvas undo]) NSBeep(); }
 - (void)redoPainting:(id)sender { if (![self.canvas redo]) NSBeep(); }
 
@@ -1311,6 +1316,7 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Open Picture\u2026" action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
     [[file addItemWithTitle:@"Save Picture\u2026" action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"3D Glasses" action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];
     NSMenuItem *editItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:editItem];
