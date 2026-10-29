@@ -1056,7 +1056,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSMutableArray *stampTitles = [NSMutableArray array];
     for (NSUInteger t = 0; t < RLIB_MAX_TABS; t++) {
         stampCategories[t] = (int)t;
-        [stampTitles addObject:[NSString stringWithFormat:@"%lu", (unsigned long)t + 1]];
+        // the set's library name cut to the tab's width ("Adv" for Adventure.klb)
+        NSString *setName = t < [stampSetPaths count] ? [[stampSetPaths[t] lastPathComponent] stringByDeletingPathExtension] : @"";
+        [stampTitles addObject:[setName substringToIndex:MIN((NSUInteger)3, [setName length])]];
     }
     while ([stampTitles count] > MAX([stampSetPaths count], 2))
         [stampTitles removeLastObject];
