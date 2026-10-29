@@ -222,3 +222,6 @@ The same holds for 3D objects: `FUN_000c3591` shows one page object class whose 
 
 ### Replace Selected Slide
 File > Replace Selected Slide puts the page as it is now (with toons) in place of the slide selected in the slide list, keeping its time and sound (the page's own sounds, mixed, replace the sound). Also fixed: Add Page no longer sets a sound on the wrong slide when the page could not be added. Click-tested.
+
+### File menu actions through the chooser
+The open and save panels are modal, but every File menu action reaches them through `QDNavGetFile` / `QDNavPutFile`, which take a chooser hook. The app click test now installs a chooser and runs Save/Open Slide Show, Export/Import Slide Show Registry and Save/Open Picture (document and PNG): a cancel writes nothing, a pick writes the file, and opening restores the show or picture. Only the NSOpenPanel / NSSavePanel UI itself is untested.

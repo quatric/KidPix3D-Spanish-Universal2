@@ -17,6 +17,19 @@
 #include "../Engine/RLibraryList.h"
 #include "../Engine/RStampSets.h"
 #import "../QuickDraw/QDNav.h"
+
+// Test hook for the menu actions: the file chooser answers with this path (empty cancels) instead of opening a panel.
+static char gChosenPath[1536];
+static int gChooserCalls;
+static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_t size)
+{
+    (void)put; (void)options;
+    gChooserCalls++;
+    if (!gChosenPath[0]) return 0;
+    strncpy(path, gChosenPath, size - 1);
+    path[size - 1] = 0;
+    return 1;
+}
 #import "KPSoundPlayer.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
@@ -513,6 +526,43 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(self.slideView.currentIndex == 1);
             [self.slideView tickBy:10];
             EXPECT(self.slideView.finished && ![self.slideWindow isVisible]);
+            {   // the File menu's save and open actions through the chooser: the real panels are modal, the chooser stands in for the user's pick
+                NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"kp-menu-%d", getpid()]];
+                [[NSFileManager defaultManager] createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:NULL];
+                QDNavSetChooser(KPTestChooser);
+                gChosenPath[0] = 0;
+                int calls = gChooserCalls;
+                [self saveSlideShow:nil];                                                   // cancelled: nothing is written
+                EXPECT(gChooserCalls == calls + 1 && [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:tmp error:NULL] count] == 0);
+                NSString *ksd = [tmp stringByAppendingPathComponent:@"show.ksd"];
+                strcpy(gChosenPath, [ksd fileSystemRepresentation]);
+                [self saveSlideShow:nil];
+                EXPECT([[NSFileManager defaultManager] fileExistsAtPath:ksd]);
+                NSUInteger shown = self.slideShow.count;
+                self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+                [self openSlideShow:nil];
+                EXPECT(self.slideShow.count == shown);
+                NSString *xml = [tmp stringByAppendingPathComponent:@"show.xml"];
+                strcpy(gChosenPath, [xml fileSystemRepresentation]);
+                [self exportSlideRegistry:nil];
+                EXPECT([[NSFileManager defaultManager] fileExistsAtPath:xml]);
+                self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+                [self importSlideRegistry:nil];
+                EXPECT(self.slideShow.count == shown);
+                NSString *kpx = [tmp stringByAppendingPathComponent:@"pic.kpx"], *png = [tmp stringByAppendingPathComponent:@"pic.png"];
+                strcpy(gChosenPath, [kpx fileSystemRepresentation]);
+                [self savePicture:nil];
+                strcpy(gChosenPath, [png fileSystemRepresentation]);
+                [self savePicture:nil];
+                EXPECT([[NSFileManager defaultManager] fileExistsAtPath:kpx] && [[NSFileManager defaultManager] fileExistsAtPath:png]);
+                [self.canvas clear];
+                strcpy(gChosenPath, [kpx fileSystemRepresentation]);
+                [self openPicture:nil];
+                strcpy(gChosenPath, [png fileSystemRepresentation]);
+                [self openPicture:nil];
+                QDNavSetChooser(NULL);
+                [[NSFileManager defaultManager] removeItemAtPath:tmp error:NULL];
+            }
             NSBitmapImageRep *rep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];
             [self.panelView cacheDisplayInRect:[self.panelView bounds] toBitmapImageRep:rep];
             int dark = 0;
