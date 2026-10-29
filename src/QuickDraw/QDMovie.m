@@ -453,6 +453,7 @@ int QDMovieWriterSetSoundFile(QDMovieWriter *w, const char *path)
             const AudioStreamBasicDescription *d = CMAudioFormatDescriptionGetStreamBasicDescription((CMAudioFormatDescriptionRef)formats[0]);
             if (d) { channels = (int)MIN(MAX(d->mChannelsPerFrame, 1u), 2u); rate = d->mSampleRate > 0 ? d->mSampleRate : 44100; }
         }
+        if (rate < 22050) rate = 44100;   // the AAC encoder refuses the low rates (8000 Hz sounds): the reader converts
         NSError *error = nil;
         AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:&error];
         NSDictionary *pcm = @{AVFormatIDKey: @(kAudioFormatLinearPCM), AVLinearPCMBitDepthKey: @16, AVLinearPCMIsFloatKey: @NO,

@@ -793,6 +793,22 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     QDGWorld *world = QDNewGWorld(&bounds);
     QDMovieWriter *writer = world ? QDMovieWriterNew([path fileSystemRepresentation], w, h) : NULL;
     BOOL ok = writer != NULL;
+    NSString *soundFile = nil;
+    if (ok && [_soundObjects count]) {   // the page's first sound object under the pictures (written to a temporary WAV for the writer)
+        NSData *pcm = _soundObjects[0][@"pcm"];
+        soundFile = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"kp3d_movie_sound_%d.wav", (int)getpid()]];
+        NSError *error = nil;
+        AVAudioFormat *fmt = [[[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16 sampleRate:[_soundObjects[0][@"rate"] unsignedIntValue] channels:1 interleaved:YES] autorelease];
+        AVAudioFile *file = [[AVAudioFile alloc] initForWriting:[NSURL fileURLWithPath:soundFile] settings:fmt.settings commonFormat:AVAudioPCMFormatInt16 interleaved:YES error:&error];
+        AVAudioPCMBuffer *buffer = fmt ? [[[AVAudioPCMBuffer alloc] initWithPCMFormat:fmt frameCapacity:(AVAudioFrameCount)([pcm length] / sizeof(int16_t))] autorelease] : nil;
+        if (file && buffer) {
+            buffer.frameLength = buffer.frameCapacity;
+            memcpy(buffer.int16ChannelData[0], [pcm bytes], [pcm length]);
+            [file writeFromBuffer:buffer error:&error];
+        }
+        [file release];   // released, so the file is closed and complete before the writer reads it
+        if (QDMovieWriterSetSoundFile(writer, [soundFile fileSystemRepresentation]) != QDMovieNoErr) { [[NSFileManager defaultManager] removeItemAtPath:soundFile error:nil]; soundFile = nil; }
+    }
     NSUInteger savedFrame = _threeDFrame;
     for (int i = 0; ok && i < frames; i++) {
         _threeDFrame = savedFrame + (NSUInteger)i;
@@ -810,6 +826,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     }
     _threeDFrame = savedFrame;
     if (writer) ok = (QDMovieWriterFinish(writer) == QDMovieNoErr) && ok;
+    if (soundFile) [[NSFileManager defaultManager] removeItemAtPath:soundFile error:nil];
     if (world) QDDisposeGWorld(world);
     if (!ok) [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
     return ok;

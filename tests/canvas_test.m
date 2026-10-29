@@ -1212,6 +1212,16 @@ int main(void)
                             QDDisposeGWorld(mw);
                             QDMovieDispose(mv);
                         }
+                        {   // with a sound object on the page the movie gets a sound track as long as the pictures
+                            int16_t beep[8000];
+                            for (int i = 0; i < 8000; i++) beep[i] = (int16_t)(9000 * sin(i * 0.2));
+                            CHECK([v addSoundSamples:beep count:8000 rate:8000]);
+                            CHECK([v exportMovieToPath:movieFile frames:6 anaglyph:NO]);
+                            QDMovie *sm = QDMovieOpenFile([movieFile fileSystemRepresentation]);
+                            CHECK(sm && QDMovieTrackCount(sm, QD_FOURCC('v', 'i', 'd', 'e')) == 1 && QDMovieTrackCount(sm, QD_FOURCC('s', 'o', 'u', 'n')) == 1);
+                            if (sm) QDMovieDispose(sm);
+                            CHECK([v undo] && v.soundObjectCount == 0);
+                        }
                         CHECK(![v exportMovieToPath:movieFile frames:0 anaglyph:NO] && ![v exportMovieToPath:nil frames:3 anaglyph:NO] && ![v exportMovieToPath:@"/nonexistent/x/y.mov" frames:3 anaglyph:NO]);
                         [[NSFileManager defaultManager] removeItemAtPath:movieFile error:nil];
                     }
