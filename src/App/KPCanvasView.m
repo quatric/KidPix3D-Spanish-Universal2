@@ -3,6 +3,7 @@
 #import <ImageIO/ImageIO.h>
 #import <AVFoundation/AVFoundation.h>
 #import "KPSoundPlayer.h"
+#import "KPPreferences.h"
 #include "../MHK/MHKScript.h"
 #import "../MHK/MHKPlayer.h"
 #include "../MHK/MHKRegion.h"
@@ -1867,6 +1868,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 - (KPToolSound *)toolSound
 {
+    if (![KPPreferences boolForTag:KPPrefToolSounds]) return nil;   // Preferences > Drawing > Tool Sounds
     if (!_toolSound) {
         const char *root = getenv("KP3D_RESOURCES");
         if (!root) return nil;

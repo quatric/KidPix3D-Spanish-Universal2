@@ -33,6 +33,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
     return 1;
 }
 #import "KPSoundPlayer.h"
+#import "KPPreferences.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -146,6 +147,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
+@property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
@@ -559,7 +561,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
             [self chooseSlideTransition:wipe];
             [self playSlideShow:nil];
             EXPECT(self.slideView.transition == KPTransitionWipeRight && self.slideView.transitionSeconds == 1.0);
-            self.slideTransition = KPTransitionFade;
+            self.slideTransition = [KPPreferences integerForTag:KPPrefTransition];
             [self playSlideShow:nil];
             [self.slideView stop];
             [self.slideView tickBy:3.5];
@@ -722,6 +724,17 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     }
     EXPECT([names count] == (NSUInteger)KPTransitionCount);
     EXPECT([[transition title] isEqualToString:KPTransitionName(KPTransitionFade)]);
+    // the Preferences window opens with the four pages, and a changed setting is stored and applied
+    [self showPreferences:nil];
+    EXPECT([self.preferencesWindow isVisible]);
+    NSTabView *prefTabs = nil;
+    for (NSView *view in [[self.preferencesWindow contentView] subviews]) if ([view isKindOfClass:[NSTabView class]]) prefTabs = (NSTabView *)view;
+    EXPECT(prefTabs && [prefTabs numberOfTabViewItems] == 4);
+    NSInteger savedInterval = [KPPreferences doubleForTag:KPPrefSlideInterval];
+    [KPPreferences setValue:@6.0 forTag:KPPrefSlideInterval];
+    EXPECT([KPPreferences doubleForTag:KPPrefSlideInterval] == 6.0);
+    [KPPreferences setValue:@((double)savedInterval) forTag:KPPrefSlideInterval];
+    [self.preferencesWindow close];
     printf("click test: %d problems\n", problems);
     fflush(stdout);
     exit(problems);
@@ -1509,7 +1522,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 {
     CGImageRef page = [self.canvas flattenedPictureWithToons:YES anaglyph:self.canvas.threeDGlasses];
     if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
-    BOOL added = page && [self.slideShow addPage:page seconds:3];
+    BOOL added = page && [self.slideShow addPage:page seconds:[KPPreferences doubleForTag:KPPrefSlideInterval]];
     CGImageRelease(page);
     if (!added) { NSBeep(); return; }
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
@@ -1587,15 +1600,107 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:transition]) self.slideTransition = k;
 }
 
+// App > Preferences: the original's panel (RPrefPanelWindowController) with its General, Drawing, Slide Show and Help pages; each control is one of
+// the numbered settings of KPPreferences and saves at once. The shell honours Tool Sounds, the slide interval, transition, transition sound and slide
+// sounds; the other settings are kept for the features it does not have yet. The Updates page is not offered (there is no updater).
+- (void)preferenceChanged:(id)sender
+{
+    int tag = (int)[sender tag];
+    id value = nil;
+    if ([sender isKindOfClass:[NSButton class]]) value = @([(NSButton *)sender state] == NSControlStateValueOn);
+    else if ([sender isKindOfClass:[NSPopUpButton class]]) value = @([[(NSPopUpButton *)sender selectedItem] tag]);
+    else if ([sender isKindOfClass:[NSColorWell class]]) {
+        NSColor *rgb = [[(NSColorWell *)sender color] colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        value = @[@([rgb redComponent]), @([rgb greenComponent]), @([rgb blueComponent])];
+    } else if ([sender isKindOfClass:[NSTextField class]]) {
+        id current = [KPPreferences defaultForTag:tag];
+        value = [current isKindOfClass:[NSString class]] ? [(NSTextField *)sender stringValue] : @([(NSTextField *)sender doubleValue]);
+    }
+    if (!value) return;
+    [KPPreferences setValue:value forTag:tag];
+    if (tag == KPPrefTransition) self.slideTransition = [value integerValue];
+    if (tag == KPPrefTransitionSound) self.slideTransitionSound = [value integerValue];
+}
+
+- (void)showPreferences:(id)sender
+{
+    if (self.preferencesWindow) { [self.preferencesWindow makeKeyAndOrderFront:nil]; return; }
+    NSRect frame = NSMakeRect(0, 0, 480, 330);
+    NSWindow *window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    [window setReleasedWhenClosed:NO];
+    [window setTitle:@"Kid Pix Preferences"];
+    NSTabView *tabs = [[[NSTabView alloc] initWithFrame:NSInsetRect(frame, 8, 8)] autorelease];
+    NSArray *pages = [KPPreferences pageNames];
+    for (NSUInteger p = 0; p < [pages count]; p++) {
+        NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:@(p)] autorelease];
+        [item setLabel:pages[p]];
+        NSView *view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 440, 260)] autorelease];
+        CGFloat y = 230;
+        for (NSNumber *number in [KPPreferences tagsOfPage:(NSInteger)p]) {
+            int tag = [number intValue];
+            id value = [KPPreferences valueForTag:tag];
+            NSString *name = [KPPreferences nameForTag:tag];
+            NSControl *control = nil;
+            if (tag == KPPrefTransition || tag == KPPrefTransitionSound) {
+                NSPopUpButton *popup = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(230, y - 3, 190, 24) pullsDown:NO] autorelease];
+                if (tag == KPPrefTransition) {
+                    for (NSUInteger k = 0; k < sizeof picker / sizeof picker[0]; k++) {
+                        [popup addItemWithTitle:[NSString stringWithUTF8String:picker[k].title]];
+                        [[popup lastItem] setTag:picker[k].kind];
+                    }
+                } else {
+                    [popup addItemWithTitle:@"Transition's own"]; [[popup lastItem] setTag:-1];
+                    [popup addItemWithTitle:@"No Sound"]; [[popup lastItem] setTag:-2];
+                    [popup addItemWithTitle:@"Random sound"]; [[popup lastItem] setTag:-3];
+                    for (int k = 0; k < 30; k++) { [popup addItemWithTitle:[NSString stringWithFormat:@"Sound %d", k + 1]]; [[popup lastItem] setTag:k]; }
+                }
+                [popup selectItemWithTag:[value integerValue]];
+                control = popup;
+            } else if (tag == KPPrefBackgroundColor) {
+                NSColorWell *well = [[[NSColorWell alloc] initWithFrame:NSMakeRect(230, y - 4, 44, 24)] autorelease];
+                NSArray *rgb = value;
+                [well setColor:[NSColor colorWithDeviceRed:[rgb[0] doubleValue] green:[rgb[1] doubleValue] blue:[rgb[2] doubleValue] alpha:1]];
+                control = well;
+            } else if ([value isKindOfClass:[NSString class]] || ([value isKindOfClass:[NSNumber class]] && strcmp([value objCType], "c") != 0 && strcmp([value objCType], "B") != 0)) {
+                NSTextField *field = [NSTextField textFieldWithString:[value isKindOfClass:[NSString class]] ? value : [NSString stringWithFormat:@"%g", [value doubleValue]]];
+                [field setFrame:NSMakeRect(230, y - 3, 150, 22)];
+                control = field;
+            } else {
+                NSButton *box = [NSButton checkboxWithTitle:@"" target:nil action:nil];
+                [box setFrame:NSMakeRect(230, y - 2, 24, 20)];
+                [box setState:[value boolValue] ? NSControlStateValueOn : NSControlStateValueOff];
+                control = box;
+            }
+            [control setTag:tag];
+            [control setTarget:self];
+            [control setAction:@selector(preferenceChanged:)];
+            NSTextField *label = [NSTextField labelWithString:name];
+            [label setFrame:NSMakeRect(10, y, 210, 18)];
+            [view addSubview:label];
+            [view addSubview:control];
+            y -= 30;
+        }
+        [item setView:view];
+        [tabs addTabViewItem:item];
+    }
+    [tabs selectTabViewItemAtIndex:MIN((NSInteger)[pages count] - 1, MAX(0, [KPPreferences integerForTag:KPPrefLastPage]))];
+    [[window contentView] addSubview:tabs];
+    [window center];
+    self.preferencesWindow = window;
+    [window makeKeyAndOrderFront:nil];
+}
+
 - (void)chooseSlideTransitionSound:(NSMenuItem *)item
 {
     self.slideTransitionSound = [item tag];
+    [KPPreferences setValue:@([item tag]) forTag:KPPrefTransitionSound];
     for (NSMenuItem *other in [[item menu] itemArray]) [other setState:other == item ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
 - (void)chooseSlideTransition:(NSMenuItem *)item
 {
     self.slideTransition = [item tag];
+    [KPPreferences setValue:@([item tag]) forTag:KPPrefTransition];
     for (NSMenuItem *other in [[item menu] itemArray]) [other setState:other == item ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
@@ -1673,6 +1778,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSInteger playKind = self.slideTransition == -2 ? (NSInteger)(arc4random_uniform(KPTransitionCount)) : self.slideTransition;   // Random picks one per play
     self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
+    self.slideView.soundEnabled = [KPPreferences boolForTag:KPPrefSlideShowSounds];
     self.slideView.stopHandler = ^{ [view stop]; [window close]; };
     NSInteger soundChoice = self.slideTransitionSound;
     self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's sound: TransitionSounds.MHK's, else the cfg's [<Name>Snd]
@@ -1766,6 +1872,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSMenuItem *appItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:appItem];
     NSMenu *appMenu = [[[NSMenu alloc] initWithTitle:@"Kid Pix 3D"] autorelease];
+    [[appMenu addItemWithTitle:@"Preferences\u2026" action:@selector(showPreferences:) keyEquivalent:@","] setTarget:self];
     [appMenu addItemWithTitle:@"Quit Kid Pix 3D" action:@selector(terminate:) keyEquivalent:@"q"];
     [appItem setSubmenu:appMenu];
     NSMenuItem *fileItem = [[[NSMenuItem alloc] init] autorelease];
@@ -1798,7 +1905,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         NSMenuItem *entry = [transitions addItemWithTitle:[NSString stringWithUTF8String:picker[k].title] action:@selector(chooseSlideTransition:) keyEquivalent:@""];
         [entry setTarget:self];
         [entry setTag:picker[k].kind];
-        [entry setState:picker[k].kind == KPTransitionFade ? NSControlStateValueOn : NSControlStateValueOff];
+        [entry setState:picker[k].kind == self.slideTransition ? NSControlStateValueOn : NSControlStateValueOff];
         size_t length = 0;
         const uint8_t *icon = k < 32 && transitionArchive ? MHKArchiveResourceData(transitionArchive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(7500 + k), &length) : NULL;
         CGImageRef image = icon ? MHKImageCreate(icon, length, NULL) : NULL;
@@ -1812,7 +1919,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [transitionsItem setSubmenu:transitions];
     [file addItem:transitionsItem];
     // The transition sound picker (STRL 8500 of TransitionSounds.MHK: 30 sounds, No Sound, Random sound); needs the original's Resources folder.
-    self.slideTransitionSound = -1;
+    self.slideTransitionSound = [KPPreferences integerForTag:KPPrefTransitionSound];
     if (getenv("KP3D_RESOURCES")) {
         MHKArchive *soundArchive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/Soundfx/TransitionSounds.MHK"] fileSystemRepresentation]);
         size_t listLength = 0;
@@ -1821,7 +1928,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
             NSMenuItem *soundsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition Sound" action:nil keyEquivalent:@""] autorelease];
             NSMenu *soundsMenu = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition Sound"] autorelease];
             NSMenuItem *own = [soundsMenu addItemWithTitle:@"Transition's own" action:@selector(chooseSlideTransitionSound:) keyEquivalent:@""];
-            [own setTarget:self]; [own setTag:-1]; [own setState:NSControlStateValueOn];
+            [own setTarget:self]; [own setTag:-1]; [own setState:self.slideTransitionSound == -1 ? NSControlStateValueOn : NSControlStateValueOff];
             size_t start = 1;                                   // the first byte is the count of names (32)
             NSInteger n = 0;
             for (size_t k = 1; k <= listLength; k++) {
@@ -1831,6 +1938,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                     NSMenuItem *entry = [soundsMenu addItemWithTitle:name action:@selector(chooseSlideTransitionSound:) keyEquivalent:@""];
                     [entry setTarget:self];
                     [entry setTag:n < 30 ? n : (n == 30 ? -2 : -3)];
+                    [entry setState:[entry tag] == self.slideTransitionSound ? NSControlStateValueOn : NSControlStateValueOff];
                     n++;
                 }
                 start = k + 1;
