@@ -1,3 +1,5 @@
+#include "../src/Effects/KPConfig.h"
+#include "../src/MHK/MHKScript.h"
 #include "../src/MHK/MHK.h"
 #include "../src/QuickDraw/QDMovie.h"
 #import <AVFoundation/AVFoundation.h>
@@ -1662,6 +1664,35 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log count] == 0);
             CHECK([KPToolSound sectionForTool:KPToolCustomBrush custom:3] != nil && [[KPToolSound sectionForTool:KPToolCustomBrush custom:3] isEqualToString:@"CustomBrush3Snd"] && [KPToolSound sectionForTool:KPToolCustomBrush custom:0] == nil);
+        }
+        // Every sound a tool section names exists in WackyBrushSounds.MHK and decodes.
+        if (getenv("KP3D_RESOURCES")) {
+            NSString *root = [NSString stringWithUTF8String:getenv("KP3D_RESOURCES")];
+            KPConfig *cfg = KPConfigCreateWithFile([[root stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"] fileSystemRepresentation]);
+            MHKArchive *wav = MHKArchiveOpen([[root stringByAppendingPathComponent:@"en.lproj/Data/Tools/WackyBrushSounds.MHK"] fileSystemRepresentation]);
+            if (cfg && wav) {
+                NSMutableSet *sections = [NSMutableSet set];
+                for (int t = 0; t <= KPToolTouchless; t++)
+                    for (int c = 0; c <= 16; c++) { NSString *name = [KPToolSound sectionForTool:(KPTool)t custom:c]; if (name) [sections addObject:name]; }
+                int checked = 0, missing = 0;
+                const char *keys[] = {"startSoundID", "loopSoundID", "stopSoundID", "directionNorth", "directionSouth", "directionEast", "directionWest"};
+                for (NSString *name in sections) {
+                    if (!KPConfigHasSection(cfg, [name UTF8String])) { missing++; continue; }
+                    for (int k = 0; k < 7; k++) {
+                        int soundID = KPConfigGetInt(cfg, [name UTF8String], keys[k], 0);
+                        if (soundID <= 0) continue;
+                        size_t length; int16_t *samples = NULL; unsigned rate = 0;
+                        const uint8_t *data = MHKArchiveResourceData(wav, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)soundID, &length);
+                        size_t count = data ? MHKSoundDecode(data, length, &samples, &rate) : 0;
+                        free(samples);
+                        if (!count || !rate) { printf("sound %d of %s does not decode\n", soundID, [name UTF8String]); missing++; }
+                        checked++;
+                    }
+                }
+                CHECK(checked > 40 && missing == 0);
+            }
+            if (wav) MHKArchiveClose(wav);
+            if (cfg) KPConfigFree(cfg);
         }
         // Touchless with a live microphone: the loudness pushes along the pitch's angle (bin 0 is angle 0: to the right), not at random.
         if (getenv("KP3D_RESOURCES")) {
