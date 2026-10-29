@@ -336,8 +336,9 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
         CFRelease(dest);
         if (!ok || ![png writeToFile:[folder stringByAppendingPathComponent:name] atomically:YES]) return NO;
         NSXMLElement *page = [NSXMLElement elementWithName:@"page"];
+        [page addChild:[NSXMLElement elementWithName:@"index" stringValue:[NSString stringWithFormat:@"%lu", (unsigned long)i]]];
+        [page addChild:[NSXMLElement elementWithName:@"name" stringValue:[NSString stringWithFormat:@"Slide %lu", (unsigned long)i + 1]]];
         [page addChild:[NSXMLElement elementWithName:@"documentName" stringValue:[folderName stringByAppendingPathComponent:name]]];
-        [page addChild:[NSXMLElement elementWithName:@"documentIdentifier" stringValue:[NSString stringWithFormat:@"%lu", (unsigned long)i + 1]]];
         [page addChild:[NSXMLElement elementWithName:@"transitionName" stringValue:transition ?: @""]];
         [page addChild:[NSXMLElement elementWithName:@"advanceType" stringValue:@"timer"]];
         [page addChild:[NSXMLElement elementWithName:@"advanceTime" stringValue:[NSString stringWithFormat:@"%g", [self secondsAtIndex:i]]]];
