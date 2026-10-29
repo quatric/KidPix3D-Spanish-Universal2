@@ -12,7 +12,7 @@ for f in tests/*_test.c; do
     t=$(basename "$f" _test.c)
     case $t in mhk_*) continue ;; esac
     if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c \
-        -lz -framework CoreText -framework CoreGraphics -framework CoreFoundation 2>build/${t}_all.log; then
+        -lz -framework CoreText -framework CoreGraphics -framework CoreFoundation -framework ImageIO 2>build/${t}_all.log; then
         note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
     fi
     for a in arm64 x86_64; do
