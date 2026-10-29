@@ -531,6 +531,27 @@ int main(void)
             if (filled) CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] blueComponent] > 0.95);            // filled inside
             else CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] alphaComponent] == 0);                    // the inside stays empty
         }
+        // The polygon's rubber band is drawn over the view and never into the picture.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.tool = KPToolPolyOutline; v.brushSize = 6;
+            NSPoint pts[2] = {{40, 40}, {120, 40}};
+            for (int i = 0; i < 2; i++) {
+                NSEvent *d = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:30 + i clickCount:1 pressure:1];
+                NSEvent *u = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:40 + i clickCount:1 pressure:0];
+                [v mouseDown:d]; [v mouseUp:u];
+            }
+            NSEvent *moved = [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:[v convertPoint:NSMakePoint(80, 120) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:0 pressure:0];
+            [v mouseMoved:moved];
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 40)] alphaComponent] == 0);          // nothing in the picture
+            NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:[v bounds]];
+            [v cacheDisplayInRect:[v bounds] toBitmapImageRep:rep];
+            int inked = 0;
+            for (int x = 0; x < (int)[rep pixelsWide]; x++) for (int y = 0; y < (int)[rep pixelsHigh]; y++) if ([[rep colorAtX:x y:y] redComponent] < 0.5) inked++;
+            CHECK(inked > 20);                                                                   // but the view shows the band
+            [v clear];
+            v.tool = KPToolPencil;
+        }
         // ColorCycle (RColorCycle): a click turns every colour's hue by 30 degrees (red goes to orange), -30 with Option.
         {
             [v clear];

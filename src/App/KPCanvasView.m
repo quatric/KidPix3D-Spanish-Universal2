@@ -137,6 +137,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     KPToolSound *_toolSound;    // the tool sounds, created on first use
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
+    NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
+    BOOL _polyHoverValid;
     NSTimeInterval _fxNext;     // when the Drippy effect sound is next due
     int _customPadSizes[3][2];
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
@@ -1380,6 +1382,8 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
                 [self setNeedsDisplay:YES];
             }
             [_polyPoints removeAllObjects];
+            _polyHoverValid = NO;
+            [self setNeedsDisplay:YES];
             return;
         }
     }
@@ -3589,6 +3593,19 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
         MHK3DAFree(toon);
     }
+    if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) && [_polyPoints count]) {
+        // the rubber band of the modifier polygons (FUN_0013435c pushes the pointer onto the vertex list, draws the segments and pops
+        // it): the vertices so far and a line to the pointer, drawn over the view only, never into the picture
+        NSBezierPath *band = [NSBezierPath bezierPath];
+        for (NSUInteger i = 0; i < [_polyPoints count]; i++) {
+            NSPoint v = [self viewPointFromBitmap:NSPointToCGPoint([[_polyPoints objectAtIndex:i] pointValue])];
+            if (i == 0) [band moveToPoint:v]; else [band lineToPoint:v];
+        }
+        if (_polyHoverValid) [band lineToPoint:_polyHover];
+        [_color set];
+        [band setLineWidth:1];
+        [band stroke];
+    }
     if (_te && _te->selStart == _te->selEnd) {
         // the caret: the line of the insertion point, in black, drawn over the view and never into the picture
         QDRect line;
@@ -3597,6 +3614,22 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         NSPoint bottom = [self viewPointFromBitmap:CGPointMake(line.left, _pixelSize.height - 1 - line.bottom)];
         [[NSColor blackColor] set];
         NSRectFill(NSMakeRect(top.x, bottom.y, 1, top.y - bottom.y));
+    }
+}
+
+- (void)updateTrackingAreas
+{
+    [super updateTrackingAreas];
+    for (NSTrackingArea *area in [self trackingAreas]) if ([area owner] == self) [self removeTrackingArea:area];
+    [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
+}
+
+- (void)mouseMoved:(NSEvent *)event
+{
+    if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) && [_polyPoints count]) {
+        _polyHover = [self convertPoint:[event locationInWindow] fromView:nil];
+        _polyHoverValid = YES;
+        [self setNeedsDisplay:YES];
     }
 }
 
