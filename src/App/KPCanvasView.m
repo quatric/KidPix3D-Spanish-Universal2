@@ -3109,12 +3109,20 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGFloat ux = a.x - _mirrorCentre.x, uy = a.y - _mirrorCentre.y, vx = b.x - _mirrorCentre.x, vy = b.y - _mirrorCentre.y;
         CGContextSaveGState(_paint);
         CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
-        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        // the pen field (this + 0x30) is 1, 2 for the move while Option is held (FUN_00218f3e(8)); with Control held (FUN_00218f3e(2))
+        // each of the eight lines runs from the centre to the pen's old position instead of from the old to the new one
+        NSEventModifierFlags mirrorFlags = KPModifierFlags();
+        CGContextSetLineWidth(_paint, (mirrorFlags & NSEventModifierFlagOption) ? 2 : 1);
         CGContextSetLineCap(_paint, kCGLineCapRound);
         for (int i = 0; i < 8; i++) {
             #define T(x, y) ((CGPoint[8]){{(x), (y)}, {-(x), (y)}, {-(y), (x)}, {-(y), -(x)}, {-(x), -(y)}, {(x), -(y)}, {(y), -(x)}, {(y), (x)}}[i])
             CGPoint p0 = T(ux, uy), p1 = T(vx, vy);
             #undef T
+            if (mirrorFlags & NSEventModifierFlagControl) {
+                CGContextMoveToPoint(_paint, _mirrorCentre.x, _mirrorCentre.y);
+                CGContextAddLineToPoint(_paint, _mirrorCentre.x + p0.x, _mirrorCentre.y + p0.y);
+                continue;
+            }
             CGContextMoveToPoint(_paint, _mirrorCentre.x + p0.x, _mirrorCentre.y + p0.y);
             CGContextAddLineToPoint(_paint, _mirrorCentre.x + p1.x, _mirrorCentre.y + p1.y);
         }
