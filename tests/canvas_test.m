@@ -1660,6 +1660,14 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK(([log isEqualToArray:@[@"7273", @"7274L", @"7277"]]));       // the start sound, the loop sound once the pointer moves, then east
             [log removeAllObjects];
+            v.tool = KPToolDotToDot;                                                       // the effect sound after each dot (the press and the 70 pixel drag)
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7384'"]].count == 2);
+            [log removeAllObjects];
+            v.tool = KPToolDrippy;                                                         // the effect sound once, on the timer's first due event
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7380'"]].count == 1);
+            [log removeAllObjects];
             v.tool = KPToolPencil;                                                         // a tool without sounds says nothing
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log count] == 0);

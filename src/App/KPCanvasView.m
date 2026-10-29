@@ -137,6 +137,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     KPToolSound *_toolSound;    // the tool sounds, created on first use
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
+    NSTimeInterval _fxNext;     // when the Drippy effect sound is next due
     int _customPadSizes[3][2];
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
@@ -1817,6 +1818,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     NSString *section = [KPToolSound sectionForTool:_tool custom:custom];
     if (!section) { [sound end]; return; }
     _soundLast = [self bitmapPoint:viewPoint];
+    _fxNext = 0;
     [sound beginSection:section];
 }
 
@@ -1826,6 +1828,13 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     CGPoint b = [self bitmapPoint:viewPoint];
     [_toolSound moveByX:b.x - _soundLast.x y:_soundLast.y - b.y];       // bitmap points run up; the sounds' y is down
     _soundLast = b;
+    if (_tool == KPToolDrippy) {                    // RDrippy (FUN_00120c22): every 100 to 150 ticks the effect sound, unless it is still sounding
+        NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+        if (now >= _fxNext) {
+            [_toolSound playSpecialFx:YES];
+            _fxNext = now + KPRandomRange(100, 150) / 60.0;
+        }
+    }
 }
 
 // The engine's level (this + 0x5ac): the spectrum's peak times amplitudeBias / 100. The shell's loudness 0...1 stands for a peak of 100.
@@ -2723,6 +2732,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         NSDictionary *attributes = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:12], NSForegroundColorAttributeName: rgbColor};
         [[NSString stringWithFormat:@"%d", _dotNumber++] drawAtPoint:NSMakePoint(b.x + 4, b.y - 18) withAttributes:attributes];
         [NSGraphicsContext setCurrentContext:saved];
+        [_toolSound playSpecialFx:NO];                      // FUN_0012014c plays the effect sound after each dot
         [self setNeedsDisplay:YES];
         return;
     }

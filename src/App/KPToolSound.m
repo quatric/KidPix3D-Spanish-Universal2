@@ -11,8 +11,8 @@
     NSTimeInterval (^_play)(uint16_t, BOOL);
     void (^_stopLoop)(void);
     BOOL _active, _continuous;
-    int _start, _loop, _stop, _dir[4];           // north, east, south, west (the cfg order)
-    NSTimeInterval _startUntil, _lastMove;
+    int _start, _loop, _stop, _fx, _dir[4];           // north, east, south, west (the cfg order)
+    NSTimeInterval _startUntil, _lastMove, _fxUntil;
     BOOL _loopPlaying;
     int _hState, _vState;                         // the direction sounding on each axis (0 none)
     NSTimer *_idleTimer;
@@ -109,6 +109,8 @@
     _continuous = KPConfigGetBool(_config, s, "continuous", 0);
     _start = KPConfigGetInt(_config, s, "startSoundID", 0);
     _stop = KPConfigGetInt(_config, s, "stopSoundID", 0);
+    _fx = KPConfigGetInt(_config, s, "specialFxID", 0);
+    _fxUntil = 0;
     _loop = KPConfigGetInt(_config, s, "loopSoundID", 0);
     _dir[0] = KPConfigGetInt(_config, s, "directionNorth", 0);
     _dir[1] = KPConfigGetInt(_config, s, "directionEast", 0);
@@ -159,6 +161,15 @@
         else if (_dir[2] > 0 && dy < 0 && _vState != 6) { sound = _dir[2]; _vState = 6; }
     }
     if (sound && _play) _play((uint16_t)sound, NO);
+}
+
+- (void)playSpecialFx:(BOOL)onlyIfIdle
+{
+    if (!_active || _fx <= 0 || !_play) return;
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (onlyIfIdle && _fxUntil > now) return;
+    NSTimeInterval length = _play((uint16_t)_fx, NO);
+    _fxUntil = now + length;
 }
 
 - (void)end

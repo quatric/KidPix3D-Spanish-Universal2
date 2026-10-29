@@ -19,5 +19,6 @@
 - (BOOL)beginSection:(NSString *)section;      // the press: NO when the section does not exist (nothing plays)
 - (void)moveByX:(double)dx y:(double)dy;       // pointer movement since the last event, y down
 - (void)end;                                    // the release
+- (void)playSpecialFx:(BOOL)onlyIfIdle;         // the section's specialFxID once (Dot to Dot per dot, Drippy on a timer, only when the last one is over)
 @property (nonatomic, readonly) BOOL active;
 @end
