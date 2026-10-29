@@ -40,6 +40,15 @@ int32_t QDMovieGetRate(const QDMovie *movie);
 int QDMovieGoToBeginning(QDMovie *movie);          // time 0
 int QDMovieIsDone(const QDMovie *movie);           // at the end of a movie that is not looping
 int QDMovieSetLooping(QDMovie *movie, int looping);
+// Sound: a movie with an audio track plays it through AVPlayer alongside the frames, following the rate, the time and the loop flag
+// (it stops at the ends with the movie, and MoviesTask re-seeks it when it has drifted more than a fifth of a second from the movie's time).
+// SetMovieVolume and GetMovieVolume are 8.8 fixed numbers: 0x0100 full volume (the default), 0 silent, above 0x0100 clamped to full.
+enum { QDMovieVolumeFull = 0x0100 };
+int QDMovieSetVolume(QDMovie *movie, int16_t volume);
+int16_t QDMovieGetVolume(const QDMovie *movie);
+// The audio player's rate and its time in the time scale (-1 for no audio), for the tests and the host's meters.
+float QDMovieAudioRate(const QDMovie *movie);
+int32_t QDMovieAudioTime(const QDMovie *movie);
 // The clock MoviesTask reads, in seconds (the default is the host's). Tests give it a fake one; NULL restores the default.
 void QDMovieSetClock(double (*clock)(void));
 // MoviesTask: draws the video frame at the current time, scaled into the box, over the GWorld. movieNoMovie... paramErr without a GWorld.

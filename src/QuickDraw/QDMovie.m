@@ -13,6 +13,8 @@ void QDMovieSetClock(double (*clock)(void)) { clockFunction = clock; }
 struct QDMovie {
     AVURLAsset *asset;
     AVAssetImageGenerator *generator;
+    AVPlayer *player;      // the audio, when the movie has an audio track
+    int16_t volume;
     int32_t duration;
     int32_t time;
     double exactTime;      // the time with its fraction, in time scale units
@@ -46,6 +48,12 @@ QDMovie *QDMovieOpenFile(const char *path)
             m->generator.requestedTimeToleranceAfter = kCMTimeZero;
         }
         m->box = m->natural;
+        m->volume = QDMovieVolumeFull;
+        if ([audio count]) {
+            m->player = [[AVPlayer alloc] initWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
+            m->player.volume = 1;
+            m->player.actionAtItemEnd = AVPlayerActionAtItemEndPause;
+        }
         return m;
     }
 }
@@ -53,6 +61,8 @@ QDMovie *QDMovieOpenFile(const char *path)
 void QDMovieDispose(QDMovie *m)
 {
     if (!m) return;
+    [m->player pause];
+    [m->player release];
     [m->generator release];
     [m->asset release];
     free(m);
@@ -89,12 +99,45 @@ int QDMovieSetGWorld(QDMovie *m, QDGWorld *world)
     return QDMovieNoErr;
 }
 
+static void audioSeek(QDMovie *m)
+{
+    if (!m->player) return;
+    [m->player seekToTime:CMTimeMake(m->time, QDMovieTimeScale) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
+}
+
+// Brings the audio player's rate in line with the movie's (it plays only while the movie does and the time is inside it).
+static void audioRate(QDMovie *m)
+{
+    if (!m->player) return;
+    if (m->rate != 0 && !(m->rate > 0 && m->time >= m->duration) && !(m->rate < 0 && m->time <= 0)) [m->player setRate:(float)m->rate / QDMovieRateNormal];
+    else [m->player pause];
+}
+
 int QDMovieSetTime(QDMovie *m, int32_t t)
 {
     if (!m) return QDMovieParamErr;
     m->time = t < 0 ? 0 : t > m->duration ? m->duration : t;
     m->exactTime = m->time;
+    audioSeek(m);
     return QDMovieNoErr;
+}
+
+int QDMovieSetVolume(QDMovie *m, int16_t volume)
+{
+    if (!m) return QDMovieParamErr;
+    m->volume = volume < 0 ? 0 : volume;
+    float v = (float)m->volume / QDMovieVolumeFull;
+    m->player.volume = v > 1 ? 1 : v;
+    return QDMovieNoErr;
+}
+
+int16_t QDMovieGetVolume(const QDMovie *m) { return m ? m->volume : 0; }
+float QDMovieAudioRate(const QDMovie *m) { return m && m->player ? m->player.rate : -1; }
+int32_t QDMovieAudioTime(const QDMovie *m)
+{
+    if (!m || !m->player) return -1;
+    double s = CMTimeGetSeconds([m->player currentTime]);
+    return s < 0 ? 0 : (int32_t)(s * QDMovieTimeScale + 0.5);
 }
 
 int QDMovieSetRate(QDMovie *m, int32_t rate)
@@ -102,6 +145,7 @@ int QDMovieSetRate(QDMovie *m, int32_t rate)
     if (!m) return QDMovieParamErr;
     m->rate = rate;
     m->lastClock = now();
+    audioRate(m);
     return QDMovieNoErr;
 }
 
@@ -128,9 +172,16 @@ static void advance(QDMovie *m)
         if (m->looping) { exact = m->duration + fmod(exact, m->duration); }
         else { exact = 0; m->rate = 0; }
     }
+    BOOL wrapped = m->looping && (exact < m->exactTime || (m->rate < 0 && exact > m->exactTime));
     m->exactTime = exact;
     m->time = (int32_t)(exact + 0.5);
     if (m->time > m->duration) m->time = m->duration;
+    // the sound follows: stopped at the ends with the movie, re-seeked after a wrap or when it has drifted
+    if (m->player) {
+        audioRate(m);
+        int32_t at = QDMovieAudioTime(m);
+        if (wrapped || (m->rate != 0 && labs(at - m->time) > QDMovieTimeScale / 5)) audioSeek(m);
+    }
 }
 
 int32_t QDMovieGetTime(const QDMovie *m) { return m ? m->time : 0; }
@@ -139,8 +190,8 @@ int QDMovieTask(QDMovie *m)
 {
     if (!m) return QDMovieParamErr;
     advance(m);   // the time moves even with nowhere to draw
+    if (!m->generator) return QDMovieNoErr;   // audio only: nothing to draw, no GWorld needed
     if (!m->world) return QDMovieParamErr;
-    if (!m->generator) return QDMovieNoErr;   // audio only: nothing to draw
     @autoreleasepool {
         CMTime when = CMTimeMake(m->time, QDMovieTimeScale);
         // the last instant has no frame of its own: ask for one tick before the end

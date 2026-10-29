@@ -116,6 +116,45 @@ int main(void)
             QDDisposeGWorld(w); QDDisposeGWorld(w2);
             QDMovieDispose(m);
         }
+        // an audio-only movie: a one second 440 Hz tone, AAC in an m4a. It has no video to draw, and its sound follows the movie.
+        NSString *tone = [dir stringByAppendingPathComponent:@"tone.m4a"];
+        {
+            AVAudioFormat *pcm = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:44100 channels:1];
+            AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:pcm frameCapacity:44100];
+            buffer.frameLength = 44100;
+            for (int i = 0; i < 44100; i++) buffer.floatChannelData[0][i] = 0.3f * sinf(2 * (float)M_PI * 440 * i / 44100);
+            NSDictionary *aac = @{AVFormatIDKey: @(kAudioFormatMPEG4AAC), AVSampleRateKey: @44100, AVNumberOfChannelsKey: @1};
+            NSError *error = nil;
+            AVAudioFile *file = [[AVAudioFile alloc] initForWriting:[NSURL fileURLWithPath:tone] settings:aac commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
+            CHECK(file && [file writeFromBuffer:buffer error:&error]);
+            [file release]; [buffer release]; [pcm release];   // closes the file
+        }
+        QDMovie *a = QDMovieOpenFile([tone fileSystemRepresentation]);
+        CHECK(a != NULL);
+        if (a) {
+            QDRect none; QDMovieGetNaturalBounds(a, &none);
+            CHECK(QDMovieTrackCount(a, QD_FOURCC('s', 'o', 'u', 'n')) == 1 && QDMovieTrackCount(a, QD_FOURCC('v', 'i', 'd', 'e')) == 0 && none.right == 0 && none.bottom == 0);
+            CHECK(QDMovieGetDuration(a) >= 570 && QDMovieGetDuration(a) <= 640 && QDMovieTask(a) == QDMovieNoErr);   // nothing to draw, no GWorld needed
+            CHECK(QDMovieGetVolume(a) == QDMovieVolumeFull && QDMovieSetVolume(a, 0) == QDMovieNoErr && QDMovieGetVolume(a) == 0);
+            QDMovieSetVolume(a, 0x0300); CHECK(QDMovieGetVolume(a) == 0x0300);   // kept as given, played at full
+            QDMovieSetVolume(a, 0);                                              // silent for the rest of the test
+            QDMovieSetClock(fakeClock);
+            fakeNow = 200.0;
+            CHECK(QDMovieAudioRate(a) == 0 && QDMovieAudioTime(a) == 0);
+            CHECK(QDMovieStart(a) == QDMovieNoErr && QDMovieAudioRate(a) == 1.0f);   // the sound plays with the movie
+            QDMovieSetRate(a, 2 * QDMovieRateNormal); CHECK(QDMovieAudioRate(a) == 2.0f);
+            QDMovieStop(a); CHECK(QDMovieAudioRate(a) == 0);
+            // seeking moves the sound to the same time
+            QDMovieSetTime(a, 300);
+            for (int i = 0; i < 100 && labs(QDMovieAudioTime(a) - 300) > 15; i++) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+            CHECK(labs(QDMovieAudioTime(a) - 300) <= 15);
+            // at the end the movie and its sound stop
+            QDMovieStart(a); fakeNow = 260.0; QDMovieTask(a);
+            CHECK(QDMovieGetTime(a) == QDMovieGetDuration(a) && QDMovieGetRate(a) == 0 && QDMovieAudioRate(a) == 0 && QDMovieIsDone(a));
+            QDMovieSetClock(NULL);
+            QDMovieDispose(a);
+        }
+        CHECK(QDMovieAudioRate(NULL) == -1 && QDMovieAudioTime(NULL) == -1 && QDMovieGetVolume(NULL) == 0);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
         if (!fails) printf("qdmovie_test: ok\n");
     }
