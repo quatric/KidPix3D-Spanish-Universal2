@@ -337,6 +337,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSButton *toonPanel = [NSButton buttonWithTitle:@"Toon panel" target:self action:@selector(showToonPanel:)];
     [toonPanel setFrame:NSMakeRect(1174, 8, 90, 24)];
     [content addSubview:toonPanel];
+    NSButton *framePanel = [NSButton buttonWithTitle:@"Frame panel" target:self action:@selector(showFramePanel:)];   // the 36 costume frames of Frames.klb
+    [framePanel setFrame:NSMakeRect(1380, 8, 90, 24)];
+    [content addSubview:framePanel];
     NSButton *stickerPanel = [NSButton buttonWithTitle:@"Sticker panel" target:self action:@selector(showStickerPanel:)];
     [stickerPanel setFrame:NSMakeRect(1274, 8, 100, 24)];
     [content addSubview:stickerPanel];
@@ -724,6 +727,20 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     }
     EXPECT([names count] == (NSUInteger)KPTransitionCount);
     EXPECT([[transition title] isEqualToString:KPTransitionName(KPTransitionFade)]);
+    // the Frame panel (Frames.klb): 36 frames in three categories, and choosing one puts a 3D object on the page
+    if (getenv("KP3D_LIBRARIES")) {
+        NSArray *frames = [self frameEntries];
+        EXPECT([frames count] == 36);
+        int perCategory[3] = {0, 0, 0};
+        for (NSArray *frame in frames) perCategory[[frame[4] intValue] % 3]++;
+        EXPECT(perCategory[0] == 25 && perCategory[1] == 5 && perCategory[2] == 6);
+        [self showFramePanel:nil];
+        EXPECT([self.panelWindow isVisible] && [[self.panelWindow title] isEqualToString:@"Frame panel"]);
+        NSUInteger before = [self.canvas threeDObjectCount];
+        [self useFrameEntry:frames[0]];
+        EXPECT([self.canvas threeDObjectCount] == before + 1);
+        [self.panelWindow close];
+    }
     // the Preferences window opens with the four pages, and a changed setting is stored and applied
     [self showPreferences:nil];
     EXPECT([self.preferencesWindow isVisible]);
@@ -1282,13 +1299,49 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 // The library panels on the QuickDraw shim (RLibraryPanel on QDWindow and QDControl), their presses and keys going through the QDEvent
 // queue: kind 0 the toons (tabs: toons, 3D toons), 1 the stickers (stickers, flags), 2 the stamp pictures (one list).
+// The frames of Libraries/Frames/Frames.klb (the original's movie frame window, RMovieFrameWindowController: 36 costume frames, each a t3DA with a
+// tATX name and tTHM thumbnail, sorted into Adventure, Everyday and Fantasy by en.lproj/FramesCategories.plist), as {library path, id, YES, name, category}.
+- (NSArray *)frameEntries
+{
+    const char *root = getenv("KP3D_LIBRARIES"), *resources = getenv("KP3D_RESOURCES");
+    if (!root) return nil;
+    NSString *path = [[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Frames"] stringByAppendingPathComponent:@"Frames.klb"];
+    MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
+    if (!archive) return nil;
+    NSMutableDictionary *categoryOf = [NSMutableDictionary dictionary];   // FrameName -> 0 Adventure, 1 Everyday, 2 Fantasy
+    NSDictionary *plist = resources ? [NSDictionary dictionaryWithContentsOfFile:[[NSString stringWithUTF8String:resources] stringByAppendingPathComponent:@"en.lproj/FramesCategories.plist"]] : nil;
+    NSArray *categoryNames = @[@"Adventure", @"Everyday", @"Fantasy"];
+    for (NSUInteger c = 0; c < [categoryNames count]; c++)
+        for (NSDictionary *frame in plist[categoryNames[c]]) categoryOf[frame[@"FrameName"]] = @(c);
+    NSMutableArray *frames = [NSMutableArray array];
+    uint16_t ids[256];
+    uint32_t count = MHKArchiveResourceIDs(archive, MHK_TYPE('t', '3', 'D', 'A'), ids, 256);
+    for (uint32_t i = 0; i < count; i++) {
+        size_t length = 0;
+        const uint8_t *text = MHKArchiveResourceData(archive, MHK_TYPE('t', 'A', 'T', 'X'), ids[i], &length);
+        NSString *name = text ? [[[NSString alloc] initWithBytes:text length:length encoding:NSMacOSRomanStringEncoding] autorelease] : [NSString stringWithFormat:@"Frame %u", ids[i]];
+        [frames addObject:@[path, @(ids[i]), @YES, name, categoryOf[name] ?: @1]];
+    }
+    MHKArchiveClose(archive);
+    return frames;
+}
+
+// A chosen frame goes on the page as a 3D object at the centre of the picture, like a placed 3D toon (the original puts it around the video
+// being recorded, which the shell cannot record).
+- (void)useFrameEntry:(NSArray *)entry
+{
+    self.lastToonEntry = entry;
+    [self placeToon:nil];
+}
+
+- (void)showFramePanel:(id)sender { [self showLibraryPanelKind:3]; }
 - (void)showToonPanel:(id)sender { [self showLibraryPanelKind:0]; }
 - (void)showStickerPanel:(id)sender { [self showLibraryPanelKind:1]; }
 - (void)showStampPanel:(id)sender { [self showLibraryPanelKind:2]; }
 
 - (void)showLibraryPanelKind:(int)kind
 {
-    NSArray *entries = kind == 0 ? [self toonEntries] : kind == 1 ? [self stickerEntries] : [self stampEntries];
+    NSArray *entries = kind == 0 ? [self toonEntries] : kind == 1 ? [self stickerEntries] : kind == 3 ? [self frameEntries] : [self stampEntries];
     if (![entries count])
         return;
     // the stamp panel has a tab per set (one Stamps library each, RStampPanel's sets), at most RLIB_MAX_TABS of them
@@ -1302,14 +1355,14 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     self.panelEntries = [NSMutableDictionary dictionary];
     self.panelKind = kind;
     for (NSArray *entry in entries) {
-        NSString *name = [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
+        NSString *name = kind == 3 ? entry[3] : [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
         self.panelEntries[name] = entry;
         // the toons' first category is the 2D ones (1), the stickers' second the flags, the stamps have one list
-        int category = kind == 0 ? ![entry[2] boolValue] : kind == 1 ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : (int)[stampSetPaths indexOfObject:entry[0]];
+        int category = kind == 3 ? [entry[4] intValue] : kind == 0 ? ![entry[2] boolValue] : kind == 1 ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : (int)[stampSetPaths indexOfObject:entry[0]];
         RLibraryListAddCategory(self.panelList, [name UTF8String], category);
     }
     RLibraryListSort(self.panelList);
-    static const int toonCategories[2] = {1, 0}, stickerCategories[2] = {0, 1};
+    static const int toonCategories[2] = {1, 0}, stickerCategories[2] = {0, 1}, frameCategories[3] = {0, 1, 2};
     int stampCategories[RLIB_MAX_TABS];
     NSMutableArray *stampTitles = [NSMutableArray array];
     for (NSUInteger t = 0; t < RLIB_MAX_TABS; t++) {
@@ -1321,13 +1374,15 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     while ([stampTitles count] > MAX([stampSetPaths count], 2))
         [stampTitles removeLastObject];
     KPAppDelegate *me = self;
-    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : stampTitles;
-    self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:kind == 0 ? toonCategories : kind == 1 ? stickerCategories : stampCategories tabTitles:titles onChoose:^(int item) {
+    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : kind == 3 ? @[@"Adv", @"Eve", @"Fan"] : stampTitles;
+    self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:kind == 0 ? toonCategories : kind == 1 ? stickerCategories : kind == 3 ? frameCategories : stampCategories tabTitles:titles onChoose:^(int item) {
         NSArray *entry = me.panelEntries[[NSString stringWithUTF8String:me.panelList->items[item].name]];
         if (!entry)
             return;
         if (me.panelKind == 0)
             [me playToonEntry:entry];
+        else if (me.panelKind == 3)
+            [me useFrameEntry:entry];
         else if (me.panelKind == 1)
             [me useStickerEntry:entry];
         else
@@ -1337,7 +1392,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         self.panelWindow = [[[NSWindow alloc] initWithContentRect:[self.panelView frame] styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
         [self.panelWindow setReleasedWhenClosed:NO];
     }
-    [self.panelWindow setTitle:kind == 0 ? @"Toon panel" : kind == 1 ? @"Sticker panel" : @"Stamp panel"];
+    [self.panelWindow setTitle:kind == 0 ? @"Toon panel" : kind == 1 ? @"Sticker panel" : kind == 3 ? @"Frame panel" : @"Stamp panel"];
     [self.panelWindow setContentView:self.panelView];
     [self.panelWindow center];
     [self.panelWindow makeKeyAndOrderFront:nil];
