@@ -1044,6 +1044,29 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // re-editing: a click on a kept text takes it back (object gone, text open with its text), typing goes on from its end, and settling
+        // it again leaves one object with the longer text; a click elsewhere opens a new text instead
+        {
+            [v clear];
+            v.color = [NSColor redColor]; v.brushSize = 6; v.abcText = @"re"; v.tool = KPToolText;
+            void (^press)(unichar) = ^(unichar c) {
+                NSString *k = [NSString stringWithCharacters:&c length:1];
+                [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:k charactersIgnoringModifiers:k isARepeat:NO keyCode:0]];
+            };
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            press('\r');
+            CHECK(v.textObjectCount == 1);
+            NSRect box = [v textObjectBoxAtIndex:0];
+            [v strokeFrom:NSMakePoint(35, 100) to:NSMakePoint(35, 100)];                     // a click on the kept text
+            CHECK(v.textObjectCount == 0 && [v.editingText isEqualToString:@"re"]);
+            press('x'); press('\r');
+            CHECK(v.textObjectCount == 1 && [[v textObjectTextAtIndex:0] isEqualToString:@"rex"] && NSEqualPoints([v textObjectBoxAtIndex:0].origin, box.origin));
+            [v strokeFrom:NSMakePoint(30, 20) to:NSMakePoint(30, 20)];                       // elsewhere: a new text, the first stays
+            CHECK(v.textObjectCount == 1 && v.editingText != nil && ![v.editingText isEqualToString:@"rex"]);
+            press('\r');
+            CHECK(v.textObjectCount == 2);
+            [v clear];
+        }
         // undo covers the text objects: clearing a page with a text and undoing brings the object back (and redo takes it away again)
         {
             [v clear];

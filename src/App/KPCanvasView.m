@@ -299,22 +299,34 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 
 - (void)endTextEdit
 {
-    free(_textSnapshot);
-    _textSnapshot = NULL;
     if (_te) {
         if (_te->length > 0) {   // the settled text stays an object next to its pixels
             size_t styleLength = 0;
             uint8_t *style = QDTEGetStyleBlob(_te, &styleLength);
             NSRect box = NSMakeRect(_te->destRect.left, _te->destRect.top, _te->destRect.right - _te->destRect.left, QDTEGetHeight(_te));
             if (!_textObjects) _textObjects = [[NSMutableArray alloc] init];
-            [_textObjects addObject:@{@"bytes": [NSData dataWithBytes:_te->text length:(NSUInteger)_te->length],
-                                      @"style": style ? [NSData dataWithBytesNoCopy:style length:styleLength freeWhenDone:YES] : [NSData data],
-                                      @"box": [NSValue valueWithRect:box]}];
+            NSMutableDictionary *object = [NSMutableDictionary dictionaryWithDictionary:@{
+                @"bytes": [NSData dataWithBytes:_te->text length:(NSUInteger)_te->length],
+                @"style": style ? [NSData dataWithBytesNoCopy:style length:styleLength freeWhenDone:YES] : [NSData data],
+                @"box": [NSValue valueWithRect:box]}];
+            if (_textSnapshot) {   // the picture under the text and the colour it was laid in, so a click can take it back for editing
+                object[@"under"] = [NSData dataWithBytes:_textSnapshot length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
+                if (_color) object[@"color"] = _color;
+            }
+            [_textObjects addObject:object];
+            for (NSInteger i = 0; i + 8 < (NSInteger)[_textObjects count]; i++) {   // only the newest 8 keep their picture (a full copy each)
+                if (!_textObjects[(NSUInteger)i][@"under"]) continue;
+                NSMutableDictionary *older = [NSMutableDictionary dictionaryWithDictionary:_textObjects[(NSUInteger)i]];
+                [older removeObjectForKey:@"under"];
+                _textObjects[(NSUInteger)i] = older;
+            }
         }
         QDTEDispose(_te);
         _te = NULL;
         QDDisposePixMap(&_tePix);
     }
+    free(_textSnapshot);   // after the object above took the picture under the text
+    _textSnapshot = NULL;
 }
 
 // Opens the text record at a click (RText only posts the click, see mouseDown; the shell's frame is the QDTextEdit record): the box
@@ -340,6 +352,44 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     NSMutableData *z = [NSMutableData dataWithData:data];
     [z appendBytes:"" length:1];
     QDTESetText(_te, (const char *)[z bytes]);
+}
+
+// A click on a kept text (the newest one under the point that still has the picture under it) takes it back for editing: its object is
+// removed, the picture under it is put back and the text opens in its box with its style runs and colour. Later strokes over the
+// text go with the picture under it, so only the newest text is safe to re-edit.
+- (BOOL)reeditTextObjectAtBitmapPoint:(CGPoint)p
+{
+    double row = _pixelSize.height - 1 - p.y;
+    for (NSInteger i = (NSInteger)[_textObjects count] - 1; i >= 0; i--) {
+        NSDictionary *object = _textObjects[(NSUInteger)i];
+        NSRect box = [object[@"box"] rectValue];
+        NSData *under = object[@"under"];
+        if (!under || p.x < box.origin.x || p.x >= NSMaxX(box) || row < box.origin.y || row >= NSMaxY(box)) continue;
+        size_t bytes = CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height;
+        if ([under length] != bytes) continue;
+        NSData *saved = [[object[@"bytes"] retain] autorelease];
+        NSData *style = [[object[@"style"] retain] autorelease];
+        NSColor *color = [[object[@"color"] retain] autorelease];
+        [_textObjects removeObjectAtIndex:(NSUInteger)i];
+        memcpy(CGBitmapContextGetData(_paint), [under bytes], bytes);
+        _textSnapshot = malloc(bytes);
+        if (_textSnapshot) memcpy(_textSnapshot, [under bytes], bytes);
+        if (color) self.color = color;
+        NSString *string = [[[NSString alloc] initWithData:saved encoding:NSMacOSRomanStringEncoding] autorelease];
+        [self beginTextEditAt:CGPointMake(box.origin.x, _pixelSize.height - 1 - box.origin.y) string:string];
+        if (_te) {
+            QDRect dest = _te->destRect;
+            dest.left = (int16_t)box.origin.x;
+            dest.top = (int16_t)box.origin.y;
+            QDTESetDestRect(_te, &dest);
+            if ([style length]) QDTESetStyleBlob(_te, [style bytes], [style length]);
+            _te->selStart = _te->selEnd = _te->length;
+        }
+        [self drawTextBuffer];
+        [self setNeedsDisplay:YES];
+        return YES;
+    }
+    return NO;
 }
 
 // Puts the text being edited down over the picture as it was before the edit began.
@@ -2271,6 +2321,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             }
         }
         [self endTextEdit];
+        if ([self reeditTextObjectAtBitmapPoint:b]) return;
         size_t bytes = CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height;
         _textSnapshot = malloc(bytes);
         if (_textSnapshot) memcpy(_textSnapshot, CGBitmapContextGetData(_paint), bytes);
