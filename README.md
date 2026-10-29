@@ -32,6 +32,15 @@ lines, the colour and warp effects, gradients from the original's table, pattern
 (`docs/inventory.md` says which is which). The engine's base tool class, tool manager, particle system
 and a QuickDraw shim are reconstructed in `src/Engine` and `src/QuickDraw` with their tests.
 
+## Documents, objects and slide shows
+Pictures save as `.kpx` documents (an MHK resource archive, as the original) or plain images, with undo
+(20 deep). Text, sound and 3D toon objects stay objects beside the pixels (tTXT/tSTL, tWAV, t3DA plus
+private `kPOS`/`k3DP` position records). Exports: picture with toons, red/cyan anaglyph (the shell's own
+mix), H.264 movie with sound. The Slide Show (File menu) keeps pages with a time, sound and transition
+each, with a thumbnail list (open, move, delete, duplicate, replace, +/- time), a player, a `.ksd` save
+format, movie export and the original's XML registry form (`docs/engine-port-plan.md`, "Slide Show registry").
+Not ported on purpose: the iMovie HD / DV, iTunes and Slide Show To Go exports.
+
 ## Tests
 `tools/test_all.sh` runs everything (C tests on both architectures, `canvas_test` in its four modes; `BUNDLE=1` adds the click test).
 `tests/canvas_test.m` (build line in the commit history; run it with and without `KP3D_RESOURCES`
