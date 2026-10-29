@@ -11,12 +11,17 @@ Slide Show registry layout: `KPSlideShowRegistryParser`, `KPSlideParserDelegate`
 text of child elements (`parser:didEndElement:value:topElement:`; the start handlers never read the attributes argument), so the
 shell's child-element layout is the original's. The slide parser keeps only `pageIndex`, `pageName` and `documentName`.
 
+`tSTL` styled text: the 48 byte record is decoded (`docs/engine-port-plan.md`, "tSTL record fields"). The colour words are copied raw
+(`FUN_0018330e`), so on the original's i386 they are little-endian, which is what `QDTextEdit.c` reads and writes.
+
+Anaglyph: the original's `AnaglyphGenerator` produces a difference mask and contains no red/cyan mix (`docs/engine-port-plan.md`,
+"Anaglyph generator (decoded)"). The shell's red/cyan export is its own addition, labelled as such, not a port gap.
+
 ## Blocked by missing evidence (not by missing work)
 The original cannot run on this macOS and no sample files exist, so these stay as the best reading of the binary:
-- `tSTL` styled-text fields (needs a saved document with styled text).
 - Slide Show registry: the `advanceType` value strings and sound references. The binary holds only the element names (`advanceType` is a
   name constant in `FUN_00007664`; the only related strings are the `ManualAdvance` menu items), so no value can be read from it.
-- Anaglyph mix (red from the first eye, green and blue from the second) and the microphone level scale.
+- The microphone level scale (a runtime value of the audio capture, not in the code).
 
 ## Not ported on purpose
 iMovie HD, DV, iTunes and Slide Show To Go exports target applications and formats that no longer exist on current macOS.
