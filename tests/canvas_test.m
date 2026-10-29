@@ -1254,6 +1254,17 @@ int main(void)
             CHECK(v.threeDObjectCount == 0 && [v openDocumentAtPath:file] && v.threeDObjectCount == 1);
             CHECK([[v threeDObjectDataAtIndex:0] isEqualToData:toon] && NSEqualPoints([v threeDObjectPointAtIndex:0], NSMakePoint(120, -7)));
             CHECK([v threeDObjectDataAtIndex:3] == nil && [v threeDObjectFrameCountAtIndex:3] == 0);
+            {   // a placed toon at a scale: bigger to the hit test and the picture, and the scale is saved in the document (a toon without one is 1)
+                [v clear];
+                CHECK([v addThreeDObject:toon atPoint:NSMakePoint(300, 200) scale:3] && fabs([v threeDObjectScaleAtIndex:0] - 3) < 1e-9);
+                CHECK([v threeDObjectIndexAtPoint:NSMakePoint(305, 199)] == 0 && [v threeDObjectIndexAtPoint:NSMakePoint(307, 199)] == -1);   // 4 x 4 at 3 times is 12 wide
+                CHECK([v addThreeDObject:toon atPoint:NSMakePoint(100, 100)] && fabs([v threeDObjectScaleAtIndex:1] - 1) < 1e-9);
+                CHECK([v threeDObjectIndexAtPoint:NSMakePoint(105, 99)] == -1);                      // unscaled: only 4 wide
+                CHECK([v saveDocumentToPath:file]);
+                [v clear];
+                CHECK([v openDocumentAtPath:file] && v.threeDObjectCount == 2);
+                CHECK(fabs([v threeDObjectScaleAtIndex:0] - 3) < 0.001 && fabs([v threeDObjectScaleAtIndex:1] - 1) < 0.001 && fabs([v threeDObjectScaleAtIndex:9] - 1) < 1e-9);
+            }
             {   // drawn over the painting: green where the toon sits, nothing elsewhere; one frame, so stepping keeps it
                 [v clear];
                 CHECK([v addThreeDObject:toon atPoint:NSMakePoint(300, 200)]);                  // the centre of the 600 x 400 picture

@@ -1120,17 +1120,47 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 // Place toon: the toon last played, when it is a 3D one, goes on the page as a 3D object at the centre of the picture (the canvas keeps
 // the t3DA data and the point; see KPCanvasView addThreeDObject:atPoint:).
+// The scale a 3D toon goes on the page at: Animations.plist lists a defaultSizeOnCanvas for each of the 3D toons, which is the toon's frame times
+// 1.28 for 93 of the 119 listed (the pre-rendered frames are 500 wide for a 640 wide page); a toon the plist does not list gets 1.28 too.
+- (double)defaultToonScaleForName:(NSString *)name nativeWidth:(size_t)width
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root || !width || ![name length]) return 1.28;
+    static NSArray *categories;
+    if (!categories) categories = [[NSArray arrayWithContentsOfFile:[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Animations.plist"]] retain];
+    for (NSDictionary *category in categories) {
+        if (![category[@"categoryIdentifier"] isEqualToString:@"Animations-3D"]) continue;
+        for (NSDictionary *sub in category[@"subcategories"])
+            for (NSDictionary *item in sub[@"items"])
+                if ([item[@"name"] isEqualToString:name]) {
+                    double w = NSSizeFromString(item[@"defaultSizeOnCanvas"]).width;
+                    return w > 0 ? MAX(0.3, MIN(3, w / (double)width)) : 1.28;
+                }
+    }
+    return 1.28;
+}
+
 - (void)placeToon:(id)sender
 {
     NSArray *entry = self.lastToonEntry;
     if (!entry || ![entry[2] boolValue]) { NSBeep(); return; }
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
-    size_t length = 0;
+    size_t length = 0, nameLength = 0;
     const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', '3', 'D', 'A'), [entry[1] unsignedShortValue], &length) : NULL;
     NSData *copy = data ? [NSData dataWithBytes:data length:length] : nil;
+    const uint8_t *text = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'A', 'T', 'X'), [entry[1] unsignedShortValue], &nameLength) : NULL;
+    NSString *name = text ? [[[NSString alloc] initWithBytes:text length:nameLength encoding:NSMacOSRomanStringEncoding] autorelease] : nil;
     if (archive) MHKArchiveClose(archive);
+    double scale = 1;
+    if ([entry count] < 5 && copy) {   // the costume frames (5 fields) are placed as they are
+        MHK3DA *toon = MHK3DACreate([copy bytes], [copy length]);
+        size_t width = 0, height = 0;
+        if (toon) MHK3DASize(toon, &width, &height);
+        MHK3DAFree(toon);
+        scale = [self defaultToonScaleForName:name nativeWidth:width];
+    }
     NSSize size = [self.canvas bounds].size;
-    if (!copy || ![self.canvas addThreeDObject:copy atPoint:NSMakePoint(size.width, size.height)]) NSBeep();   // bitmap pixels: twice the view
+    if (!copy || ![self.canvas addThreeDObject:copy atPoint:NSMakePoint(size.width, size.height) scale:scale]) NSBeep();   // bitmap pixels: twice the view
 }
 
 - (void)playToonEntry:(NSArray *)entry

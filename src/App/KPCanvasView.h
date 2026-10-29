@@ -144,6 +144,10 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // them, Clear and a plain picture open drop them. Not drawn into the painting (a live toon is a sprite on top).
 @property (nonatomic, readonly) NSUInteger threeDObjectCount;
 - (BOOL)addThreeDObject:(NSData *)t3DAData atPoint:(NSPoint)point;   // NO when the data is not a t3DA resource
+// The same at a scale (the toon's frame size times `scale`: Animations.plist's defaultSizeOnCanvas is 1.28 times the frame for most toons); the
+// scale is kept with the object and saved in its k3DP record (6 bytes: x, y and the scale in thousandths; the 4 byte form reads as scale 1).
+- (BOOL)addThreeDObject:(NSData *)t3DAData atPoint:(NSPoint)point scale:(double)scale;
+- (double)threeDObjectScaleAtIndex:(NSUInteger)i;
 - (NSData *)threeDObjectDataAtIndex:(NSUInteger)index;
 - (NSPoint)threeDObjectPointAtIndex:(NSUInteger)index;
 - (NSUInteger)threeDObjectFrameCountAtIndex:(NSUInteger)index;

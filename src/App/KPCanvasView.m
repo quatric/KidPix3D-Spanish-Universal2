@@ -624,7 +624,8 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
         if (!image) continue;
         size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
         NSPoint at = [_threeDObjects[(NSUInteger)i][@"point"] pointValue];
-        double dx = p.x - at.x + w / 2.0, dy = p.y - at.y + h / 2.0;   // the picture's own pixel, top-left origin
+        double scale = [self threeDObjectScaleAtIndex:(NSUInteger)i];
+        double dx = (p.x - at.x) / scale + w / 2.0, dy = (p.y - at.y) / scale + h / 2.0;   // the picture's own pixel, top-left origin
         BOOL hit = NO;
         if (dx >= 0 && dy >= 0 && dx < (double)w && dy < (double)h) {   // a transparent pixel is not a hit: read its alpha through a 1 x 1 context
             uint8_t px[4] = {0, 0, 0, 0};
@@ -694,7 +695,11 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 
 - (void)threeDTick:(NSTimer *)timer { [self advanceThreeDFrame]; }
 
-- (BOOL)addThreeDObject:(NSData *)data atPoint:(NSPoint)point
+- (BOOL)addThreeDObject:(NSData *)data atPoint:(NSPoint)point { return [self addThreeDObject:data atPoint:point scale:1]; }
+
+- (double)threeDObjectScaleAtIndex:(NSUInteger)i { return i < [_threeDObjects count] ? [_threeDObjects[i][@"scale"] doubleValue] ?: 1 : 1; }
+
+- (BOOL)addThreeDObject:(NSData *)data atPoint:(NSPoint)point scale:(double)scale
 {
     if (!data || [_threeDObjects count] >= 60000) return NO;
     NSData *copy = [[data copy] autorelease];
@@ -703,7 +708,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     MHK3DAFree(toon);
     [self beginUndoStep];
     if (!_threeDObjects) _threeDObjects = [[NSMutableArray alloc] init];
-    [_threeDObjects addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:point]}];
+    [_threeDObjects addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:point], @"scale": @(MAX(0.1, MIN(10, scale)))}];
     [self updateThreeDTimer];
     [self setNeedsDisplay:YES];
     return YES;
@@ -811,7 +816,8 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
         CGImageRef toonImage = toon ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), anaglyph) : NULL;
         if (toonImage) {
             NSPoint at = [object[@"point"] pointValue];
-            double tw = (double)CGImageGetWidth(toonImage), th = (double)CGImageGetHeight(toonImage);
+            double objectScale = [object[@"scale"] doubleValue] ?: 1;
+            double tw = (double)CGImageGetWidth(toonImage) * objectScale, th = (double)CGImageGetHeight(toonImage) * objectScale;
             CGContextDrawImage(flat, CGRectMake(at.x - tw / 2, (double)h - at.y - th / 2, tw, th), toonImage);
             CGImageRelease(toonImage);
         }
@@ -1022,9 +1028,10 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
         NSData *data = _threeDObjects[i][@"data"];
         NSPoint at = [_threeDObjects[i][@"point"] pointValue];
         int16_t xy[2] = {(int16_t)at.x, (int16_t)at.y};
-        uint8_t pos[4] = {(uint8_t)((uint16_t)xy[0] >> 8), (uint8_t)xy[0], (uint8_t)((uint16_t)xy[1] >> 8), (uint8_t)xy[1]};
+        uint16_t thousandths = (uint16_t)lround(MAX(0.001, MIN(65, [self threeDObjectScaleAtIndex:i])) * 1000);
+        uint8_t pos[6] = {(uint8_t)((uint16_t)xy[0] >> 8), (uint8_t)xy[0], (uint8_t)((uint16_t)xy[1] >> 8), (uint8_t)xy[1], (uint8_t)(thousandths >> 8), (uint8_t)thousandths};
         uint16_t id = (uint16_t)(i + 1);
-        ok = MHKWriterAdd(w, MHK_TYPE('t', '3', 'D', 'A'), id, [data bytes], [data length]) == 0 && MHKWriterAdd(w, MHK_TYPE('k', '3', 'D', 'P'), id, pos, 4) == 0;
+        ok = MHKWriterAdd(w, MHK_TYPE('t', '3', 'D', 'A'), id, [data bytes], [data length]) == 0 && MHKWriterAdd(w, MHK_TYPE('k', '3', 'D', 'P'), id, pos, 6) == 0;
     }
     ok = ok && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
@@ -1073,7 +1080,8 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
         if (!toon) continue;
         MHK3DAFree(toon);
         NSPoint at = posLength >= 4 ? NSMakePoint((int16_t)((pos[0] << 8) | pos[1]), (int16_t)((pos[2] << 8) | pos[3])) : NSZeroPoint;
-        [toons addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:at]}];
+        double scale = posLength >= 6 ? (double)((pos[4] << 8) | pos[5]) / 1000 : 1;
+        [toons addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:at], @"scale": @(scale > 0 ? scale : 1)}];
     }
     MHKArchiveClose(archive);
     if (!image) return NO;
@@ -3619,7 +3627,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (image) {
             NSPoint at = [object[@"point"] pointValue];
             double sx = bounds.size.width / _pixelSize.width, sy = bounds.size.height / _pixelSize.height;
-            double w = (double)CGImageGetWidth(image) * sx, h = (double)CGImageGetHeight(image) * sy;
+            double objectScale = [object[@"scale"] doubleValue] ?: 1;
+            double w = (double)CGImageGetWidth(image) * sx * objectScale, h = (double)CGImageGetHeight(image) * sy * objectScale;
             CGRect r = CGRectMake(at.x * sx - w / 2, bounds.size.height - at.y * sy - h / 2, w, h);
             CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], r, image);
             CGImageRelease(image);
