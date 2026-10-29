@@ -6,7 +6,13 @@ void RButtonInit(RButton *b, int kind)
     memset(b, 0, sizeof *b);
     b->kind = kind;
     b->hasArt = true;
-    b->enabledA = b->enabledB = true;
+}
+
+void RButtonSetBitmaps(RButton *b, const short ids[4])
+{
+    for (int i = 0; i < 4; i++) b->bitmap[i] = ids[i];
+    if (ids[2] != 0) b->kind = RButtonKindToggle;
+    else if (ids[3] != 0) b->kind = RButtonKindLatch;
 }
 
 int RButtonDraw(RButton *b)
@@ -30,7 +36,7 @@ int RButtonHandle(RButton *b, int message, bool redraw)
         b->state = RButtonStateNormal;
         break;
     case RButtonClick: case RButtonForceClick:
-        if (!b->enabledA && !b->enabledB) { b->state = RButtonStateNormal; break; }
+        if (b->bitmap[2] == 0 && b->bitmap[3] == 0) { b->state = RButtonStateNormal; break; }
         if (!b->on || message == RButtonForceClick) {
             int code;
             if (b->kind == RButtonKindLatch) {
@@ -59,7 +65,7 @@ int RButtonHandle(RButton *b, int message, bool redraw)
         if (b->kind == RButtonKindPush && b->releaseOwner) b->releaseOwner(b);
         break;
     case RButtonLock:
-        if (!b->enabledB) return b->state;
+        if (b->bitmap[3] == 0) return b->state;
         b->state = RButtonStateLocked;
         if (b->lockOwner) b->lockOwner(b);
         break;

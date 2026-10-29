@@ -34,11 +34,16 @@ int main(void)
     RButtonInit(&b, RButtonKindPush); wire(&b); locks = releases = 0;
     CHECK(RButtonHandle(&b, RButtonLock, true) == RButtonStateLocked && locks == 1);
     CHECK(RButtonHandle(&b, RButtonReset, true) == RButtonStateNormal && releases == 2);   // leaving the lock, then a push button's reset
-    b.enabledB = false;
+    b.bitmap[3] = 0;       // no art for the locked state: the lock message does nothing
     CHECK(RButtonHandle(&b, RButtonLock, true) == RButtonStateNormal && locks == 1);
-    // a click on a button with neither enable flag drops to normal
-    b.enabledA = false; b.state = RButtonStatePressed;
+    // a click on a button with art for neither the on nor the locked state drops to normal
+    b.bitmap[2] = 0; b.state = RButtonStatePressed;
     CHECK(RButtonHandle(&b, RButtonClick, true) == RButtonStateNormal && !b.on);
+    // the loader derives the kind from the ids (the first row of Easel.MHK MBTN 75: 1003 1004 1004 1004 is a toggle)
+    { short toggle[4] = {1003, 1004, 1004, 1004}, latch[4] = {1, 2, 0, 3}, push[4] = {1, 2, 0, 0};
+      RButtonInit(&b, 0); RButtonSetBitmaps(&b, toggle); CHECK(b.kind == RButtonKindToggle && b.bitmap[1] == 1004);
+      RButtonInit(&b, 0); RButtonSetBitmaps(&b, latch); CHECK(b.kind == RButtonKindLatch);
+      RButtonInit(&b, 0); RButtonSetBitmaps(&b, push); CHECK(b.kind == RButtonKindPush); }
     // the draw rule: no art or a zero id draws nothing
     RButtonInit(&b, RButtonKindPush); wire(&b); b.drawn = 0;
     b.bitmap[0] = 0; CHECK(RButtonDraw(&b) == 0 && b.drawn == 0);
