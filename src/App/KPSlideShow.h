@@ -19,4 +19,7 @@
 + (KPSlideShow *)slideShowAtPath:(NSString *)path;            // nil when the file is not a slide show
 // The movie: every slide at the size of the first (others are drawn to fit, centred on white), even dimensions, halved when `reduced`.
 - (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced;
+// The same with each slide leaving into the next through a transition (a KPTransition number) of `transitionSeconds` (0.1 ... 3, taken from
+// the end of the slide's time, at 12 frames a second); 0 seconds cuts. The last slide just ends. Fade is the crossfade.
+- (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced transition:(NSInteger)transition seconds:(double)transitionSeconds;
 @end

@@ -67,6 +67,32 @@ int main(void)
         CHECK(m && QDMovieGetNaturalBounds(m, &nb) == QDMovieNoErr && nb.right - nb.left == 16 && nb.bottom - nb.top == 24);
         if (m) QDMovieDispose(m);
         CHECK(![show exportMovieToPath:@"/nonexistent/x/y.mov" reduced:NO] && ![show exportMovieToPath:nil reduced:NO]);
+        {   // with a transition: the same total length (the transition frames come out of each slide's time) and a frame in the middle of a
+            // wipe shows both slides; bad transition numbers refuse
+            KPSlideShow *two = [[[KPSlideShow alloc] init] autorelease];
+            CGImageRef r2 = Solid(64, 48, 1, 0, 0), g2 = Solid(64, 48, 0, 1, 0);
+            [two addPage:r2 seconds:2]; [two addPage:g2 seconds:2];
+            CHECK([two exportMovieToPath:movie reduced:NO transition:KPTransitionWipeRight seconds:1]);
+            QDMovie *tm = QDMovieOpenFile([movie fileSystemRepresentation]);
+            CHECK(tm && abs(QDMovieGetDuration(tm) - 2400) <= 60);
+            if (tm) {
+                QDRect tb; QDSetRect(&tb, 0, 0, 64, 48);
+                QDGWorld *tw = QDNewGWorld(&tb);
+                QDMovieSetGWorld(tm, tw);
+                CHECK(QDMovieSetTime(tm, 900) == QDMovieNoErr && QDMovieTask(tm) == QDMovieNoErr);                 // 1.5 s: half way through slide 1's wipe
+                uint32_t leftPx = *QDPixelAddr(QDGetGWorldPixMap(tw), 8, 24), rightPx = *QDPixelAddr(QDGetGWorldPixMap(tw), 58, 24);
+                CHECK(((leftPx >> 8) & 0xff) > 200 && ((leftPx >> 16) & 0xff) < 0x50);   // H.264 colour tolerance                               // green on the wiped left
+                CHECK(((rightPx >> 16) & 0xff) > 200 && ((rightPx >> 8) & 0xff) < 0x50);                             // red still on the right
+                CHECK(QDMovieSetTime(tm, 300) == QDMovieNoErr && QDMovieTask(tm) == QDMovieNoErr);
+                uint32_t holdPx = *QDPixelAddr(QDGetGWorldPixMap(tw), 32, 24);
+                CHECK(((holdPx >> 16) & 0xff) > 200 && ((holdPx >> 8) & 0xff) < 0x50);                               // 0.5 s in: slide 1 held, red
+                QDDisposeGWorld(tw);
+                QDMovieDispose(tm);
+            }
+            CHECK(![two exportMovieToPath:movie reduced:NO transition:99 seconds:0.5] && ![two exportMovieToPath:movie reduced:NO transition:-1 seconds:0.5]);
+            CHECK([two exportMovieToPath:movie reduced:NO transition:KPTransitionFade seconds:0] && [two exportMovieToPath:movie reduced:YES transition:KPTransitionVanish seconds:0.5]);   // 0 seconds cuts
+            CGImageRelease(r2); CGImageRelease(g2);
+        }
         {   // playback: slide times, the crossfade in the last 0.4 s, the end, looping, keys, pausing and what is drawn
             KPSlideShow *three = [[[KPSlideShow alloc] init] autorelease];
             CGImageRef a = Solid(40, 40, 1, 0, 0), b = Solid(40, 40, 0, 0, 1), c = Solid(40, 40, 0, 1, 0);

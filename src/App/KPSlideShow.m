@@ -1,4 +1,5 @@
 #import "KPSlideShow.h"
+#import "KPTransition.h"
 #import <ImageIO/ImageIO.h>
 #include "../MHK/MHK.h"
 #include "../MHK/MHKWriter.h"
@@ -131,12 +132,61 @@ static NSData *PageResource(CGImageRef image)
     return show;
 }
 
-- (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced
+// Draws a slide fitted in a w x h bitmap context on its background colour.
+static void Fit(CGContextRef cx, CGImageRef image, long w, long h, CGFloat alpha)
 {
-    if (!path || ![_pages count]) return NO;
+    double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image), scale = MIN(w / iw, h / ih);
+    CGContextSetInterpolationQuality(cx, kCGInterpolationHigh);
+    CGContextSetAlpha(cx, alpha);
+    CGContextDrawImage(cx, CGRectMake((w - iw * scale) / 2, (h - ih * scale) / 2, iw * scale, ih * scale), image);
+    CGContextSetAlpha(cx, 1);
+}
+
+// One frame into the QD bitmap: the slide on white; with `next` the outgoing slide is leaving over it at progress t of `kind`.
+static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImageRef next, NSInteger kind, double t)
+{
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cx = CGBitmapContextCreate(pm->pixels, (size_t)w, (size_t)h, 8, (size_t)pm->rowWords * 4, space, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(space);
+    if (!cx) return NO;
+    CGContextSetRGBFillColor(cx, 1, 1, 1, 1);
+    CGContextFillRect(cx, CGRectMake(0, 0, w, h));
+    if (!next) {
+        Fit(cx, image, w, h, 1);
+    } else if (kind == KPTransitionFade) {
+        Fit(cx, image, w, h, 1);
+        Fit(cx, next, w, h, (CGFloat)t);
+    } else {
+        Fit(cx, next, w, h, 1);                                                // the next slide shows where the outgoing one is cleared
+        CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+        CGContextRef source = CGBitmapContextCreate(NULL, (size_t)w, (size_t)h, 8, 0, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextRef result = CGBitmapContextCreate(NULL, (size_t)w, (size_t)h, 8, 0, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(rgb);
+        if (source && result) {
+            CGContextSetRGBFillColor(source, 1, 1, 1, 1);
+            CGContextFillRect(source, CGRectMake(0, 0, w, h));
+            Fit(source, image, w, h, 1);
+            KPTransitionApply((KPTransition)kind, t, CGBitmapContextGetData(source), CGBitmapContextGetData(result), w, h, CGBitmapContextGetBytesPerRow(source));
+            CGImageRef over = CGBitmapContextCreateImage(result);
+            CGContextDrawImage(cx, CGRectMake(0, 0, w, h), over);
+            CGImageRelease(over);
+        }
+        if (source) CGContextRelease(source);
+        if (result) CGContextRelease(result);
+    }
+    CGContextRelease(cx);
+    return YES;
+}
+
+- (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced { return [self exportMovieToPath:path reduced:reduced transition:0 seconds:0]; }
+
+- (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced transition:(NSInteger)transition seconds:(double)transitionSeconds
+{
+    if (!path || ![_pages count] || transition < 0 || transition >= KPTransitionCount) return NO;
     CGImageRef first = [self pageAtIndex:0];
     int w = (int)(reduced ? CGImageGetWidth(first) / 2 : CGImageGetWidth(first)) & ~1, h = (int)(reduced ? CGImageGetHeight(first) / 2 : CGImageGetHeight(first)) & ~1;
     if (w < 2 || h < 2) return NO;
+    transitionSeconds = transitionSeconds <= 0 ? 0 : MAX(0.1, MIN(3, transitionSeconds));
     QDRect bounds;
     QDSetRect(&bounds, 0, 0, (int16_t)w, (int16_t)h);
     QDGWorld *world = QDNewGWorld(&bounds);
@@ -144,19 +194,14 @@ static NSData *PageResource(CGImageRef image)
     BOOL ok = writer != NULL;
     for (NSUInteger i = 0; ok && i < [_pages count]; i++) {
         CGImageRef image = [_pages[i][@"image"] pointerValue];
-        QDPixMap *pm = QDGetGWorldPixMap(world);
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        CGContextRef cx = CGBitmapContextCreate(pm->pixels, (size_t)w, (size_t)h, 8, (size_t)pm->rowWords * 4, space, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
-        CGColorSpaceRelease(space);
-        if (cx) {   // white, then the page fitted inside and centred
-            CGContextSetRGBFillColor(cx, 1, 1, 1, 1);
-            CGContextFillRect(cx, CGRectMake(0, 0, w, h));
-            double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image), scale = MIN(w / iw, h / ih);
-            CGContextSetInterpolationQuality(cx, kCGInterpolationHigh);
-            CGContextDrawImage(cx, CGRectMake((w - iw * scale) / 2, (h - ih * scale) / 2, iw * scale, ih * scale), image);
-            CGContextRelease(cx);
-        }
-        ok = cx != NULL && QDMovieWriterAddFrame(writer, world, (int32_t)([_pages[i][@"seconds"] doubleValue] * 600 + 0.5)) == QDMovieNoErr;
+        CGImageRef next = i + 1 < [_pages count] ? [_pages[i + 1][@"image"] pointerValue] : NULL;
+        double seconds = [_pages[i][@"seconds"] doubleValue];
+        double span = next ? MIN(transitionSeconds, seconds - 0.05) : 0;         // the transition frames come out of the slide's own time
+        int steps = span >= 0.1 ? (int)(span * 12 + 0.5) : 0;
+        int32_t holdTicks = (int32_t)((seconds - (steps ? steps / 12.0 : 0)) * 600 + 0.5);
+        ok = ComposeFrame(QDGetGWorldPixMap(world), w, h, image, NULL, 0, 0) && QDMovieWriterAddFrame(writer, world, MAX(holdTicks, 1)) == QDMovieNoErr;
+        for (int k = 0; ok && k < steps; k++)
+            ok = ComposeFrame(QDGetGWorldPixMap(world), w, h, image, next, transition, (k + 1.0) / (steps + 1.0)) && QDMovieWriterAddFrame(writer, world, 50) == QDMovieNoErr;
     }
     if (writer) ok = (QDMovieWriterFinish(writer) == QDMovieNoErr) && ok;
     if (world) QDDisposeGWorld(world);

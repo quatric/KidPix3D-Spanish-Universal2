@@ -1398,7 +1398,8 @@ static NSImage *KPFirstLibraryImage(void)
 - (void)exportSlideShow:(id)sender
 {
     NSString *path = [self slideShowPathFor:YES title:"Export Slide Show Movie" name:"My Slide Show.mov" extension:NULL];
-    if (path && ![self.slideShow exportMovieToPath:path reduced:self.canvas.exportReducedSize]) NSBeep();
+    double seconds = self.slideTransition == KPTransitionFade ? 0.4 : 1.0;                    // the player's transition and length
+    if (path && ![self.slideShow exportMovieToPath:path reduced:self.canvas.exportReducedSize transition:self.slideTransition seconds:seconds]) NSBeep();
 }
 
 // File > Export Movie: the page with its placed toons animating, 3 seconds (36 frames at 12 a second), as a QuickTime movie; the glasses
