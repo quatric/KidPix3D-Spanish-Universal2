@@ -333,6 +333,23 @@ int main(void)
             CHECK(v.movieToolIndex == 0);
             CHECK(![v addMovieEffectAtViewPoint:NSMakePoint(10, 10)]);
         }
+        // Cut shapes (KP3D_RESOURCES: CutRgns.MHK): the circle shape (3) lifts a box through the circle, so its corners stay and its centre moves.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.color = [NSColor blueColor];
+            v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(140, 140)];
+            v.tool = KPToolCutSquare;
+            v.cutShapeIndex = 3;
+            [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(140, 140)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 90)] alphaComponent] == 0);          // the centre is lifted out
+            CHECK([[v paintColorAtPoint:NSMakePoint(44, 44)] blueComponent] > 0.95);         // the corner is outside the circle and stays
+            [v strokeFrom:NSMakePoint(200, 150) to:NSMakePoint(200, 150)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] blueComponent] > 0.95);       // put down centred on the click
+            CHECK([[v paintColorAtPoint:NSMakePoint(153, 103)] alphaComponent] == 0);        // the piece's corner is outside the circle and clear
+            CHECK([[v paintColorAtPoint:NSMakePoint(247, 197)] alphaComponent] == 0);
+            v.cutShapeIndex = 0;
+            CHECK(v.cutShapeIndex == 0);
+        }
         // Rainbow: dragging a rectangle draws an arch on its bottom edge: ink in the band under the apex, none in the hole below it or outside the box.
         {
             [v clear];

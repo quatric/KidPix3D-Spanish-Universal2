@@ -11,7 +11,7 @@ note() { printf '%s\n' "$*"; }
 for f in tests/*_test.c; do
     t=$(basename "$f" _test.c)
     case $t in mhk_*) continue ;; esac
-    if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c \
+    if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c src/MHK/MHKRegion.c \
         -lz -framework CoreText -framework CoreGraphics -framework CoreFoundation -framework ImageIO 2>build/${t}_all.log; then
         note "BUILD FAIL $t (build/${t}_all.log)"; fails=$((fails + 1)); continue
     fi

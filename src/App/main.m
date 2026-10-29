@@ -350,6 +350,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSButton *movieTool = [NSButton buttonWithTitle:@"Movie tool" target:self action:@selector(nextMovieTool:)];   // the 20 animations of Anims.MHK, one per press of the button
     [movieTool setFrame:NSMakeRect(858, 8, 90, 24)];
     [content addSubview:movieTool];
+    NSButton *cutShape = [NSButton buttonWithTitle:@"Cut shape" target:self action:@selector(nextCutShape:)];   // the ten shapes of CutRgns.MHK for the cut tools
+    [cutShape setFrame:NSMakeRect(952, 8, 90, 24)];
+    [content addSubview:cutShape];
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
@@ -862,6 +865,17 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 // Steps through the 10 custom voice brushes. The original's strokes follow the microphone level (amplitudeBias and
 // frequencyBias of the section); the shell has no microphone and paints them like the custom brushes.
+// Steps through the ten cut shapes of Data/Tools/CutRgns.MHK (needs KP3D_RESOURCES) and then back to the plain cut; the shape applies to
+// Cut square and Cut circle, so the button chooses Cut square.
+- (void)nextCutShape:(NSButton *)sender
+{
+    if (!getenv("KP3D_RESOURCES")) return;
+    int next = (self.canvas.cutShapeIndex + 1) % 11;
+    self.canvas.tool = KPToolCutSquare;
+    self.canvas.cutShapeIndex = next;
+    [sender setTitle:next ? [NSString stringWithFormat:@"Cut shape %d", next] : @"Cut shape"];
+}
+
 // Steps through the 20 movie tool animations of Data/Tools/Anims.MHK (needs KP3D_RESOURCES); the next click on the picture plays one.
 - (void)nextMovieTool:(NSButton *)sender
 {

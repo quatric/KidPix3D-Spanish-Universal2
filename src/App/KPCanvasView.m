@@ -5,6 +5,7 @@
 #import "KPSoundPlayer.h"
 #include "../MHK/MHKScript.h"
 #import "../MHK/MHKPlayer.h"
+#include "../MHK/MHKRegion.h"
 #include "../MHK/MHK3DA.h"
 #include "../QuickDraw/QDMovie.h"
 #include "../QuickDraw/QDGWorld.h"
@@ -141,6 +142,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSMutableArray *_movieEffects;   // the movie tool effects playing: player, frame, view point
     NSTimer *_movieTimer;
     int _movieToolIndex;
+    int _cutShapeIndex;
     CGImageRef _gradientBase;   // the picture as the Gradient press found it: each move redraws the gradient over it
     NSPoint _dragNow;           // the pointer while a box or line tool is being dragged (its preview)
     NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
@@ -2888,23 +2890,41 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGImageRelease(whole);
         if (!piece) return;
         CGContextRef mask = CGBitmapContextCreate(NULL, (size_t)box.size.width, (size_t)box.size.height, 8, 0, CGColorSpaceCreateDeviceRGB(), kCGImageAlphaPremultipliedLast);
-        if (_tool == KPToolCutCircle) {
+        uint8_t *shape = [self cutShapeMaskWidth:(int)box.size.width height:(int)box.size.height];   // a chosen cut shape replaces the box or the ellipse
+        if (_tool == KPToolCutCircle && !shape) {
             CGContextAddEllipseInRect(mask, CGRectMake(0, 0, box.size.width, box.size.height));
             CGContextClip(mask);
         }
         CGContextDrawImage(mask, CGRectMake(0, 0, box.size.width, box.size.height), piece);
         CGImageRelease(piece);
+        if (shape) {   // pixels outside the shape are cleared from the piece (memory row 0 is the top)
+            uint8_t *bits = CGBitmapContextGetData(mask);
+            size_t stride = CGBitmapContextGetBytesPerRow(mask);
+            for (int y = 0; y < (int)box.size.height; y++)
+                for (int x = 0; x < (int)box.size.width; x++)
+                    if (!shape[(size_t)y * (size_t)box.size.width + (size_t)x]) memset(bits + (size_t)y * stride + (size_t)x * 4, 0, 4);
+        }
         if (_cutImage) CGImageRelease(_cutImage);
         _cutImage = CGBitmapContextCreateImage(mask);
         [[self toolSound] playStartOf:@"CutShapeActiveSnd"];      // a piece is lifted out
         CGContextRelease(mask);
-        CGContextSaveGState(_paint);
-        if (_tool == KPToolCutCircle) {
-            CGContextAddEllipseInRect(_paint, box);
-            CGContextClip(_paint);
+        if (shape) {   // and from the picture, only inside the shape
+            uint8_t *bits = CGBitmapContextGetData(_paint);
+            size_t stride = CGBitmapContextGetBytesPerRow(_paint);
+            int top = (int)(_pixelSize.height - CGRectGetMaxY(box));
+            for (int y = 0; y < (int)box.size.height; y++)
+                for (int x = 0; x < (int)box.size.width; x++)
+                    if (shape[(size_t)y * (size_t)box.size.width + (size_t)x]) memset(bits + (size_t)(top + y) * stride + (size_t)(box.origin.x + x) * 4, 0, 4);
+            free(shape);
+        } else {
+            CGContextSaveGState(_paint);
+            if (_tool == KPToolCutCircle) {
+                CGContextAddEllipseInRect(_paint, box);
+                CGContextClip(_paint);
+            }
+            CGContextClearRect(_paint, box);
+            CGContextRestoreGState(_paint);
         }
-        CGContextClearRect(_paint, box);
-        CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
     }
@@ -3805,6 +3825,29 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGContextRelease(frame);
     }
     CGColorSpaceRelease(space);
+}
+
+// The cut shape mask (MRGN 13004 + cutShapeIndex - 1 of Data/Tools/CutRgns.MHK) scaled to width x height by nearest pixel, 255 inside, row 0 at the
+// top; NULL when no shape is chosen or the original's resources are missing.
+- (int)cutShapeIndex { return _cutShapeIndex; }
+- (void)setCutShapeIndex:(int)index { _cutShapeIndex = index >= 0 && index <= 10 ? index : 0; }
+
+- (uint8_t *)cutShapeMaskWidth:(int)width height:(int)height
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (_cutShapeIndex < 1 || !root || width < 1 || height < 1) return NULL;
+    static MHKArchive *shapes;
+    if (!shapes) shapes = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/CutRgns.MHK"] fileSystemRepresentation]);
+    size_t length = 0;
+    const uint8_t *data = shapes ? MHKArchiveResourceData(shapes, MHK_TYPE('M', 'R', 'G', 'N'), (uint16_t)(13004 + _cutShapeIndex - 1), &length) : NULL;
+    int sw = 0, sh = 0;
+    uint8_t *source = data ? MHKRegionMask(data, length, &sw, &sh) : NULL;
+    if (!source) return NULL;
+    uint8_t *scaled = malloc((size_t)width * (size_t)height);
+    for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++) scaled[(size_t)y * width + x] = source[(size_t)(y * sh / height) * sw + (x * sw / width)];
+    free(source);
+    return scaled;
 }
 
 - (void)mouseDown:(NSEvent *)event
