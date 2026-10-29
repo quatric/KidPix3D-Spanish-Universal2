@@ -39,8 +39,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
 _Static_assert(KPToolDrippy == 77 && KPToolColorCycle + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
 
-// The voice brushes' microphone: an input tap that turns the loudness (RMS, mapped from -50...-10 dB to 0...1, with a slow
-// fall) into canvas.voiceLevel. It runs only while a voice brush is the tool in hand; without permission or a microphone
+// The voice brushes' microphone: an input tap that turns the spectrum's peak, on the engine's scale, into canvas.voiceLevel. It runs only while a voice brush is the tool in hand; without permission or a microphone
 // the level stays negative and the brushes paint with their fixed settings.
 static AVAudioEngine *KPVoiceEngine;
 static KPCanvasView *KPVoiceCanvas;
@@ -63,29 +62,27 @@ static void KPVoiceRun(void)
     AVAudioEngine *engine = [[AVAudioEngine alloc] init];
     AVAudioFormat *format = [[engine inputNode] outputFormatForBus:0];
     if (format.sampleRate <= 0 || format.channelCount == 0) { [engine release]; return; }
-    __block double level = 0;
     [[engine inputNode] installTapOnBus:0 bufferSize:2048 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
         (void)when;
         const float *samples = buffer.floatChannelData ? buffer.floatChannelData[0] : NULL;
         if (!samples || !buffer.frameLength) return;
-        double sum = 0;
-        for (AVAudioFrameCount i = 0; i < buffer.frameLength; i++) sum += samples[i] * samples[i];
-        double db = 20 * log10(sqrt(sum / buffer.frameLength) + 1e-9);
-        double now = MIN(MAX((db + 50) / 40, 0), 1);
-        level = now > level ? now : level * 0.85;
-        double shown = level;
-        // the pitch: the strongest of the bins 1...64 of a 43 Hz grid (the engine takes the peak bin of its spectrum, FUN_001021d6)
+        // The engine's analysis (FUN_001021d6 over the 1024 point FFT of FUN_00100f84 at 22050 Hz, 21.53 Hz a bin): the spectrum's
+        // peak is |X(k)| / sqrt(1024) / 256 for 16-bit samples, k the bin. A tone of amplitude A (16-bit units) has |X| = 512 A, so the
+        // peak is A / 16. voiceLevel is that peak / 100 (the canvas multiplies by 100 and the section's amplitudeBias / 100); the pitch
+        // bin is k on that 21.53 Hz grid, looked for in the bins 1...96 (up to 2 kHz).
+        AVAudioFrameCount n = MIN(buffer.frameLength, (AVAudioFrameCount)2048);
+        double best = 0;
         int bin = -1;
-        if (now > 0.1) {
-            double best = 0;
-            AVAudioFrameCount n = MIN(buffer.frameLength, (AVAudioFrameCount)2048);
-            for (int k = 1; k <= 64; k++) {
-                double w = 2 * M_PI * k * 43.066 / format.sampleRate, re = 0, im = 0;
-                for (AVAudioFrameCount i = 0; i < n; i++) { re += samples[i] * cos(w * i); im += samples[i] * sin(w * i); }
-                double mag = re * re + im * im;
-                if (mag > best) { best = mag; bin = k; }
-            }
+        for (int k = 1; k <= 96; k++) {
+            double w = 2 * M_PI * k * (22050.0 / 1024) / format.sampleRate, re = 0, im = 0;
+            for (AVAudioFrameCount i = 0; i < n; i++) { re += samples[i] * cos(w * i); im += samples[i] * sin(w * i); }
+            double mag = sqrt(re * re + im * im);
+            if (mag > best) { best = mag; bin = k; }
         }
+        double amplitude16 = 2 * best / n * 32768;          // the tone's amplitude in 16-bit units
+        double peak = floor(amplitude16 / 16);              // the engine's integer level
+        double shown = peak / 100;
+        if (peak < 1) bin = -1;
         dispatch_async(dispatch_get_main_queue(), ^{ if (KPVoiceEngine) { [KPVoiceCanvas setVoiceLevel:shown]; [KPVoiceCanvas setVoicePitchBin:bin]; } });
     }];
     NSError *error = nil;
