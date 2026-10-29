@@ -106,6 +106,9 @@ int main(void)
             int32_t scaleV = QDMediaTimeScale(vt);
             CHECK(QDMediaTimeToSampleNum(vt, 0) == 1 && QDMediaTimeToSampleNum(vt, scaleV * 55 / 100) == 6 && QDMediaTimeToSampleNum(vt, scaleV * 5) == 0);
             CHECK(QDMediaSampleCount(NULL) == 0 && QDMediaGetSample(NULL, 1, NULL, NULL, NULL, NULL) == QDMovieParamErr && QDMediaTimeToSampleNum(NULL, 0) == 0);
+            QDSampleDescription sdv;
+            CHECK(QDMediaGetSampleDescription(vt, &sdv) == QDMovieNoErr && sdv.format == QD_FOURCC('a', 'v', 'c', '1') && sdv.width == 64 && sdv.height == 48 && sdv.sampleRate == 0 && sdv.channels == 0);
+            CHECK(QDMediaGetSampleDescription(NULL, &sdv) == QDMovieParamErr && QDMediaGetSampleDescription(vt, NULL) == QDMovieParamErr);
             // a disabled video track draws nothing, enabled again it does
             QDMovieSetBox(m, &nat); QDMovieSetGWorld(m, w);                    // back to the whole of the first world
             QDRect allw; QDSetRect(&allw, 0, 0, 64, 48);
@@ -171,6 +174,8 @@ int main(void)
             double nw = 0, nh = 0;
             CHECK(at0 && QDTrackMediaType(at0) == QD_FOURCC('s', 'o', 'u', 'n') && QDMediaTimeScale(at0) == 44100 && QDTrackDimensions(at0, &nw, &nh) == QDMovieParamErr);
             CHECK(labs(QDTrackDuration(at0) - QDMovieGetDuration(a)) <= 30 && labs(QDMediaDuration(at0) - 44100) < 2500);
+            QDSampleDescription sda;
+            CHECK(QDMediaGetSampleDescription(at0, &sda) == QDMovieNoErr && sda.format == QD_FOURCC('a', 'a', 'c', ' ') && sda.sampleRate == 44100 && sda.channels == 1 && sda.width == 0);
             int32_t packets = QDMediaSampleCount(at0);
             CHECK(packets >= 30 && packets <= 60);                             // AAC packets of 1024 frames: about 43 for a second
             int32_t pt = -1, pd = -1; size_t ps = 0;

@@ -72,6 +72,15 @@ enum { QDMovieMaxSampleBytes = 64 * 1024 * 1024 };
 int32_t QDMediaSampleCount(QDTrack *track);
 int QDMediaGetSample(QDTrack *track, int32_t sampleNum, const uint8_t **data, size_t *size, int32_t *mediaTime, int32_t *duration);
 int32_t QDMediaTimeToSampleNum(QDTrack *track, int32_t mediaTime);   // the sample showing at that media time; 0 when out of range
+// GetMediaSampleDescription: the codec of the track's samples as QuickTime names it ('avc1', 'jpeg', 'mp4v' for video; 'aac ', 'lpcm',
+// 'ima4' for sound) and what the codec says about them: a video track's width, height and depth, a sound track's rate, channels and bits.
+typedef struct {
+    uint32_t format;
+    int16_t width, height, depth;      // video (0 for sound)
+    double sampleRate;                 // sound (0 for video)
+    int16_t channels, bitsPerChannel;  // sound; AAC and other compressed formats report 0 bits
+} QDSampleDescription;
+int QDMediaGetSampleDescription(const QDTrack *track, QDSampleDescription *description);
 // The clock MoviesTask reads, in seconds (the default is the host's). Tests give it a fake one; NULL restores the default.
 void QDMovieSetClock(double (*clock)(void));
 // MoviesTask: draws the video frame at the current time, scaled into the box, over the GWorld. movieNoMovie... paramErr without a GWorld.

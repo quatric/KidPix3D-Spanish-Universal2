@@ -163,6 +163,25 @@ int QDTrackSetEnabled(QDTrack *t, int enabled)
 
 int QDTrackGetEnabled(const QDTrack *t) { return t ? t->enabled : 0; }
 
+int QDMediaGetSampleDescription(const QDTrack *t, QDSampleDescription *d)
+{
+    if (!t || !d) return QDMovieParamErr;
+    NSArray *formats = [t->track formatDescriptions];
+    if (![formats count]) return QDMovieNoMovie;
+    CMFormatDescriptionRef f = (CMFormatDescriptionRef)formats[0];
+    memset(d, 0, sizeof *d);
+    d->format = (uint32_t)CMFormatDescriptionGetMediaSubType(f);
+    if (CMFormatDescriptionGetMediaType(f) == kCMMediaType_Video) {
+        CMVideoDimensions dim = CMVideoFormatDescriptionGetDimensions(f);
+        d->width = (int16_t)dim.width; d->height = (int16_t)dim.height;
+        d->depth = 24;   // the usual colour depth; the codec's own depth atom is not read
+    } else if (CMFormatDescriptionGetMediaType(f) == kCMMediaType_Audio) {
+        const AudioStreamBasicDescription *a = CMAudioFormatDescriptionGetStreamBasicDescription(f);
+        if (a) { d->sampleRate = a->mSampleRate; d->channels = (int16_t)a->mChannelsPerFrame; d->bitsPerChannel = (int16_t)a->mBitsPerChannel; }
+    }
+    return QDMovieNoErr;
+}
+
 // Reads every sample of the track once (passthrough: the compressed data), unless it would pass the byte limit.
 static void loadSamples(QDTrack *t)
 {
