@@ -19,6 +19,7 @@
 #import "../QuickDraw/QDNav.h"
 #import "KPSoundPlayer.h"
 #import "KPSlideShow.h"
+#import "KPSlideShowView.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
 _Static_assert(KPToolDrippy == 77 && KPToolDrippy + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
@@ -141,6 +142,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
+@property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
+@property (nonatomic, retain) KPSlideShowView *slideView;
 @property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
 @property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
@@ -465,6 +468,14 @@ static NSImage *KPFirstLibraryImage(void)
             [self addSlide:nil];
             [self addSlide:nil];
             EXPECT(self.slideShow.count == 2 && [self.slideShow secondsAtIndex:1] == 3 && [self.slideShow pageAtIndex:0] != NULL);
+            // Play Slide Show opens the player on the show; time passing moves it on, and running past the end closes the window
+            [self playSlideShow:nil];
+            EXPECT([self.slideWindow isVisible] && self.slideView.currentIndex == 0);
+            [self.slideView stop];
+            [self.slideView tickBy:3.5];
+            EXPECT(self.slideView.currentIndex == 1);
+            [self.slideView tickBy:10];
+            EXPECT(self.slideView.finished && ![self.slideWindow isVisible]);
             NSBitmapImageRep *rep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];
             [self.panelView cacheDisplayInRect:[self.panelView bounds] toBitmapImageRep:rep];
             int dark = 0;
@@ -1348,6 +1359,26 @@ static NSImage *KPFirstLibraryImage(void)
     if (show) self.slideShow = show; else NSBeep();
 }
 
+// File > Play Slide Show: a window that plays the show (Space and the arrows move, P pauses, Escape or the end closes it).
+- (void)playSlideShow:(id)sender
+{
+    if (![self.slideShow count]) { NSBeep(); return; }
+    if (self.slideWindow) [self.slideWindow close];
+    NSRect frame = NSMakeRect(0, 0, 800, 600);
+    self.slideWindow = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    [self.slideWindow setReleasedWhenClosed:NO];
+    [self.slideWindow setTitle:@"Slide Show"];
+    self.slideView = [[[KPSlideShowView alloc] initWithFrame:frame slideShow:self.slideShow] autorelease];
+    NSWindow *window = self.slideWindow;
+    KPSlideShowView *view = self.slideView;
+    self.slideView.stopHandler = ^{ [view stop]; [window close]; };
+    [self.slideWindow setContentView:self.slideView];
+    [self.slideWindow center];
+    [self.slideWindow makeKeyAndOrderFront:nil];
+    [self.slideWindow makeFirstResponder:self.slideView];
+    [self.slideView start];
+}
+
 - (void)exportSlideShow:(id)sender
 {
     NSString *path = [self slideShowPathFor:YES title:"Export Slide Show Movie" name:"My Slide Show.mov" extension:NULL];
@@ -1405,6 +1436,7 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Save Slide Show\u2026" action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];

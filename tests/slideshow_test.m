@@ -2,6 +2,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #include <stdio.h>
 #include "../src/App/KPSlideShow.h"
+#import "../src/App/KPSlideShowView.h"
 #include "../src/QuickDraw/QDMovie.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -66,6 +67,48 @@ int main(void)
         CHECK(m && QDMovieGetNaturalBounds(m, &nb) == QDMovieNoErr && nb.right - nb.left == 16 && nb.bottom - nb.top == 24);
         if (m) QDMovieDispose(m);
         CHECK(![show exportMovieToPath:@"/nonexistent/x/y.mov" reduced:NO] && ![show exportMovieToPath:nil reduced:NO]);
+        {   // playback: slide times, the crossfade in the last 0.4 s, the end, looping, keys, pausing and what is drawn
+            KPSlideShow *three = [[[KPSlideShow alloc] init] autorelease];
+            CGImageRef a = Solid(40, 40, 1, 0, 0), b = Solid(40, 40, 0, 0, 1), c = Solid(40, 40, 0, 1, 0);
+            [three addPage:a seconds:1]; [three addPage:b seconds:1]; [three addPage:c seconds:1];
+            KPSlideShowView *pv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:three] autorelease];
+            __block int stopped = 0;
+            pv.stopHandler = ^{ stopped++; };
+            CHECK(pv.currentIndex == 0 && pv.fade == 0 && !pv.finished);
+            [pv tickBy:0.5];
+            CHECK(pv.currentIndex == 0 && fabs(pv.slideElapsed - 0.5) < 1e-9 && pv.fade == 0);
+            [pv tickBy:0.5];                                                                // 1.0: on to slide 2
+            CHECK(pv.currentIndex == 1 && fabs(pv.slideElapsed) < 1e-9);
+            [pv tickBy:0.8];                                                                // 0.2 s left of 0.4: half faded
+            CHECK(fabs(pv.fade - 0.5) < 1e-6);
+            NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:[pv bounds]];
+            [pv cacheDisplayInRect:[pv bounds] toBitmapImageRep:rep];
+            NSColor *mid = [rep colorAtX:40 y:20];                                          // blue and green half and half over black
+            CHECK(fabs([mid blueComponent] - 0.5) < 0.1 && fabs([mid greenComponent] - 0.5) < 0.1 && [mid redComponent] < 0.1);
+            CHECK([[rep colorAtX:2 y:20] blueComponent] < 0.05);                           // the letterbox stays black
+            [pv tickBy:5];                                                                  // past the end: stays on the last slide, finished, stop handler once
+            CHECK(pv.finished && pv.currentIndex == 2 && stopped == 1 && pv.fade == 0);
+            [pv tickBy:1]; [pv nextSlide];
+            CHECK(pv.currentIndex == 2 && stopped == 1);
+            KPSlideShowView *lv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:three] autorelease];
+            lv.loops = YES;
+            [lv tickBy:3.5];
+            CHECK(!lv.finished && lv.currentIndex == 0 && fabs(lv.slideElapsed - 0.5) < 1e-9);   // round again
+            [lv tickBy:0.7];                                                                // 1.2 in slide 0: into slide 1, and the last 0.4 of slide 2 fades into slide 0 when it comes
+            CHECK(lv.currentIndex == 1);
+            [lv previousSlide]; [lv previousSlide];
+            CHECK(lv.currentIndex == 2);                                                    // loops back past the first
+            lv.paused = YES;
+            [lv tickBy:10];
+            CHECK(lv.currentIndex == 2 && fabs(lv.slideElapsed) < 1e-9);                    // paused: no time passes
+            lv.paused = NO;
+            [lv nextSlide];
+            CHECK(lv.currentIndex == 0);
+            KPSlideShowView *ev = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:[[[KPSlideShow alloc] init] autorelease]] autorelease];
+            [ev tickBy:1];                                                                  // an empty show does nothing
+            CHECK(ev.currentIndex == 0 && !ev.finished);
+            CGImageRelease(a); CGImageRelease(b); CGImageRelease(c);
+        }
         for (NSString *f in @[file, junk, movie]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
         CGImageRelease(red); CGImageRelease(green); CGImageRelease(blue);
     }
