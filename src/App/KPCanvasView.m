@@ -1801,7 +1801,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
         if (!root) return nil;
         _toolSound = [[KPToolSound alloc] initWithResourcesPath:[NSString stringWithUTF8String:root]];
         if (getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST")) {
-            _toolSound.play = ^(uint16_t soundID, BOOL loop) {};
+            _toolSound.play = ^NSTimeInterval(uint16_t soundID, BOOL loop) { return 0; };
             _toolSound.stopLoop = ^{};
         }
     }

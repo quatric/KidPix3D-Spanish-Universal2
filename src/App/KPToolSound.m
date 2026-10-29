@@ -3,19 +3,19 @@
 #import "../Effects/KPConfig.h"
 #import "../MHK/MHK.h"
 
-static const double kDirectionDistance = 24;     // bitmap pixels of travel before a direction sound is chosen
-
 @implementation KPToolSound {
     NSString *_path;
     KPConfig *_config;
     MHKArchive *_archive;
     KPSoundPlayer *_loopPlayer, *_onePlayer;
-    void (^_play)(uint16_t, BOOL);
+    NSTimeInterval (^_play)(uint16_t, BOOL);
     void (^_stopLoop)(void);
     BOOL _active, _continuous;
-    int _start, _loop, _stop, _dir[4];           // north, south, east, west
-    double _dx, _dy;
-    int _lastDirection;
+    int _start, _loop, _stop, _dir[4];           // north, east, south, west (the cfg order)
+    NSTimeInterval _startUntil, _lastMove;
+    BOOL _loopPlaying;
+    int _hState, _vState;                         // the direction sounding on each axis (0 none)
+    NSTimer *_idleTimer;
 }
 
 + (NSString *)sectionForTool:(KPTool)tool custom:(int)custom
@@ -62,7 +62,7 @@ static const double kDirectionDistance = 24;     // bitmap pixels of travel befo
         _path = [path copy];
         _config = KPConfigCreateWithFile([[path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"] fileSystemRepresentation]);
         __block KPToolSound *me = self;
-        _play = [^(uint16_t soundID, BOOL loop) { [me playDefault:soundID loop:loop]; } copy];
+        _play = [^NSTimeInterval(uint16_t soundID, BOOL loop) { return [me playDefault:soundID loop:loop]; } copy];
         _stopLoop = [^{ [me->_loopPlayer stop]; } copy];
     }
     return self;
@@ -82,23 +82,23 @@ static const double kDirectionDistance = 24;     // bitmap pixels of travel befo
     [super dealloc];
 }
 
-- (void (^)(uint16_t, BOOL))play { return _play; }
-- (void)setPlay:(void (^)(uint16_t, BOOL))block { [_play release]; _play = [block copy]; }
+- (NSTimeInterval (^)(uint16_t, BOOL))play { return _play; }
+- (void)setPlay:(NSTimeInterval (^)(uint16_t, BOOL))block { [_play release]; _play = [block copy]; }
 - (void (^)(void))stopLoop { return _stopLoop; }
 - (void)setStopLoop:(void (^)(void))block { [_stopLoop release]; _stopLoop = [block copy]; }
 - (BOOL)active { return _active; }
 
-- (void)playDefault:(uint16_t)soundID loop:(BOOL)loop
+- (NSTimeInterval)playDefault:(uint16_t)soundID loop:(BOOL)loop
 {
     if (!_archive) {
         NSString *file = [_path stringByAppendingPathComponent:@"en.lproj/Data/Tools/WackyBrushSounds.MHK"];
         _archive = MHKArchiveOpen([file fileSystemRepresentation]);
-        if (!_archive) return;
+        if (!_archive) return 0;
     }
     KPSoundPlayer *player;
     if (loop) { if (!_loopPlayer) _loopPlayer = [[KPSoundPlayer alloc] init]; player = _loopPlayer; }
     else { if (!_onePlayer) _onePlayer = [[KPSoundPlayer alloc] init]; player = _onePlayer; }
-    [player playSound:soundID fromArchive:_archive loop:loop];
+    return [player playSound:soundID fromArchive:_archive loop:loop];
 }
 
 - (BOOL)beginSection:(NSString *)section
@@ -108,38 +108,67 @@ static const double kDirectionDistance = 24;     // bitmap pixels of travel befo
     const char *s = [section UTF8String];
     _continuous = KPConfigGetBool(_config, s, "continuous", 0);
     _start = KPConfigGetInt(_config, s, "startSoundID", 0);
-    _loop = KPConfigGetInt(_config, s, "loopSoundID", 0);
     _stop = KPConfigGetInt(_config, s, "stopSoundID", 0);
+    _loop = KPConfigGetInt(_config, s, "loopSoundID", 0);
     _dir[0] = KPConfigGetInt(_config, s, "directionNorth", 0);
-    _dir[1] = KPConfigGetInt(_config, s, "directionSouth", 0);
-    _dir[2] = KPConfigGetInt(_config, s, "directionEast", 0);
+    _dir[1] = KPConfigGetInt(_config, s, "directionEast", 0);
+    _dir[2] = KPConfigGetInt(_config, s, "directionSouth", 0);
     _dir[3] = KPConfigGetInt(_config, s, "directionWest", 0);
     _active = YES;
-    _dx = _dy = 0;
-    _lastDirection = -1;
-    if (_start > 0 && _play) _play((uint16_t)_start, NO);
-    if (_continuous && _loop > 0 && _play) _play((uint16_t)_loop, YES);
+    _hState = _vState = 0;
+    _loopPlaying = NO;
+    _startUntil = 0;
+    _lastMove = 0;
+    if (_start > 0 && _play) {
+        NSTimeInterval length = _play((uint16_t)_start, NO);
+        if (length > 0) _startUntil = [NSDate timeIntervalSinceReferenceDate] + length;
+    }
+    if (_continuous && _loop > 0 && _play) { _play((uint16_t)_loop, YES); _loopPlaying = YES; }
     return YES;
+}
+
+// The loop sound of a tool that is not continuous stops once the pointer has been still for 50 ms (the engine's idle test in slot 24).
+- (void)idleCheck:(NSTimer *)timer
+{
+    if (_loopPlaying && !_continuous && [NSDate timeIntervalSinceReferenceDate] - _lastMove > 0.05) {
+        if (_stopLoop) _stopLoop();
+        _loopPlaying = NO;
+    }
 }
 
 - (void)moveByX:(double)dx y:(double)dy
 {
-    if (!_active || _continuous) return;
-    _dx += dx; _dy += dy;
-    if (hypot(_dx, _dy) < kDirectionDistance) return;
-    int direction = fabs(_dx) > fabs(_dy) ? (_dx > 0 ? 2 : 3) : (_dy > 0 ? 1 : 0);   // y runs down: positive is south
-    _dx = _dy = 0;
-    if (direction == _lastDirection) return;                                         // the same way on: it is already sounding
-    _lastDirection = direction;
-    int sound = _dir[direction] > 0 ? _dir[direction] : _loop;
-    if (sound > 0 && _play) _play((uint16_t)sound, NO);
+    if (!_active || (dx == 0 && dy == 0)) return;
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (_startUntil > now) return;                                   // the start sound is still playing: nothing else sounds
+    _lastMove = now;
+    if (!_continuous && _loop > 0 && !_loopPlaying && _play) {
+        _play((uint16_t)_loop, YES);
+        _loopPlaying = YES;
+        if (!_idleTimer) {
+            _idleTimer = [NSTimer timerWithTimeInterval:0.05 target:self selector:@selector(idleCheck:) userInfo:nil repeats:YES];
+            [[NSRunLoop currentRunLoop] addTimer:_idleTimer forMode:NSRunLoopCommonModes];
+        }
+    }
+    int sound = 0;
+    if (fabs(dy) < fabs(dx)) {
+        if (_dir[1] > 0 && dx > 0 && _hState != 5) { sound = _dir[1]; _hState = 5; }
+        else if (_dir[3] > 0 && dx < 0 && _hState != 7) { sound = _dir[3]; _hState = 7; }
+    } else {
+        if (_dir[0] > 0 && dy > 0 && _vState != 4) { sound = _dir[0]; _vState = 4; }
+        else if (_dir[2] > 0 && dy < 0 && _vState != 6) { sound = _dir[2]; _vState = 6; }
+    }
+    if (sound && _play) _play((uint16_t)sound, NO);
 }
 
 - (void)end
 {
     if (!_active) return;
     _active = NO;
+    [_idleTimer invalidate];
+    _idleTimer = nil;
     if (_stopLoop) _stopLoop();
+    _loopPlaying = NO;
     if (_stop > 0 && _play) _play((uint16_t)_stop, NO);
 }
 

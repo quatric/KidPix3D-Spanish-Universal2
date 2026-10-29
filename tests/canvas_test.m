@@ -1646,7 +1646,7 @@ int main(void)
             CHECK(snd != nil);
             NSMutableArray *log = [NSMutableArray array];
             __block int stops = 0;
-            snd.play = ^(uint16_t soundID, BOOL loop) { [log addObject:[NSString stringWithFormat:@"%u%@", soundID, loop ? @"L" : @""]]; };
+            snd.play = ^NSTimeInterval(uint16_t soundID, BOOL loop) { [log addObject:[NSString stringWithFormat:@"%u%@", soundID, loop ? @"L" : @""]]; return 0; };
             snd.stopLoop = ^{ stops++; };
             [v clear];
             v.tool = KPToolGarland;
@@ -1658,7 +1658,7 @@ int main(void)
             [log removeAllObjects];
             v.tool = KPToolMarker;
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log count] == 2 && [log[0] isEqualToString:@"7273"] && [log[1] isEqualToString:@"7277"]);   // start, then east
+            CHECK(([log isEqualToArray:@[@"7273", @"7274L", @"7277"]]));       // the start sound, the loop sound once the pointer moves, then east
             [log removeAllObjects];
             v.tool = KPToolPencil;                                                         // a tool without sounds says nothing
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
