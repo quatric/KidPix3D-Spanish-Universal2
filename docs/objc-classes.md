@@ -7,7 +7,8 @@ result another way, "dead" means the service or API no longer exists.
 ## Ported as classes
 RVideoRecordingWindowController, RCountDownViewController, QTECaptureDeviceList (`KPVideoRecording`);
 RHighlightButton (`KPHighlightButton`); RSlideShowFloatingWindowController (`KPSlideShowControls`);
-RChooseFileDialogController (`KPChooseFileDialog`); RImportGraphicAccessoryViewController (`KPImportAccessory`).
+RChooseFileDialogController (`KPChooseFileDialog`); RImportGraphicAccessoryViewController (`KPImportAccessory`);
+the Export, Import Sound, GarageBand and Save as Template accessories (`KPPanelAccessories`; the movie-type string and the dialog-type numbers are inferred).
 None of the five dialogs is opened from a menu or slide show yet apart from Record Video.
 
 ## Replaced by existing shell code
@@ -33,5 +34,3 @@ RYouTubePublishWindowController (35 methods): YouTube's upload API this used was
 
 ## Still to port (candidates)
 - RMovieFrameWindowController, RFrameCollectionView, RFrameItem (54 methods): the movie frame picker.
-- RExportAccessoryViewController, RImportSoundAccessoryViewController, RImportFromGarageBandAccessoryViewController,
-  RSaveAsTemplateAccesseryViewController (18 methods): Save/Open panel accessories.
