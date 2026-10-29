@@ -490,6 +490,11 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(self.slideShow.count == 2 && [self.slideShow secondsAtIndex:1] == 3 && [self.slideShow pageAtIndex:0] != NULL);
             EXPECT(![self.slideShow hasSoundAtIndex:0] && [self.slideShow hasSoundAtIndex:1] && [self.slideShow soundRateAtIndex:1] == 44100);
             self.slideView = nil;
+            {   // Remove Last Sound takes the page's newest sound off (undo brings it back)
+                NSUInteger sounds = self.canvas.soundObjectCount;
+                [self removeLastSound:nil];
+                EXPECT(sounds >= 1 && self.canvas.soundObjectCount == sounds - 1 && [self.canvas undo] && self.canvas.soundObjectCount == sounds);
+            }
             // The slide list shows the two slides; selecting and opening one puts its page back as the canvas painting (and can be undone)
             [self showSlideList:nil];
             EXPECT([self.slideListWindow isVisible] && [self.slideListView slideAtPoint:NSMakePoint(15, 15)] == 0);
