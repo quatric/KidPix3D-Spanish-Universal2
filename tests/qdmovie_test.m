@@ -95,6 +95,17 @@ int main(void)
             CHECK(vt && QDTrackMediaType(vt) == QD_FOURCC('v', 'i', 'd', 'e') && QDMovieTrackByID(m, QDTrackID(vt)) == vt && QDMovieTrackByID(m, 9999) == NULL);
             CHECK(labs(QDTrackDuration(vt) - QDMovieGetDuration(m)) <= 60 && QDMediaTimeScale(vt) > 0 && QDMediaDuration(vt) > 0);
             double tw = 0, th = 0; CHECK(QDTrackDimensions(vt, &tw, &th) == QDMovieNoErr && tw == 64 && th == 48);
+            // samples: ten compressed frames, a tenth of a second each
+            int32_t frames = QDMediaSampleCount(vt);
+            CHECK(frames == 10);
+            const uint8_t *sd = NULL; size_t sz = 0; int32_t st = -1, du = -1, prev = -1;
+            CHECK(QDMediaGetSample(vt, 1, &sd, &sz, &st, &du) == QDMovieNoErr && sd && sz > 0 && st == 0 && labs(du - QDMediaTimeScale(vt) / 10) <= QDMediaTimeScale(vt) / 100);
+            int ordered = 1;
+            for (int32_t i = 1; i <= frames; i++) { QDMediaGetSample(vt, i, NULL, NULL, &st, NULL); if (st < prev) ordered = 0; prev = st; }
+            CHECK(ordered && QDMediaGetSample(vt, 0, &sd, &sz, &st, &du) == QDMovieParamErr && QDMediaGetSample(vt, frames + 1, &sd, &sz, &st, &du) == QDMovieParamErr);
+            int32_t scaleV = QDMediaTimeScale(vt);
+            CHECK(QDMediaTimeToSampleNum(vt, 0) == 1 && QDMediaTimeToSampleNum(vt, scaleV * 55 / 100) == 6 && QDMediaTimeToSampleNum(vt, scaleV * 5) == 0);
+            CHECK(QDMediaSampleCount(NULL) == 0 && QDMediaGetSample(NULL, 1, NULL, NULL, NULL, NULL) == QDMovieParamErr && QDMediaTimeToSampleNum(NULL, 0) == 0);
             // a disabled video track draws nothing, enabled again it does
             QDMovieSetBox(m, &nat); QDMovieSetGWorld(m, w);                    // back to the whole of the first world
             QDRect allw; QDSetRect(&allw, 0, 0, 64, 48);
@@ -160,6 +171,10 @@ int main(void)
             double nw = 0, nh = 0;
             CHECK(at0 && QDTrackMediaType(at0) == QD_FOURCC('s', 'o', 'u', 'n') && QDMediaTimeScale(at0) == 44100 && QDTrackDimensions(at0, &nw, &nh) == QDMovieParamErr);
             CHECK(labs(QDTrackDuration(at0) - QDMovieGetDuration(a)) <= 30 && labs(QDMediaDuration(at0) - 44100) < 2500);
+            int32_t packets = QDMediaSampleCount(at0);
+            CHECK(packets >= 30 && packets <= 60);                             // AAC packets of 1024 frames: about 43 for a second
+            int32_t pt = -1, pd = -1; size_t ps = 0;
+            CHECK(QDMediaGetSample(at0, 2, NULL, &ps, &pt, &pd) == QDMovieNoErr && ps > 0 && pd > 0 && pt > 0 && QDMediaTimeToSampleNum(at0, pt + 1) == 2);
             CHECK(QDTrackSetEnabled(at0, 0) == QDMovieNoErr && QDTrackSetEnabled(at0, 1) == QDMovieNoErr && QDTrackGetEnabled(at0) == 1);
             CHECK(QDMovieAudioRate(a) == 0 && QDMovieAudioTime(a) == 0);
             CHECK(QDMovieStart(a) == QDMovieNoErr && QDMovieAudioRate(a) == 1.0f);   // the sound plays with the movie

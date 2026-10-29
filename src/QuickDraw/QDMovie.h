@@ -65,6 +65,13 @@ int32_t QDMediaDuration(const QDTrack *track);                     // in the med
 int QDTrackDimensions(const QDTrack *track, double *width, double *height);   // a video track's size (paramErr for others)
 int QDTrackSetEnabled(QDTrack *track, int enabled);
 int QDTrackGetEnabled(const QDTrack *track);
+// Samples (GetMediaSampleCount, GetMediaSample, TimeToSampleNum): a track's compressed samples in decode order, read once through a
+// passthrough AVAssetReader and kept in memory (at most QDMovieMaxSampleBytes per track: a larger track reports paramErr and a count of 0),
+// with each sample's time and duration in the media's time scale. Sample numbers are 1 based as in QuickTime.
+enum { QDMovieMaxSampleBytes = 64 * 1024 * 1024 };
+int32_t QDMediaSampleCount(QDTrack *track);
+int QDMediaGetSample(QDTrack *track, int32_t sampleNum, const uint8_t **data, size_t *size, int32_t *mediaTime, int32_t *duration);
+int32_t QDMediaTimeToSampleNum(QDTrack *track, int32_t mediaTime);   // the sample showing at that media time; 0 when out of range
 // The clock MoviesTask reads, in seconds (the default is the host's). Tests give it a fake one; NULL restores the default.
 void QDMovieSetClock(double (*clock)(void));
 // MoviesTask: draws the video frame at the current time, scaled into the box, over the GWorld. movieNoMovie... paramErr without a GWorld.

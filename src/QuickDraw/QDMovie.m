@@ -10,8 +10,14 @@ static double (*clockFunction)(void);
 static double now(void) { return clockFunction ? clockFunction() : CFAbsoluteTimeGetCurrent(); }
 void QDMovieSetClock(double (*clock)(void)) { clockFunction = clock; }
 
+typedef struct { int64_t time; int32_t duration; } QDSampleInfo;
+
 struct QDTrack {
     AVAssetTrack *track;
+    NSMutableArray<NSData *> *sampleData;   // loaded on first use
+    QDSampleInfo *samples;
+    int32_t sampleCount;
+    int samplesLoaded, samplesFailed;
     int enabled;
     QDMovie *movie;
 };
@@ -73,7 +79,7 @@ QDMovie *QDMovieOpenFile(const char *path)
 void QDMovieDispose(QDMovie *m)
 {
     if (!m) return;
-    for (int i = 0; i < m->trackCount; i++) [m->tracks[i].track release];
+    for (int i = 0; i < m->trackCount; i++) { [m->tracks[i].track release]; [m->tracks[i].sampleData release]; free(m->tracks[i].samples); }
     free(m->tracks);
     [m->player pause];
     [m->player release];
@@ -156,6 +162,87 @@ int QDTrackSetEnabled(QDTrack *t, int enabled)
 }
 
 int QDTrackGetEnabled(const QDTrack *t) { return t ? t->enabled : 0; }
+
+// Reads every sample of the track once (passthrough: the compressed data), unless it would pass the byte limit.
+static void loadSamples(QDTrack *t)
+{
+    if (t->samplesLoaded || t->samplesFailed) return;
+    @autoreleasepool {
+        NSError *error = nil;
+        AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:t->movie->asset error:&error];
+        AVAssetReaderTrackOutput *out = reader ? [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:t->track outputSettings:nil] : nil;
+        if (!out || ![reader canAddOutput:out]) { t->samplesFailed = 1; return; }
+        [reader addOutput:out];
+        if (![reader startReading]) { t->samplesFailed = 1; return; }
+        NSMutableArray<NSData *> *datas = [NSMutableArray array];
+        int cap = 256, n = 0;
+        QDSampleInfo *infos = malloc((size_t)cap * sizeof *infos);
+        size_t bytes = 0;
+        int32_t scale = (int32_t)[t->track naturalTimeScale];
+        CMSampleBufferRef buffer;
+        BOOL tooBig = NO;
+        while ((buffer = [out copyNextSampleBuffer])) {
+            CMBlockBufferRef block = CMSampleBufferGetDataBuffer(buffer);
+            size_t length = block ? CMBlockBufferGetDataLength(block) : 0;
+            CMItemCount count = CMSampleBufferGetNumSamples(buffer);
+            if (block && count > 0) {
+                NSMutableData *data = [NSMutableData dataWithLength:length];
+                CMBlockBufferCopyDataBytes(block, 0, length, [data mutableBytes]);
+                bytes += length;
+                if (bytes > QDMovieMaxSampleBytes) tooBig = YES;
+                // one buffer can hold several samples (audio packets): they share the data, each with its own time
+                // QuickTime's sample table runs on decode time (a stream with reordered frames has presentation times out of order)
+                CMTime start = CMSampleBufferGetDecodeTimeStamp(buffer), whole = CMSampleBufferGetDuration(buffer);
+                if (!CMTIME_IS_VALID(start)) start = CMSampleBufferGetPresentationTimeStamp(buffer);
+                for (CMItemCount k = 0; k < count && !tooBig; k++) {
+                    if (n == cap) { cap *= 2; infos = realloc(infos, (size_t)cap * sizeof *infos); }
+                    double per = CMTimeGetSeconds(whole) / count;
+                    infos[n].time = (int64_t)((CMTimeGetSeconds(start) + per * k) * scale + 0.5);
+                    infos[n].duration = (int32_t)(per * scale + 0.5);
+                    [datas addObject:data];
+                    n++;
+                }
+            }
+            CFRelease(buffer);
+            if (tooBig) break;
+        }
+        if (tooBig || n == 0) { free(infos); t->samplesFailed = 1; [reader cancelReading]; return; }
+        t->samples = infos;
+        t->sampleCount = n;
+        t->sampleData = [datas retain];
+        t->samplesLoaded = 1;
+    }
+}
+
+int32_t QDMediaSampleCount(QDTrack *t)
+{
+    if (!t) return 0;
+    loadSamples(t);
+    return t->sampleCount;
+}
+
+int QDMediaGetSample(QDTrack *t, int32_t num, const uint8_t **data, size_t *size, int32_t *mediaTime, int32_t *duration)
+{
+    if (!t) return QDMovieParamErr;
+    loadSamples(t);
+    if (num < 1 || num > t->sampleCount) return QDMovieParamErr;
+    if (data) *data = [t->sampleData[num - 1] bytes];
+    if (size) *size = [t->sampleData[num - 1] length];
+    if (mediaTime) *mediaTime = (int32_t)t->samples[num - 1].time;
+    if (duration) *duration = t->samples[num - 1].duration;
+    return QDMovieNoErr;
+}
+
+int32_t QDMediaTimeToSampleNum(QDTrack *t, int32_t mediaTime)
+{
+    if (!t) return 0;
+    loadSamples(t);
+    int32_t found = 0;
+    for (int32_t i = 0; i < t->sampleCount; i++) {
+        if (t->samples[i].time <= mediaTime && mediaTime < t->samples[i].time + t->samples[i].duration) { found = i + 1; break; }
+    }
+    return found;
+}
 
 int QDMovieSetBox(QDMovie *m, const QDRect *box)
 {
