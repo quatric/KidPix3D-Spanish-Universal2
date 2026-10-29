@@ -13,6 +13,8 @@ None of the five dialogs is opened from a menu or slide show yet apart from Reco
 
 RLimitedStringFormatter, RNumberTextFormatter, RLinkButton, RProgressIndicator and KPXMLBufferWriter (`KPControls`; the XML writer is plain Foundation, not libxml2).
 
+RCGImageRep, RCGImageView, RSlideShowButtonCell, RFontPopUpButtonCell, KPMedia, KPMediaProvider, AUDevice/AUInputDevice/AUOutputDevice, GenericPlayer, SAGenericPlayer, AUInputDeviceFile (`KPMediaKit`; behaviour from the selector names and ivars, not the bodies).
+
 ## Replaced by existing shell code
 - **Resource containers and chunks** (KPResource, KPResourceChunksGroup, KPMHKResourceContainer, KPArchiveResourceContainer,
   KPDirectoryResourceContainer, KPDirectoryResourceContainerReadingChunk, KPArchiveCompositeChunk/Key/Constructor,
