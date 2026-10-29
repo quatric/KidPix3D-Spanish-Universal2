@@ -90,6 +90,21 @@ int main(void)
     QDTESetText(te, "Kid Pix 3D");
     QDTEUpdate(te);
     CHECK(inkIn(&pm, 10, 10, 110, 40) > 50 && inkIn(&pm, 0, 0, 200, 8) == 0 && inkIn(&pm, 112, 0, 200, 120) == 0);
+    {   // a red run and an underlined run draw their colour and line, and the port's colour comes back
+        QDEraseRect(&port, &bounds);
+        QDTESetRunFace(te, 0, 3, 4, 0xffff0000u);
+        QDTEUpdate(te);
+        int red = 0, other = 0;
+        for (int v = 0; v < 120; v++) for (int h = 0; h < 200; h++) {
+            uint32_t px = *QDPixelAddr(&pm, h, v);
+            if (px == 0xffff0000u) red++; else if (px != 0xffffffffu) other++;
+        }
+        CHECK(red > 20 && other > 20 && port.foreColor == 0xff000000u);   // red for "Kid", black for the rest
+        int rows = 0;                                                      // the underline: a full row of red under the first word
+        for (int v = 0; v < 120; v++) { int run = 0; for (int h = 10; h < 24; h++) run += *QDPixelAddr(&pm, h, v) == 0xffff0000u; if (run >= 14) rows++; }
+        CHECK(rows >= 1);
+        QDTESetRunFace(te, 0, 3, 0, 0);
+    }
     QDEraseRect(&port, &bounds); QDTESetSelect(te, 0, 3); QDTEUpdate(te);
     CHECK(inkIn(&pm, 10, 10, 30, 10 + te->lineHeight) > 100);   // the inverted block is mostly ink
     // the tSTL container: count, then 48 byte records, exactly
@@ -119,6 +134,16 @@ int main(void)
             CHECK(QDTESetStyleBlob(te, two, sizeof two - 1) == 0 && QDTESetStyleBlob(NULL, two, sizeof two) == 0);
             QDTESetText(te, "Kid");      // the second run starts past the end: only the first applies
             CHECK(QDTESetStyleBlob(te, two, sizeof two) == 1);
+        }
+        {   // the run's face and colour: the second run is bold underlined and purple (0x8001 0x0010 0xfffe -> 0x80, 0x00, 0xff)
+            QDTESetText(te, "Kid Pix 3D");
+            QDTESetStyleBlob(te, two, sizeof two);
+            int r = QDTERunAt(te, 8);
+            CHECK(te->runFaces[r] == 5 && te->runColors[r] == 0xff8000ffu && te->runFaces[QDTERunAt(te, 2)] == 0 && te->runColors[QDTERunAt(te, 2)] == 0);
+            QDTESetRunFace(te, 0, 3, 2, 0xffff0000u);              // a range: italic red
+            CHECK(te->runFaces[QDTERunAt(te, 1)] == 2 && te->runColors[QDTERunAt(te, 1)] == 0xffff0000u && te->runFaces[QDTERunAt(te, 4)] == 0);
+            QDTESetStyle(te, "Helvetica", 12);                     // one style again: face and colour reset
+            CHECK(te->runCount == 1 && te->runFaces[0] == 0 && te->runColors[0] == 0);
         }
         CHECK(!QDTEGetStyleRun(two, sizeof two, 2, &run) && !QDTEGetStyleRun(two, sizeof two, -1, &run) && !QDTEGetStyleRun(two, sizeof two - 1, 0, &run));
     }

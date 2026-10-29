@@ -10,6 +10,17 @@ int main(void)
     QDTextSize(24);
     CHECK(QDStringWidth("MM") > QDStringWidth("M") && QDStringWidth("") == 0);
     CHECK(QDFontAscent() > 10 && QDFontDescent() > 2);
+    {   // the face: bold is wider than plain, the underline bit alone does not change the glyphs, the face resets to plain
+        int plain = QDStringWidth("Kid Pix");
+        QDTextFace(1);
+        CHECK(QDTextGetFace() == 1 && QDStringWidth("Kid Pix") > plain);
+        QDTextFace(4);
+        CHECK(QDStringWidth("Kid Pix") == plain);
+        QDTextFace(0xff);
+        CHECK(QDTextGetFace() == 7);
+        QDTextFace(0);
+        CHECK(QDStringWidth("Kid Pix") == plain);
+    }
     QDMoveTo(&port, 10, 40);
     QDDrawString(&port, "Kid");
     int ink = 0, above = 0, below = 0, left = 0;

@@ -9,6 +9,9 @@ static double gSize = 12;
 
 void QDTextFont(const char *name) { strncpy(gFont, name, sizeof gFont - 1); gFont[sizeof gFont - 1] = 0; }
 void QDTextSize(double points) { gSize = points; }
+static int gFace = 0;
+void QDTextFace(int face) { gFace = face & 7; }
+int QDTextGetFace(void) { return gFace; }
 
 const char *QDTextGetFont(void) { return gFont; }
 double QDTextGetSize(void) { return gSize; }
@@ -18,6 +21,11 @@ static CTFontRef makeFont(void)
     CFStringRef name = CFStringCreateWithCString(NULL, gFont, kCFStringEncodingUTF8);
     CTFontRef font = CTFontCreateWithName(name, gSize, NULL);
     CFRelease(name);
+    CTFontSymbolicTraits traits = (gFace & 1 ? kCTFontTraitBold : 0) | (gFace & 2 ? kCTFontTraitItalic : 0);
+    if (traits) {   // a font with no such variant stays as it is
+        CTFontRef styled = CTFontCreateCopyWithSymbolicTraits(font, gSize, NULL, traits, traits);
+        if (styled) { CFRelease(font); font = styled; }
+    }
     return font;
 }
 

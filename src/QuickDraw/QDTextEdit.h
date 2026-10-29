@@ -27,6 +27,8 @@ typedef struct QDTERec {
     int *runStarts;                // run i covers [runStarts[i], runStarts[i + 1]); runStarts[0] is 0
     char (*runFonts)[64];          // PostScript name; "" is the base font
     double *runSizes;              // 0 is the base size
+    uint8_t *runFaces;             // bold 1, italic 2, underline 4
+    uint32_t *runColors;           // 0xAARRGGBB, 0 is the port's own foreground colour
 } QDTERec;
 
 QDTERec *QDTENew(QDGrafPort *port, const QDRect *destRect);
@@ -34,6 +36,7 @@ void QDTEDispose(QDTERec *te);
 void QDTESetText(QDTERec *te, const char *macRoman);
 const char *QDTEGetText(const QDTERec *te, int *length);
 void QDTESetStyle(QDTERec *te, const char *postScriptName, double points);   // one style for the whole text (drops the runs)
+void QDTESetRunFace(QDTERec *te, int start, int end, int face, uint32_t color);   // bold 1, italic 2, underline 4; colour 0xAARRGGBB or 0 for the port's
 void QDTESetRunStyle(QDTERec *te, int start, int end, const char *postScriptName, double points);   // a range
 int QDTERunAt(const QDTERec *te, int offset);   // the index of the run holding a character (the last run at the end)
 void QDTESetJust(QDTERec *te, QDTEJust just);
@@ -64,7 +67,7 @@ typedef struct { uint32_t offset; char font[32]; uint8_t face; int16_t size; uin
 // The index'th run (0 up to N - 1) of a blob that fits; 0 when the blob does not fit or index is out of range, else 1.
 int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun *run);
 // Applies a `tSTL` blob to the text: each run's font and size from its offset to the next run's (the last to the end); offsets past the
-// text are ignored. Face bits and colour are not drawn by this record (one colour and the font's own weight), so they are left out.
+// text are ignored. Each run's face bits and colour are applied too (QDTESetRunFace); an all zero colour means the port's own, so black text stays unset.
 // Returns the number of runs applied, 0 for a blob that does not fit.
 int QDTESetStyleBlob(QDTERec *te, const uint8_t *blob, size_t length);
 #endif

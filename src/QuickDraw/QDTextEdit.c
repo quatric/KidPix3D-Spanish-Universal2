@@ -6,6 +6,7 @@ static void applyRun(const QDTERec *te, int run)
 {
     QDTextFont(te->runFonts[run][0] ? te->runFonts[run] : te->baseFont);
     QDTextSize(te->runSizes[run] > 0 ? te->runSizes[run] : te->baseSize);
+    QDTextFace(te->runFaces[run]);
 }
 
 int QDTERunAt(const QDTERec *te, int offset)
@@ -105,6 +106,8 @@ QDTERec *QDTENew(QDGrafPort *port, const QDRect *destRect)
     te->runStarts = calloc(1, sizeof(int));
     te->runFonts = calloc(1, 64);
     te->runSizes = calloc(1, sizeof(double));
+    te->runFaces = calloc(1, 1);
+    te->runColors = calloc(1, sizeof(uint32_t));
     QDTECalText(te);
     return te;
 }
@@ -119,6 +122,8 @@ void QDTEDispose(QDTERec *te)
     free(te->runStarts);
     free(te->runFonts);
     free(te->runSizes);
+    free(te->runFaces);
+    free(te->runColors);
     free(te);
 }
 
@@ -144,6 +149,8 @@ static void dropEmptyRuns(QDTERec *te)
                 te->runStarts[j] = te->runStarts[j + 1];
                 memcpy(te->runFonts[j], te->runFonts[j + 1], 64);
                 te->runSizes[j] = te->runSizes[j + 1];
+                te->runFaces[j] = te->runFaces[j + 1];
+                te->runColors[j] = te->runColors[j + 1];
             }
             te->runCount--;
         }
@@ -173,6 +180,8 @@ void QDTESetStyle(QDTERec *te, const char *font, double points)
     te->runStarts[0] = 0;
     setFont(te, 0, font);
     te->runSizes[0] = points;
+    te->runFaces[0] = 0;
+    te->runColors[0] = 0;
     QDTECalText(te);
 }
 
@@ -184,14 +193,20 @@ static int splitAt(QDTERec *te, int offset)
     te->runStarts = realloc(te->runStarts, (te->runCount + 1) * sizeof(int));
     te->runFonts = realloc(te->runFonts, (te->runCount + 1) * 64);
     te->runSizes = realloc(te->runSizes, (te->runCount + 1) * sizeof(double));
+    te->runFaces = realloc(te->runFaces, te->runCount + 1);
+    te->runColors = realloc(te->runColors, (te->runCount + 1) * sizeof(uint32_t));
     for (int j = te->runCount; j > run + 1; j--) {
         te->runStarts[j] = te->runStarts[j - 1];
         memcpy(te->runFonts[j], te->runFonts[j - 1], 64);
         te->runSizes[j] = te->runSizes[j - 1];
+        te->runFaces[j] = te->runFaces[j - 1];
+        te->runColors[j] = te->runColors[j - 1];
     }
     te->runStarts[run + 1] = offset;
     memcpy(te->runFonts[run + 1], te->runFonts[run], 64);
     te->runSizes[run + 1] = te->runSizes[run];
+    te->runFaces[run + 1] = te->runFaces[run];
+    te->runColors[run + 1] = te->runColors[run];
     te->runCount++;
     return run + 1;
 }
@@ -207,6 +222,20 @@ void QDTESetRunStyle(QDTERec *te, int start, int end, const char *font, double p
     for (int run = first; run < te->runCount && te->runStarts[run] < end; run++) {
         setFont(te, run, font);
         te->runSizes[run] = points;
+    }
+    QDTECalText(te);
+}
+
+void QDTESetRunFace(QDTERec *te, int start, int end, int face, uint32_t color)
+{
+    if (start < 0) start = 0;
+    if (end > te->length) end = te->length;
+    if (start >= end) return;
+    splitAt(te, start);
+    if (end < te->length) splitAt(te, end);
+    for (int run = QDTERunAt(te, start); run < te->runCount && te->runStarts[run] < end; run++) {
+        te->runFaces[run] = (uint8_t)(face & 7);
+        te->runColors[run] = color;
     }
     QDTECalText(te);
 }
@@ -358,8 +387,18 @@ void QDTEUpdate(QDTERec *te)
             tmp[n] = 0;
             applyRun(te, run);
             QDMoveTo(te->port, x, base);
+            uint32_t saved = te->port->foreColor;
+            if (te->runColors[run]) te->port->foreColor = te->runColors[run];
             QDDrawString(te->port, tmp);
-            x += QDStringWidth(tmp);
+            int w = QDStringWidth(tmp);
+            if (te->runFaces[run] & 4) {   // underline: a line a little under the baseline, as wide as the run's part of the line
+                QDRect ul;
+                QDSetRect(&ul, x, base + 2, x + w, base + 3);
+                QDPaintRect(te->port, &ul);
+            }
+            te->port->foreColor = saved;
+            QDTextFace(0);
+            x += w;
         }
         int a = te->selStart > s ? te->selStart : s, b = te->selEnd < e ? te->selEnd : e;
         if (te->selStart != te->selEnd && a < b) {
@@ -408,6 +447,8 @@ int QDTESetStyleBlob(QDTERec *te, const uint8_t *blob, size_t length)
         if (i + 1 < n) { QDTEGetStyleRun(blob, length, i + 1, &next); if (next.offset < (uint32_t)te->length) end = (int)next.offset; }
         if (run.offset >= (uint32_t)te->length || (int)run.offset >= end) continue;
         QDTESetRunStyle(te, (int)run.offset, end, run.font, run.size > 0 ? run.size : 0);
+        uint32_t color = run.red | run.green | run.blue ? 0xff000000u | (uint32_t)(run.red >> 8) << 16 | (uint32_t)(run.green >> 8) << 8 | (run.blue >> 8) : 0;
+        QDTESetRunFace(te, (int)run.offset, end, run.face, color);
         applied++;
     }
     return applied;
