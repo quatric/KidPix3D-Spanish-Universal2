@@ -29,7 +29,7 @@ static unsigned KPHash(unsigned x, unsigned y)
 // Explode throws it apart in blocks that fly outward, and Kaleidoscope (Kaleidoscope.qfx names SMPTE wipe 102, a diamond iris, tiled three times across and down with a soft edge) closes a feathered diamond in each of nine tiles.
 // The Slide Show's list (GFXTransitions.MHK, STRL 7500, with its sound sections in the cfg) adds, again from the names: BarnDoor opens
 // vertical doors from the centre, OpenSesame horizontal ones, IrisCircle and IrisBox close a circle and a rectangle in, Jaws bites from
-// top and bottom with teeth, LawnMower cuts rows alternately from the left and the right, SpotLight closes a circle that drifts to the
+// top and bottom with teeth, LawnMower clears twelve bands one after another as a snake (SMPTE 301), SpotLight closes a circle that drifts to the
 // bottom right, Wiper sweeps across on the diagonal, WipeAcross, WipeDown, WipeUp and WipeRight clear from the right, top, bottom and
 // left, Push and the four Slides move the picture out whole (Push toward the top left), and Zoom blows it up while it fades.
 
@@ -188,7 +188,15 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
                 cleared = y < edge || y >= h - edge;
                 break;
             }
-            case KPTransitionLawnMower: cleared = ((y / 16) % 2 == 0) ? x < t * w : x >= w - t * w; break;
+            case KPTransitionLawnMower: {
+                // SMPTE wipe 301, a snake: twelve bands cleared one after another, left to right and then right to left, the leading edge feathered
+                double progress = t * 12, band = floor((double)y * 12 / h), edge = (progress - band) * w, feather = 0.03 * w;
+                double reach = band >= 11 ? (progress >= 12 ? 1 : 0) : 0;
+                if (band < floor(progress) || reach) soft = 0;
+                else if (band > progress) soft = 1;
+                else soft = KPFeather(((((long)band) % 2 == 0) ? (x + 0.5 - edge) : (w - x - 0.5 - edge)) / feather);
+                break;
+            }
             case KPTransitionSpotLight: {
                 double sx = cx + t * cx * 0.5, sy = cy + t * cy * 0.5;
                 cleared = hypot(x + 0.5 - sx, y + 0.5 - sy) > (1 - t) * diag;
