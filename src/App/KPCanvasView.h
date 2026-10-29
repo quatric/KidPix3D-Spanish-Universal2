@@ -117,6 +117,11 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;
 - (BOOL)openPictureAtPath:(NSString *)path;
+// Documents in the original's container: a resource archive (src/MHK/MHKWriter) with the painting as tBMP 1 (a PNG packed bitmap, with
+// its alpha, so the painting comes back as it was) and a 96 pixel wide thumbnail as tTHM 1. Opening replaces the painting; NO when the
+// file is not an archive with a page picture.
+- (BOOL)saveDocumentToPath:(NSString *)path;
+- (BOOL)openDocumentAtPath:(NSString *)path;
 // The text being edited by the Text tool (nil when none): the QDTextEdit record's string.
 @property (nonatomic, readonly) NSString *editingText;
 // The style of the character before the caret in that text (the first when the caret is at the start): Command-B and Command-I toggle

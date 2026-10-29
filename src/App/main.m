@@ -1221,13 +1221,15 @@ static NSImage *KPFirstLibraryImage(void)
     QDNavOptions options;
     QDNavDefaultOptions(&options);
     strcpy(options.title, "Open Picture");
-    static const char *types[] = {"png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp"};
-    for (int i = 0; i < 7; i++) strcpy(options.fileExtensions[i], types[i]);
-    options.fileExtensionCount = 7;
+    static const char *types[] = {"kpx", "png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp"};
+    for (int i = 0; i < 8; i++) strcpy(options.fileExtensions[i], types[i]);
+    options.fileExtensionCount = 8;
     QDFSSpec spec;
     char path[1536];
     if (QDNavGetFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
-    if (![self.canvas openPictureAtPath:[NSString stringWithUTF8String:path]]) NSBeep();
+    NSString *file = [NSString stringWithUTF8String:path];
+    BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];   // a document is the original's resource archive
+    if (!(document ? [self.canvas openDocumentAtPath:file] : [self.canvas openPictureAtPath:file])) NSBeep();
 }
 
 - (void)savePicture:(id)sender
@@ -1235,11 +1237,13 @@ static NSImage *KPFirstLibraryImage(void)
     QDNavOptions options;
     QDNavDefaultOptions(&options);
     strcpy(options.title, "Save Picture");
-    strcpy(options.defaultName, "My Picture.png");
+    strcpy(options.defaultName, "My Picture.kpx");
     QDFSSpec spec;
     char path[1536];
     if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
-    if (![self.canvas savePictureToPath:[NSString stringWithUTF8String:path]]) NSBeep();
+    NSString *file = [NSString stringWithUTF8String:path];
+    BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];
+    if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) NSBeep();
 }
 
 - (void)installMenus

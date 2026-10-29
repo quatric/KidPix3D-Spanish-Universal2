@@ -1,3 +1,4 @@
+#include "../src/MHK/MHK.h"
 #import "../src/App/KPCanvasView.h"
 #include "../src/QuickDraw/QDEvent.h"
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -1001,6 +1002,29 @@ int main(void)
             CHECK([v openPictureAtPath:file] && [[v paintColorAtPoint:NSMakePoint(80, 60)] redComponent] > 0.8);
             CHECK(![v openPictureAtPath:@"/nonexistent/x.png"] && ![v openPictureAtPath:nil]);
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+            [v clear];
+        }
+        // Documents: saved as a resource archive with the page and a thumbnail, and opened again with the painting (and its clear parts) intact.
+        {
+            [v clear];
+            v.color = [NSColor blueColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            [v strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(120, 60)];
+            CGFloat alphaBefore = [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent];
+            NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_doc_test.kpx"];
+            CHECK([v saveDocumentToPath:file]);
+            MHKArchive *arc = MHKArchiveOpen([file fileSystemRepresentation]);
+            size_t n = 0;
+            CHECK(arc && MHKArchiveResourceData(arc, MHK_TYPE('t', 'B', 'M', 'P'), 1, &n) && n > 100 && MHKArchiveResourceData(arc, MHK_TYPE('t', 'T', 'H', 'M'), 1, &n) && n > 50);
+            if (arc) MHKArchiveClose(arc);
+            [v clear];
+            CHECK([v openDocumentAtPath:file]);
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] blueComponent] > 0.8 && fabs([[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent] - alphaBefore) < 0.02 && alphaBefore > 0.5);
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 160)] alphaComponent] == 0);
+            [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
+            NSString *notDoc = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_notdoc.kpx"];
+            [@"nope" writeToFile:notDoc atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            CHECK(![v openDocumentAtPath:notDoc] && ![v openDocumentAtPath:@"/nonexistent/x.kpx"] && ![v openDocumentAtPath:nil] && ![v saveDocumentToPath:@"/nonexistent/x/y.kpx"]);
+            [[NSFileManager defaultManager] removeItemAtPath:notDoc error:nil];
             [v clear];
         }
         // Text editing keys and a click inside the text: the caret moves with the arrows and the click, letters go in at the caret.

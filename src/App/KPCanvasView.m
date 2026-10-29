@@ -1,5 +1,7 @@
 #import "KPCanvasView.h"
 #import <ImageIO/ImageIO.h>
+#include "../MHK/MHKWriter.h"
+#import "../MHK/MHKImage.h"
 #include "../QuickDraw/QDTextEdit.h"
 #include "../QuickDraw/QDEvent.h"
 #include "../QuickDraw/QDWindow.h"
@@ -445,6 +447,71 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     }
     CGImageRelease(image);
     return ok;
+}
+
+// A tBMP resource holding an image as a PNG: u16 width, height, bytes per row, format 0x0f05 (32 bit, JPEG-or-PNG packing), "png\0", the PNG.
+static NSData *KPBitmapResource(CGImageRef image)
+{
+    NSMutableData *png = [NSMutableData data];
+    CGImageDestinationRef dest = CGImageDestinationCreateWithData((CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+    if (!dest) return nil;
+    CGImageDestinationAddImage(dest, image, NULL);
+    BOOL ok = CGImageDestinationFinalize(dest);
+    CFRelease(dest);
+    if (!ok) return nil;
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    uint8_t head[12] = {(uint8_t)(w >> 8), (uint8_t)w, (uint8_t)(h >> 8), (uint8_t)h, (uint8_t)((w * 4) >> 8), (uint8_t)(w * 4), 0x0f, 0x05, 'p', 'n', 'g', 0};
+    NSMutableData *out = [NSMutableData dataWithBytes:head length:sizeof head];
+    [out appendData:png];
+    return out;
+}
+
+- (BOOL)saveDocumentToPath:(NSString *)path
+{
+    if (!path) return NO;
+    CGImageRef paint = CGBitmapContextCreateImage(_paint);
+    NSData *page = paint ? KPBitmapResource(paint) : nil;
+    size_t tw = 96, th = MAX((size_t)1, (size_t)(96.0 * _pixelSize.height / _pixelSize.width + 0.5));
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef small = CGBitmapContextCreate(NULL, tw, th, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    NSData *thumb = nil;
+    if (small && paint) {
+        CGContextSetRGBFillColor(small, 1, 1, 1, 1);
+        CGContextFillRect(small, CGRectMake(0, 0, tw, th));
+        CGContextSetInterpolationQuality(small, kCGInterpolationHigh);
+        CGContextDrawImage(small, CGRectMake(0, 0, tw, th), paint);
+        CGImageRef t = CGBitmapContextCreateImage(small);
+        thumb = KPBitmapResource(t);
+        CGImageRelease(t);
+    }
+    if (small) CGContextRelease(small);
+    CGImageRelease(paint);
+    if (!page || !thumb) return NO;
+    MHKWriter *w = MHKWriterNew();
+    BOOL ok = w && MHKWriterAdd(w, MHK_TYPE('t', 'B', 'M', 'P'), 1, [page bytes], [page length]) == 0
+                && MHKWriterAdd(w, MHK_TYPE('t', 'T', 'H', 'M'), 1, [thumb bytes], [thumb length]) == 0
+                && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
+    MHKWriterFree(w);
+    return ok;
+}
+
+- (BOOL)openDocumentAtPath:(NSString *)path
+{
+    if (!path) return NO;
+    MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
+    if (!archive) return NO;
+    size_t length = 0;
+    const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 1, &length);
+    CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
+    MHKArchiveClose(archive);
+    if (!image) return NO;
+    [self endTextEdit];
+    CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
+    CGContextDrawImage(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), image);
+    CGImageRelease(image);
+    [self setNeedsDisplay:YES];
+    return YES;
 }
 
 - (BOOL)openPictureAtPath:(NSString *)path
