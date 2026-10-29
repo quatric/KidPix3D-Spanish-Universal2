@@ -146,6 +146,11 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSUInteger)threeDObjectFrameCountAtIndex:(NSUInteger)index;
 // The placed toons are drawn over the painting (first picture of the current frame, centred on the point), and a timer steps the frame at
 // 12 a second while any is on the page; advanceThreeDFrame steps it by hand (tests). Each toon shows frame `threeDFrame % its frame count`.
+// Editing the placed toons: -1 or the topmost object whose picture covers a bitmap point (top-left origin); moving and removing are undo
+// steps. Command-press on a toon drags it (the press makes the one undo step, the drag moves the point), Option-Command-press removes it.
+- (NSInteger)threeDObjectIndexAtPoint:(NSPoint)bitmapPoint;
+- (BOOL)moveThreeDObjectAtIndex:(NSUInteger)index toPoint:(NSPoint)point;
+- (BOOL)removeThreeDObjectAtIndex:(NSUInteger)index;
 @property (nonatomic, readonly) NSUInteger threeDFrame;
 - (void)advanceThreeDFrame;
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be

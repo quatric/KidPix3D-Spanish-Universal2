@@ -146,6 +146,9 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
     NSUInteger _threeDFrame;
+    NSInteger _toonDragIndex;       // the placed toon being dragged (valid while _toonDragging)
+    NSPoint _toonDragOffset;
+    BOOL _toonDragging;
     NSTimer *_threeDTimer;
     NSMutableArray<NSDictionary *> *_threeDObjects;   // @"data", @"point"
     NSMutableArray<NSDictionary *> *_soundObjects;     // @"pcm" (int16 samples), @"rate"
@@ -541,6 +544,46 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 
 - (NSUInteger)threeDObjectCount { return [_threeDObjects count]; }
 - (NSUInteger)threeDFrame { return _threeDFrame; }
+
+- (NSInteger)threeDObjectIndexAtPoint:(NSPoint)p
+{
+    for (NSInteger i = (NSInteger)[_threeDObjects count] - 1; i >= 0; i--) {
+        NSData *data = _threeDObjects[(NSUInteger)i][@"data"];
+        MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
+        size_t w = 0, h = 0;
+        if (toon) MHK3DASize(toon, &w, &h);
+        MHK3DAFree(toon);
+        NSPoint at = [_threeDObjects[(NSUInteger)i][@"point"] pointValue];
+        if (w && fabs(p.x - at.x) <= w / 2.0 && fabs(p.y - at.y) <= h / 2.0) return i;
+    }
+    return -1;
+}
+
+- (BOOL)moveThreeDObjectAtIndex:(NSUInteger)i toPoint:(NSPoint)point
+{
+    if (i >= [_threeDObjects count]) return NO;
+    [self beginUndoStep];
+    [self setThreeDObjectPointAtIndex:i toPoint:point];
+    return YES;
+}
+
+- (void)setThreeDObjectPointAtIndex:(NSUInteger)i toPoint:(NSPoint)point
+{
+    NSMutableDictionary *object = [NSMutableDictionary dictionaryWithDictionary:_threeDObjects[i]];
+    object[@"point"] = [NSValue valueWithPoint:point];
+    _threeDObjects[i] = object;
+    [self setNeedsDisplay:YES];
+}
+
+- (BOOL)removeThreeDObjectAtIndex:(NSUInteger)i
+{
+    if (i >= [_threeDObjects count]) return NO;
+    [self beginUndoStep];
+    [_threeDObjects removeObjectAtIndex:i];
+    [self updateThreeDTimer];
+    [self setNeedsDisplay:YES];
+    return YES;
+}
 
 - (void)advanceThreeDFrame
 {
@@ -3385,6 +3428,25 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseDown:(NSEvent *)event
 {
     [self postQDEvent:event];
+    _toonDragging = NO;
+    if ((KPModifierFlags() & NSEventModifierFlagCommand) && [_threeDObjects count]) {   // Command on a placed toon: drag it (with Option: remove it)
+        NSPoint view = [self convertPoint:[event locationInWindow] fromView:nil];
+        CGPoint b = [self bitmapPoint:view];
+        NSPoint top = NSMakePoint(b.x, _pixelSize.height - b.y);   // the toons' points have the origin at the top left
+        NSInteger hit = [self threeDObjectIndexAtPoint:top];
+        if (hit >= 0) {
+            if (KPModifierFlags() & NSEventModifierFlagOption) {
+                [self removeThreeDObjectAtIndex:(NSUInteger)hit];
+            } else {
+                NSPoint at = [_threeDObjects[(NSUInteger)hit][@"point"] pointValue];
+                [self beginUndoStep];
+                _toonDragIndex = hit;
+                _toonDragOffset = NSMakePoint(at.x - top.x, at.y - top.y);
+                _toonDragging = YES;
+            }
+            return;
+        }
+    }
     // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it and starts an undo step
     if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]])) {
         [self beginUndoStep];
@@ -3454,6 +3516,13 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseDragged:(NSEvent *)event
 {
+    if (_toonDragging) {
+        if (_toonDragIndex >= 0 && (NSUInteger)_toonDragIndex < [_threeDObjects count]) {
+            CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+            [self setThreeDObjectPointAtIndex:(NSUInteger)_toonDragIndex toPoint:NSMakePoint(b.x + _toonDragOffset.x, _pixelSize.height - b.y + _toonDragOffset.y)];
+        }
+        return;
+    }
     if (!_dragging || _tool == KPToolSpiral)
         return;
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
@@ -3483,6 +3552,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseUp:(NSEvent *)event
 {
     [self postQDEvent:event];
+    if (_toonDragging) { _toonDragging = NO; return; }
     [_spiralTimer invalidate];
     _spiralTimer = nil;
     _particleEmitting = NO;

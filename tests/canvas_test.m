@@ -1125,6 +1125,24 @@ int main(void)
                 NSUInteger before = v.threeDFrame;
                 [v advanceThreeDFrame];
                 CHECK(v.threeDFrame == before + 1);
+                // editing the placed toon: hit test, Command-drag moves it (one undo step), Option-Command-press removes it, undo brings it back
+                CHECK([v threeDObjectIndexAtPoint:NSMakePoint(301, 199)] == 0 && [v threeDObjectIndexAtPoint:NSMakePoint(310, 199)] == -1);
+                KPCanvasSetModifierFlagsOverride(YES, NSEventModifierFlagCommand);
+                NSPoint start = [v convertPoint:NSMakePoint(150, 100) toView:nil], end = [v convertPoint:NSMakePoint(200, 60) toView:nil];
+                [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:start modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:1 pressure:1]];
+                [v mouseDragged:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:end modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:51 clickCount:1 pressure:1]];
+                [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:end modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:52 clickCount:1 pressure:0]];
+                NSPoint moved = [v threeDObjectPointAtIndex:0];
+                CHECK(fabs(moved.x - 400) < 2 && fabs(moved.y - 280) < 2);                      // the view moved (+50, 40 down) = bitmap (+100, +80 down): (300, 200) -> (400, 280)
+                CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);        // the painting was not touched
+                CHECK([v undo] && fabs([v threeDObjectPointAtIndex:0].x - 300) < 0.5 && [v redo]);
+                KPCanvasSetModifierFlagsOverride(YES, NSEventModifierFlagCommand | NSEventModifierFlagOption);
+                NSPoint on = [v convertPoint:NSMakePoint(200, 60) toView:nil];                  // the moved toon, at the point the drag ended
+                [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:on modifierFlags:NSEventModifierFlagCommand | NSEventModifierFlagOption timestamp:0 windowNumber:0 context:nil eventNumber:53 clickCount:1 pressure:1]];
+                [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:on modifierFlags:NSEventModifierFlagCommand | NSEventModifierFlagOption timestamp:0 windowNumber:0 context:nil eventNumber:54 clickCount:1 pressure:0]];
+                KPCanvasSetModifierFlagsOverride(YES, 0);
+                CHECK(v.threeDObjectCount == 0 && [v undo] && v.threeDObjectCount == 1);
+                CHECK(![v removeThreeDObjectAtIndex:5] && ![v moveThreeDObjectAtIndex:5 toPoint:NSZeroPoint] && [v moveThreeDObjectAtIndex:0 toPoint:NSMakePoint(10, 10)] && [v removeThreeDObjectAtIndex:0]);
                 [v clear];                                                                      // no toons: the timer is off again
                 CHECK(v.threeDObjectCount == 0);
             }
