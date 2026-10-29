@@ -15,6 +15,8 @@ RLimitedStringFormatter, RNumberTextFormatter, RLinkButton, RProgressIndicator a
 
 RCGImageRep, RCGImageView, RSlideShowButtonCell, RFontPopUpButtonCell, KPMedia, KPMediaProvider, AUDevice/AUInputDevice/AUOutputDevice, GenericPlayer, SAGenericPlayer, AUInputDeviceFile (`KPMediaKit`; behaviour from the selector names and ivars, not the bodies).
 
+RPrefPanelWindowController handlers and the RPreferences*Page registry (`KPPrefPanel`: every onChange handler stores its control's value under the control's tag, with the original's enable rules, the 31->30 transition index quirk and the interval clamp; the panel's UI is still the one in `main.m`; the update-check sheets are not ported since there is no updater).
+
 ## Replaced by existing shell code
 - **Resource containers and chunks** (KPResource, KPResourceChunksGroup, KPMHKResourceContainer, KPArchiveResourceContainer,
   KPDirectoryResourceContainer, KPDirectoryResourceContainerReadingChunk, KPArchiveCompositeChunk/Key/Constructor,
