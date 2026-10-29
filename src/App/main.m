@@ -1603,8 +1603,9 @@ static NSImage *KPFirstLibraryImage(void)
     self.slideView = [[[KPSlideShowView alloc] initWithFrame:frame slideShow:self.slideShow] autorelease];
     NSWindow *window = self.slideWindow;
     KPSlideShowView *view = self.slideView;
-    self.slideView.transition = (KPTransition)self.slideTransition;
-    self.slideView.transitionSeconds = self.slideTransition == KPTransitionFade ? 0.4 : 1.0;
+    NSInteger playKind = self.slideTransition == -2 ? (NSInteger)(arc4random_uniform(KPTransitionCount)) : self.slideTransition;   // Random picks one per play
+    self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
+    self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.stopHandler = ^{ [view stop]; [window close]; };
     self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's own start sound (the cfg's [<Name>Snd])
         NSString *section = [KPToolSound sectionForTransitionName:KPTransitionName(kind)];
@@ -1625,8 +1626,9 @@ static NSImage *KPFirstLibraryImage(void)
 - (void)exportSlideShow:(id)sender
 {
     NSString *path = [self slideShowPathFor:YES title:"Export Slide Show Movie" name:"My Slide Show.mov" extension:NULL];
-    double seconds = self.slideTransition == KPTransitionFade ? 0.4 : 1.0;                    // the player's transition and length
-    if (path && ![self.slideShow exportMovieToPath:path reduced:self.canvas.exportReducedSize transition:self.slideTransition seconds:seconds]) NSBeep();
+    NSInteger kind = self.slideTransition == -2 ? (NSInteger)(arc4random_uniform(KPTransitionCount)) : self.slideTransition;
+    double seconds = kind < 0 ? 0 : (kind == KPTransitionFade ? 0.4 : 1.0);                    // the player's transition and length (a cut for No Transition)
+    if (path && ![self.slideShow exportMovieToPath:path reduced:self.canvas.exportReducedSize transition:kind < 0 ? KPTransitionFade : kind seconds:seconds]) NSBeep();
 }
 
 // File > Export Movie: the page with its placed toons animating, 3 seconds (36 frames at 12 a second), as a QuickTime movie; the glasses
@@ -1705,12 +1707,36 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
-    for (NSInteger k = 0; k < KPTransitionCount; k++) {
-        NSMenuItem *entry = [transitions addItemWithTitle:KPTransitionName((KPTransition)k) action:@selector(chooseSlideTransition:) keyEquivalent:@""];
+    // The picker of the original's Slide Show (GFXTransitions.MHK: STRL 7500 names in this order, tBMP 7500 on the icons), then the shell's
+    // own Vanish, Marching Ants and Firecracker; tags -1 and -2 are No Transition (a cut) and Random.
+    static const struct { const char *title; NSInteger kind; } picker[] = {
+        {"Barn Door", KPTransitionBarnDoor}, {"Clock Face", KPTransitionClockFace}, {"Engulf", KPTransitionEngulf}, {"Explode", KPTransitionExplode},
+        {"Fade", KPTransitionFade}, {"Implode", KPTransitionImplode}, {"Iris Circle", KPTransitionIrisCircle}, {"Iris Heart", KPTransitionIrisHeart},
+        {"Iris Rectangle", KPTransitionIrisBox}, {"Iris Star", KPTransitionIrisStar}, {"Jaws", KPTransitionJaws}, {"Kaleidoscope", KPTransitionKaleidoscope},
+        {"Lawnmower", KPTransitionLawnMower}, {"Open Sesame", KPTransitionOpenSesame}, {"Page Tear", KPTransitionPageTear}, {"Push", KPTransitionPush},
+        {"Slide Down", KPTransitionSlideDown}, {"Slide Left", KPTransitionSlideLeft}, {"Slide Right", KPTransitionSlideRight}, {"Slide Up", KPTransitionSlideUp},
+        {"Spiral", KPTransitionSquareSpiral}, {"Spotlight", KPTransitionSpotLight}, {"Waterfall", KPTransitionWaterfall}, {"Windmill", KPTransitionWindmill},
+        {"Wipe Diagonal", KPTransitionWiper}, {"Wipe Down", KPTransitionWipeDown}, {"Wipe", KPTransitionWipeAcross}, {"Wipe Right", KPTransitionWipeRight},
+        {"Wipe Up", KPTransitionWipeUp}, {"Zoom", KPTransitionZoom}, {"No Transition", -1}, {"Random", -2},
+        {"Vanish", KPTransitionVanish}, {"Marching Ants", KPTransitionMarchingAnts}, {"Firecracker", KPTransitionFirecracker}};
+    MHKArchive *transitionArchive = NULL;
+    if (getenv("KP3D_RESOURCES"))
+        transitionArchive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/GFXTransitions.MHK"] fileSystemRepresentation]);
+    for (NSUInteger k = 0; k < sizeof picker / sizeof picker[0]; k++) {
+        NSMenuItem *entry = [transitions addItemWithTitle:[NSString stringWithUTF8String:picker[k].title] action:@selector(chooseSlideTransition:) keyEquivalent:@""];
         [entry setTarget:self];
-        [entry setTag:k];
-        [entry setState:k == 0 ? NSControlStateValueOn : NSControlStateValueOff];
+        [entry setTag:picker[k].kind];
+        [entry setState:picker[k].kind == KPTransitionFade ? NSControlStateValueOn : NSControlStateValueOff];
+        size_t length = 0;
+        const uint8_t *icon = k < 32 && transitionArchive ? MHKArchiveResourceData(transitionArchive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(7500 + k), &length) : NULL;
+        CGImageRef image = icon ? MHKImageCreate(icon, length, NULL) : NULL;
+        if (image) {
+            NSImage *picture = [[[NSImage alloc] initWithCGImage:image size:NSMakeSize(29, 26)] autorelease];
+            [entry setImage:picture];
+            CGImageRelease(image);
+        }
     }
+    if (transitionArchive) MHKArchiveClose(transitionArchive);
     [transitionsItem setSubmenu:transitions];
     [file addItem:transitionsItem];
     [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
