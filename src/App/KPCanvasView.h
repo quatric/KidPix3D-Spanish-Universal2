@@ -167,6 +167,8 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // The toons' frame counter is put back afterwards.
 - (BOOL)exportMovieToPath:(NSString *)path frames:(int)frames anaglyph:(BOOL)anaglyph;
 - (BOOL)openPictureAtPath:(NSString *)path;
+// The same from an image already in memory (an undo step; the placed objects are dropped): a slide going back into the canvas.
+- (BOOL)setPaintingFromImage:(CGImageRef)image;
 // Documents in the original's container: a resource archive (src/MHK/MHKWriter) with the painting as tBMP 1 (a PNG packed bitmap, with
 // its alpha, so the painting comes back as it was) and a 96 pixel wide thumbnail as tTHM 1. Opening replaces the painting; NO when the
 // file is not an archive with a page picture.

@@ -20,6 +20,7 @@
 #import "KPSoundPlayer.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
+#import "KPSlideListView.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
 _Static_assert(KPToolDrippy == 77 && KPToolDrippy + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
@@ -145,6 +146,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
+@property (nonatomic, retain) NSWindow *slideListWindow;   // the Slide Show's thumbnail list
+@property (nonatomic, retain) KPSlideListView *slideListView;
 @property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
 @property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
@@ -474,6 +477,17 @@ static NSImage *KPFirstLibraryImage(void)
             EXPECT(self.slideShow.count == 2 && [self.slideShow secondsAtIndex:1] == 3 && [self.slideShow pageAtIndex:0] != NULL);
             EXPECT(![self.slideShow hasSoundAtIndex:0] && [self.slideShow hasSoundAtIndex:1] && [self.slideShow soundRateAtIndex:1] == 44100);
             self.slideView = nil;
+            // The slide list shows the two slides; selecting and opening one puts its page back as the canvas painting (and can be undone)
+            [self showSlideList:nil];
+            EXPECT([self.slideListWindow isVisible] && [self.slideListView slideAtPoint:NSMakePoint(15, 15)] == 0);
+            EXPECT([self.slideListView slideAtPoint:NSMakePoint(15 + 106, 15)] == 1 && [self.slideListView slideAtPoint:NSMakePoint(5, 5)] == -1);
+            EXPECT([self.slideListView dropIndexForPoint:NSMakePoint(2000, 15)] == 2);
+            [self.slideListView setSelectedIndex:1];
+            self.slideListView.openHandler(1);
+            EXPECT(self.canvas.threeDObjectCount == 0 && [self.canvas canUndo]);
+            [self.canvas undo];
+            EXPECT(self.canvas.threeDObjectCount == placed + 1);
+            [self.slideListWindow close];
             // Play Slide Show opens the player on the show; time passing moves it on, and running past the end closes the window
             [self playSlideShow:nil];
             EXPECT([self.slideWindow isVisible] && self.slideView.currentIndex == 0 && self.slideView.transition == KPTransitionFade);
@@ -1402,6 +1416,34 @@ static NSImage *KPFirstLibraryImage(void)
     for (NSMenuItem *other in [[item menu] itemArray]) [other setState:other == item ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
+- (void)showSlideList:(id)sender
+{
+    if (![self.slideShow count]) { NSBeep(); return; }
+    if (self.slideListWindow) [self.slideListWindow close];
+    self.slideListView = [[[KPSlideListView alloc] initWithFrame:NSZeroRect slideShow:self.slideShow] autorelease];
+    NSSize size = [self.slideListView contentSize];
+    NSRect frame = NSMakeRect(0, 0, MIN(MAX(size.width, 240), 900), size.height + 2);
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:frame] autorelease];
+    [scroll setHasHorizontalScroller:YES];
+    [self.slideListView setFrame:NSMakeRect(0, 0, MAX(size.width, frame.size.width), size.height)];
+    [scroll setDocumentView:self.slideListView];
+    self.slideListWindow = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    [self.slideListWindow setReleasedWhenClosed:NO];
+    [self.slideListWindow setTitle:@"Slides"];
+    [self.slideListWindow setContentView:scroll];
+    KPSlideListView *list = self.slideListView;
+    list.openHandler = ^(NSUInteger index) { [self openSlideInCanvas:index]; };
+    list.changeHandler = ^{ [list setFrameSize:NSMakeSize(MAX([list contentSize].width, 240), [list contentSize].height)]; [list setNeedsDisplay:YES]; };
+    [self.slideListWindow center];
+    [self.slideListWindow makeKeyAndOrderFront:nil];
+}
+
+- (void)openSlideInCanvas:(NSUInteger)index
+{
+    CGImageRef page = [self.slideShow pageAtIndex:index];
+    if (!page || ![self.canvas setPaintingFromImage:page]) NSBeep();
+}
+
 - (void)playSlideShow:(id)sender
 {
     if (![self.slideShow count]) { NSBeep(); return; }
@@ -1482,6 +1524,7 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Time\u2026" action:@selector(setSlideTime:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Show Slides\u2026" action:@selector(showSlideList:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];

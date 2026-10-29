@@ -1058,6 +1058,25 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     return YES;
 }
 
+- (BOOL)setPaintingFromImage:(CGImageRef)image
+{
+    if (!image) return NO;
+    [self beginUndoStep];
+    [self endTextEdit];
+    [_textObjects removeAllObjects];
+    [_soundObjects removeAllObjects];
+    [_threeDObjects removeAllObjects];
+    [self updateThreeDTimer];
+    double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
+    double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
+    CGRect dest = CGRectMake((_pixelSize.width - iw * scale) / 2, (_pixelSize.height - ih * scale) / 2, iw * scale, ih * scale);
+    CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
+    CGContextSetInterpolationQuality(_paint, kCGInterpolationHigh);
+    CGContextDrawImage(_paint, dest, image);
+    [self setNeedsDisplay:YES];
+    return YES;
+}
+
 - (BOOL)openPictureAtPath:(NSString *)path
 {
     if (!path) return NO;
