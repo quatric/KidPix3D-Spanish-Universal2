@@ -34,6 +34,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 }
 #import "KPSoundPlayer.h"
 #import "KPPreferences.h"
+#import "KPVideoRecording.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -1930,6 +1931,22 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [script release];
 }
 
+// File > Record Video: the camera window; Import copies the take into Movies/Kid Pix 3D and shows it in the Finder.
+- (void)recordVideo:(id)sender
+{
+    KPVideoRecordingController *c = [[KPVideoRecordingController alloc] initWithImportHandler:^(NSURL *movie, BOOL guideline) {
+        NSURL *dir = [[[NSFileManager defaultManager] URLsForDirectory:NSMoviesDirectory inDomains:NSUserDomainMask][0] URLByAppendingPathComponent:@"Kid Pix 3D"];
+        [[NSFileManager defaultManager] createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSDateFormatter *f = [[[NSDateFormatter alloc] init] autorelease];
+        f.dateFormat = @"yyyy-MM-dd HH.mm.ss";
+        NSURL *dest = [dir URLByAppendingPathComponent:[NSString stringWithFormat:@"Video %@.mov", [f stringFromDate:[NSDate date]]]];
+        if ([[NSFileManager defaultManager] copyItemAtURL:movie toURL:dest error:nil]) [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[dest]];
+        else NSBeep();
+    }];
+    [c runModal];
+    [c release];
+}
+
 - (void)removeLastSound:(id)sender
 {
     if (!self.canvas.soundObjectCount || ![self.canvas removeSoundObjectAtIndex:self.canvas.soundObjectCount - 1]) NSBeep();
@@ -2037,6 +2054,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [file addItemWithTitle:@"Export Movie to Music\u2026" action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
+    [[file addItemWithTitle:@"Record Video\u2026" action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Remove Last Sound" action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"3D Glasses" action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];

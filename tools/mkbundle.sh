@@ -8,12 +8,12 @@ APP="build/Kid Pix 3D.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 make >/dev/null
-clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fno-objc-arc -framework Cocoa \
+clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fno-objc-arc -fobjc-exceptions -DGL_SILENCE_DEPRECATION -Wno-deprecated-declarations -Isrc/HSQTKit -framework Cocoa -framework VideoToolbox -framework QuartzCore -framework UniformTypeIdentifiers \
 	-Fbuild/Frameworks -Wl,-rpath,@executable_path/../Frameworks \
 	build/Frameworks/SMKFoundation.framework/Versions/A/SMKFoundation \
 	build/Frameworks/SMKCheckForUpdates.framework/Versions/B/SMKCheckForUpdates \
 	-lz -framework ImageIO -framework AVFoundation -framework AVKit -framework CoreMedia -framework CoreVideo -framework CoreText \
-	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/App/KPCanvasView.m src/Effects/KPColorEffects.c src/Effects/KPWarpEffects.c src/Effects/KPConfig.c src/Effects/KPPads.c src/Effects/KPRealBrush.c src/Effects/KPBlurBrush.c src/Effects/KPSmearBrush.c src/Effects/KPExtrusionBrush.c src/Effects/KPGradient.c src/Effects/KPRainbow.c src/Effects/KPVoice.c src/Engine/RParticleSystem.c src/Engine/KPEnginePage.c src/Engine/RRealBrushTool.c src/Engine/RPadBrushTool.c src/Engine/RPixelFxTool.c src/Engine/RWarpTool.c src/Engine/RDragTool.c src/Engine/RTimerTool.c src/Engine/RPathTool.c src/Engine/RToolMgr.c src/Engine/RToolBase.c src/Engine/RLibraryList.c src/Engine/RStampSets.c src/Engine/RButton.c src/QuickDraw/*.c src/App/KPSoundPlayer.m src/App/KPPreferences.m src/App/KPToolSound.m src/QuickDraw/QDNav.m src/QuickDraw/QDMovie.m src/App/KPSlideShow.m src/App/KPSlideShowView.m src/App/KPSlideListView.m src/MHK/MHKWriter.c src/App/KPToonView.m src/App/KPTransition.m src/App/KPLibraryPanelView.m src/Engine/RLibraryPanel.c src/MHK/MHK.c src/MHK/MHKRegion.c src/MHK/MHKImage.m src/MHK/MHKScript.c src/MHK/MHKPlayer.m src/MHK/MHKMovie.m src/MHK/MHK3DA.m src/MHK/MHKSWF.m
+	-o "$APP/Contents/MacOS/Kid Pix 3D" src/App/main.m src/App/KPCanvasView.m src/Effects/KPColorEffects.c src/Effects/KPWarpEffects.c src/Effects/KPConfig.c src/Effects/KPPads.c src/Effects/KPRealBrush.c src/Effects/KPBlurBrush.c src/Effects/KPSmearBrush.c src/Effects/KPExtrusionBrush.c src/Effects/KPGradient.c src/Effects/KPRainbow.c src/Effects/KPVoice.c src/Engine/RParticleSystem.c src/Engine/KPEnginePage.c src/Engine/RRealBrushTool.c src/Engine/RPadBrushTool.c src/Engine/RPixelFxTool.c src/Engine/RWarpTool.c src/Engine/RDragTool.c src/Engine/RTimerTool.c src/Engine/RPathTool.c src/Engine/RToolMgr.c src/Engine/RToolBase.c src/Engine/RLibraryList.c src/Engine/RStampSets.c src/Engine/RButton.c src/QuickDraw/*.c src/App/KPSoundPlayer.m src/App/KPPreferences.m src/App/KPVideoRecording.m src/HSQTKit/QTCapture.m src/HSQTKit/QTMovie.m src/HSQTKit/QTMovieView.m src/HSQTKit/QTSampleBuffer.m src/HSQTKit/QTTime.m src/HSQTKit/QTTrack.m src/HSQTKit/QTVisualContext.m src/App/KPToolSound.m src/QuickDraw/QDNav.m src/QuickDraw/QDMovie.m src/App/KPSlideShow.m src/App/KPSlideShowView.m src/App/KPSlideListView.m src/MHK/MHKWriter.c src/App/KPToonView.m src/App/KPTransition.m src/App/KPLibraryPanelView.m src/Engine/RLibraryPanel.c src/MHK/MHK.c src/MHK/MHKRegion.c src/MHK/MHKImage.m src/MHK/MHKScript.c src/MHK/MHKPlayer.m src/MHK/MHKMovie.m src/MHK/MHK3DA.m src/MHK/MHKSWF.m
 for fv in SMKFoundation:A SMKCoreAdditions:D SMKCheckForUpdates:B; do
 	f=${fv%:*}; v=${fv#*:}
 	fw="$APP/Contents/Frameworks/$f.framework"
@@ -40,6 +40,7 @@ python3 -I - "$ORIG/Contents/Info.plist" "$APP/Contents/Info.plist" <<'P'
 import plistlib,sys
 p=plistlib.load(open(sys.argv[1],'rb'))
 p['LSMinimumSystemVersion']='11.0'
+p['NSCameraUsageDescription']='Kid Pix uses the camera to record video.'
 p['NSMicrophoneUsageDescription']='Kid Pix uses the microphone so the voice brushes can follow your voice.'
 p.pop('NSPrincipalClass',None)
 plistlib.dump(p,open(sys.argv[2],'wb'))

@@ -41,3 +41,11 @@ Of the 13,907 functions Ghidra found in the i386 slice of `Kid Pix 3D`, 179 are 
 - 7,062 others are 64 bytes or more, 311 cited. Many of these are `std::` and Carbon / QuickTime glue the shell replaces with the platform's own.
 Small self-contained candidates still uncited (344 between 120 and 400 bytes, no calls) were sampled: the first ones are `std::find`
 instances and a CFString-to-C-string helper, which a port does not translate.
+
+## Video recording (RVideoRecordingWindowController, RCountDownViewController, QTECaptureDeviceList)
+
+Ported onto HSQTKit (copied from HyperStudioAuthor-Universal2 into `src/HSQTKit`, QTKit over AVFoundation) as `src/App/KPVideoRecording.{h,m}`:
+`KPCaptureDeviceList` (device list kept in step with plug/unplug, mirrored into the popups), `KPCountDown` (3-2-1, one tick a second; the tick after "1" ends it),
+`KPVideoRecordingController` (record/stop with the original's flag word, temp `.mov`, preview, playback, Import, costume-frame guideline). File > Record Video…
+Import copies the take to Movies/Kid Pix 3D (the original placed a `MooV` object in the page; the shell has no movie objects). Count-down, time labels, device menu and
+window controls are tested (`tests/kpvideorecording_test.m`); the camera path itself is unverified (no camera here). The bundle now declares NSCameraUsageDescription.
