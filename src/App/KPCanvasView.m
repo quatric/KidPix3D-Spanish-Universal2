@@ -1268,8 +1268,17 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     // the engine takes it from the microphone's frequency and level) and the pull toward the anchor (the pointer), gravityBias 30
     // x 0.001 x d^2 along the line to it once farther than gravityRange (1), times 0.1; each axis is clamped to -50 ... 50; damping
     // takes dampBias (1) / 100 off each axis that is beyond it; the position adds the velocity.
-    _touchlessVel.x += (KPRandomRange(-100, 100) / 100.0) * 0.5;
-    _touchlessVel.y += (KPRandomRange(-100, 100) / 100.0) * 0.5;
+    if (_voiceLevel >= 0 && _voiceAmplitudeBias > 0) {
+        // the microphone is live: slot 0x134 turns (amplitude, angle) into the push, the amplitude the loudness scaled by amplitudeBias
+        // percent, the angle (mod 360) the pitch bin x 10 scaled by frequencyBias percent
+        double amplitude = _voiceLevel * _voiceAmplitudeBias;
+        double angle = (_voicePitchBin >= 0 ? fmod(_voicePitchBin * 10.0 * _voiceFrequencyBias / 100.0, 360.0) : 0) * M_PI / 180.0;
+        _touchlessVel.x += amplitude * cos(angle);
+        _touchlessVel.y += amplitude * sin(angle);
+    } else {
+        _touchlessVel.x += (KPRandomRange(-100, 100) / 100.0) * 0.5;
+        _touchlessVel.y += (KPRandomRange(-100, 100) / 100.0) * 0.5;
+    }
     {
         double dx = _touchlessAnchor.x - _touchlessPos.x, dy = _touchlessAnchor.y - _touchlessPos.y, d = hypot(dx, dy);
         if (d > 1.0) {
@@ -1773,7 +1782,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
         _customSection = [sectionName copy];
     }
     KPConfigFree(config);
-    if (_voiceInputHandler) _voiceInputHandler(_customReady && _voiceAmplitudeBias > 0 && _tool == KPToolCustomBrush);
+    if (_voiceInputHandler) _voiceInputHandler(_customReady && _voiceAmplitudeBias > 0 && (_tool == KPToolCustomBrush || _tool == KPToolTouchless));
     return _customReady;
 }
 
@@ -1839,7 +1848,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     if (tool != _tool) [self endTextEdit];
     if (tool != _tool) [self endEngineStroke];   // a stroke on the engine path belongs to the tool that began it
     _tool = tool;
-    if (_voiceInputHandler) _voiceInputHandler(_voiceAmplitudeBias > 0 && tool == KPToolCustomBrush);
+    if (_voiceInputHandler) _voiceInputHandler(_voiceAmplitudeBias > 0 && (tool == KPToolCustomBrush || tool == KPToolTouchless));
 }
 
 // One stamp of the custom brush: the pad is picked by size, shifted by a random amount up to `oscillation` pixels

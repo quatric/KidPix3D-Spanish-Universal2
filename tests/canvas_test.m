@@ -1636,6 +1636,22 @@ int main(void)
                 if (hypot(x - 150, y - 100) > 40 && [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) far++;
             CHECK(far > 3);   // it has wandered away from the click
         }
+        // Touchless with a live microphone: the loudness pushes along the pitch's angle (bin 0 is angle 0: to the right), not at random.
+        if (getenv("KP3D_RESOURCES")) {
+            [v clear];
+            v.color = [NSColor blueColor];
+            CHECK([v selectRealBrushSection:@"Touchless1" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]]);
+            v.tool = KPToolTouchless;
+            srand48(3);
+            [v strokeFrom:NSMakePoint(60, 100) to:NSMakePoint(60, 100)];
+            v.voiceLevel = 0.3; v.voicePitchBin = 0;
+            for (int i = 0; i < 6; i++) [v touchlessStep];
+            int right = 0, left = 0;
+            for (int x = 0; x < 300; x++) for (int y = 0; y < 200; y++)
+                if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.05) { if (x > 90) right++; else if (x < 30) left++; }
+            CHECK(right > 0 && left == 0);
+            v.voiceLevel = -1; v.voicePitchBin = -1;
+        }
         // Touchless driven by real events: after the release the timer keeps laying the brush down, with or without the engine path.
         if (getenv("KP3D_RESOURCES")) {
             [v clear];
