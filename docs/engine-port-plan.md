@@ -93,3 +93,6 @@ A sound track for the movie writer: the audio file is decoded to 16-bit PCM and 
 
 ### Movie editing
 `QDMovieCopySegmentToFile`, `QDMovieDeleteSegmentToFile`, `QDMovieInsertSegmentToFile`: the Toolbox edits a movie in memory; the shim builds a new .mov from an `AVMutableComposition` with the passthrough export (no re-encode), in 1/600 s units. Ranges outside the movie, empty ranges, a delete that leaves nothing, and unwritable paths give paramErr. Test: copy, delete and insert on the sound movie, lengths read back within 30 units (frame boundaries). Next: rows/scroll bar art, tSTL fields.
+
+### Rows and scroll bar art, FSRef bridge
+Looked through `Tp.MHK` tSCR 18270 to 18329 for row or scroll bar art: the narrow pieces are tool icons (37 x 56 backgrounds and stickers), 18326 (754 x 137) is the panel body in two pieces (a trapezoid and a long bar) and the rest are blank at frame 0. No scroll bar art found there; the panels' bar and rows stay plain shapes (the original may draw them with the Control Manager's own look). FSRef calls (FSPathMakeRef, FSRefMakePath) are native on 64 bit macOS, so the File Manager shim only adds `QDFSPathMakeSpec` (absolute path to FSSpec), tested for found, missing, relative and unknown-folder paths and a round trip through `QDFSSpecPath`.

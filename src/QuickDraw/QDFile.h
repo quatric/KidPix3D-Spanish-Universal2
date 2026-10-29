@@ -30,6 +30,9 @@ int32_t QDFSRegisterDir(const char *path);
 // and name). Returns noErr when it exists, fnfErr when only the file is missing (the spec is still filled in, for FSpCreate),
 // dirNFErr when the directory is not known.
 int16_t QDFSMakeFSSpec(int16_t vRefNum, int32_t dirID, const char *fileName, QDFSSpec *spec);
+// The FSRef bridge: the engine's FSRef calls (FSPathMakeRef, FSRefMakePath, FSpMakeFSRef) are native on 64 bit macOS, so they need no
+// shim; what is left is moving between a path and the FSSpec the older calls take. Same results as QDFSMakeFSSpec for an absolute path.
+int16_t QDFSPathMakeSpec(const char *path, QDFSSpec *spec);
 int16_t QDFSSpecPath(const QDFSSpec *spec, char *out, size_t size);        // the POSIX path of the spec
 int16_t QDFSpCreate(const QDFSSpec *spec, uint32_t creator, uint32_t type);   // dupFNErr when it exists
 int16_t QDFSpDelete(const QDFSSpec *spec);

@@ -18,6 +18,20 @@ int main(void)
     QDFSSpec s;
     CHECK(QDFSMakeFSSpec(0, d, "a.dat", &s) == QDFileFNFErr && s.parID == d && strcmp(s.name, "a.dat") == 0);   // missing: spec filled for creating
     CHECK(QDFSMakeFSSpec(0, 77, "a.dat", &s) == QDFileDirNFErr);
+    {   // the path bridge: the same spec as from the directory ID, fnfErr for a missing file, paramErr for a relative path
+        char full[1200], back[1600];
+        QDFSSpec p;
+        snprintf(full, sizeof full, "%s/a.dat", dir);
+        CHECK(QDFSPathMakeSpec(full, &p) == QDFileFNFErr && strcmp(p.name, "a.dat") == 0);
+        {   // back to a path: the folder's real path (a temp folder may sit behind a link) and the name
+            char real[1100], want[1300];
+            CHECK(QDFSSpecPath(&p, back, sizeof back) == QDFileNoErr && realpath(dir, real));
+            snprintf(want, sizeof want, "%s/a.dat", real);
+            CHECK(strcmp(back, want) == 0);
+        }
+        CHECK(QDFSPathMakeSpec("a.dat", &p) == QDFileParamErr && QDFSPathMakeSpec(NULL, &p) == QDFileParamErr);
+        CHECK(QDFSPathMakeSpec("/nonexistent/x/y", &p) == QDFileDirNFErr);
+    }
     CHECK(QDFSpCreate(&s, 0x4b50444d, 0x54455854) == QDFileNoErr && QDFSMakeFSSpec(0, d, "a.dat", &s) == QDFileNoErr);
     CHECK(QDFSpCreate(&s, 0, 0) == QDFileDupFNErr);
     QDFInfo info;

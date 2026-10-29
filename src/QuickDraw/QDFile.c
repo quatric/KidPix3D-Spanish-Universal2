@@ -79,6 +79,12 @@ int16_t QDFSMakeFSSpec(int16_t vRefNum, int32_t dirID, const char *fileName, QDF
     return stat(path, &st) == 0 ? QDFileNoErr : QDFileFNFErr;
 }
 
+int16_t QDFSPathMakeSpec(const char *path, QDFSSpec *spec)
+{
+    if (!path || path[0] != '/' || !spec) return QDFileParamErr;
+    return QDFSMakeFSSpec(0, QDFsRtDirID, path + 1, spec);
+}
+
 int16_t QDFSSpecPath(const QDFSSpec *spec, char *out, size_t size)
 {
     const char *base = dirPath(spec->parID);
