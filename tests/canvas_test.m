@@ -1070,6 +1070,7 @@ int main(void)
             CHECK(v.soundObjectCount == 0 && ![v addSoundSamples:NULL count:5 rate:8000] && ![v addSoundSamples:tone count:0 rate:8000] && ![v addSoundSamples:tone count:5 rate:0]);
             CHECK([v addSoundSamples:tone count:8000 rate:8000] && v.soundObjectCount == 1 && fabs([v soundObjectDurationAtIndex:0] - 1.0) < 0.001);
             CHECK([v undo] && v.soundObjectCount == 0 && [v redo] && v.soundObjectCount == 1);
+            CHECK(![v removeSoundObjectAtIndex:1] && [v removeSoundObjectAtIndex:0] && v.soundObjectCount == 0 && [v undo] && v.soundObjectCount == 1);   // remove is an undo step
             // an m4a-free file: a WAV written here, read back through AVFoundation (stereo averaged to mono)
             NSString *wavPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_tone.wav"];
             {

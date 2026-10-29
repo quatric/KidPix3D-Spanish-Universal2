@@ -1602,6 +1602,11 @@ static NSImage *KPFirstLibraryImage(void)
     if (![self.canvas exportMovieToPath:[NSString stringWithUTF8String:path] frames:36 anaglyph:self.canvas.threeDGlasses]) NSBeep();
 }
 
+- (void)removeLastSound:(id)sender
+{
+    if (!self.canvas.soundObjectCount || ![self.canvas removeSoundObjectAtIndex:self.canvas.soundObjectCount - 1]) NSBeep();
+}
+
 // File > Add Sound: an audio file attached to the page as a sound object, played once to confirm it.
 - (void)addSound:(id)sender
 {
@@ -1659,6 +1664,7 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Remove Last Sound" action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"3D Glasses" action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];
     NSMenuItem *editItem = [[[NSMenuItem alloc] init] autorelease];

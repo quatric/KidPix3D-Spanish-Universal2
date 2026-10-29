@@ -229,3 +229,5 @@ The open and save panels are modal, but every File menu action reaches them thro
 The slide list also takes + and - to change the selected slide's time by half a second (clamped 0.5 to 60), click-tested.
 
 D in the slide list duplicates the selected slide (picture, time and sound) right after it, click-tested.
+
+Sound objects can be taken off a page: `removeSoundObjectAtIndex:` (an undo step) and File > Remove Last Sound; tested in `canvas_test`.

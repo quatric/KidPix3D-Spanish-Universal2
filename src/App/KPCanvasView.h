@@ -127,6 +127,7 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSTimeInterval)soundObjectDurationAtIndex:(NSUInteger)index;
 - (NSData *)soundObjectSamplesAtIndex:(NSUInteger)index;   // the native int16 samples
 - (unsigned)soundObjectRateAtIndex:(NSUInteger)index;
+- (BOOL)removeSoundObjectAtIndex:(NSUInteger)index;        // an undo step; NO past the end
 - (NSTimeInterval)playSoundObjectAtIndex:(NSUInteger)index;   // the length in seconds, 0 when it cannot play
 // 3D page objects: 3D toons (t3DA resources) placed on the page at a point (bitmap pixels, top-left origin). The data is kept as it is, so
 // a toon from the library goes into a document unchanged (t3DA ids 1, 2, ... and a private k3DP resource for the point); undo covers

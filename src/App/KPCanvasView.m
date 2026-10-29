@@ -630,6 +630,14 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [self setNeedsDisplay:YES];
 }
 
+- (BOOL)removeSoundObjectAtIndex:(NSUInteger)i
+{
+    if (i >= [_soundObjects count]) return NO;
+    [self beginUndoStep];
+    [_soundObjects removeObjectAtIndex:i];
+    return YES;
+}
+
 - (BOOL)removeThreeDObjectAtIndex:(NSUInteger)i
 {
     if (i >= [_threeDObjects count]) return NO;
