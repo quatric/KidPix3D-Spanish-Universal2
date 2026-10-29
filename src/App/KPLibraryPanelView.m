@@ -27,8 +27,9 @@ static void KPPanelChoose(void *user, int item)
     QDSetRect(&bounds, 0, 0, KPPanelWidth, KPPanelHeight);
     QDNewPixMap(&_pixels, &bounds);
     QDOpenPort(&_port, &_pixels);
-    _panel = RLibraryPanelNew(list, &content, "Library", categories, KPPanelChoose, self);
-    RLibraryPanelSetTabTitles(_panel, [titles[0] UTF8String], [titles[1] UTF8String]);
+    _panel = RLibraryPanelNewTabs(list, &content, "Library", categories, (int)[titles count], KPPanelChoose, self);   // one tab per title
+    for (NSUInteger t = 0; t < [titles count]; t++)
+        RLibraryPanelSetTabTitle(_panel, (int)t, [titles[t] UTF8String]);
     return self;
 }
 

@@ -5,6 +5,7 @@
 #include "../Engine/RLibraryPanel.h"
 
 @interface KPLibraryPanelView : NSView
+// One tab per title (at least two, at most RLIB_MAX_TABS), tab t showing the items of category categories[t].
 - (instancetype)initWithList:(RLibraryList *)list categories:(const int *)categories tabTitles:(NSArray<NSString *> *)titles
                       onChoose:(void (^)(int itemIndex))choose;
 @property (nonatomic, readonly) RLibraryPanel *panel;

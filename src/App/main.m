@@ -478,7 +478,25 @@ static NSImage *KPFirstLibraryImage(void)
             printf("stamp sets: %d\n", self.stampSets ? self.stampSets->count : 0);
         }
         if ([title isEqualToString:@"Stamp panel"]) {
-            EXPECT([self.panelWindow isVisible] && self.panelKind == 2 && RLibraryPanelRowCount(self.panelView.panel) > 500);
+            // one tab per stamp set (Stamps/*.klb): the tabs' rows add up to all the pictures, a press on a tab shows that set
+            RLibraryPanel *panel = self.panelView.panel;
+            EXPECT([self.panelWindow isVisible] && self.panelKind == 2 && panel->tabCount == (int)[[self stampSetEntries] count] && panel->tabCount > 2);
+            int total = 0;
+            for (int t = 0; t < panel->tabCount; t++) {
+                RLibraryListSelectTab(self.panelList, t);
+                EXPECT(RLibraryPanelRowCount(panel) > 0);   // every set shows its pictures
+                total += RLibraryPanelRowCount(panel);
+            }
+            RLibraryListSelectTab(self.panelList, 0);
+            RLibraryPanelRefresh(panel);
+            EXPECT(total == (int)[[self stampEntries] count]);
+            QDFlushEvents(QDEveryEvent, 0);
+            QDPoint tab2 = {(int16_t)(40 + 5), (int16_t)(40 + 2 * 260 / panel->tabCount + 3)};   // vertical first
+            QDPostEvent(QDMouseDown, 0, tab2, 0, 50);
+            EXPECT([self.panelView drainEvents] == 1 && self.panelList->tab == 2 && RLibraryPanelRowCount(panel) > 0);
+            QDPoint tab0 = {(int16_t)(40 + 5), (int16_t)(40 + 3)};
+            QDPostEvent(QDMouseDown, 0, tab0, 0, 60);
+            EXPECT([self.panelView drainEvents] == 1 && self.panelList->tab == 0);
             QDFlushEvents(QDEveryEvent, 0);
             QDPoint row1 = {(int16_t)(40 + 24 + 16 + 4), (int16_t)(40 + 20)};
             QDPostEvent(QDMouseDown, 0, row1, 0, 100);
@@ -1015,6 +1033,11 @@ static NSImage *KPFirstLibraryImage(void)
     NSArray *entries = kind == 0 ? [self toonEntries] : kind == 1 ? [self stickerEntries] : [self stampEntries];
     if (![entries count])
         return;
+    // the stamp panel has a tab per set (one Stamps library each, RStampPanel's sets), at most RLIB_MAX_TABS of them
+    NSMutableArray *stampSetPaths = [NSMutableArray array];
+    for (NSArray *set in [self stampSetEntries])
+        if ([stampSetPaths count] < RLIB_MAX_TABS)
+            [stampSetPaths addObject:set[0][0]];
     if (!self.panelList)
         self.panelList = malloc(sizeof(RLibraryList));
     RLibraryListInit(self.panelList);
@@ -1024,13 +1047,21 @@ static NSImage *KPFirstLibraryImage(void)
         NSString *name = [NSString stringWithFormat:@"%@ #%@", [[entry[0] lastPathComponent] stringByDeletingPathExtension], entry[1]];
         self.panelEntries[name] = entry;
         // the toons' first category is the 2D ones (1), the stickers' second the flags, the stamps have one list
-        int category = kind == 0 ? ![entry[2] boolValue] : kind == 1 ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : 0;
-        RLibraryListAdd(self.panelList, [name UTF8String], category);
+        int category = kind == 0 ? ![entry[2] boolValue] : kind == 1 ? [[entry[0] lastPathComponent] hasPrefix:@"Flags"] : (int)[stampSetPaths indexOfObject:entry[0]];
+        RLibraryListAddCategory(self.panelList, [name UTF8String], category);
     }
     RLibraryListSort(self.panelList);
-    static const int toonCategories[2] = {1, 0}, stickerCategories[2] = {0, 1}, stampCategories[2] = {0, 2};
+    static const int toonCategories[2] = {1, 0}, stickerCategories[2] = {0, 1};
+    int stampCategories[RLIB_MAX_TABS];
+    NSMutableArray *stampTitles = [NSMutableArray array];
+    for (NSUInteger t = 0; t < RLIB_MAX_TABS; t++) {
+        stampCategories[t] = (int)t;
+        [stampTitles addObject:[NSString stringWithFormat:@"%lu", (unsigned long)t + 1]];
+    }
+    while ([stampTitles count] > MAX([stampSetPaths count], 2))
+        [stampTitles removeLastObject];
     KPAppDelegate *me = self;
-    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : @[@"Stamps", @""];
+    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : stampTitles;
     self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:kind == 0 ? toonCategories : kind == 1 ? stickerCategories : stampCategories tabTitles:titles onChoose:^(int item) {
         NSArray *entry = me.panelEntries[[NSString stringWithUTF8String:me.panelList->items[item].name]];
         if (!entry)

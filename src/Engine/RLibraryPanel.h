@@ -18,14 +18,15 @@ enum { RLibraryPanelTabHeight = 24, RLibraryPanelRowHeight = 16, RLibraryPanelSc
 typedef struct RLibraryPanel {
     QDWindow *window;
     QDControlList *controls;
-    QDControl *tabs[2];
+    QDControl *tabs[RLIB_MAX_TABS];
+    int tabCount;                  // 2 for the toons and stickers panels
     QDControl *scroll;
     RLibraryList *list;            // not owned
-    int categoryOfTab[2];          // the category of the items each tab shows
+    int categoryOfTab[RLIB_MAX_TABS];   // the category of the items each tab shows
     int visibleRows;
     void (*onChoose)(void *user, int itemIndex);   // an item was chosen (double press or Return)
     void *user;
-    char tabTitles[2][32];
+    char tabTitles[RLIB_MAX_TABS][32];
     int lastRow;                   // the row of the last press and its time, for the double press
     uint32_t lastWhen;
 } RLibraryPanel;
@@ -33,6 +34,10 @@ typedef struct RLibraryPanel {
 // `content` is the window's content rectangle in global coordinates (tabs on top, rows below, the scroll bar at the right edge).
 RLibraryPanel *RLibraryPanelNew(RLibraryList *list, const QDRect *content, const char *title, const int categoryOfTab[2],
                                 void (*onChoose)(void *user, int itemIndex), void *user);
+// The same with `tabCount` tabs (2 to RLIB_MAX_TABS) side by side, tab t showing the items of category categoryOfTab[t].
+RLibraryPanel *RLibraryPanelNewTabs(RLibraryList *list, const QDRect *content, const char *title, const int *categoryOfTab, int tabCount,
+                                    void (*onChoose)(void *user, int itemIndex), void *user);
+void RLibraryPanelSetTabTitle(RLibraryPanel *panel, int tab, const char *title);
 void RLibraryPanelDispose(RLibraryPanel *panel);
 // Re-reads the list (after it was rebuilt): the scroll bar's range, the tab's selection scrolled into view.
 void RLibraryPanelRefresh(RLibraryPanel *panel);

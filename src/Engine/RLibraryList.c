@@ -4,7 +4,9 @@
 
 void RLibraryListInit(RLibraryList *list) { memset(list, 0, sizeof *list); }
 
-void RLibraryListAdd(RLibraryList *list, const char *fileName, int regular)
+void RLibraryListAdd(RLibraryList *list, const char *fileName, int regular) { RLibraryListAddCategory(list, fileName, regular ? 1 : 0); }
+
+void RLibraryListAddCategory(RLibraryList *list, const char *fileName, int category)
 {
     if (list->count >= RLIB_MAX_ITEMS) return;
     RLibraryItem *item = &list->items[list->count++];
@@ -12,7 +14,7 @@ void RLibraryListAdd(RLibraryList *list, const char *fileName, int regular)
     strncpy(item->name, fileName, RLIB_NAME - 1);
     char *dot = strchr(item->name, '.');
     if (dot) *dot = 0;
-    item->category = regular ? 1 : 0;
+    item->category = category < 0 ? 0 : category >= RLIB_MAX_TABS ? RLIB_MAX_TABS - 1 : category;
 }
 
 static int compare(const void *a, const void *b)
@@ -25,7 +27,7 @@ static int compare(const void *a, const void *b)
 void RLibraryListSort(RLibraryList *list)
 {
     qsort(list->items, (size_t)list->count, sizeof(RLibraryItem), compare);
-    int counters[2] = {0, 0};
+    int counters[RLIB_MAX_TABS] = {0};
     for (int i = 0; i < list->count; i++) list->items[i].number = counters[list->items[i].category]++;
 }
 
@@ -38,7 +40,7 @@ int RLibraryListFirstOfSecondCategory(const RLibraryList *list)
 
 int RLibraryListSelectTab(RLibraryList *list, int tab)
 {
-    list->tab = tab ? 1 : 0;
+    list->tab = tab < 0 ? 0 : tab >= RLIB_MAX_TABS ? RLIB_MAX_TABS - 1 : tab;
     return list->selection[list->tab];
 }
 
