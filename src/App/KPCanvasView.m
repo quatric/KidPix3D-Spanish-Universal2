@@ -800,6 +800,35 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     return flatImage;
 }
 
+// The sound objects played together from the start, each resampled to `rate` by linear interpolation and the sum clipped to 16 bits;
+// an NSData of mono int16 samples as long as the longest sound (nil with no sound).
+NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate)
+{
+    size_t longest = 0;
+    for (NSDictionary *s in sounds) {
+        size_t n = [s[@"pcm"] length] / sizeof(int16_t);
+        size_t out = (size_t)((double)n * rate / [s[@"rate"] unsignedIntValue]);
+        if (out > longest) longest = out;
+    }
+    if (!longest) return nil;
+    NSMutableData *mix = [NSMutableData dataWithLength:longest * sizeof(int16_t)];
+    int16_t *m = [mix mutableBytes];
+    for (NSDictionary *s in sounds) {
+        const int16_t *in = [s[@"pcm"] bytes];
+        size_t n = [s[@"pcm"] length] / sizeof(int16_t);
+        double step = (double)[s[@"rate"] unsignedIntValue] / rate;
+        for (size_t i = 0; i < longest; i++) {
+            double at = (double)i * step;
+            size_t k = (size_t)at;
+            if (k >= n) break;
+            double frac = at - (double)k, a = in[k], b = k + 1 < n ? in[k + 1] : in[k];
+            int v = m[i] + (int)lrint(a + (b - a) * frac);
+            m[i] = (int16_t)MAX(-32768, MIN(32767, v));
+        }
+    }
+    return mix;
+}
+
 - (BOOL)exportMovieToPath:(NSString *)path frames:(int)frames anaglyph:(BOOL)anaglyph
 {
     if (!path || frames < 1 || frames > 600 || ![_threeDObjects count]) return NO;
@@ -811,11 +840,11 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     QDMovieWriter *writer = world ? QDMovieWriterNew([path fileSystemRepresentation], w, h) : NULL;
     BOOL ok = writer != NULL;
     NSString *soundFile = nil;
-    if (ok && [_soundObjects count]) {   // the page's first sound object under the pictures (written to a temporary WAV for the writer)
-        NSData *pcm = _soundObjects[0][@"pcm"];
+    if (ok && [_soundObjects count]) {   // the page's sounds mixed into one 44100 Hz track under the pictures (a temporary WAV for the writer)
+        NSData *pcm = KPMixSounds(_soundObjects, 44100);
         soundFile = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"kp3d_movie_sound_%d.wav", (int)getpid()]];
         NSError *error = nil;
-        AVAudioFormat *fmt = [[[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16 sampleRate:[_soundObjects[0][@"rate"] unsignedIntValue] channels:1 interleaved:YES] autorelease];
+        AVAudioFormat *fmt = [[[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16 sampleRate:44100 channels:1 interleaved:YES] autorelease];
         AVAudioFile *file = [[AVAudioFile alloc] initForWriting:[NSURL fileURLWithPath:soundFile] settings:fmt.settings commonFormat:AVAudioPCMFormatInt16 interleaved:YES error:&error];
         AVAudioPCMBuffer *buffer = fmt ? [[[AVAudioPCMBuffer alloc] initWithPCMFormat:fmt frameCapacity:(AVAudioFrameCount)([pcm length] / sizeof(int16_t))] autorelease] : nil;
         if (file && buffer) {

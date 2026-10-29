@@ -156,6 +156,9 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 @property (nonatomic, assign) BOOL threeDGlasses;
 @property (nonatomic, readonly) NSUInteger threeDFrame;
 - (void)advanceThreeDFrame;
+// The sound objects' dictionaries (@"pcm" int16 samples, @"rate") mixed from the start into mono int16 samples at `rate` (linear resampling,
+// the sum clipped); as long as the longest sound, nil for none. The movie export uses it.
+NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // Pictures: the painting flattened on white and written as PNG, JPEG, TIFF, GIF or BMP by the file's extension (NO when it cannot be
 // written); and a picture file read in, replacing the painting, scaled to fit the canvas and centred (any editing text is settled).
 - (BOOL)savePictureToPath:(NSString *)path;

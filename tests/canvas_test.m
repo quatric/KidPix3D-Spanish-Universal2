@@ -1046,6 +1046,22 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:file error:nil];
             [v clear];
         }
+        // the sound mix: two constant sounds add up, a sound at half the rate doubles in length, the sum clips, and nothing mixes to nil
+        {
+            int16_t a[100], b[50], loud[10];
+            for (int i = 0; i < 100; i++) a[i] = 1000;
+            for (int i = 0; i < 50; i++) b[i] = 2000;
+            for (int i = 0; i < 10; i++) loud[i] = 30000;
+            NSArray *same = @[@{@"pcm": [NSData dataWithBytes:a length:sizeof a], @"rate": @8000}, @{@"pcm": [NSData dataWithBytes:b length:sizeof b], @"rate": @8000}];
+            NSData *mixed = KPMixSounds(same, 8000);
+            const int16_t *m = [mixed bytes];
+            CHECK([mixed length] == 100 * sizeof(int16_t) && m[0] == 3000 && m[49] == 3000 && m[50] == 1000 && m[99] == 1000);
+            NSData *up = KPMixSounds(@[@{@"pcm": [NSData dataWithBytes:b length:sizeof b], @"rate": @4000}], 8000);
+            CHECK([up length] == 100 * sizeof(int16_t) && ((const int16_t *)[up bytes])[10] == 2000);
+            NSData *clipped = KPMixSounds(@[@{@"pcm": [NSData dataWithBytes:loud length:sizeof loud], @"rate": @8000}, @{@"pcm": [NSData dataWithBytes:loud length:sizeof loud], @"rate": @8000}], 8000);
+            CHECK(((const int16_t *)[clipped bytes])[3] == 32767);
+            CHECK(KPMixSounds(@[], 8000) == nil && KPMixSounds(nil, 8000) == nil);
+        }
         // Sound objects: samples added (and undone), a tone file read in, saved as tWAV and brought back with the same samples
         {
             [v clear];
@@ -1232,12 +1248,12 @@ int main(void)
                         {   // with a sound object on the page the movie gets a sound track as long as the pictures
                             int16_t beep[8000];
                             for (int i = 0; i < 8000; i++) beep[i] = (int16_t)(9000 * sin(i * 0.2));
-                            CHECK([v addSoundSamples:beep count:8000 rate:8000]);
+                            CHECK([v addSoundSamples:beep count:8000 rate:8000] && [v addSoundSamples:beep count:4000 rate:16000]);     // two sounds, two rates
                             CHECK([v exportMovieToPath:movieFile frames:6 anaglyph:NO]);
                             QDMovie *sm = QDMovieOpenFile([movieFile fileSystemRepresentation]);
                             CHECK(sm && QDMovieTrackCount(sm, QD_FOURCC('v', 'i', 'd', 'e')) == 1 && QDMovieTrackCount(sm, QD_FOURCC('s', 'o', 'u', 'n')) == 1);
                             if (sm) QDMovieDispose(sm);
-                            CHECK([v undo] && v.soundObjectCount == 0);
+                            CHECK([v undo] && [v undo] && v.soundObjectCount == 0);
                         }
                         CHECK(![v exportMovieToPath:movieFile frames:0 anaglyph:NO] && ![v exportMovieToPath:nil frames:3 anaglyph:NO] && ![v exportMovieToPath:@"/nonexistent/x/y.mov" frames:3 anaglyph:NO]);
                         [[NSFileManager defaultManager] removeItemAtPath:movieFile error:nil];
