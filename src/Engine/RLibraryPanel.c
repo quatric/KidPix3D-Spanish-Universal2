@@ -180,7 +180,7 @@ void RLibraryPanelDraw(const RLibraryPanel *p, QDGrafPort *port)
     QDTextSize(11);
     int ascent = QDFontAscent();
     // the tabs
-    for (int t = 0; t < p->tabCount; t++) {
+    for (int t = 0; t < p->tabCount && !p->skipTabs; t++) {
         QDRect r;
         QDSetRect(&r, (int16_t)(t * width / p->tabCount), 0, (int16_t)((t + 1) * width / p->tabCount), RLibraryPanelTabHeight);
         QDFrameRect(port, &r);

@@ -440,6 +440,12 @@ static NSImage *KPFirstLibraryImage(void)
             int dark = 0;
             for (NSInteger y = 0; y < [rep pixelsHigh]; y++) for (NSInteger x = 0; x < [rep pixelsWide]; x++) dark += [[rep colorAtX:x y:y] brightnessComponent] < 0.3;
             EXPECT(dark > 500);
+            // the tab strip is the original's art (tSCR 18289, 18290, 18315 of Tp.MHK) when the app has it
+            NSString *tp = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+            if ([[NSFileManager defaultManager] fileExistsAtPath:tp])
+                EXPECT(self.panelView.hasChrome);
+            if (getenv("KP3D_PANEL_PNG"))
+                [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_PANEL_PNG")] atomically:YES];
             printf("toon panel: %d dark pixels, tab %d, played %s\n", dark, self.panelView.panel->list->tab, [[self.toonWindow title] UTF8String]);
             (void)ev;
             [self.panelWindow orderOut:nil];

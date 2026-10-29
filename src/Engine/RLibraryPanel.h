@@ -27,6 +27,7 @@ typedef struct RLibraryPanel {
     void (*onChoose)(void *user, int itemIndex);   // an item was chosen (double press or Return)
     void *user;
     char tabTitles[RLIB_MAX_TABS][32];
+    int skipTabs;                  // set by a host that draws the tab strip itself (with the original's art): RLibraryPanelDraw leaves it out
     int lastRow;                   // the row of the last press and its time, for the double press
     uint32_t lastWhen;
 } RLibraryPanel;

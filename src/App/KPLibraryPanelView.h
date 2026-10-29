@@ -9,6 +9,8 @@
 - (instancetype)initWithList:(RLibraryList *)list categories:(const int *)categories tabTitles:(NSArray<NSString *> *)titles
                       onChoose:(void (^)(int itemIndex))choose;
 @property (nonatomic, readonly) RLibraryPanel *panel;
+// Whether the tab strip is drawn with the original's art (Tp.MHK was found), else with plain QuickDraw shapes.
+@property (nonatomic, readonly) BOOL hasChrome;
 // Hands every queued event to the panel; returns how many it took.
 - (int)drainEvents;
 @end
