@@ -995,7 +995,7 @@ int main(void)
                 [v setTransitionProgress:0.5 kind:(KPTransition)kind];
                 int half = 0;
                 for (int x = 5; x < b.width; x += 17) for (int y = 5; y < b.height; y += 13) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.01) half++;
-                CHECK(half < total && half > 0 || kind == KPTransitionFade);
+                CHECK(half < total && half > 0 || kind == KPTransitionFade || kind == KPTransitionZoom);   // these two fade the whole picture
                 [v setTransitionProgress:1 kind:(KPTransition)kind];
                 int left = 0;
                 for (int x = 5; x < b.width; x += 17) for (int y = 5; y < b.height; y += 13) if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.01) left++;

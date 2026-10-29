@@ -4,7 +4,9 @@
 
 NSString *KPTransitionName(KPTransition kind)
 {
-    static NSString *names[] = {@"Fade", @"WipeRight", @"ClockFace", @"IrisHeart", @"IrisStar", @"Windmill", @"SquareSpiral", @"Waterfall", @"Vanish", @"MarchingAnts", @"Firecracker", @"PageTear", @"Engulf", @"Implode", @"Explode", @"Kaleidoscope"};
+    static NSString *names[] = {@"Fade", @"WipeRight", @"ClockFace", @"IrisHeart", @"IrisStar", @"Windmill", @"SquareSpiral", @"Waterfall", @"Vanish", @"MarchingAnts", @"Firecracker", @"PageTear", @"Engulf", @"Implode", @"Explode", @"Kaleidoscope",
+        @"BarnDoor", @"IrisCircle", @"IrisBox", @"Jaws", @"LawnMower", @"OpenSesame", @"Push", @"SlideDown", @"SlideLeft", @"SlideRight", @"SlideUp", @"SpotLight",
+        @"WipeAcross", @"WipeDown", @"WipeUp", @"Wiper", @"Zoom"};
     return (NSUInteger)kind < sizeof names / sizeof names[0] ? names[kind] : @"";
 }
 
@@ -22,6 +24,11 @@ static unsigned KPHash(unsigned x, unsigned y)
 // in from the border behind a dashed line, Firecracker bursts from the centre in twelve rays, PageTear tears the page off from the
 // top left along a ragged line, Engulf swallows it from the top left corner in a circle, Implode shrinks the picture into its centre,
 // Explode throws it apart in blocks that fly outward, and Kaleidoscope folds it in six mirrored wedges while it shrinks away.
+// The Slide Show's list (GFXTransitions.MHK, STRL 7500, with its sound sections in the cfg) adds, again from the names: BarnDoor opens
+// vertical doors from the centre, OpenSesame horizontal ones, IrisCircle and IrisBox close a circle and a rectangle in, Jaws bites from
+// top and bottom with teeth, LawnMower cuts rows alternately from the left and the right, SpotLight closes a circle that drifts to the
+// bottom right, Wiper sweeps across on the diagonal, WipeAcross, WipeDown, WipeUp and WipeRight clear from the right, top, bottom and
+// left, Push and the four Slides move the picture out whole (Push toward the top left), and Zoom blows it up while it fades.
 
 void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uint8_t *out, long w, long h, size_t rowBytes)
 {
@@ -64,6 +71,39 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
                 long nx = x + (long)lround(dx / len * move), ny = y + (long)lround(dy / len * move);
                 if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
                 memcpy(out + (size_t)ny * rowBytes + (size_t)nx * 4, snapshot + (size_t)y * rowBytes + (size_t)x * 4, 4);
+            }
+        return;
+    }
+    if (kind >= KPTransitionPush && kind <= KPTransitionSlideUp) {
+        // the picture moves out whole: Push toward the top left, the Slides by their name
+        long ox = 0, oy = 0, sx = (long)floor(t * w), sy = (long)floor(t * h);
+        switch (kind) {
+        case KPTransitionPush: ox = -sx; oy = -sy; break;
+        case KPTransitionSlideDown: oy = sy; break;
+        case KPTransitionSlideLeft: ox = -sx; break;
+        case KPTransitionSlideRight: ox = sx; break;
+        default: oy = -sy; break;
+        }
+        memset(out, 0, rowBytes * (size_t)h);
+        for (long y = 0; y < h; y++) {
+            long fy = y - oy;
+            if (fy < 0 || fy >= h) continue;
+            for (long x = 0; x < w; x++) {
+                long fx = x - ox;
+                if (fx >= 0 && fx < w) memcpy(out + (size_t)y * rowBytes + (size_t)x * 4, snapshot + (size_t)fy * rowBytes + (size_t)fx * 4, 4);
+            }
+        }
+        return;
+    }
+    if (kind == KPTransitionZoom) {
+        // the picture is looked up through a growing view of itself and fades out
+        double s = 1 + 4 * t, cx = w / 2.0, cy = h / 2.0, keep = 1 - t;
+        for (long y = 0; y < h; y++)
+            for (long x = 0; x < w; x++) {
+                uint8_t *to = out + (size_t)y * rowBytes + (size_t)x * 4;
+                long fx = (long)floor(cx + (x + 0.5 - cx) / s), fy = (long)floor(cy + (y + 0.5 - cy) / s);
+                const uint8_t *from = fx >= 0 && fx < w && fy >= 0 && fy < h ? snapshot + (size_t)fy * rowBytes + (size_t)fx * 4 : NULL;
+                for (int k = 0; k < 4; k++) to[k] = from ? (uint8_t)lround(from[k] * keep) : 0;
             }
         return;
     }
@@ -127,6 +167,26 @@ void KPTransitionApply(KPTransition kind, double t, const uint8_t *snapshot, uin
                 break;
             }
             case KPTransitionEngulf: cleared = hypot((double)x, (double)y) < t * hypot((double)w, (double)h) * 1.001; break;
+            case KPTransitionBarnDoor: cleared = fabs(dx) < t * w / 2.0; break;
+            case KPTransitionOpenSesame: cleared = fabs(dy) < t * h / 2.0; break;
+            case KPTransitionIrisCircle: cleared = hypot(dx, dy) > (1 - t) * diag; break;
+            case KPTransitionIrisBox: cleared = MAX(fabs(dx) / (w / 2.0), fabs(dy) / (h / 2.0)) > 1 - t; break;
+            case KPTransitionJaws: {
+                // each jaw's edge is a triangle wave of teeth, 32 wide and 12 high, that meets in the middle at the end
+                double tooth = fabs(fmod((double)x, 32.0) - 16.0) / 16.0, edge = t * (h / 2.0 + 12) - tooth * 12;
+                cleared = y < edge || y >= h - edge;
+                break;
+            }
+            case KPTransitionLawnMower: cleared = ((y / 16) % 2 == 0) ? x < t * w : x >= w - t * w; break;
+            case KPTransitionSpotLight: {
+                double sx = cx + t * cx * 0.5, sy = cy + t * cy * 0.5;
+                cleared = hypot(x + 0.5 - sx, y + 0.5 - sy) > (1 - t) * diag;
+                break;
+            }
+            case KPTransitionWiper: cleared = (x / (double)w + y / (double)h) / 2 < t; break;
+            case KPTransitionWipeAcross: cleared = x >= w - wipe; break;
+            case KPTransitionWipeDown: cleared = y < (long)floor(t * h); break;
+            case KPTransitionWipeUp: cleared = y >= h - (long)floor(t * h); break;
             case KPTransitionVanish: cleared = (KPHash((unsigned)x, (unsigned)y) % 10000) / 10000.0 < t; break;
             default: break;
             }
