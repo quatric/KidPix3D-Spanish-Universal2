@@ -103,6 +103,7 @@
     case KPToolCircleOutline: return @"ModifierOCircleSnd";
     case KPToolPolyOutline: return @"ModifierOPolySnd";
     case KPToolColorCycle: return @"ColorCycleSnd";
+    case KPToolPolyFilled: return @"ModifierFPolySnd";
     case KPToolCustomBrush: return custom >= 1 && custom <= 16 ? [NSString stringWithFormat:@"CustomBrush%dSnd", custom] : nil;
     default: return nil;
     }

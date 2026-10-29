@@ -1356,6 +1356,36 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     [_polyPoints removeAllObjects];
 }
 
+- (void)modifierPolyPressAtBitmapPoint:(CGPoint)b
+{
+    if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
+    if ([_polyPoints count]) {
+        NSPoint first = [[_polyPoints objectAtIndex:0] pointValue];
+        if (fabs(b.x - first.x) < 9.5 && fabs(b.y - first.y) < 9.5) {
+            if ([_polyPoints count] >= 2) {
+                NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+                CGContextSaveGState(_paint);
+                CGContextSetRGBFillColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+                CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], 1);
+                CGContextSetLineWidth(_paint, KPSizeScaled(10, _brushSize));
+                CGContextSetLineJoin(_paint, kCGLineJoinRound);
+                CGContextBeginPath(_paint);
+                for (NSUInteger i = 0; i < [_polyPoints count]; i++) {
+                    NSPoint p = [[_polyPoints objectAtIndex:i] pointValue];
+                    if (i == 0) CGContextMoveToPoint(_paint, p.x, p.y); else CGContextAddLineToPoint(_paint, p.x, p.y);
+                }
+                CGContextClosePath(_paint);
+                if (_tool == KPToolPolyFilled) CGContextEOFillPath(_paint); else CGContextStrokePath(_paint);
+                CGContextRestoreGState(_paint);
+                [self setNeedsDisplay:YES];
+            }
+            [_polyPoints removeAllObjects];
+            return;
+        }
+    }
+    if ([_polyPoints count] < 1000) [_polyPoints addObject:[NSValue valueWithPoint:NSPointFromCGPoint(b)]];
+}
+
 - (void)finishPoly
 {
     if (_tool == KPToolCutFree) { [self finishCutFree]; return; }
@@ -1372,8 +1402,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
             if (i == 0) CGContextMoveToPoint(_paint, p.x, p.y); else CGContextAddLineToPoint(_paint, p.x, p.y);
         }
         CGContextClosePath(_paint);
-        if (_tool == KPToolPolyOutline) CGContextStrokePath(_paint);
-        else CGContextEOFillPath(_paint);   // FUN_00141d58 fills even-odd
+        CGContextEOFillPath(_paint);   // FUN_00141d58 fills even-odd
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
     }
@@ -2796,10 +2825,10 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self setNeedsDisplay:YES];
         return;
     }
-    if (_tool == KPToolPoly || _tool == KPToolPolyOutline) {
+    if (_tool == KPToolPoly) {
         // RPoly records the pointer path as a vertex list (FUN_00141cc8, at most 1000 points, with its bounding rectangle);
         // the shell closes it into a polygon filled in the brush colour when the stroke ends (the engine's RFilledPoly
-        // edge-table fill was not read); the outline tool (ROPoly) strokes the closed path with the brush width instead.
+        // edge-table fill was not read).
         if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
         if ([_polyPoints count] == 0)
             [_polyPoints addObject:[NSValue valueWithPoint:a]];
@@ -3647,6 +3676,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _lineStart = _last;
     _dragging = YES;
     [self toolSoundBeginAt:_last];
+    if (_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) {
+        // The modifier polygons (ROPoly / RFilledPoly, FUN_001347b4): each press adds a vertex to the list (FUN_00141cc8); the first press
+        // starts it (with the size field as the line width, FUN_00141aa8), and a press within 9 pixels of the first vertex (the test
+        // x - x0 + 9 < 19 on both axes) closes the polygon and draws it: outlined for ROPoly, filled for RFilledPoly.
+        _dragging = NO;
+        [self modifierPolyPressAtBitmapPoint:[self bitmapPoint:_last]];
+        return;
+    }
     if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle || _tool == KPToolAirbrush) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
@@ -3797,7 +3834,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     _dragging = NO;
     [self endEngineStroke];
-    if (_tool == KPToolPoly || _tool == KPToolPolyOutline || _tool == KPToolCutFree) [self finishPoly];
+    if (_tool == KPToolPoly || _tool == KPToolCutFree) [self finishPoly];
     [self endEffectStroke];
 }
 

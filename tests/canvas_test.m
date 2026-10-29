@@ -516,18 +516,20 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(80, 60)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(30, 100)] alphaComponent] == 0);
         }
-        // The outlined polygon (ROPoly): the same events stroke the closed path, leaving the inside empty.
-        {
+        // The modifier polygons (ROPoly / RFilledPoly): each press adds a vertex, a press near the first one closes and draws it.
+        for (int filled = 0; filled < 2; filled++) {
             [v clear];
-            v.color = [NSColor blueColor]; v.tool = KPToolPolyOutline; v.brushSize = 4;
-            NSPoint pts[4] = {{40, 40}, {120, 40}, {80, 120}, {80, 120}};
-            NSEvent *ev[4];
-            NSEventType types[4] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseDragged, NSEventTypeLeftMouseUp};
-            for (int i = 0; i < 4; i++)
-                ev[i] = [NSEvent mouseEventWithType:types[i] location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:10 + i clickCount:1 pressure:i < 3];
-            [v mouseDown:ev[0]]; [v mouseDragged:ev[1]]; [v mouseDragged:ev[2]]; [v mouseUp:ev[3]];
-            CHECK([[v paintColorAtPoint:NSMakePoint(80, 40)] blueComponent] > 0.95);     // on the bottom edge
-            CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] alphaComponent] == 0);      // the inside stays empty
+            v.color = [NSColor blueColor]; v.tool = filled ? KPToolPolyFilled : KPToolPolyOutline; v.brushSize = 6;     // Small: the line is 5 wide
+            NSPoint pts[4] = {{40, 40}, {120, 40}, {80, 120}, {40.5, 40.5}};
+            for (int i = 0; i < 4; i++) {
+                NSEvent *d = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:10 + i clickCount:1 pressure:1];
+                NSEvent *u = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:[v convertPoint:pts[i] toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:20 + i clickCount:1 pressure:0];
+                [v mouseDown:d]; [v mouseUp:u];
+                if (i < 3) CHECK([[v paintColorAtPoint:NSMakePoint(80, 40)] alphaComponent] == 0);      // nothing until it closes
+            }
+            CHECK([[v paintColorAtPoint:NSMakePoint(80, 40)] blueComponent] > 0.95);                        // on the bottom edge
+            if (filled) CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] blueComponent] > 0.95);            // filled inside
+            else CHECK([[v paintColorAtPoint:NSMakePoint(80, 70)] alphaComponent] == 0);                    // the inside stays empty
         }
         // ColorCycle (RColorCycle): a click turns every colour's hue by 30 degrees (red goes to orange), -30 with Option.
         {

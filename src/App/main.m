@@ -38,7 +38,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSlideListView.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
-_Static_assert(KPToolDrippy == 77 && KPToolColorCycle + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
+_Static_assert(KPToolDrippy == 77 && KPToolPolyFilled + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
 
 // The voice brushes' microphone: an input tap that turns the spectrum's peak, on the engine's scale, into canvas.voiceLevel. It runs only while a voice brush is the tool in hand; without permission or a microphone
 // the level stays negative and the brushes paint with their fixed settings.
@@ -248,7 +248,7 @@ static NSImage *KPFirstLibraryImage(void)
     if (getenv("KP3D_ABC_TEXT")) self.canvas.abcText = [NSString stringWithUTF8String:getenv("KP3D_ABC_TEXT")];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
-    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear", @"X-ray", @"Fill", @"Line", @"Spray", @"Blur", @"Sepia", @"Lighten", @"Darken", @"Strip", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", @"Airbrush", @"Square", @"Circle", @"Kaleido", @"Splat", @"Bristle", @"Rainbow", @"Gradient", @"Leaky", @"Loops", @"Loops 2", @"Pattern", @"Wavelet", @"Burlap", @"Bubbles", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"Marker", @"Crayon", @"Chalk", @"8-Way", @"ColorTile", @"Bricks", @"Log", @"Door", @"Door 2", @"Window", @"Roof", @"Box", @"Oval", @"Poly", @"Tree", @"Dot2Dot", @"ABC", @"Madona", @"Particle", @"Cut box", @"Cut oval", @"Cut free", @"Curve", @"Text", @"Drippy", @"Poly line", @"ColorCycle"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear", @"X-ray", @"Fill", @"Line", @"Spray", @"Blur", @"Sepia", @"Lighten", @"Darken", @"Strip", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", @"Airbrush", @"Square", @"Circle", @"Kaleido", @"Splat", @"Bristle", @"Rainbow", @"Gradient", @"Leaky", @"Loops", @"Loops 2", @"Pattern", @"Wavelet", @"Burlap", @"Bubbles", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"Marker", @"Crayon", @"Chalk", @"8-Way", @"ColorTile", @"Bricks", @"Log", @"Door", @"Door 2", @"Window", @"Roof", @"Box", @"Oval", @"Poly", @"Tree", @"Dot2Dot", @"ABC", @"Madona", @"Particle", @"Cut box", @"Cut oval", @"Cut free", @"Curve", @"Text", @"Drippy", @"Poly line", @"ColorCycle", @"Poly fill"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
     [tools setSelectedSegment:1];
     [tools setFrame:NSMakeRect(10, 68, frame.size.width - 20, 24)];
     [content addSubview:tools];
@@ -367,7 +367,7 @@ static NSImage *KPFirstLibraryImage(void)
         if ([v isKindOfClass:[NSSegmentedControl class]] && v != self.sizeControl) tools = (NSSegmentedControl *)v;
         if ([v isKindOfClass:[NSButton class]]) [buttons setObject:v forKey:[(NSButton *)v title]];
     }
-    EXPECT(tools != nil && [tools segmentCount] == 80);
+    EXPECT(tools != nil && [tools segmentCount] == 81);
     for (NSInteger i = 0; i < (NSInteger)[tools segmentCount]; i++) {
         [self.canvas clear];
         [tools setSelectedSegment:i];
