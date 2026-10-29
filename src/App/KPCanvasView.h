@@ -165,6 +165,8 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // The same with the placed 3D toons laid in at their current frame: `anaglyph` mixes each toon's two pictures (red from the first, green
 // and blue from the second) whatever threeDGlasses says, as the original's export option ExportUseAnaglyphKey does (its mix is assumed).
 - (BOOL)exportPictureToPath:(NSString *)path anaglyph:(BOOL)anaglyph;
+// The painting flattened on white as a new image (the caller releases it), with the placed toons at their current frame when asked.
+- (CGImageRef)flattenedPictureWithToons:(BOOL)withToons anaglyph:(BOOL)anaglyph;
 // Reduced size (the original's ExportIsReducedSizeKey): the exports (picture and movie) are written at half the width and height,
 // rounded down to at least 2 pixels. Save Picture and documents are not affected.
 @property (nonatomic, assign) BOOL exportReducedSize;

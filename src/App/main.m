@@ -18,6 +18,7 @@
 #include "../Engine/RStampSets.h"
 #import "../QuickDraw/QDNav.h"
 #import "KPSoundPlayer.h"
+#import "KPSlideShow.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
 _Static_assert(KPToolDrippy == 77 && KPToolDrippy + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
@@ -140,6 +141,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *toonWindow;
 @property (nonatomic, retain) KPToonView *toonView;
 @property (nonatomic, retain) NSData *toonDataKeeper;
+@property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
 @property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
@@ -459,6 +461,10 @@ static NSImage *KPFirstLibraryImage(void)
             [self placeToon:nil];
             EXPECT(self.canvas.threeDObjectCount == placed + 1 && [self.canvas threeDObjectFrameCountAtIndex:placed] > 1);
             EXPECT([self.canvas threeDObjectPointAtIndex:placed].x > 100);
+            // Add Page to Slide Show takes the page as it is, with the placed toon; two pages make a two slide show
+            [self addSlide:nil];
+            [self addSlide:nil];
+            EXPECT(self.slideShow.count == 2 && [self.slideShow secondsAtIndex:1] == 3 && [self.slideShow pageAtIndex:0] != NULL);
             NSBitmapImageRep *rep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];
             [self.panelView cacheDisplayInRect:[self.panelView bounds] toBitmapImageRep:rep];
             int dark = 0;
@@ -1304,6 +1310,50 @@ static NSImage *KPFirstLibraryImage(void)
     if (![self.canvas exportPictureToPath:[NSString stringWithUTF8String:path] anaglyph:[item tag] == 1]) NSBeep();
 }
 
+// File > Add Page to Slide Show: the page as it is (with its toons) joins the Slide Show, 3 seconds on screen. Save Slide Show, Open Slide Show and
+// Export Slide Show Movie work on that show; opening one replaces it.
+- (void)addSlide:(id)sender
+{
+    CGImageRef page = [self.canvas flattenedPictureWithToons:YES anaglyph:self.canvas.threeDGlasses];
+    if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+    if (!page || ![self.slideShow addPage:page seconds:3]) NSBeep();
+    CGImageRelease(page);
+}
+
+- (NSString *)slideShowPathFor:(BOOL)save title:(const char *)title name:(const char *)name extension:(const char *)ext
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, title);
+    if (save) strcpy(options.defaultName, name);
+    if (ext) { strcpy(options.fileExtensions[0], ext); options.fileExtensionCount = 1; }
+    QDFSSpec spec;
+    char path[1536];
+    int16_t err = save ? QDNavPutFile(&options, &spec) : QDNavGetFile(&options, &spec);
+    if (err != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return nil;
+    return [NSString stringWithUTF8String:path];
+}
+
+- (void)saveSlideShow:(id)sender
+{
+    NSString *path = [self slideShowPathFor:YES title:"Save Slide Show" name:"My Slide Show.ksd" extension:NULL];
+    if (path && ![self.slideShow saveToPath:path]) NSBeep();
+}
+
+- (void)openSlideShow:(id)sender
+{
+    NSString *path = [self slideShowPathFor:NO title:"Open Slide Show" name:"" extension:"ksd"];
+    if (!path) return;
+    KPSlideShow *show = [KPSlideShow slideShowAtPath:path];
+    if (show) self.slideShow = show; else NSBeep();
+}
+
+- (void)exportSlideShow:(id)sender
+{
+    NSString *path = [self slideShowPathFor:YES title:"Export Slide Show Movie" name:"My Slide Show.mov" extension:NULL];
+    if (path && ![self.slideShow exportMovieToPath:path reduced:self.canvas.exportReducedSize]) NSBeep();
+}
+
 // File > Export Movie: the page with its placed toons animating, 3 seconds (36 frames at 12 a second), as a QuickTime movie; the glasses
 // menu setting chooses the anaglyph mix.
 - (void)exportMovie:(id)sender
@@ -1351,6 +1401,10 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenuItem *anaglyphItem = [file addItemWithTitle:@"Export As Anaglyph\u2026" action:@selector(exportPicture:) keyEquivalent:@""];
     [anaglyphItem setTarget:self];
     [anaglyphItem setTag:1];
+    [[file addItemWithTitle:@"Add Page to Slide Show" action:@selector(addSlide:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Save Slide Show\u2026" action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];

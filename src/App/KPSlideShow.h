@@ -1,0 +1,22 @@
+// A Slide Show: an ordered list of pages (the flattened pictures) each shown for a number of seconds, like the original's Slide Show projects.
+// It saves as a resource archive (one tBMP per page, ids 1 ... n, a PNG-packed bitmap, and a private kSLD resource holding the durations),
+// and exports as a QuickTime movie (each slide one frame held for its time, optionally half size) through QDMovieWriter.
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+
+@interface KPSlideShow : NSObject
+@property (nonatomic, readonly) NSUInteger count;
+// Appends a page (the image is retained); seconds are clamped to 0.5 ... 60. NO for a NULL image or more than 1000 slides.
+- (BOOL)addPage:(CGImageRef)image seconds:(double)seconds;
+- (BOOL)insertPage:(CGImageRef)image seconds:(double)seconds atIndex:(NSUInteger)index;
+- (BOOL)removePageAtIndex:(NSUInteger)index;
+- (BOOL)movePageFromIndex:(NSUInteger)from toIndex:(NSUInteger)to;
+- (CGImageRef)pageAtIndex:(NSUInteger)index;                  // not retained
+- (double)secondsAtIndex:(NSUInteger)index;
+- (BOOL)setSeconds:(double)seconds atIndex:(NSUInteger)index;
+@property (nonatomic, readonly) double totalSeconds;
+- (BOOL)saveToPath:(NSString *)path;
++ (KPSlideShow *)slideShowAtPath:(NSString *)path;            // nil when the file is not a slide show
+// The movie: every slide at the size of the first (others are drawn to fit, centred on white), even dimensions, halved when `reduced`.
+- (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced;
+@end
