@@ -49,6 +49,7 @@
     case KPToolWhispyCircle: return @"WhispyCircleSnd";
     case KPToolMadonna: return @"MadonaSnd";
     case KPToolDotToDot: return @"DotToDotSnd";
+    case KPToolABC: return @"ABCSnd";
     case KPToolParticle: return @"ParticleSnd";
     case KPToolCircle: case KPToolCircleOutline: return @"CircleSnd";
     case KPToolCustomBrush: return custom >= 1 && custom <= 16 ? [NSString stringWithFormat:@"CustomBrush%dSnd", custom] : nil;

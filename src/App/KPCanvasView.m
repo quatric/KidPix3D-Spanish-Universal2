@@ -2699,6 +2699,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (hypot(b.x - _abcLast.x, b.y - _abcLast.y) < _abcAdvance) return;
         NSString *letter = [text substringWithRange:NSMakeRange((NSUInteger)_abcIndex % [text length], 1)];
         _abcIndex++;
+        [_toolSound playSpecialFx:NO];                      // RABC slot 22 (FUN_0011aa28) plays the effect sound for each letter
         NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         NSFont *font = [NSFont fontWithName:@"Marker Felt" size:MAX(_brushSize * 4, 12)] ?: [NSFont boldSystemFontOfSize:MAX(_brushSize * 4, 12)];
         NSDictionary *attributes = @{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor};

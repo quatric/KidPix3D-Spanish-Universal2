@@ -1664,6 +1664,10 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7384'"]].count == 2);
             [log removeAllObjects];
+            v.tool = KPToolABC;                                                            // the effect sound for each letter laid
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7431'"]].count >= 1);
+            [log removeAllObjects];
             v.tool = KPToolDrippy;                                                         // the effect sound once, on the timer's first due event
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7380'"]].count == 1);
