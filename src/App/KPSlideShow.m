@@ -56,6 +56,20 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
     return YES;
 }
 
+- (BOOL)setSecondsForAllSlides:(double)seconds
+{
+    if (![_pages count]) return NO;
+    for (NSUInteger i = 0; i < [_pages count]; i++) [self setSeconds:seconds atIndex:i];
+    return YES;
+}
+
+- (BOOL)movePage:(NSUInteger)from before:(NSUInteger)index
+{
+    if (from >= [_pages count] || index > [_pages count]) return NO;
+    NSUInteger to = index > from ? index - 1 : index;      // taking the slide out shifts what is after it
+    return [self movePageFromIndex:from toIndex:to];
+}
+
 - (CGImageRef)pageAtIndex:(NSUInteger)index { return index < [_pages count] ? [_pages[index][@"image"] pointerValue] : NULL; }
 - (double)secondsAtIndex:(NSUInteger)index { return index < [_pages count] ? [_pages[index][@"seconds"] doubleValue] : 0; }
 

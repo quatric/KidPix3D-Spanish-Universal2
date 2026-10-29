@@ -1380,6 +1380,22 @@ static NSImage *KPFirstLibraryImage(void)
 }
 
 // File > Play Slide Show: a window that plays the show (Space and the arrows move, P pauses, Escape or the end closes it).
+// File > Slide Time: how long every slide stays (0.5 to 60 seconds), asked in a small dialog.
+- (void)setSlideTime:(id)sender
+{
+    if (![self.slideShow count]) { NSBeep(); return; }
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    [alert setMessageText:@"Seconds each slide stays on screen"];
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 80, 24)] autorelease];
+    [field setStringValue:[NSString stringWithFormat:@"%g", [self.slideShow secondsAtIndex:0]]];
+    [alert setAccessoryView:field];
+    [alert addButtonWithTitle:@"OK"];
+    [alert addButtonWithTitle:@"Cancel"];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+    double seconds = [[field stringValue] doubleValue];
+    if (seconds <= 0 || ![self.slideShow setSecondsForAllSlides:seconds]) NSBeep();
+}
+
 - (void)chooseSlideTransition:(NSMenuItem *)item
 {
     self.slideTransition = [item tag];
@@ -1465,6 +1481,7 @@ static NSImage *KPFirstLibraryImage(void)
     [[file addItemWithTitle:@"Save Slide Show\u2026" action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Slide Time\u2026" action:@selector(setSlideTime:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];

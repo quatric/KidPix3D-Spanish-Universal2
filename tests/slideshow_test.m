@@ -39,6 +39,15 @@ int main(void)
         CHECK([show addPage:red seconds:1] && [show addPage:green seconds:2] && [show addPage:blue seconds:0.1]);
         CHECK(show.count == 3 && [show secondsAtIndex:2] == 0.5 && [show secondsAtIndex:1] == 2 && fabs(show.totalSeconds - 3.5) < 1e-9);      // clamped to 0.5
         CHECK([show setSeconds:500 atIndex:2] && [show secondsAtIndex:2] == 60 && [show setSeconds:1 atIndex:2] && ![show setSeconds:1 atIndex:3]);
+        CHECK([show setSecondsForAllSlides:4] && [show secondsAtIndex:0] == 4 && [show secondsAtIndex:2] == 4 && [show setSecondsForAllSlides:1] && [show secondsAtIndex:1] == 1);
+        CHECK(![[[[KPSlideShow alloc] init] autorelease] setSecondsForAllSlides:2]);
+        CHECK([show setSeconds:2 atIndex:1]);                                               // restores the times the checks below expect
+        {   // the list drag: dropping slide 0 before slide 3 (the end) or before slide 2 puts it where the drop was
+            CGImageRef p0 = [show pageAtIndex:0], p1 = [show pageAtIndex:1], p2 = [show pageAtIndex:2];
+            CHECK([show movePage:0 before:3] && [show pageAtIndex:2] == p0 && [show pageAtIndex:0] == p1 && [show pageAtIndex:1] == p2);
+            CHECK([show movePage:2 before:0] && [show pageAtIndex:0] == p0 && [show movePage:0 before:1] && [show pageAtIndex:0] == p0);   // before itself or the next: no change
+            CHECK([show pageAtIndex:1] == p1 && [show pageAtIndex:2] == p2 && ![show movePage:5 before:0] && ![show movePage:0 before:9]);
+        }
         CHECK([show movePageFromIndex:2 toIndex:0] && [show pageAtIndex:0] == blue && [show pageAtIndex:2] == green && ![show movePageFromIndex:5 toIndex:0]);
         CHECK([show insertPage:red seconds:1 atIndex:1] && show.count == 4 && ![show insertPage:red seconds:1 atIndex:9]);
         CHECK([show removePageAtIndex:1] && show.count == 3 && ![show removePageAtIndex:3] && [show pageAtIndex:9] == NULL && [show secondsAtIndex:9] == 0);
