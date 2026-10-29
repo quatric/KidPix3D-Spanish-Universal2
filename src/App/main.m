@@ -439,6 +439,8 @@ static NSImage *KPFirstLibraryImage(void)
             QDPoint tab1 = KPTabPoint(self.panelView.panel, 1);
             QDPostEvent(QDMouseDown, 0, tab1, 0, 300);
             EXPECT([self.panelView drainEvents] == 1 && self.panelView.panel->list->tab == 1);
+            if (self.panelView.hasHandles)   // the handles are RButtons: the chosen tab is locked, the other let go
+                EXPECT([self.panelView handleState:1] == 3 && [self.panelView handleState:0] == 0);
             QDPoint nowhere = {0, 0};
             QDPostEvent(QDKeyDown, 31, nowhere, 0, 400);
             EXPECT([self.panelView drainEvents] == 1);

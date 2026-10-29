@@ -13,6 +13,8 @@
 @property (nonatomic, readonly) BOOL hasChrome;
 // Whether a two-tab panel has the original's stacked handles at its right edge (RLibraryPanelUseHandles).
 @property (nonatomic, readonly) BOOL hasHandles;
+// The RButton state of handle 0 or 1 (RButtonState*: the current tab is locked), -1 without handles.
+- (int)handleState:(int)handle;
 // Hands every queued event to the panel; returns how many it took.
 - (int)drainEvents;
 @end
