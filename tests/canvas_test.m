@@ -758,18 +758,23 @@ int main(void)
             CHECK(hits == 8);
             CHECK([[v paintColorAtPoint:NSMakePoint(180, 130)] alphaComponent] == 0);          // not a diagonal corner
         }
-        // Color tile: a 24 pixel cell (12 view points) of the grid under the pointer is tinted; its neighbours are not.
+        // Color tile: the box dragged from the press to the pointer is tinted; outside it is not (FUN_0011bbc2 grows a rectangle from the press point).
         {
             [v clear];
             v.color = [NSColor colorWithRed:0.1 green:0.2 blue:0.3 alpha:1]; v.tool = KPToolColorTile;
-            [v strokeFrom:NSMakePoint(130, 100) to:NSMakePoint(130, 100)];
+            [v strokeFrom:NSMakePoint(100, 80) to:NSMakePoint(160, 120)];
             NSColor *in = [v paintColorAtPoint:NSMakePoint(130, 100)];
             CHECK([in alphaComponent] > 0.3 && [in alphaComponent] < 0.5);          // a dark colour: alpha 100 of 255
-            CHECK([[v paintColorAtPoint:NSMakePoint(130 + 14, 100)] alphaComponent] == 0);   // the next cell
-            CHECK([[v paintColorAtPoint:NSMakePoint(130 - 14, 100)] alphaComponent] == 0);
-            // laid twice, the second tile adds: more opaque
-            [v strokeFrom:NSMakePoint(130, 100) to:NSMakePoint(130, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(170, 100)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(130, 130)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(90, 100)] alphaComponent] == 0);
+            // dragged the other way gives the same box; laid twice, the second tile adds: more opaque
+            [v strokeFrom:NSMakePoint(160, 120) to:NSMakePoint(100, 80)];
             CHECK([[v paintColorAtPoint:NSMakePoint(130, 100)] alphaComponent] > [in alphaComponent] + 0.2);
+            // a click alone has no area
+            [v clear];
+            [v strokeFrom:NSMakePoint(130, 100) to:NSMakePoint(130, 100)];
+            CHECK([[v paintColorAtPoint:NSMakePoint(130, 100)] alphaComponent] == 0);
         }
         // Bricks: 40 x 20 bitmaps in a grid under the pointer, laid once per cell (needs the original resources).
         if (getenv("KP3D_RESOURCES")) {

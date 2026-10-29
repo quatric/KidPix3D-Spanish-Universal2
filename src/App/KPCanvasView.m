@@ -55,7 +55,7 @@ static BOOL KPIsRealBrushTool(KPTool t)
 
 static BOOL KPIsRectTool(KPTool t)
 {
-    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolRainbow || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolCutSquare || t == KPToolCutCircle || t == KPToolCurve;
+    return t == KPToolLine || t == KPToolSquare || t == KPToolCircle || t == KPToolGradient || t == KPToolPattern || t == KPToolRainbow || t == KPToolDoor || t == KPToolDoorPlain || t == KPToolWindow || t == KPToolRoof || t == KPToolSquareOutline || t == KPToolCircleOutline || t == KPToolColorTile || t == KPToolCutSquare || t == KPToolCutCircle || t == KPToolCurve;
 }
 
 // RTree's recursive branch (FUN_0013f3bc), in the engine's top-down coordinates with y mapped up: two limbs leave (x, y)
@@ -2073,7 +2073,7 @@ static BOOL KPIsTrailTool(KPTool t)
     switch (t) {
     case KPToolStamp: case KPToolABC: case KPToolPencil: case KPToolBrush: case KPToolEraser: case KPToolMosaic: case KPToolSpray:
     case KPToolAirbrush: case KPToolSplat: case KPToolLeakyPen: case KPToolLoopingLine: case KPToolLoopingLine2: case KPToolScratchyPen:
-    case KPToolGarland: case KPToolWhispyCircle: case KPToolTriSpin: case KPToolMirror8: case KPToolColorTile: case KPToolBricks:
+    case KPToolGarland: case KPToolWhispyCircle: case KPToolTriSpin: case KPToolMirror8: case KPToolBricks:
     case KPToolLog: case KPToolTree: case KPToolDotToDot: case KPToolMadonna:
         return YES;
     default:
@@ -2961,24 +2961,24 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     }
     if (_tool == KPToolColorTile) {
-        // RColorTile (FUN_0011bbc2): a rectangle tile is laid over the picture with OpenGL's blend (GL_ONE, factor) in
-        // the brush colour with alpha 100 (207 for a bright colour, one whose channels add up to 450 or more), 10 less
-        // with Control held; the destination is scaled by 1 - alpha, or by 1 - source colour with Shift held. The tile is
-        // a rectangle of a tile region the engine keeps (its size is not known; the shell uses a 24 pixel grid cell
-        // under the pointer).
+        // RColorTile (FUN_0011bbc2): the tool keeps the press point (this + 0x104), and at every move resets its rectangle to that
+        // point, grows it to take in the pointer (FUN_0014e2d2), clips it to the picture (FUN_0024296e) and lays it over the
+        // picture with OpenGL's blend (GL_ONE, factor) in the brush colour with alpha 100 (207 for a bright colour, one whose
+        // channels add up to 450 or more), 10 less with Control held; the destination is scaled by 1 - alpha, or by 1 - source
+        // colour with Shift held. So it is a dragged box, laid down at the release here (the engine redraws it while dragging).
         NSEventModifierFlags flags = KPModifierFlags();
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         float c[3] = {(float)lround([rgb redComponent] * 255), (float)lround([rgb greenComponent] * 255), (float)lround([rgb blueComponent] * 255)};
         int alpha = (c[0] + c[1] + c[2] < 450) ? 100 : 207;
         if (flags & NSEventModifierFlagControl) alpha -= 10;
         BOOL screen = flags & NSEventModifierFlagShift;
-        const long cell = 24;
         long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
-        long x0 = ((long)b.x / cell) * cell, y0 = ((long)(h - 1 - b.y) / cell) * cell;
+        long x0 = MAX((long)floor(MIN(a.x, b.x)), 0), x1 = MIN((long)floor(MAX(a.x, b.x)), w);
+        long y0 = MAX((long)floor(h - MAX(a.y, b.y)), 0), y1 = MIN((long)floor(h - MIN(a.y, b.y)), h);       // rows run top down
         uint8_t *data = CGBitmapContextGetData(_paint);
         size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
-        for (long y = y0; y < MIN(y0 + cell, h); y++)
-            for (long x = x0; x < MIN(x0 + cell, w); x++) {
+        for (long y = y0; y < y1; y++)
+            for (long x = x0; x < x1; x++) {
                 uint8_t *px = data + (size_t)y * rowBytes + (size_t)x * 4;
                 float a = alpha / 255.0f;
                 for (int k = 0; k < 4; k++) {
