@@ -29,6 +29,19 @@ int QDMovieSetBox(QDMovie *movie, const QDRect *box);    // where the frame is d
 int QDMovieSetGWorld(QDMovie *movie, QDGWorld *world);
 int QDMovieSetTime(QDMovie *movie, int32_t timeValue);   // clamped to 0...duration
 int32_t QDMovieGetTime(const QDMovie *movie);
+// Playing: StartMovie, StopMovie, SetMovieRate and GetMovieRate (a Fixed number: 0x10000 is normal speed, 0 stopped, negative backwards),
+// GoToBeginningOfMovie, IsMovieDone and looping (the movie's loop flag). MoviesTask advances the time by the clock's elapsed seconds times
+// the rate, stops at either end (or wraps when looping), and then draws as below.
+enum { QDMovieRateNormal = 0x10000 };
+int QDMovieStart(QDMovie *movie);                  // rate normal
+int QDMovieStop(QDMovie *movie);                   // rate 0
+int QDMovieSetRate(QDMovie *movie, int32_t rate);
+int32_t QDMovieGetRate(const QDMovie *movie);
+int QDMovieGoToBeginning(QDMovie *movie);          // time 0
+int QDMovieIsDone(const QDMovie *movie);           // at the end of a movie that is not looping
+int QDMovieSetLooping(QDMovie *movie, int looping);
+// The clock MoviesTask reads, in seconds (the default is the host's). Tests give it a fake one; NULL restores the default.
+void QDMovieSetClock(double (*clock)(void));
 // MoviesTask: draws the video frame at the current time, scaled into the box, over the GWorld. movieNoMovie... paramErr without a GWorld.
 int QDMovieTask(QDMovie *movie);
 

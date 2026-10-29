@@ -3,13 +3,22 @@
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include <math.h>
 #include "QDMovie.h"
+
+static double (*clockFunction)(void);
+static double now(void) { return clockFunction ? clockFunction() : CFAbsoluteTimeGetCurrent(); }
+void QDMovieSetClock(double (*clock)(void)) { clockFunction = clock; }
 
 struct QDMovie {
     AVURLAsset *asset;
     AVAssetImageGenerator *generator;
     int32_t duration;
     int32_t time;
+    double exactTime;      // the time with its fraction, in time scale units
+    int32_t rate;
+    int looping;
+    double lastClock;
     QDRect natural, box;
     QDGWorld *world;
 };
@@ -84,14 +93,53 @@ int QDMovieSetTime(QDMovie *m, int32_t t)
 {
     if (!m) return QDMovieParamErr;
     m->time = t < 0 ? 0 : t > m->duration ? m->duration : t;
+    m->exactTime = m->time;
     return QDMovieNoErr;
+}
+
+int QDMovieSetRate(QDMovie *m, int32_t rate)
+{
+    if (!m) return QDMovieParamErr;
+    m->rate = rate;
+    m->lastClock = now();
+    return QDMovieNoErr;
+}
+
+int QDMovieStart(QDMovie *m) { return QDMovieSetRate(m, QDMovieRateNormal); }
+int QDMovieStop(QDMovie *m) { return QDMovieSetRate(m, 0); }
+int32_t QDMovieGetRate(const QDMovie *m) { return m ? m->rate : 0; }
+int QDMovieGoToBeginning(QDMovie *m) { return QDMovieSetTime(m, 0); }
+int QDMovieSetLooping(QDMovie *m, int looping) { if (!m) return QDMovieParamErr; m->looping = looping != 0; return QDMovieNoErr; }
+int QDMovieIsDone(const QDMovie *m) { return m && !m->looping && m->duration > 0 && m->time >= m->duration; }
+
+// MoviesTask's clock step: time moves by elapsed seconds * rate; at the end it stops (or wraps when looping), at the start of a backwards
+// run it stops at 0.
+static void advance(QDMovie *m)
+{
+    double t = now();
+    double elapsed = t - m->lastClock;
+    m->lastClock = t;
+    if (m->rate == 0 || elapsed <= 0 || m->duration <= 0) return;
+    double exact = m->exactTime + elapsed * ((double)m->rate / QDMovieRateNormal) * QDMovieTimeScale;
+    if (exact >= m->duration) {
+        if (m->looping) { exact = fmod(exact, m->duration); }
+        else if (m->rate > 0) { exact = m->duration; m->rate = 0; }
+    } else if (exact <= 0) {
+        if (m->looping) { exact = m->duration + fmod(exact, m->duration); }
+        else { exact = 0; m->rate = 0; }
+    }
+    m->exactTime = exact;
+    m->time = (int32_t)(exact + 0.5);
+    if (m->time > m->duration) m->time = m->duration;
 }
 
 int32_t QDMovieGetTime(const QDMovie *m) { return m ? m->time : 0; }
 
 int QDMovieTask(QDMovie *m)
 {
-    if (!m || !m->world) return QDMovieParamErr;
+    if (!m) return QDMovieParamErr;
+    advance(m);   // the time moves even with nowhere to draw
+    if (!m->world) return QDMovieParamErr;
     if (!m->generator) return QDMovieNoErr;   // audio only: nothing to draw
     @autoreleasepool {
         CMTime when = CMTimeMake(m->time, QDMovieTimeScale);

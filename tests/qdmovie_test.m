@@ -44,6 +44,8 @@ static BOOL makeMovie(NSString *path)
     return writer.status == AVAssetWriterStatusCompleted;
 }
 
+static double fakeNow;
+static double fakeClock(void) { return fakeNow; }
 static uint32_t at(QDGWorld *w, int h, int v) { return *QDPixelAddr(QDGetGWorldPixMap(w), (int16_t)h, (int16_t)v) & 0xffffff; }
 
 int main(void)
@@ -87,6 +89,30 @@ int main(void)
             CHECK(((p >> 16) & 0xff) > 0xd0 && at(w2, 10, 10) == 0x808080 && at(w2, 100, 90) == 0x808080);
             QDRect empty; QDSetRect(&empty, 3, 3, 3, 9);
             CHECK(QDMovieSetBox(m, &empty) == QDMovieParamErr);
+            // playing, on a fake clock: the time follows the clock times the rate, stops at the end, loops, runs backwards
+            QDMovieSetClock(fakeClock);
+            QDMovieSetBox(m, &nat); QDMovieSetGWorld(m, w);
+            int32_t d = QDMovieGetDuration(m);
+            fakeNow = 100.0;
+            QDMovieGoToBeginning(m);
+            CHECK(QDMovieGetRate(m) == 0 && !QDMovieIsDone(m));
+            fakeNow = 101.0; QDMovieTask(m); CHECK(QDMovieGetTime(m) == 0);    // stopped: the clock does not move it
+            CHECK(QDMovieStart(m) == QDMovieNoErr && QDMovieGetRate(m) == QDMovieRateNormal);
+            fakeNow = 101.25; CHECK(QDMovieTask(m) == QDMovieNoErr && labs(QDMovieGetTime(m) - 150) <= 1);
+            p = at(w, 32, 24); CHECK(((p >> 16) & 0xff) > 0x50 && (p & 0xff) < 0xb0 && ((p >> 16) & 0xff) < 0xff - 0x20);   // a quarter of the way: mostly red
+            QDMovieStop(m); fakeNow = 105.0; QDMovieTask(m); CHECK(labs(QDMovieGetTime(m) - 150) <= 1);
+            QDMovieSetRate(m, 2 * QDMovieRateNormal);                          // double speed
+            fakeNow = 105.25; QDMovieTask(m); CHECK(labs(QDMovieGetTime(m) - 450) <= 1);
+            QDMovieSetRate(m, -QDMovieRateNormal);                             // backwards
+            fakeNow = 105.5; QDMovieTask(m); CHECK(labs(QDMovieGetTime(m) - 300) <= 1);
+            fakeNow = 109.0; QDMovieTask(m); CHECK(QDMovieGetTime(m) == 0 && QDMovieGetRate(m) == 0);   // stops at the start
+            QDMovieStart(m); fakeNow = 120.0; QDMovieTask(m);
+            CHECK(QDMovieGetTime(m) == d && QDMovieGetRate(m) == 0 && QDMovieIsDone(m));   // stops at the end and is done
+            QDMovieGoToBeginning(m); CHECK(!QDMovieIsDone(m));
+            QDMovieSetLooping(m, 1); QDMovieStart(m);
+            fakeNow = 120.0 + (double)d / 600 * 2.5; QDMovieTask(m);          // two and a half runs: halfway round
+            CHECK(QDMovieGetRate(m) == QDMovieRateNormal && labs(QDMovieGetTime(m) - d / 2) <= 2 && !QDMovieIsDone(m));
+            QDMovieSetClock(NULL);
             QDDisposeGWorld(w); QDDisposeGWorld(w2);
             QDMovieDispose(m);
         }
