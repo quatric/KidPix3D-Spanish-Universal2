@@ -32,3 +32,12 @@ iMovie HD, DV and Slide Show To Go exports target applications and formats that 
 - The original install (`kidpix3d-work/orig`) was searched in full: it holds no saved document, no `tSTL` resource, no slide show file and no
   `advanceType` value string (the name appears once, in the executable). The two evidence-blocked items above therefore cannot be settled from it.
 - iTunes export: ported as File > Export Movie to Music (the movie is written to a temporary file and added to the Music library by AppleScript; untested, as the add needs the Music app and a library).
+
+## Function count (`tools/porting_count.py`)
+Of the 13,907 functions Ghidra found in the i386 slice of `Kid Pix 3D`, 179 are cited by address in `src/` and `tests/` and 407 in `src/`,
+`tests/` or `docs/` (2.9%). The count understates the port: the port is a reconstruction of behaviour, not a function-for-function translation.
+- 6,361 functions are under 64 bytes (thunks, accessors, `std::` template instances), 96 of them cited.
+- 734 are Objective-C methods (the Cocoa shell, the slide show and registry code), cited by selector name, not by address, so counted 0 here.
+- 7,062 others are 64 bytes or more, 311 cited. Many of these are `std::` and Carbon / QuickTime glue the shell replaces with the platform's own.
+Small self-contained candidates still uncited (344 between 120 and 400 bytes, no calls) were sampled: the first ones are `std::find`
+instances and a CFString-to-C-string helper, which a port does not translate.
