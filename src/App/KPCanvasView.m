@@ -2335,7 +2335,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGPoint next = CGPointMake(_spiralCentre.x + cosf(_spiralAngle) * _spiralRadius, _spiralCentre.y + sinf(_spiralAngle) * _spiralRadius);
     const uint8_t *rgb = _spiralPalette[palette][_spiralColor];
     CGContextSaveGState(_paint);
-    CGContextSetLineWidth(_paint, MAX(_brushSize / 3, 1));
+    CGContextSetLineWidth(_paint, 1);           // the pen width field (this + 0x30) is 1 from the base constructor FUN_0013bb40 and the spiral never changes it
     CGContextSetLineJoin(_paint, kCGLineJoinRound);
     CGContextSetLineCap(_paint, kCGLineCapRound);
     CGContextSetRGBStrokeColor(_paint, rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, 1);
@@ -3190,7 +3190,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
         CGContextSaveGState(_paint);
         CGContextSetRGBStrokeColor(_paint, rgbv[0], rgbv[1], rgbv[2], 1);
-        CGContextSetLineWidth(_paint, MAX(_brushSize / 4, 1));
+        CGContextSetLineWidth(_paint, 1);           // this + 0x30, the base constructor's 1
         CGContextSetLineJoin(_paint, kCGLineJoinRound);
         CGContextSetLineCap(_paint, kCGLineCapRound);
         CGContextMoveToPoint(_paint, _scratchLast.x, _scratchLast.y);
