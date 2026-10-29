@@ -269,6 +269,20 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     [self drawTextBuffer];
 }
 
+- (NSData *)editingStyleBlob
+{
+    size_t length = 0;
+    uint8_t *bytes = QDTEGetStyleBlob(_te, &length);
+    return bytes ? [NSData dataWithBytesNoCopy:bytes length:length freeWhenDone:YES] : nil;
+}
+
+- (BOOL)applyEditingStyleBlob:(NSData *)blob
+{
+    if (!_te || !blob || !QDTESetStyleBlob(_te, [blob bytes], [blob length])) return NO;
+    [self drawTextBuffer];
+    return YES;
+}
+
 - (NSString *)editingText
 {
     if (!_te) return nil;

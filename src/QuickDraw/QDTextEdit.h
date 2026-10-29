@@ -70,4 +70,7 @@ int QDTEGetStyleRun(const uint8_t *blob, size_t length, int index, QDTEStyleRun 
 // text are ignored. Each run's face bits and colour are applied too (QDTESetRunFace); an all zero colour means the port's own, so black text stays unset.
 // Returns the number of runs applied, 0 for a blob that does not fit.
 int QDTESetStyleBlob(QDTERec *te, const uint8_t *blob, size_t length);
+// The reverse: the text's runs as a `tSTL` blob (malloc'd, free it; `*length` is its size N * 48 + 2). An unset font or size is written
+// as the record's base style; the colour components are widened from 8 bits (0xAABBCC to 0xAAAA 0xBBBB 0xCCCC). NULL when there is no text.
+uint8_t *QDTEGetStyleBlob(const QDTERec *te, size_t *length);
 #endif

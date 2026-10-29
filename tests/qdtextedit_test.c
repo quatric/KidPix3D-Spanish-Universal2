@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "../src/QuickDraw/QDTextEdit.h"
@@ -144,6 +145,23 @@ int main(void)
             CHECK(te->runFaces[QDTERunAt(te, 1)] == 2 && te->runColors[QDTERunAt(te, 1)] == 0xffff0000u && te->runFaces[QDTERunAt(te, 4)] == 0);
             QDTESetStyle(te, "Helvetica", 12);                     // one style again: face and colour reset
             CHECK(te->runCount == 1 && te->runFaces[0] == 0 && te->runColors[0] == 0);
+        }
+        {   // the reverse: a text with two runs writes a blob that reads back the same, and applies to a fresh record
+            QDTESetStyle(te, "Helvetica", 12);
+            QDTESetText(te, "Kid Pix 3D");
+            QDTESetRunStyle(te, 4, 7, "Chalkboard", 30);
+            QDTESetRunFace(te, 4, 7, 3, 0xff1020c0u);
+            size_t len = 0;
+            uint8_t *out = QDTEGetStyleBlob(te, &len);
+            CHECK(out && len == 2 + 3 * 48 && QDTEParseStyleBlob(out, len, NULL) == 3);
+            CHECK(out && QDTEGetStyleRun(out, len, 1, &run) && run.offset == 4 && strcmp(run.font, "Chalkboard") == 0 && run.size == 30 && run.face == 3);
+            CHECK(out && run.red == 0x1010 && run.green == 0x2020 && run.blue == 0xc0c0);
+            CHECK(out && QDTEGetStyleRun(out, len, 0, &run) && run.offset == 0 && run.size == 12 && run.face == 0);
+            QDTESetStyle(te, "Helvetica", 12);
+            CHECK(out && QDTESetStyleBlob(te, out, len) == 3 && te->runFaces[QDTERunAt(te, 5)] == 3 && te->runColors[QDTERunAt(te, 5)] == 0xff1020c0u);
+            free(out);
+            QDTESetText(te, "");
+            CHECK(QDTEGetStyleBlob(te, &len) == NULL && QDTEGetStyleBlob(NULL, &len) == NULL);
         }
         CHECK(!QDTEGetStyleRun(two, sizeof two, 2, &run) && !QDTEGetStyleRun(two, sizeof two, -1, &run) && !QDTEGetStyleRun(two, sizeof two - 1, 0, &run));
     }

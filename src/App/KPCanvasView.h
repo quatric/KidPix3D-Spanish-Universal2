@@ -118,6 +118,12 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // The style of the character before the caret in that text (the first when the caret is at the start): Command-B and Command-I toggle
 // bold and italic, Command-plus and Command-minus step the size, Command-A selects all; each acts on the selection, or on all the text
 // when nothing is selected (runs of QDTextEdit, the shape of the original's tSTL data).
+// The text's styles as the original's `tSTL` blob (a count, then 48 byte records; nil with no text open) and the way back: a blob applied
+// to the open text sets each run's font, size, face and colour (NO when the blob does not fit or no text is open).
+@property (nonatomic, readonly) NSData *editingStyleBlob;
+- (BOOL)applyEditingStyleBlob:(NSData *)blob;
+// The Command-B, Command-I and Command-plus/minus action: toggles bold (1) or italic (1) and steps the size by sizeStep points, on the selection or all the text.
+- (void)changeTextStyleBold:(int)bold italic:(int)italic sizeStep:(double)sizeStep;
 @property (nonatomic, readonly) BOOL editingBold;
 @property (nonatomic, readonly) BOOL editingItalic;
 @property (nonatomic, readonly) double editingSize;

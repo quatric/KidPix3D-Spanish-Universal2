@@ -1009,6 +1009,15 @@ int main(void)
             CHECK([v.editingText isEqualToString:@"Za"]);
             [v strokeFrom:NSMakePoint(30, 40) to:NSMakePoint(30, 40)];
             CHECK([v.editingText isEqualToString:@"ab"]);
+            {   // the style blob: one run at first; bold with Command-B on all the text, the blob keeps it and can be applied again
+                NSData *plain = v.editingStyleBlob;
+                CHECK(plain != nil && [plain length] == 2 + 48);
+                [v changeTextStyleBold:1 italic:0 sizeStep:0];
+                NSData *bold = v.editingStyleBlob;
+                CHECK(bold != nil && ![bold isEqualToData:plain] && [v.editingText isEqualToString:@"ab"]);
+                CHECK([v applyEditingStyleBlob:plain] && [v.editingStyleBlob isEqualToData:plain]);
+                CHECK(![v applyEditingStyleBlob:[NSData dataWithBytes:"\0\1x" length:3]]);
+            }
             press('\r');
             CHECK(v.editingText == nil);
         }

@@ -453,3 +453,26 @@ int QDTESetStyleBlob(QDTERec *te, const uint8_t *blob, size_t length)
     }
     return applied;
 }
+
+uint8_t *QDTEGetStyleBlob(const QDTERec *te, size_t *length)
+{
+    if (!te || te->length == 0 || te->runCount < 1) return NULL;
+    size_t size = (size_t)te->runCount * 48 + 2;
+    uint8_t *blob = calloc(1, size);
+    blob[0] = (uint8_t)(te->runCount >> 8); blob[1] = (uint8_t)te->runCount;
+    for (int i = 0; i < te->runCount; i++) {
+        uint8_t *rec = blob + 2 + (size_t)i * 48;
+        uint32_t start = (uint32_t)te->runStarts[i];
+        rec[2] = start >> 24; rec[3] = start >> 16; rec[4] = start >> 8; rec[5] = start;
+        strncpy((char *)rec + 6, te->runFonts[i][0] ? te->runFonts[i] : te->baseFont, 31);
+        rec[0x26] = te->runFaces[i];
+        int pts = (int)((te->runSizes[i] > 0 ? te->runSizes[i] : te->baseSize) + 0.5);
+        rec[0x28] = (uint8_t)(pts >> 8); rec[0x29] = (uint8_t)pts;
+        uint32_t c = te->runColors[i];
+        uint16_t comp[3] = {(uint16_t)(((c >> 16) & 0xff) * 0x101), (uint16_t)(((c >> 8) & 0xff) * 0x101), (uint16_t)((c & 0xff) * 0x101)};
+        if (!c) comp[0] = comp[1] = comp[2] = 0;
+        for (int k = 0; k < 3; k++) { rec[0x2a + 2 * k] = comp[k] >> 8; rec[0x2b + 2 * k] = (uint8_t)comp[k]; }
+    }
+    if (length) *length = size;
+    return blob;
+}
