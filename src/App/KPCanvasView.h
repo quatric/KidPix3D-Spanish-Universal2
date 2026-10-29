@@ -162,6 +162,9 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // The same with the placed 3D toons laid in at their current frame: `anaglyph` mixes each toon's two pictures (red from the first, green
 // and blue from the second) whatever threeDGlasses says, as the original's export option ExportUseAnaglyphKey does (its mix is assumed).
 - (BOOL)exportPictureToPath:(NSString *)path anaglyph:(BOOL)anaglyph;
+// Reduced size (the original's ExportIsReducedSizeKey): the exports (picture and movie) are written at half the width and height,
+// rounded down to at least 2 pixels. Save Picture and documents are not affected.
+@property (nonatomic, assign) BOOL exportReducedSize;
 // A QuickTime movie of the page with its placed toons animating: `frames` frames (1...600) at the toons' 12 a second, H.264 in a .mov
 // (QDMovieWriter), the picture sized down to even dimensions; NO when there is nothing to animate or the movie cannot be written.
 // The toons' frame counter is put back afterwards.

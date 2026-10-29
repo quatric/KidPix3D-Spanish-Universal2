@@ -148,6 +148,7 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
     KPEnginePage _lingerPage;     // KP3D_ENGINE=1: the timer tool that keeps the particles / touchless brush going after the release
     BOOL _lingerLive;
     NSUInteger _threeDFrame;
+    BOOL _exportReducedSize;
     BOOL _threeDGlasses;
     NSInteger _toonDragIndex;       // the placed toon being dragged (valid while _toonDragging)
     NSPoint _toonDragOffset;
@@ -547,6 +548,8 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 
 - (NSUInteger)threeDObjectCount { return [_threeDObjects count]; }
 - (NSUInteger)threeDFrame { return _threeDFrame; }
+- (BOOL)exportReducedSize { return _exportReducedSize; }
+- (void)setExportReducedSize:(BOOL)on { _exportReducedSize = on; }
 - (BOOL)threeDGlasses { return _threeDGlasses; }
 - (void)setThreeDGlasses:(BOOL)on { _threeDGlasses = on; [self setNeedsDisplay:YES]; }
 
@@ -781,13 +784,27 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     }
     CGImageRef flatImage = CGBitmapContextCreateImage(flat);
     CGContextRelease(flat);
+    if (withToons && _exportReducedSize && flatImage) {   // the exports (those with toons) at half size
+        size_t rw = MAX((size_t)2, w / 2), rh = MAX((size_t)2, h / 2);
+        CGColorSpaceRef rs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef small = CGBitmapContextCreate(NULL, rw, rh, 8, 0, rs, (CGBitmapInfo)kCGImageAlphaNoneSkipLast);
+        CGColorSpaceRelease(rs);
+        if (small) {
+            CGContextSetInterpolationQuality(small, kCGInterpolationHigh);
+            CGContextDrawImage(small, CGRectMake(0, 0, rw, rh), flatImage);
+            CGImageRelease(flatImage);
+            flatImage = CGBitmapContextCreateImage(small);
+            CGContextRelease(small);
+        }
+    }
     return flatImage;
 }
 
 - (BOOL)exportMovieToPath:(NSString *)path frames:(int)frames anaglyph:(BOOL)anaglyph
 {
     if (!path || frames < 1 || frames > 600 || ![_threeDObjects count]) return NO;
-    int w = (int)_pixelSize.width & ~1, h = (int)_pixelSize.height & ~1;
+    int w = (int)(_exportReducedSize ? _pixelSize.width / 2 : _pixelSize.width) & ~1, h = (int)(_exportReducedSize ? _pixelSize.height / 2 : _pixelSize.height) & ~1;
+    if (w < 2 || h < 2) return NO;
     QDRect bounds;
     QDSetRect(&bounds, 0, 0, (int16_t)w, (int16_t)h);
     QDGWorld *world = QDNewGWorld(&bounds);

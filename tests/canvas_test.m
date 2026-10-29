@@ -1193,6 +1193,23 @@ int main(void)
                         CHECK([tc redComponent] > 0.9 && [tc blueComponent] < 0.2 && [tc greenComponent] < 0.2);                    // the first picture: red
                         CHECK([gc2 redComponent] > 0.9 && [gc2 blueComponent] > 0.9 && [gc2 greenComponent] < 0.2);                 // anaglyph: red and blue
                         CHECK(![v exportPictureToPath:@"/nonexistent/x/y.png" anaglyph:NO] && ![v exportPictureToPath:nil anaglyph:YES]);
+                        {   // reduced size: the export is half the width and height, the toon still red at its centre; Save Picture keeps its size
+                            v.exportReducedSize = YES;
+                            NSString *smallFile = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_exp_small.png"];
+                            CHECK([v exportPictureToPath:smallFile anaglyph:NO] && [v savePictureToPath:plainFile]);
+                            NSBitmapImageRep *sr = [NSBitmapImageRep imageRepWithContentsOfFile:smallFile], *pr2 = [NSBitmapImageRep imageRepWithContentsOfFile:plainFile];
+                            CHECK([sr pixelsWide] == [tr pixelsWide] / 2 && [sr pixelsHigh] == [tr pixelsHigh] / 2 && [pr2 pixelsWide] == [tr pixelsWide]);
+                            NSColor *sc = [sr colorAtX:[sr pixelsWide] / 2 y:[sr pixelsHigh] / 2];
+                            CHECK([sc redComponent] > 0.9 && [sc blueComponent] < 0.3);
+                            NSString *smallMovie = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_small.mov"];
+                            CHECK([v exportMovieToPath:smallMovie frames:3 anaglyph:NO]);
+                            QDMovie *sm2 = QDMovieOpenFile([smallMovie fileSystemRepresentation]);
+                            QDRect sb2;
+                            CHECK(sm2 && QDMovieGetNaturalBounds(sm2, &sb2) == QDMovieNoErr && sb2.right - sb2.left == 300 && sb2.bottom - sb2.top == 200);
+                            if (sm2) QDMovieDispose(sm2);
+                            v.exportReducedSize = NO;
+                            for (NSString *f in @[smallFile, smallMovie]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
+                        }
                         for (NSString *f in @[plainFile, toonFile, glassFile]) [[NSFileManager defaultManager] removeItemAtPath:f error:nil];
                     }
                     {   // a movie of the page: six frames at 12 a second, readable, half a second long, the toon red at the centre of its frame

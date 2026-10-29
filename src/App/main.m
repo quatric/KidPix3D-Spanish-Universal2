@@ -1271,6 +1271,11 @@ static NSImage *KPFirstLibraryImage(void)
     if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) NSBeep();
 }
 
+- (void)toggleReduced:(NSMenuItem *)item
+{
+    self.canvas.exportReducedSize = !self.canvas.exportReducedSize;
+    [item setState:self.canvas.exportReducedSize ? NSControlStateValueOn : NSControlStateValueOff];
+}
 - (void)toggleGlasses:(NSMenuItem *)item
 {
     self.canvas.threeDGlasses = !self.canvas.threeDGlasses;
@@ -1346,6 +1351,7 @@ static NSImage *KPFirstLibraryImage(void)
     NSMenuItem *anaglyphItem = [file addItemWithTitle:@"Export As Anaglyph\u2026" action:@selector(exportPicture:) keyEquivalent:@""];
     [anaglyphItem setTarget:self];
     [anaglyphItem setTag:1];
+    [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
