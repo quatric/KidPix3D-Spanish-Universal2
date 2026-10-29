@@ -15,6 +15,7 @@
 #import "KPToonView.h"
 #import "KPLibraryPanelView.h"
 #include "../Engine/RLibraryList.h"
+#include "../Engine/RStampSets.h"
 #import "KPSoundPlayer.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
@@ -101,6 +102,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) KPCanvasView *canvas;
 @property (nonatomic, retain) KPSoundPlayer *sound;
 @property (nonatomic, assign) NSUInteger stampIndex;
+@property (nonatomic, assign) RStampSets *stampSets;   // one set per Stamps/*.klb, a remembered stamp each (RStampPanel slot 24)
 @property (nonatomic, assign) int customBrush;
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
@@ -292,6 +294,9 @@ static NSImage *KPFirstLibraryImage(void)
     NSButton *stampPanel = [NSButton buttonWithTitle:@"Stamp panel" target:self action:@selector(showStampPanel:)];
     [stampPanel setFrame:NSMakeRect(1384, 8, 100, 24)];
     [content addSubview:stampPanel];
+    NSButton *stampSet = [NSButton buttonWithTitle:@"Stamp set" target:self action:@selector(nextStampSet:)];
+    [stampSet setFrame:NSMakeRect(1494, 8, 90, 24)];
+    [content addSubview:stampSet];
     NSButton *movie = [NSButton buttonWithTitle:@"Movie" target:self action:@selector(playMovie:)];
     [movie setFrame:NSMakeRect(764, 8, 90, 24)];
     [content addSubview:movie];
@@ -353,7 +358,7 @@ static NSImage *KPFirstLibraryImage(void)
         } else
             EXPECT(c.alphaComponent > 0);
     }
-    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Toon panel", @"Sticker panel", @"Stamp panel", @"Movie", @"Play sound", @"Clear"]) {
+    for (NSString *title in @[@"Template", @"Next stamp", @"Custom brush", @"Voice brush", @"Touchless", @"Texture", @"Gradient", @"Pattern", @"Sticker", @"3D toon", @"Play toon", @"Play toon", @"Toon list", @"Sticker list", @"Stamp list", @"Toon panel", @"Sticker panel", @"Stamp panel", @"Stamp set", @"Movie", @"Play sound", @"Clear"]) {
         NSButton *b = buttons[title];
         EXPECT(b != nil);
         [b performClick:nil];
@@ -457,6 +462,21 @@ static NSImage *KPFirstLibraryImage(void)
             printf("sticker panel: %d flags\n", RLibraryPanelRowCount(self.panelView.panel));
             [self.panelWindow orderOut:nil];
         }
+        if ([title isEqualToString:@"Stamp set"]) {
+            // the stamp sets: each Stamps/*.klb is a set that remembers its own stamp; the button shows the next set
+            NSArray *sets = [self stampSetEntries];
+            EXPECT(self.stampSets && self.stampSets->count == (int)[sets count]);
+            if ([sets count] > 1) {
+                EXPECT(self.stampSets->current == 1 % (int)[sets count] && self.stampSets->selection[1] == 0);
+                [self nextStampSet:nil];
+                EXPECT(self.stampSets->current == 2 % (int)[sets count]);
+                [self nextStampSet:nil];
+                self.stampSets->current = (int)[sets count] - 1;   // back round to set 0 and its remembered stamp
+                [self nextStampSet:nil];
+                EXPECT(self.stampSets->current == 0 && self.stampSets->selection[0] == 0);
+            }
+            printf("stamp sets: %d\n", self.stampSets ? self.stampSets->count : 0);
+        }
         if ([title isEqualToString:@"Stamp panel"]) {
             EXPECT([self.panelWindow isVisible] && self.panelKind == 2 && RLibraryPanelRowCount(self.panelView.panel) > 500);
             QDFlushEvents(QDEveryEvent, 0);
@@ -548,6 +568,46 @@ static NSImage *KPFirstLibraryImage(void)
         MHKArchiveClose(archive);
     }
     return pictures;
+}
+
+// The stamp pictures grouped by library: one array of entries per Stamps/*.klb (the sets of RStampPanel).
+- (NSArray *)stampSetEntries
+{
+    NSMutableArray *sets = [NSMutableArray array];
+    NSString *last = nil;
+    for (NSArray *entry in [self stampEntries]) {
+        if (![entry[0] isEqualToString:last]) {
+            [sets addObject:[NSMutableArray array]];
+            last = entry[0];
+        }
+        [[sets lastObject] addObject:entry];
+    }
+    return sets;
+}
+
+// The "Stamp set" button: shows the next set (message 0x1f42), makes its remembered stamp the stamp (the first one when the set has none).
+- (void)nextStampSet:(id)sender
+{
+    NSArray *sets = [self stampSetEntries];
+    if (![sets count])
+        return;
+    if (!self.stampSets || self.stampSets->count != (int)[sets count]) {
+        if (!self.stampSets)
+            self.stampSets = malloc(sizeof(RStampSets));
+        RStampSetsInit(self.stampSets);
+        for (NSArray *set in sets)
+            RStampSetsAdd(self.stampSets, (int)[set count]);
+        RStampSetsShow(self.stampSets, 0);
+        RStampSetsSelect(self.stampSets, 0);
+    }
+    int next = (self.stampSets->current + 1) % self.stampSets->count;
+    int remembered = RStampSetsShow(self.stampSets, next);
+    if (remembered < 0)
+        remembered = RStampSetsSelect(self.stampSets, 0);
+    if (remembered >= 0 && [self useStampEntry:sets[next][remembered]]) {
+        self.canvas.tool = KPToolStamp;
+        self.stampIndex = [[self stampEntries] indexOfObject:sets[next][remembered]];
+    }
 }
 
 // Makes a stamp picture the stamp; NO when it cannot be decoded.
