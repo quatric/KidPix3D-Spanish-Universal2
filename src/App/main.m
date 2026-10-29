@@ -507,6 +507,11 @@ static NSImage *KPFirstLibraryImage(void)
             CGImageRef before = [self.slideShow pageAtIndex:1];
             [self replaceSlide:nil];
             EXPECT(self.slideShow.count == 3 && [self.slideShow secondsAtIndex:1] == 7 && [self.slideShow pageAtIndex:1] != before && [self.slideShow hasSoundAtIndex:1]);
+            [self.slideListView setSelectedIndex:1];
+            [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"+" charactersIgnoringModifiers:@"+" isARepeat:NO keyCode:24]];
+            EXPECT([self.slideShow secondsAtIndex:1] == 7.5);
+            [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"-" charactersIgnoringModifiers:@"-" isARepeat:NO keyCode:27]];
+            EXPECT([self.slideShow secondsAtIndex:1] == 7);
             [self.slideListView setSelectedIndex:2];
             [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
             EXPECT(self.slideShow.count == 2 && self.slideListView.selectedIndex == 1);

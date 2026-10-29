@@ -114,6 +114,9 @@ static const CGFloat kThumbW = 96, kPad = 10, kCaption = 18;
             if (_changeHandler) _changeHandler();
             [self setNeedsDisplay:YES];
         }
+    } else if ((k == '+' || k == '=' || k == '-') && _selected >= 0) {      // half a second more or less for the selected slide
+        double seconds = [_show secondsAtIndex:(NSUInteger)_selected] + (k == '-' ? -0.5 : 0.5);
+        if ([_show setSeconds:seconds atIndex:(NSUInteger)_selected]) { if (_changeHandler) _changeHandler(); [self setNeedsDisplay:YES]; }
     } else if (k == NSLeftArrowFunctionKey && [_show count]) self.selectedIndex = _selected > 0 ? _selected - 1 : 0;
     else if (k == NSRightArrowFunctionKey && [_show count]) self.selectedIndex = MIN(_selected + 1, (NSInteger)[_show count] - 1);
     else [super keyDown:event];
