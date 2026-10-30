@@ -2003,10 +2003,36 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     view.messageHandler = ^(int message) {
         if (message == 1374) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"]]];
         else if (message == 1370) [me playSlideShow:nil];
+        else if (message == 5567) [me hideSlideShowConsole:nil];      // Go to Paint Zone (bottom right)
+        else if (message == 1365) [me newSlideShow:nil];              // Create New Slide Show (bottom left)
+        else if (message == 1363) [me trashSelectedSlide:nil];        // the Trash Can (bottom right of the tray)
+        else if (message == 1463) [me showSlideList:nil];             // the slide holders
     };
     self.slideConsole = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
+}
+
+- (void)hideSlideShowConsole:(id)sender
+{
+    [self.slideConsole orderOut:nil];
+    [[self.canvas window] makeKeyAndOrderFront:nil];
+}
+
+- (void)newSlideShow:(id)sender
+{
+    if (self.slideWindow) [self.slideWindow close];
+    if (self.slideListWindow) [self.slideListWindow close];
+    self.slideListView = nil;
+    self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+}
+
+- (void)trashSelectedSlide:(id)sender
+{
+    NSInteger at = self.slideListView ? self.slideListView.selectedIndex : -1;
+    if (at < 0 || (NSUInteger)at >= [self.slideShow count] || ![self.slideShow removePageAtIndex:(NSUInteger)at]) { NSBeep(); return; }
+    self.slideListView.selectedIndex = MIN(at, (NSInteger)[self.slideShow count] - 1);
+    if (self.slideListView.changeHandler) self.slideListView.changeHandler();
 }
 
 - (void)playSlideShow:(id)sender
