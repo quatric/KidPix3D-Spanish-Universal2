@@ -381,6 +381,13 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_NOEASEL")) {
         self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
         __block KPAppDelegate *me = self;
+        self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
+            if (me.easel.trayTable != 9383) return;
+            if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];
+            else if (message == 208) [me.canvas changeTextStyleBold:0 italic:1 sizeStep:0];
+            else if (message == 200 || message == 202) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:2];
+            else if (message == 201 || message == 203) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:-2];
+        };
         self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
             switch (message) {
                 case 222: [me showStickerPanel:nil]; break;   // Stickers

@@ -27,6 +27,7 @@ typedef struct {
     CGImageRef _trayBackdrop;
     NSRect _trayBackdropRect;
     int _trayTable;
+    NSSize _dialogSize;      // non-zero for a dialog: the size of its picture
 }
 @synthesize messageHandler, trayHandler, drawingRect = _drawingRect;
 @synthesize trayTable = _trayTable;
@@ -61,6 +62,31 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
 + (instancetype)slideShowViewWithResourcesPath:(NSString *)resources
 {
     return [self consoleViewWithResourcesPath:resources file:@"en.lproj/Data/Picker.MHK" background:5000 table:888];
+}
+
++ (instancetype)dialogViewWithResourcesPath:(NSString *)resources name:(NSString *)name
+{
+    NSString *file = [NSString stringWithFormat:@"en.lproj/Data/%@.MHK", name];
+    MHKArchive *a = MHKArchiveOpen([[resources stringByAppendingPathComponent:file] fileSystemRepresentation]);
+    if (!a) return nil;
+    uint16_t scr[256], btn[16];
+    uint32_t ns = MHKArchiveResourceIDs(a, MHK_TYPE('t', 'S', 'C', 'R'), scr, 256), nb = MHKArchiveResourceIDs(a, MHK_TYPE('M', 'B', 'T', 'N'), btn, 16);
+    uint16_t first = 0xffff;
+    for (uint32_t i = 0; i < ns && i < 256; i++) if (scr[i] < first) first = scr[i];
+    MHKArchiveClose(a);
+    if (first == 0xffff) return nil;
+    KPEaselView *v = [self consoleViewWithResourcesPath:resources file:file background:first table:nb ? btn[0] : 0];
+    if (!v) return nil;
+    NSRect r;
+    CGImageRef pic = FrameImage(v->_archive, first, &r, NULL);
+    if (!pic) return nil;
+    CGImageRelease(v->_background);
+    v->_background = pic;
+    for (NSUInteger i = 0; i < v->_count; i++) { v->_buttons[i].rect.origin.x -= r.origin.x; v->_buttons[i].rect.origin.y -= r.origin.y; }
+    v->_drawingRect = NSZeroRect;
+    [v setFrameSize:r.size];
+    v->_dialogSize = r.size;
+    return v;
 }
 
 + (instancetype)consoleViewWithResourcesPath:(NSString *)resources file:(NSString *)file background:(int)backgroundID table:(int)tableID
@@ -204,7 +230,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 
 - (void)drawRect:(NSRect)dirty
 {
-    DrawImage(_background, NSMakeRect(0, 0, 1024, 768));
+    DrawImage(_background, _dialogSize.width ? NSMakeRect(0, 0, _dialogSize.width, _dialogSize.height) : NSMakeRect(0, 0, 1024, 768));
     DrawImage(_trayBackdrop, _trayBackdropRect);
     for (NSUInteger i = 0; i < _count; i++)
         DrawImage((NSInteger)i == _down && _buttons[i].pressed ? _buttons[i].pressed : _buttons[i].normal, _buttons[i].rect);
