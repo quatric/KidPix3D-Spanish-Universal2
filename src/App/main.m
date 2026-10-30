@@ -409,7 +409,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
                 case 285: [me.canvas clear]; break;           // Create New Picture
                 case 242: [me.canvas print:nil]; break;       // Print
-                case 243: [me playSlideShow:nil]; break;      // the round button at the top right: play the slide show
+                case 243: [me playSlideShow:nil]; break;      // the round button at the top right: play (the blue triangle of its art)
+                case 244: if (me.slideView.stopHandler) me.slideView.stopHandler(); break;   // and its stop state (the blue square)
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Mix, Eraser, Stamp, Text, Grab, Fill
