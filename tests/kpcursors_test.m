@@ -8,11 +8,13 @@ int main(void)
         [NSApplication sharedApplication];
         CHECK([KPCursors cursorIDForToolNamed:@"Pencil"] == 10003 && [KPCursors cursorIDForToolNamed:@"Fill"] == 10007, "ids");
         CHECK([KPCursors cursorIDForToolNamed:@"Smear"] == 10010 && [KPCursors cursorIDForToolNamed:@"Rainbow"] == 10015, "mixer and brush ids");
+        CHECK([KPCursors cursorIDForToolNamed:@"Dropper"] == 10006, "the eye dropper's cursor id");
         const char *res = getenv("KP3D_RESOURCES");
         if (!res) { puts("kpcursors: archive checks skipped (no KP3D_RESOURCES)"); return fails != 0; }
         NSString *r = [NSString stringWithUTF8String:res];
         NSCursor *bucket = [KPCursors cursorWithID:10007 resourcesPath:r];
         CHECK(bucket != nil && NSEqualPoints(bucket.hotSpot, NSMakePoint(0, 17)) && bucket.image.size.width == 32, "the bucket: 32 x 32, hot spot (0, 17)");
+        CHECK([KPCursors cursorForToolNamed:@"Dropper" resourcesPath:r] != nil, "the dropper cursor decodes");
         NSCursor *pencil = [KPCursors cursorWithID:10003 resourcesPath:r];
         CHECK(pencil != nil && NSEqualPoints(pencil.hotSpot, NSMakePoint(2, 30)), "the two picture pencil, hot spot (2, 30)");
         NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithData:[bucket.image TIFFRepresentation]];

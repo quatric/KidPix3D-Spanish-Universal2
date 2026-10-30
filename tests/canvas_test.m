@@ -33,9 +33,12 @@ int main(void)
             v.color = [NSColor redColor]; v.eyeDropper = YES;
             [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(100, 100) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:1 pressure:1]];
             CHECK([v.color blueComponent] > 0.9 && [v.color redComponent] < 0.1 && !v.eyeDropper);
+            __block int spent = 0; v.eyeDropperHandler = ^{ spent++; };
             v.eyeDropper = YES;
             [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(100, 190) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:51 clickCount:1 pressure:1]];
             CHECK([v.color redComponent] > 0.99 && [v.color greenComponent] > 0.99 && [v.color blueComponent] > 0.99);
+            CHECK(spent == 1);
+            v.eyeDropperHandler = nil;
             v.color = [NSColor blueColor];
         }
         v.tool = KPToolEraser;

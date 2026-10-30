@@ -222,7 +222,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
-@synthesize toolCursor;
+@synthesize toolCursor, eyeDropperHandler;
 
 - (void)setToolCursor:(NSCursor *)c
 {
@@ -3968,6 +3968,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         NSColor *c = [self paintColorAtPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         self.color = (c && [c alphaComponent] > 0.5) ? c : [NSColor colorWithDeviceRed:1 green:1 blue:1 alpha:1];
         self.eyeDropper = NO;
+        if (self.eyeDropperHandler) self.eyeDropperHandler();
         return;
     }
     if (_movieToolIndex) {   // a movie tool: the press plays its animation and paints nothing

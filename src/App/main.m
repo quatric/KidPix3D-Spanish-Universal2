@@ -2882,7 +2882,20 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [w makeKeyAndOrderFront:nil];
 }
 
-- (void)armEyeDropper:(id)sender { self.canvas.eyeDropper = YES; }
+- (void)armEyeDropper:(id)sender
+{
+    self.canvas.eyeDropper = YES;
+    const char *res = getenv("KP3D_RESOURCES");
+    if (!res) return;
+    NSString *resources = [NSString stringWithUTF8String:res];
+    NSCursor *dropper = [KPCursors cursorForToolNamed:@"Dropper" resourcesPath:resources];   // tCUR 10006
+    if (dropper) self.canvas.toolCursor = dropper;
+    __block KPAppDelegate *me = self;
+    self.canvas.eyeDropperHandler = ^{
+        NSString *tool = [me.toolControl labelForSegment:[me.toolControl selectedSegment]];
+        me.canvas.toolCursor = [KPCursors cursorForToolNamed:tool resourcesPath:resources];
+    };
+}
 
 - (void)colorChanged:(NSColorWell *)sender
 {
