@@ -38,6 +38,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSlideShowControls.h"
 #import "KPImportAccessory.h"
 #import "KPFrameCollection.h"
+#import "KPPanelAccessories.h"
 #import "KPChooseFileDialog.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
@@ -1927,10 +1928,27 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     QDNavDefaultOptions(&options);
     strcpy(options.title, "Export Movie");
     strcpy(options.defaultName, "My Movie.mov");
+    // the Export panel's accessory: Include 3D (the glasses), Reduce Movie Size and Add to iTunes
+    KPExportAccessory *accessory = [[[KPExportAccessory alloc] initWithTypes:@{@"QuickTime Movie": @"mov"} movieType:@"mov" dialogType:12] autorelease];
+    [accessory setInclude3D:self.canvas.threeDGlasses];
+    [accessory setReduceMovieSize:self.canvas.exportReducedSize];
+    QDNavSetAccessoryView([accessory view]);
     QDFSSpec spec;
     char path[1536];
     if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
-    if (![self.canvas exportMovieToPath:[NSString stringWithUTF8String:path] frames:36 anaglyph:self.canvas.threeDGlasses]) NSBeep();
+    NSDictionary *chosen = [accessory outputOptions];
+    BOOL savedReduced = self.canvas.exportReducedSize;
+    self.canvas.exportReducedSize = [chosen[@"reduceMovieSize"] boolValue];
+    NSString *file = [NSString stringWithUTF8String:path];
+    BOOL ok = [self.canvas exportMovieToPath:file frames:36 anaglyph:[chosen[@"include3D"] boolValue]];
+    self.canvas.exportReducedSize = savedReduced;
+    if (!ok) { NSBeep(); return; }
+    if ([chosen[@"addToITunes"] boolValue]) {
+        NSDictionary *error = nil;
+        NSAppleScript *script = [[NSAppleScript alloc] initWithSource:[NSString stringWithFormat:@"tell application \"Music\" to add POSIX file \"%@\"", file]];
+        if (![script executeAndReturnError:&error]) NSBeep();
+        [script release];
+    }
 }
 
 // File > Export Movie to Music (the original's ExportIsToITunesKey): the movie is written to a temporary file and added to the Music library.

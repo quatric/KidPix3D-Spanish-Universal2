@@ -9,8 +9,13 @@ void QDNavSetChooser(QDNavChooser c) { chooser = c; }
 
 void QDNavDefaultOptions(QDNavOptions *o) { memset(o, 0, sizeof *o); }
 
+static NSView *pendingAccessory;
+void QDNavSetAccessoryView(void *view) { pendingAccessory = (NSView *)view; }
+
 static int ask(int put, const QDNavOptions *o, char *path, size_t size)
 {
+    NSView *accessory = pendingAccessory;
+    pendingAccessory = nil;
     if (chooser) return chooser(put, o, path, size);
     __block int ok = 0;
     void (^run)(void) = ^{
@@ -20,11 +25,13 @@ static int ask(int put, const QDNavOptions *o, char *path, size_t size)
             NSSavePanel *panel = [NSSavePanel savePanel];
             if ([title length]) panel.title = title;
             if ([message length]) panel.message = message;
+            if (accessory) panel.accessoryView = accessory;
             if (o->defaultName[0]) panel.nameFieldStringValue = [NSString stringWithUTF8String:o->defaultName];
             if ([panel runModal] == NSModalResponseOK && panel.URL) { strncpy(path, [[panel.URL path] fileSystemRepresentation], size - 1); path[size - 1] = 0; ok = 1; }
         } else {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
             panel.canChooseFiles = YES; panel.canChooseDirectories = NO; panel.allowsMultipleSelection = NO;
+            if (accessory) panel.accessoryView = accessory;
             if ([title length]) panel.title = title;
             if ([message length]) panel.message = message;
             if (o->fileExtensionCount > 0) {

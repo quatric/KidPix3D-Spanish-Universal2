@@ -27,6 +27,8 @@ void QDNavDefaultOptions(QDNavOptions *options);
 // cancel. A test installs one to stand for the user.
 typedef int (*QDNavChooser)(int put, const QDNavOptions *options, char *path, size_t size);
 void QDNavSetChooser(QDNavChooser chooser);
+// An accessory view (an NSView, passed as void *) for the next real save or open panel only; the panel keeps it, the call after that has none.
+void QDNavSetAccessoryView(void *view);
 
 // NavDialogRun + NavDialogGetReply for an open dialog: the chosen file as an FSSpec (fnfErr style errors of QDFSMakeFSSpec are folded into
 // noErr, as the file exists), or userCanceledErr.
