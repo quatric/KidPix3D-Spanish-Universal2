@@ -173,6 +173,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *slideOptionsDialog;   // the slide show options dialog, while open
 @property (nonatomic, retain) NSWindow *loginDialog;          // the login dialog, while open
 @property (nonatomic, retain) NSWindow *pronounceDialog;      // the pronunciation dialog, while open
 @property (nonatomic, retain) NSWindow *stampDialog;           // the stamp editor, while open
@@ -2358,6 +2359,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Flatten\u2026" action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Stamp Editor\u2026" action:@selector(showStampEditor:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Login\u2026" action:@selector(showLoginDialog:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Slide Show Options\u2026" action:@selector(showSlideShowOptions:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Say It This Way\u2026" action:@selector(showPronounceDialog:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
@@ -2795,6 +2797,51 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.loginDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Slide Show options (SlideShow of the original, which draws two stacked cards): Play Sound (1415) and Play Text (1416) are check boxes, shown here
+// by a tick laid over each, kept as the Slide Show Sounds and Read Aloud preferences by OK (1395); Cancel (1396) closes. "Apply to all slides" (1462)
+// is the same as OK, as the show's choices are show-wide.
+- (void)showSlideShowOptions:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"SlideShow"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Slide Show";
+    w.releasedWhenClosed = NO;
+    NSTextField *ticks[2];
+    NSRect spots[2] = {NSMakeRect(228, 204, 22, 22), NSMakeRect(398, 204, 22, 22)};
+    int tags[2] = {KPPrefSlideShowSounds, KPPrefSlideShowReadAloud};
+    BOOL init[2];
+    for (int k = 0; k < 2; k++) {
+        init[k] = [KPPreferences boolForTag:tags[k]];
+        ticks[k] = [[[NSTextField alloc] initWithFrame:spots[k]] autorelease];
+        ticks[k].editable = NO;
+        ticks[k].bordered = NO;
+        ticks[k].drawsBackground = NO;
+        ticks[k].textColor = [NSColor whiteColor];
+        ticks[k].font = [NSFont boldSystemFontOfSize:16];
+        ticks[k].alignment = NSTextAlignmentCenter;
+        ticks[k].stringValue = init[k] ? @"\u2713" : @"";
+        [view addSubview:ticks[k]];
+    }
+    __block NSTextField *t0 = ticks[0], *t1 = ticks[1];
+    __block BOOL on0 = init[0], on1 = init[1];
+    __block NSWindow *win = w;
+    view.messageHandler = ^(int message) {
+        if (message == 1415) { on0 = !on0; t0.stringValue = on0 ? @"\u2713" : @""; }
+        else if (message == 1416) { on1 = !on1; t1.stringValue = on1 ? @"\u2713" : @""; }
+        else if (message == 1395 || message == 1462) {
+            [KPPreferences setValue:@(on0) forTag:KPPrefSlideShowSounds];
+            [KPPreferences setValue:@(on1) forTag:KPPrefSlideShowReadAloud];
+            [win close];
+        } else if (message == 1396) [win close];
+    };
+    w.contentView = view;
+    self.slideOptionsDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
