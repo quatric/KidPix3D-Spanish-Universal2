@@ -371,6 +371,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
+    [self layoutWindowControls:content canvas:self.canvas tools:tools label:label width:frame.size.width pictureHeight:size.height];
     [self installMenus];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
@@ -388,6 +389,35 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     }
 }
 
+// The controls were placed at fixed spots that overlapped and ran off the window. This flows every button, the colour well and the size
+// control into rows along the bottom (wrapping at the window width), puts the 81 tools in a scrolling strip above them, and sizes the
+// window to the picture plus those rows.
+- (void)layoutWindowControls:(NSView *)content canvas:(NSView *)canvas tools:(NSSegmentedControl *)tools label:(NSView *)label width:(CGFloat)W pictureHeight:(CGFloat)pictureHeight
+{
+    NSMutableArray *flow = [NSMutableArray array];
+    for (NSView *v in [[[content subviews] copy] autorelease]) if (v != canvas && v != tools && v != label) [flow addObject:v];
+    CGFloat x = 10, y = 30, rowHeight = 30;
+    for (NSView *v in flow) {
+        CGFloat w = [v isKindOfClass:[NSButton class]] ? MAX(70, ceil([v fittingSize].width) + 8) : v.frame.size.width;
+        if (x + w > W - 10) { x = 10; y += rowHeight; }
+        [v setFrame:NSMakeRect(x, y, w, 24)];
+        x += w + 8;
+    }
+    CGFloat toolsY = y + rowHeight;
+    NSSize fit = [tools fittingSize];
+    [tools setFrame:NSMakeRect(0, 0, MAX(fit.width, W), 24)];
+    NSScrollView *strip = [[[NSScrollView alloc] initWithFrame:NSMakeRect(10, toolsY, W - 20, 38)] autorelease];
+    strip.hasHorizontalScroller = YES;
+    strip.hasVerticalScroller = NO;
+    strip.drawsBackground = NO;
+    strip.documentView = tools;
+    [content addSubview:strip];
+    CGFloat bottom = toolsY + 42;
+    [label setFrame:NSMakeRect(10, 6, W - 20, 20)];
+    [canvas setFrameOrigin:NSMakePoint(canvas.frame.origin.x, bottom)];
+    [self.window setContentSize:NSMakeSize(W, bottom + pictureHeight)];
+}
+
 // KP3D_CLICKTEST=1: presses every button and every tool of the window, draws with each tool and
 // prints what happened, then quits. The exit status is the number of problems.
 - (void)clickTest
@@ -398,7 +428,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSView *content = [self.window contentView];
     NSSegmentedControl *tools = nil;
     NSMutableDictionary *buttons = [NSMutableDictionary dictionary];
-    for (NSView *v in [content subviews]) {
+    NSMutableArray *everyView = [NSMutableArray arrayWithObject:content];
+    for (NSUInteger i = 0; i < [everyView count]; i++) [everyView addObjectsFromArray:[everyView[i] subviews]];
+    for (NSView *v in everyView) {
         if ([v isKindOfClass:[NSSegmentedControl class]] && v != self.sizeControl) tools = (NSSegmentedControl *)v;
         if ([v isKindOfClass:[NSButton class]]) [buttons setObject:v forKey:[(NSButton *)v title]];
     }
