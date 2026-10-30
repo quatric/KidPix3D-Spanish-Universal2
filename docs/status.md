@@ -60,3 +60,5 @@ The colour picker (Edit > Colors) shows the hexagon mask of BigPicker.MHK (tBMP 
 Dialogs: `KPEaselView dialogViewWithResourcesPath:name:` loads any of the original dialog archives (EnterName, EnterSnd, SlideShow, TimerSettings, TransSound, RDlgLogin, RFlattenDlg, RPickBgColorDlg, RPronounceDlg, RABCTextDlg, StampEd, PickerUndo) as a view of the lowest tSCR with the first MBTN as buttons. The picture is every script no button uses, drawn at its rectangle, so the panel shows whole. They line up since `REGS` hot spot tables with one leading word (13 cels, 14 words) are read with that word skipped. SlideShow and TimerSettings still draw a few state variants stacked and run past the bottom, and none of them is opened by the app yet.
 
 Edit > Alphabet Text… opens the original RABCTextDlg (OK 1395, Cancel 1396) with an entry field over its white box; OK sets the Letters brush's text.
+
+The colour wheel at the console's bottom left has no MBTN record; a press on that part of the picture (`pictureHandler`) opens the colour picker. With the hot spot fix the eight tool wells show their icons.

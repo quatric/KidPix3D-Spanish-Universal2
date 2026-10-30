@@ -29,7 +29,7 @@ typedef struct {
     int _trayTable;
     NSSize _dialogSize;      // non-zero for a dialog: the size of its picture
 }
-@synthesize messageHandler, trayHandler, drawingRect = _drawingRect;
+@synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect;
 @synthesize trayTable = _trayTable;
 
 static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg)
@@ -302,6 +302,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 {
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     if (_down >= 0) { [self playSoundForButton:(NSUInteger)_down]; [self setNeedsDisplayInRect:_buttons[_down].rect]; }
+    else if (pictureHandler) pictureHandler([self convertPoint:e.locationInWindow fromView:nil]);
 }
 
 - (void)mouseUp:(NSEvent *)e
@@ -334,7 +335,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     if (_tp) MHKArchiveClose(_tp);
     [_resources release];
     if (_archive) MHKArchiveClose(_archive);
-    [_player release]; [_lastSound release];
+    [_player release]; [_lastSound release]; [pictureHandler release]; [messageHandler release];
     [super dealloc];
 }
 @end

@@ -382,6 +382,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_NOEASEL")) {
         self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
         __block KPAppDelegate *me = self;
+        self.easel.pictureHandler = ^(NSPoint p) {            // the colour wheel at the bottom left of the console has no button record
+            if (NSPointInRect(p, NSMakeRect(36, 640, 114, 122))) [me showColorPicker:nil];
+        };
         self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
             if (me.easel.trayTable != 9383) return;
             if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];

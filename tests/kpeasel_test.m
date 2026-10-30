@@ -50,6 +50,17 @@ int main(void)
         CHECK([v showTrayTable:0 backdrop:0] == 0 && v.trayTable == 0 && [[v trayMessages] count] == 0, "the tray clears");
         CHECK(v.buttonCount >= 24, "the console buttons stay");
     }
+    {
+        KPEaselView *v = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+        __block int hits = 0;
+        v.pictureHandler = ^(NSPoint p) { hits++; };
+        NSWindow *w = [[[NSWindow alloc] initWithContentRect:v.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO] autorelease];
+        w.contentView = v;
+        NSPoint wheel = NSMakePoint(90, 700);      // the colour wheel: no button there, so the picture's handler gets the press
+        NSPoint inWindow = [v convertPoint:wheel toView:nil];
+        [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        CHECK(hits == 1, "a press on the colour wheel reaches the picture handler");
+    }
     puts(fails ? "kpeasel FAILED" : "kpeasel: all passed");
     return fails != 0;
 }

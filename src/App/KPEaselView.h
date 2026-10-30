@@ -15,6 +15,8 @@
 // the size of the picture and the button rects are moved to it. nil when the archive has no such script. The dialog's own sounds start with the
 // picture's id.
 + (instancetype)dialogViewWithResourcesPath:(NSString *)resources name:(NSString *)name;
+// A press on the picture itself (no button there), in view coordinates: the colour wheel and the like, which have no MBTN record.
+@property(copy) void (^pictureHandler)(NSPoint point);
 @property(copy) void (^messageHandler)(int message);    // called when a button is released over itself
 @property(readonly) NSRect drawingRect;                  // the white area of the picture, view coordinates (flipped: origin at the top)
 @property(readonly) NSUInteger buttonCount;
