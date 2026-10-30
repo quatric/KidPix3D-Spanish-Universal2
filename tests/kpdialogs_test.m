@@ -34,6 +34,8 @@ int main(void)
             {"TransSound", {{197, 95, 215, 28}, {197, 216, 215, 28}}, 2},
             {"EnterName", {{124, 106, 248, 26}}, 1},
             {"RPickBgColorDlg", {{78, 136, 44, 44}, {140, 124, 280, 72}}, 2},
+            {"RPronounceDlg", {{96, 174, 228, 28}, {96, 280, 228, 28}}, 2},
+            {"RDlgLogin", {{84, 106, 206, 24}, {74, 174, 194, 196}}, 2},
             {"StampEd", {{137, 105, 256, 256}, {436, 106, 44, 44}, {421, 176, 72, 16}, {421, 199, 78, 169}}, 4}};
         for (size_t k = 0; k < sizeof overlays / sizeof overlays[0]; k++) {
             KPEaselView *d = [KPEaselView dialogViewWithResourcesPath:root name:[NSString stringWithUTF8String:overlays[k].name]];

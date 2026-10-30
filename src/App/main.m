@@ -43,6 +43,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPEaselView.h"
 #import "KPCursors.h"
 #import "KPSplash.h"
+#import <objc/runtime.h>
 #import "KPColorPicker.h"
 #import "KPStampPaintView.h"
 #import "KPSlideShow.h"
@@ -124,6 +125,16 @@ static void KPVoiceWanted(BOOL wanted)
     }
 }
 
+// The names of the Kid Pix user list (the login dialog's table), kept in the "KidPixUsers" user default.
+@interface KPUserListSource : NSObject <NSTableViewDataSource>
+@property (nonatomic, retain) NSMutableArray *names;
+@end
+@implementation KPUserListSource
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return (NSInteger)self.names.count; }
+- (id)tableView:(NSTableView *)t objectValueForTableColumn:(NSTableColumn *)c row:(NSInteger)r { return self.names[r]; }
+- (void)dealloc { [_names release]; [super dealloc]; }
+@end
+
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
@@ -162,6 +173,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *loginDialog;          // the login dialog, while open
+@property (nonatomic, retain) NSWindow *pronounceDialog;      // the pronunciation dialog, while open
 @property (nonatomic, retain) NSWindow *stampDialog;           // the stamp editor, while open
 @property (nonatomic, retain) NSWindow *flattenDialog;         // the flatten dialog, while open
 @property (nonatomic, retain) NSWindow *backgroundDialog;      // the slide background colour dialog, while open
@@ -2344,6 +2357,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Slide Show Background Color\u2026" action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Flatten\u2026" action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Stamp Editor\u2026" action:@selector(showStampEditor:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Login\u2026" action:@selector(showLoginDialog:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Say It This Way\u2026" action:@selector(showPronounceDialog:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
@@ -2684,6 +2699,102 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.stampDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Say It This Way (RPronounceDlg of the original): the Original button (1802) speaks the word typed in the first box, Pronounce (1803) speaks the
+// phonetic spelling of the second; Enter (1801) keeps the pair in the "Pronunciations" user default, Done (1395) closes. Speech is the system voice.
+- (void)showPronounceDialog:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RPronounceDlg"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Say It This Way";
+    w.releasedWhenClosed = NO;
+    NSTextField *fields[2];
+    for (int k = 0; k < 2; k++) {
+        fields[k] = [[[NSTextField alloc] initWithFrame:NSMakeRect(96, k ? 280 : 174, 228, 28)] autorelease];
+        fields[k].bordered = NO;
+        fields[k].drawsBackground = NO;
+        fields[k].focusRingType = NSFocusRingTypeNone;
+        fields[k].font = [NSFont systemFontOfSize:16];
+        [view addSubview:fields[k]];
+    }
+    NSTextField *original = fields[0], *phonetic = fields[1];
+    __block NSWindow *win = w;
+    static AVSpeechSynthesizer *voice;
+    if (!voice) voice = [[AVSpeechSynthesizer alloc] init];
+    view.messageHandler = ^(int message) {
+        if (message == 1802 || message == 1803) {
+            NSString *text = message == 1802 ? original.stringValue : phonetic.stringValue;
+            if (text.length && !getenv("KP3D_NOSOUND")) [voice speakUtterance:[AVSpeechUtterance speechUtteranceWithString:text]];
+        } else if (message == 1801) {
+            NSString *word = [original.stringValue lowercaseString];
+            if (!word.length || !phonetic.stringValue.length) { NSBeep(); return; }
+            NSMutableDictionary *all = [[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"Pronunciations"] mutableCopy] ?: [NSMutableDictionary dictionary];
+            all[word] = phonetic.stringValue;
+            [[NSUserDefaults standardUserDefaults] setObject:all forKey:@"Pronunciations"];
+            [all release];
+        } else if (message == 1395) [win close];
+    };
+    w.contentView = view;
+    self.pronounceDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Login (RDlgLogin of the original, its second table): a name typed in the box goes onto the list with Add (1604), Delete (1606) takes the chosen one
+// off, Go (1603) makes it the current user ("KidPixCurrentUser") and Cancel (1502) closes.
+- (void)showLoginDialog:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RDlgLogin"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Login";
+    w.releasedWhenClosed = NO;
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(84, 106, 206, 24)] autorelease];
+    field.bordered = NO;
+    field.drawsBackground = NO;
+    field.focusRingType = NSFocusRingTypeNone;
+    [view addSubview:field];
+    KPUserListSource *source = [[[KPUserListSource alloc] init] autorelease];
+    source.names = [[[[NSUserDefaults standardUserDefaults] arrayForKey:@"KidPixUsers"] mutableCopy] autorelease] ?: [NSMutableArray array];
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(74, 174, 194, 196)] autorelease];
+    NSTableView *table = [[[NSTableView alloc] initWithFrame:scroll.bounds] autorelease];
+    NSTableColumn *column = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
+    column.width = 180;
+    [table addTableColumn:column];
+    table.headerView = nil;
+    table.backgroundColor = [NSColor clearColor];
+    table.dataSource = source;
+    scroll.documentView = table;
+    scroll.drawsBackground = NO;
+    scroll.hasVerticalScroller = NO;
+    [view addSubview:scroll];
+    objc_setAssociatedObject(view, "kpUsers", source, OBJC_ASSOCIATION_RETAIN);
+    __block NSWindow *win = w;
+    view.messageHandler = ^(int message) {
+        NSString *name = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if (message == 1604 && name.length && ![source.names containsObject:name]) {
+            [source.names addObject:name];
+            field.stringValue = @"";
+        } else if (message == 1606 && table.selectedRow >= 0) [source.names removeObjectAtIndex:(NSUInteger)table.selectedRow];
+        else if (message == 1603) {
+            NSString *chosen = table.selectedRow >= 0 ? source.names[(NSUInteger)table.selectedRow] : name;
+            if (chosen.length) [d setObject:chosen forKey:@"KidPixCurrentUser"];
+            [d setObject:source.names forKey:@"KidPixUsers"];
+            [win close];
+            return;
+        } else if (message == 1502) { [win close]; return; }
+        [d setObject:source.names forKey:@"KidPixUsers"];
+        [table reloadData];
+    };
+    w.contentView = view;
+    self.loginDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
