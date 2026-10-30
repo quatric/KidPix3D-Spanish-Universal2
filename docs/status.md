@@ -71,4 +71,4 @@ File > Slide Show Timer… opens the original TimerSettings dialog (arrows 1410/
 - Console 238 (the slider beside the canister at the bottom right) sets the brush size from the press height, 40 at the top to 4 at the bottom: its job is a guess from the art.
 - File > Say It This Way… (RPronounceDlg: speaks both boxes with the system voice, Enter keeps the pair in the Pronunciations default; not yet used by the read-aloud) and File > Login… (RDlgLogin: a user list in the KidPixUsers default, Go sets KidPixCurrentUser).
 - File > Slide Show Options… (SlideShow art, both stacked cards drawn): Play Sound and Play Text ticks keep the Slide Show Sounds and Read Aloud preferences.
-- Text tray font button (210) cycles Helvetica, Times and Courier (canvas changeTextFamily:), keeping bold, italic and size; its job is a guess from the art. Underline and alignment (204 to 206, 209) are not done.
+- Text tray font button (210) cycles Helvetica, Times and Courier (canvas changeTextFamily:), keeping bold, italic and size; its job is a guess from the art. Underline (209, a toggle) and left, centre, right (204 to 206) also act on the text box, by their art.

@@ -413,6 +413,10 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
             if (me.easel.trayTable != 9383) return;
             if (message == 210) [me.canvas changeTextFamily:++me.textFamily];     // the font button, four cels: here the next of three families
+            else if (message == 209) [me.canvas toggleTextUnderline];                // the third of the three small buttons: underline
+            else if (message == 204) [me.canvas setTextJustification:0];             // the three side by side below the arrows: left, centre, right
+            else if (message == 205) [me.canvas setTextJustification:1];
+            else if (message == 206) [me.canvas setTextJustification:2];
             else if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];
             else if (message == 208) [me.canvas changeTextStyleBold:0 italic:1 sizeStep:0];
             else if (message == 200 || message == 202) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:2];

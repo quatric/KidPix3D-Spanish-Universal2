@@ -1580,6 +1580,13 @@ int main(void)
                 CHECK(times != nil && ![times isEqualToData:plain] && [v.editingText isEqualToString:@"ab"]);
                 [v changeTextFamily:3];
                 CHECK([v.editingStyleBlob isEqualToData:plain]);   // family 3 is Helvetica again
+                [v toggleTextUnderline];
+                NSData *underlined = v.editingStyleBlob;
+                CHECK(underlined != nil && ![underlined isEqualToData:plain]);
+                [v toggleTextUnderline];
+                CHECK([v.editingStyleBlob isEqualToData:plain]);   // a second press takes it off
+                [v setTextJustification:1];
+                CHECK([v.editingText isEqualToString:@"ab"]);
             }
             press('\r');
             CHECK(v.editingText == nil);

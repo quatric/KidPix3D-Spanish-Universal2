@@ -365,6 +365,38 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self drawTextBuffer];
 }
 
+// Underline on or off for the selection (all the text when nothing is selected): off when every run of it is underlined already. The runs'
+// other face bits and colours stay.
+- (void)toggleTextUnderline
+{
+    if (!_te) return;
+    int from = _te->selStart, to = _te->selEnd;
+    if (from == to) { from = 0; to = _te->length; }
+    if (from >= to) return;
+    int count = 0, starts[64], ends[64], faces[64];
+    uint32_t colors[64];
+    BOOL all = YES;
+    for (int run = QDTERunAt(_te, from); run < _te->runCount && _te->runStarts[run] < to && count < 64; run++) {
+        int a = MAX(from, _te->runStarts[run]);
+        int b = MIN(to, run + 1 < _te->runCount ? _te->runStarts[run + 1] : _te->length);
+        if (b <= a) continue;
+        if (!(_te->runFaces[run] & 4)) all = NO;
+        starts[count] = a; ends[count] = b; faces[count] = _te->runFaces[run]; colors[count] = _te->runColors[run];
+        count++;
+    }
+    for (int i = 0; i < count; i++) QDTESetRunFace(_te, starts[i], ends[i], all ? (faces[i] & ~4) : (faces[i] | 4), colors[i]);
+    [self drawTextBuffer];
+}
+
+// Left (0), centred (1) or right (2) lines in the text box.
+- (void)setTextJustification:(int)just
+{
+    if (!_te) return;
+    QDTESetJust(_te, just == 1 ? QDTEJustCenter : just == 2 ? QDTEJustRight : QDTEJustLeft);
+    QDTECalText(_te);
+    [self drawTextBuffer];
+}
+
 - (NSData *)editingStyleBlob
 {
     size_t length = 0;

@@ -211,6 +211,8 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 - (BOOL)applyEditingStyleBlob:(NSData *)blob;
 // The Command-B, Command-I and Command-plus/minus action: toggles bold (1) or italic (1) and steps the size by sizeStep points, on the selection or all the text.
 - (void)changeTextStyleBold:(int)bold italic:(int)italic sizeStep:(double)sizeStep;
+- (void)toggleTextUnderline;             // the selection, else all the text
+- (void)setTextJustification:(int)just;  // 0 left, 1 centred, 2 right
 - (void)changeTextFamily:(int)family;   // 0 Helvetica, 1 Times, 2 Courier, run by run, keeping bold, italic and size
 @property (nonatomic, readonly) BOOL editingBold;
 @property (nonatomic, readonly) BOOL editingItalic;
