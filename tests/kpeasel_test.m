@@ -28,6 +28,17 @@ int main(void)
         CHECK([c redComponent] > 0.95 && [c greenComponent] > 0.95 && [c blueComponent] > 0.95, "the drawing area is white");
         NSColor *edge = [rep colorAtX:500 y:40];
         CHECK([edge alphaComponent] > 0.9, "the console art covers the window");
+        // the slide show console of Picker.MHK
+        KPEaselView *ss = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
+        CHECK(ss != nil && ss.buttonCount >= 16, "Picker.MHK's buttons load");
+        CHECK([[ss buttonMessages] containsObject:@1374] && [[ss buttonMessages] containsObject:@1363], "slide show messages");
+        __block int sgot = 0;
+        ss.messageHandler = ^(int m) { sgot = m; };
+        [ss pressMessage:1374];
+        CHECK(sgot == 1374 && [[ss lastSoundName] isEqualToString:@"5005"] == NO, "a slide show press reaches the handler");
+        NSBitmapImageRep *srep = [ss bitmapImageRepForCachingDisplayInRect:ss.bounds];
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
+        CHECK([[srep colorAtX:500 y:300] blueComponent] > [[srep colorAtX:500 y:300] redComponent], "the blue screen of the slide show console");
         // the tool trays of Tp.MHK
         CHECK([v showTrayTable:926 backdrop:18045] == 12, "MBTN 926 (grab tray) has 12 buttons");
         CHECK(v.trayTable == 926 && [[v trayMessages] containsObject:@22350], "tray messages");

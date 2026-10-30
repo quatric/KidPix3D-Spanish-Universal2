@@ -158,6 +158,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
+@property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
 @property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
 @property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
@@ -390,7 +391,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 285: [me.canvas clear]; break;           // Create New Picture
                 case 242: [me.canvas print:nil]; break;       // Print
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
-                case 270: [me playSlideShow:nil]; break;      // Go to Slide Show
+                case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 301: [me addSlide:nil]; break;           // Flipbook: a picture into the slide show
                 case 239: {                                   // Help: the user guide
                     NSString *guide = [[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"];
@@ -1983,6 +1984,29 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 {
     CGImageRef page = [self.slideShow pageAtIndex:index];
     if (!page || ![self.canvas setPaintingFromImage:page]) NSBeep();
+}
+
+// The slide show's own console (Picker.MHK): its art, the buttons' sounds, and the two buttons whose job is clear from the user guide's picture
+// (Extended Help, and the dark round window at the top right in the place of the Paint Zone's play button, which plays the show).
+- (void)showSlideShowConsole:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    if (!res) { [self playSlideShow:nil]; return; }
+    if (self.slideConsole) { [self.slideConsole makeKeyAndOrderFront:nil]; return; }
+    KPEaselView *view = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
+    if (!view) { [self playSlideShow:nil]; return; }
+    NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Kid Pix 3D - Slide Show";
+    w.releasedWhenClosed = NO;
+    w.contentView = view;
+    __block KPAppDelegate *me = self;
+    view.messageHandler = ^(int message) {
+        if (message == 1374) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"]]];
+        else if (message == 1370) [me playSlideShow:nil];
+    };
+    self.slideConsole = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
 }
 
 - (void)playSlideShow:(id)sender

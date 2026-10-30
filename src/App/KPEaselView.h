@@ -7,6 +7,9 @@
 @interface KPEaselView : NSView
 // nil when the archive is missing.
 + (instancetype)easelViewWithResourcesPath:(NSString *)resources;
+// The slide show's console: en.lproj/Data/Picker.MHK, the 1024 x 768 picture tBMP 5000 and the buttons of MBTN 888 (28 records; the twelve
+// slide holders, records 8 to 19, have no art of their own). Same behaviour as the paint console, without a drawing area.
++ (instancetype)slideShowViewWithResourcesPath:(NSString *)resources;
 @property(copy) void (^messageHandler)(int message);    // called when a button is released over itself
 @property(readonly) NSRect drawingRect;                  // the white area of the picture, view coordinates (flipped: origin at the top)
 @property(readonly) NSUInteger buttonCount;

@@ -55,7 +55,17 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
 
 + (instancetype)easelViewWithResourcesPath:(NSString *)resources
 {
-    NSString *path = [resources stringByAppendingPathComponent:@"en.lproj/Data/Easel.MHK"];
+    return [self consoleViewWithResourcesPath:resources file:@"en.lproj/Data/Easel.MHK" background:1000 table:75];
+}
+
++ (instancetype)slideShowViewWithResourcesPath:(NSString *)resources
+{
+    return [self consoleViewWithResourcesPath:resources file:@"en.lproj/Data/Picker.MHK" background:5000 table:888];
+}
+
++ (instancetype)consoleViewWithResourcesPath:(NSString *)resources file:(NSString *)file background:(int)backgroundID table:(int)tableID
+{
+    NSString *path = [resources stringByAppendingPathComponent:file];
     MHKArchive *a = MHKArchiveOpen([path fileSystemRepresentation]);
     if (!a) return nil;
     KPEaselView *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 1024, 768)] autorelease];
@@ -69,7 +79,7 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
     const uint8_t *pd = MHKArchiveResourceIDs(a, MHK_TYPE('t', 'P', 'A', 'L'), pid, 4) ? MHKArchiveResourceData(a, MHK_TYPE('t', 'P', 'A', 'L'), pid[0], &pl) : NULL;
     uint8_t pal[768];
     if (pd) MHKPaletteExpand(pd, pl, pal);
-    const uint8_t *bg = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), 1000, &n);
+    const uint8_t *bg = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)backgroundID, &n);
     if (bg) v->_background = MHKImageCreate(bg, n, pd ? pal : NULL);
     // the white drawing area: the largest white run found along the middle row and column of the picture
     v->_drawingRect = NSMakeRect(164, 67, 720, 542);
@@ -90,7 +100,7 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
         CGContextRelease(c); CGColorSpaceRelease(cs); free(px);
     }
     size_t len = 0;
-    const uint8_t *table = MHKArchiveResourceData(a, MHK_TYPE('M', 'B', 'T', 'N'), 75, &len);
+    const uint8_t *table = MHKArchiveResourceData(a, MHK_TYPE('M', 'B', 'T', 'N'), (uint16_t)tableID, &len);
     v->_buttons = calloc(len / 32 + 1, sizeof(EaselButton));
     for (size_t r = 0; table && r + 32 <= len; r += 32) {
         uint16_t s[16];
@@ -102,7 +112,7 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
         b.toggle = s[4] == 2;
         b.normal = FrameImage(a, s[0], &b.rect, &arg0);
         if (s[1]) b.pressed = FrameImage(a, s[1], NULL, &arg1);
-        if (arg1 >= 0) b.pressSound = 1000 + arg1;
+        if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(backgroundID + arg1), &n) ? backgroundID + arg1 : 0;   // the sounds are numbered from the picture's id
         if (!b.normal) continue;
         v->_buttons[v->_count++] = b;
     }
