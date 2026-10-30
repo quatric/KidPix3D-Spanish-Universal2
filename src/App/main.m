@@ -161,6 +161,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
@@ -2286,6 +2287,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Replace Selected Slide" action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
     // The picker of the original's Slide Show (GFXTransitions.MHK: STRL 7500 names in this order, tBMP 7500 on the icons), then the shell's
@@ -2444,6 +2446,41 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.timerDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Transitions and Sounds (TransSound of the original): the transition the slide show uses and the sound it plays with it; the original's picture
+// grids are replaced by two pop-up menus laid over its Transition and Sound fields. OK 1395 and "Apply to all slides" 1462 keep the choice,
+// Cancel 1396 closes; Preview 1433 is not supported.
+- (void)showTransitionSettings:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TransSound"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Transitions and Sounds";
+    w.releasedWhenClosed = NO;
+    NSPopUpButton *trans = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 95, 215, 28) pullsDown:NO] autorelease];
+    for (NSInteger k = 0; k < KPTransitionCount; k++) [trans addItemWithTitle:KPTransitionName((KPTransition)k)];
+    [trans selectItemAtIndex:MIN((NSInteger)KPTransitionCount - 1, MAX(0, self.slideTransition))];
+    NSPopUpButton *snd = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 216, 215, 28) pullsDown:NO] autorelease];
+    [snd addItemsWithTitles:@[@"Default", @"None"]];
+    [snd selectItemAtIndex:MIN(1, MAX(0, [KPPreferences integerForTag:KPPrefTransitionSound]))];
+    [view addSubview:trans];
+    [view addSubview:snd];
+    __block KPAppDelegate *me = self;
+    __block NSWindow *win = w;
+    view.messageHandler = ^(int message) {
+        if (message == 1395 || message == 1462) {
+            me.slideTransition = trans.indexOfSelectedItem;
+            [KPPreferences setValue:@(trans.indexOfSelectedItem) forTag:KPPrefTransition];
+            [KPPreferences setValue:@(snd.indexOfSelectedItem) forTag:KPPrefTransitionSound];
+            [win close];
+        } else if (message == 1396) [win close];
+    };
+    w.contentView = view;
+    self.transitionDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
