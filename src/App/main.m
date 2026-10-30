@@ -41,6 +41,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPPanelAccessories.h"
 #import "KPChooseFileDialog.h"
 #import "KPEaselView.h"
+#import "KPCursors.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -2279,6 +2280,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         [self loadStampAtIndex:self.stampIndex];
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
+    if (getenv("KP3D_RESOURCES")) self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the original's cursor for the tool
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
     else if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0];

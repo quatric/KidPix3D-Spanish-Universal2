@@ -97,6 +97,7 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 @class KPToolSound;
 
 @interface KPCanvasView : NSView
+@property(nonatomic, retain) NSCursor *toolCursor;        // shown over the picture; nil for the arrow
 @property (nonatomic, assign) KPTool tool;
 // The voice brushes (CustomVoiceBrushN) follow the microphone: voiceLevel is the spectrum's peak on the engine's scale divided by
 // 100 (a 16-bit tone of amplitude A gives A / 1600; negative while there is no microphone, and the brush then paints with the section's

@@ -222,6 +222,17 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
+@synthesize toolCursor;
+
+- (void)setToolCursor:(NSCursor *)c
+{
+    if (c == toolCursor) return;
+    [toolCursor release];
+    toolCursor = [c retain];
+    [self.window invalidateCursorRectsForView:self];
+}
+
+- (void)resetCursorRects { if (toolCursor) [self addCursorRect:self.bounds cursor:toolCursor]; }
 
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize
 {

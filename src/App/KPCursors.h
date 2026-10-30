@@ -1,0 +1,12 @@
+// The original's cursors: the tCUR resources of Data/General.MHK. The colour ones start with "IC", a hot spot (x, y as big endian shorts at
+// +2 and +4) and 32 x 32 ARGB pixels from +28 (4124 bytes); the four 8232 byte ones (the chalks, markers and pencil) hold a 32 x 32 white
+// silhouette at +40 and the coloured picture on a green key behind it. The 1 bit ones (466 to 546 bytes) are not read.
+#import <Cocoa/Cocoa.h>
+
+@interface KPCursors : NSObject
+// nil when the archive, the resource or its format is missing.
++ (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources;
+// The cursor the original shows for a tool of the shell's tool strip (by its label), nil without resources.
++ (NSCursor *)cursorForToolNamed:(NSString *)name resourcesPath:(NSString *)resources;
++ (int)cursorIDForToolNamed:(NSString *)name;
+@end
