@@ -161,6 +161,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *backgroundDialog;      // the slide background colour dialog, while open
 @property (nonatomic, retain) NSWindow *nameDialog;            // the page name dialog, while open
 @property (nonatomic, copy) NSString *pendingSaveName;      // the name the page name dialog gave, for the next save panel
 @property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
@@ -2121,6 +2122,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.soundEnabled = [KPPreferences boolForTag:KPPrefSlideShowSounds];
+    NSArray *back = [KPPreferences valueForTag:KPPrefBackgroundColor];
+    self.slideView.backgroundColor = [NSColor colorWithDeviceRed:[back[0] doubleValue] green:[back[1] doubleValue] blue:[back[2] doubleValue] alpha:1];
     KPSlideShowControls *controls = [[[KPSlideShowControls alloc] init] autorelease];
     self.slideControls = controls;
     self.slideView.stopHandler = ^{ [view stop]; [controls.panel orderOut:nil]; [window removeChildWindow:controls.panel]; [window close]; };
@@ -2327,6 +2330,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Replace Selected Slide" action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Slide Show Background Color\u2026" action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
@@ -2527,6 +2531,47 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.transitionDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Background Color (RPickBgColorDlg of the original): the colour behind the slide show's pages, picked from the 7 by 3 swatches (their colours read
+// from the dialog's art; the grid is located by it too), shown in the "Current" box; OK 1395 keeps it in the Background Color preference, Cancel 1396 closes.
+- (void)showSlideBackgroundColor:(id)sender
+{
+    static const unsigned swatches[3][7] = {{0xeaeaea, 0xfd878b, 0xfec28b, 0xffff8b, 0x8fff8b, 0x8effff, 0xc2bfff},
+                                            {0x606060, 0xfb0007, 0xfc4a26, 0xffff0a, 0x15a103, 0x0545ff, 0x4d00ff},
+                                            {0x000000, 0x9a0003, 0x6f2302, 0x687203, 0x094301, 0x0000e9, 0x2300c2}};
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RPickBgColorDlg"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Background Color";
+    w.releasedWhenClosed = NO;
+    NSArray *rgb = [KPPreferences valueForTag:KPPrefBackgroundColor];
+    NSColorWell *current = [[[NSColorWell alloc] initWithFrame:NSMakeRect(78, 136, 44, 44)] autorelease];
+    current.bordered = NO;
+    current.enabled = NO;
+    current.color = [NSColor colorWithDeviceRed:[rgb[0] doubleValue] green:[rgb[1] doubleValue] blue:[rgb[2] doubleValue] alpha:1];
+    [view addSubview:current];
+    __block NSWindow *win = w;
+    __block KPAppDelegate *me = self;
+    view.pictureHandler = ^(NSPoint p) {
+        int col = (int)floor((p.x - 140) / 40), row = (int)floor((p.y - 124) / 24);
+        if (col < 0 || col > 6 || row < 0 || row > 2) return;
+        unsigned c = swatches[row][col];
+        current.color = [NSColor colorWithDeviceRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
+    };
+    view.messageHandler = ^(int message) {
+        if (message == 1395) {
+            NSColor *c = [current.color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+            [KPPreferences setValue:@[@(c.redComponent), @(c.greenComponent), @(c.blueComponent)] forTag:KPPrefBackgroundColor];
+            if (me.slideView) me.slideView.backgroundColor = c;
+            [win close];
+        } else if (message == 1396) [win close];
+    };
+    w.contentView = view;
+    self.backgroundDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }

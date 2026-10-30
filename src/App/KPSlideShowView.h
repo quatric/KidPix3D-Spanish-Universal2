@@ -21,6 +21,7 @@
 @property (nonatomic, assign) BOOL soundEnabled;
 @property (nonatomic, readonly) NSUInteger soundStartCount;
 @property (nonatomic, readonly) NSInteger lastSoundIndex;     // -1 before any
+@property (nonatomic, retain) NSColor *backgroundColor;      // what shows round a fitted page (default black)
 @property (nonatomic, assign) BOOL loops;                     // after the last slide go back to the first (default NO)
 @property (nonatomic, assign) BOOL paused;
 @property (nonatomic, readonly) BOOL finished;                // the last slide's time ran out (never when looping)

@@ -30,6 +30,7 @@
     [_soundPlayer release];
     [_show release];
     [_stopHandler release];
+    [_backgroundColor release];
     [super dealloc];
 }
 
@@ -161,7 +162,7 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
 - (void)drawRect:(NSRect)dirty
 {
     NSRect bounds = [self bounds];
-    [[NSColor blackColor] set];
+    [(_backgroundColor ?: [NSColor blackColor]) set];
     NSRectFill(bounds);
     CGContextRef cx = [[NSGraphicsContext currentContext] CGContext];
     DrawFitted(cx, [_show pageAtIndex:_index], bounds, 1);
@@ -178,7 +179,8 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
     CGContextRef result = CGBitmapContextCreate(NULL, (size_t)w, (size_t)h, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
     if (source && result) {
-        CGContextSetRGBFillColor(source, 0, 0, 0, 1);
+        NSColor *back = [(_backgroundColor ?: [NSColor blackColor]) colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        CGContextSetRGBFillColor(source, [back redComponent], [back greenComponent], [back blueComponent], 1);
         CGContextFillRect(source, CGRectMake(0, 0, w, h));                                    // the outgoing slide keeps its black letterbox
         DrawFitted(source, [_show pageAtIndex:_index], NSMakeRect(0, 0, w, h), 1);
         // the memory rows of a bitmap context run from the top, as the transitions' snapshots do
