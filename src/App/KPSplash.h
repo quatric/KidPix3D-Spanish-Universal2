@@ -1,0 +1,15 @@
+// The start-up card of en.lproj/Data/Splash.MHK: tSCR 1001, 72 frames of "Mac OS X version by Software MacKiev" at tempo 90 (played here
+// at tempo / 3 frames a second), with tWAV 1000 (the sound op's argument 0 + 1000). Click or any key closes it, as does the end of the script.
+#import <Cocoa/Cocoa.h>
+
+@interface KPSplash : NSObject
+// nil when Splash.MHK is missing.
++ (instancetype)splashWithResourcesPath:(NSString *)resources;
+@property(readonly) NSUInteger frameCount;
+@property(readonly) NSUInteger currentFrame;
+@property(readonly) NSWindow *window;
+@property(copy) void (^completion)(void);         // once, when the card closes
+- (void)show;                                     // opens the window, starts the sound and the frames
+- (void)stepFrame;                                // one frame forward (the timer calls it; tests too); closes after the last
+- (void)close;
+@end

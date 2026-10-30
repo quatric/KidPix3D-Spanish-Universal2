@@ -42,6 +42,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPChooseFileDialog.h"
 #import "KPEaselView.h"
 #import "KPCursors.h"
+#import "KPSplash.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -404,6 +405,13 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    if (getenv("KP3D_RESOURCES") && !getenv("KP3D_SELFTEST") && !getenv("KP3D_DEMO") && !getenv("KP3D_CLICKTEST") && !getenv("KP3D_NOSPLASH")) {
+        static KPSplash *splash;      // the start-up card of Splash.MHK over the window, until it ends or is clicked
+        splash = [[KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]] retain];
+        __block KPAppDelegate *me = self;
+        splash.completion = ^{ [me.window makeKeyAndOrderFront:nil]; };
+        [splash show];
+    }
     if (getenv("KP3D_SELFTEST")) {
         [self.canvas strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(100, 20)];
         BOOL painted = [[self.canvas paintColorAtPoint:NSMakePoint(60, 20)] alphaComponent] > 0.5;
