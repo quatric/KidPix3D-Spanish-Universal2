@@ -63,12 +63,12 @@
 - (void)runInBackground:(NSArray *)list
 {
     BOOL ok = [self processFontsFromList:list];
+    if (ok && [_delegate respondsToSelector:@selector(providingDidSucceeded:)]) [_delegate providingDidSucceeded:self];   // before waiters wake
     [_done lock];
     _succeeded = ok;
     _inProgress = NO;
     [_done broadcast];
     [_done unlock];
-    if (ok && [_delegate respondsToSelector:@selector(providingDidSucceeded:)]) [_delegate providingDidSucceeded:self];
 }
 
 - (BOOL)waitForSuccess
