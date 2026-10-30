@@ -335,6 +335,36 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self drawTextBuffer];
 }
 
+// Changes the family of the selection (all the text when nothing is selected) to Helvetica, Times or Courier, run by run, keeping each run's bold,
+// italic and size: `family` counts 0 Helvetica, 1 Times, 2 Courier (taken modulo 3).
+- (void)changeTextFamily:(int)family
+{
+    if (!_te) return;
+    family = ((family % 3) + 3) % 3;
+    int from = _te->selStart, to = _te->selEnd;
+    if (from == to) { from = 0; to = _te->length; }
+    if (from >= to) return;
+    int count = 0;
+    int starts[64], ends[64];
+    char fonts[64][64];
+    double sizes[64];
+    for (int run = QDTERunAt(_te, from); run < _te->runCount && _te->runStarts[run] < to && count < 64; run++) {
+        int a = MAX(from, _te->runStarts[run]);
+        int b = MIN(to, run + 1 < _te->runCount ? _te->runStarts[run + 1] : _te->length);
+        if (b <= a) continue;
+        const char *font = _te->runFonts[run][0] ? _te->runFonts[run] : _te->baseFont;
+        BOOL isBold = strstr(font, "Bold") != NULL, isItalic = strstr(font, "Oblique") != NULL || strstr(font, "Italic") != NULL;
+        if (family == 1) snprintf(fonts[count], 64, "Times-%s", isBold && isItalic ? "BoldItalic" : isBold ? "Bold" : isItalic ? "Italic" : "Roman");
+        else snprintf(fonts[count], 64, "%s%s%s%s", family == 2 ? "Courier" : "Helvetica", (isBold || isItalic) ? "-" : "", isBold ? "Bold" : "", isItalic ? "Oblique" : "");
+        sizes[count] = _te->runSizes[run] > 0 ? _te->runSizes[run] : _te->baseSize;
+        starts[count] = a;
+        ends[count] = b;
+        count++;
+    }
+    for (int i = 0; i < count; i++) QDTESetRunStyle(_te, starts[i], ends[i], fonts[i], sizes[i]);
+    [self drawTextBuffer];
+}
+
 - (NSData *)editingStyleBlob
 {
     size_t length = 0;

@@ -142,6 +142,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) RStampSets *stampSets;   // one set per Stamps/*.klb, a remembered stamp each (RStampPanel slot 24)
 @property (nonatomic, assign) int customBrush;
+@property (nonatomic, assign) int textFamily;           // the Text tray font button: 0 Helvetica, 1 Times, 2 Courier
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
 @property (nonatomic, assign) int gradient;
@@ -411,7 +412,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         };
         self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
             if (me.easel.trayTable != 9383) return;
-            if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];
+            if (message == 210) [me.canvas changeTextFamily:++me.textFamily];     // the font button, four cels: here the next of three families
+            else if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];
             else if (message == 208) [me.canvas changeTextStyleBold:0 italic:1 sizeStep:0];
             else if (message == 200 || message == 202) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:2];
             else if (message == 201 || message == 203) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:-2];

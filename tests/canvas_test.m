@@ -1575,6 +1575,11 @@ int main(void)
                 CHECK(bold != nil && ![bold isEqualToData:plain] && [v.editingText isEqualToString:@"ab"]);
                 CHECK([v applyEditingStyleBlob:plain] && [v.editingStyleBlob isEqualToData:plain]);
                 CHECK(![v applyEditingStyleBlob:[NSData dataWithBytes:"\0\1x" length:3]]);
+                [v changeTextFamily:1];
+                NSData *times = v.editingStyleBlob;
+                CHECK(times != nil && ![times isEqualToData:plain] && [v.editingText isEqualToString:@"ab"]);
+                [v changeTextFamily:3];
+                CHECK([v.editingStyleBlob isEqualToData:plain]);   // family 3 is Helvetica again
             }
             press('\r');
             CHECK(v.editingText == nil);
