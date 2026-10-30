@@ -10,6 +10,7 @@ typedef struct {
     CGImageRef normal, pressed;
     int pressSound;       // tWAV id, 0 none
     BOOL toggle;
+    BOOL tray;
 } EaselButton;
 
 @implementation KPEaselView {
@@ -21,8 +22,14 @@ typedef struct {
     KPSoundPlayer *_player;
     NSString *_lastSound;
     BOOL _sound;
+    NSString *_resources;
+    MHKArchive *_tp;
+    CGImageRef _trayBackdrop;
+    NSRect _trayBackdropRect;
+    int _trayTable;
 }
-@synthesize messageHandler, drawingRect = _drawingRect;
+@synthesize messageHandler, trayHandler, drawingRect = _drawingRect;
+@synthesize trayTable = _trayTable;
 
 static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg)
 {
@@ -54,6 +61,7 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
     KPEaselView *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 1024, 768)] autorelease];
     v->_archive = a;
     v->_down = -1;
+    v->_resources = [resources copy];
     v->_sound = YES;
     size_t n = 0;
     uint16_t pid[4];
@@ -102,6 +110,60 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
 }
 
 - (BOOL)isFlipped { return YES; }
+
+- (NSUInteger)showTrayTable:(int)mbtn backdrop:(int)script
+{
+    // drop the old tray
+    NSUInteger keep = 0;
+    for (NSUInteger i = 0; i < _count; i++) {
+        if (_buttons[i].tray) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); }
+        else _buttons[keep++] = _buttons[i];
+    }
+    _count = keep;
+    CGImageRelease(_trayBackdrop);
+    _trayBackdrop = NULL;
+    _trayTable = 0;
+    _down = -1;
+    if (!mbtn) { [self setNeedsDisplay:YES]; return 0; }
+    if (!_tp) _tp = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"] fileSystemRepresentation]);
+    if (!_tp) return 0;
+    size_t len = 0;
+    const uint8_t *table = MHKArchiveResourceData(_tp, MHK_TYPE('M', 'B', 'T', 'N'), (uint16_t)mbtn, &len);
+    if (!table) return 0;
+    if (script) _trayBackdrop = FrameImage(_tp, (uint16_t)script, &_trayBackdropRect, NULL);
+    _buttons = realloc(_buttons, (_count + len / 32 + 1) * sizeof(EaselButton));
+    NSUInteger made = 0;
+    for (size_t r = 0; r + 32 <= len; r += 32) {
+        uint16_t s[16];
+        for (int k = 0; k < 16; k++) s[k] = (uint16_t)((table[r + 2 * k] << 8) | table[r + 2 * k + 1]);
+        if (!s[0]) continue;
+        EaselButton b = {0};
+        int arg1 = -1, arg0 = -1;
+        b.message = s[6];
+        b.toggle = s[4] == 2;
+        b.tray = YES;
+        b.normal = FrameImage(_tp, s[0], &b.rect, &arg0);
+        if (s[1]) b.pressed = FrameImage(_tp, s[1], NULL, &arg1);
+        if (!b.normal) continue;
+        _buttons[_count++] = b;
+        made++;
+    }
+    _trayTable = mbtn;
+    [self setNeedsDisplay:YES];
+    return made;
+}
+
+- (NSArray *)trayMessages
+{
+    NSMutableArray *m = [NSMutableArray array];
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray) [m addObject:@(_buttons[i].message)];
+    return m;
+}
+
+- (void)pressTrayMessage:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && _buttons[i].message == message) { if (trayHandler) trayHandler(message); return; }
+}
 - (NSUInteger)buttonCount { return _count; }
 - (NSString *)lastSoundName { return _lastSound; }
 - (void)setSoundEnabled:(BOOL)e { _sound = e; }
@@ -133,6 +195,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 - (void)drawRect:(NSRect)dirty
 {
     DrawImage(_background, NSMakeRect(0, 0, 1024, 768));
+    DrawImage(_trayBackdrop, _trayBackdropRect);
     for (NSUInteger i = 0; i < _count; i++)
         DrawImage((NSInteger)i == _down && _buttons[i].pressed ? _buttons[i].pressed : _buttons[i].normal, _buttons[i].rect);
 }
@@ -176,7 +239,10 @@ static void DrawImage(CGImageRef img, NSRect r)
     _down = -1;
     if (was < 0) return;
     [self setNeedsDisplayInRect:_buttons[was].rect];
-    if ([self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]] == was && messageHandler) messageHandler(_buttons[was].message);
+    if ([self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]] == was ) {
+        if (_buttons[was].tray) { if (trayHandler) trayHandler(_buttons[was].message); }
+        else if (messageHandler) messageHandler(_buttons[was].message);
+    }
 }
 
 - (void)pressMessage:(int)message
@@ -193,6 +259,9 @@ static void DrawImage(CGImageRef img, NSRect r)
     for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); }
     free(_buttons);
     CGImageRelease(_background);
+    CGImageRelease(_trayBackdrop);
+    if (_tp) MHKArchiveClose(_tp);
+    [_resources release];
     if (_archive) MHKArchiveClose(_archive);
     [_player release]; [_lastSound release];
     [super dealloc];

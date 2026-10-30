@@ -414,6 +414,11 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         CGImageRef image = [self.canvas flattenedPictureWithToons:YES anaglyph:NO];
         NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithCGImage:image] autorelease];
         [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_DEMO")] atomically:YES];
+        if (getenv("KP3D_DEMO_TRAY") && self.easel) {     // KP3D_DEMO_TRAY=<MBTN>:<backdrop script>: the console with that tool tray up
+            int table = 0, back = 0;
+            sscanf(getenv("KP3D_DEMO_TRAY"), "%d:%d", &table, &back);
+            NSLog(@"tray %d: %lu buttons", table, (unsigned long)[self.easel showTrayTable:table backdrop:back]);
+        }
         NSView *whole = [self.window contentView];       // and the whole window, console art included
         NSBitmapImageRep *shot = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
         [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:shot];
@@ -2260,6 +2265,11 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     self.canvas.tool = (KPTool)[sender selectedSegment];
     if (self.canvas.tool == KPToolStamp)
         [self loadStampAtIndex:self.stampIndex];
+    // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
+    NSString *name = [sender labelForSegment:[sender selectedSegment]];
+    if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
+    else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
+    else if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0];
 }
 
 - (void)colorChanged:(NSColorWell *)sender

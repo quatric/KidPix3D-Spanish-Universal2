@@ -28,6 +28,16 @@ int main(void)
         CHECK([c redComponent] > 0.95 && [c greenComponent] > 0.95 && [c blueComponent] > 0.95, "the drawing area is white");
         NSColor *edge = [rep colorAtX:500 y:40];
         CHECK([edge alphaComponent] > 0.9, "the console art covers the window");
+        // the tool trays of Tp.MHK
+        CHECK([v showTrayTable:926 backdrop:18045] == 12, "MBTN 926 (grab tray) has 12 buttons");
+        CHECK(v.trayTable == 926 && [[v trayMessages] containsObject:@22350], "tray messages");
+        __block int tray = 0;
+        v.trayHandler = ^(int m) { tray = m; };
+        [v pressTrayMessage:22351];
+        CHECK(tray == 22351 && got == 222, "a tray press reaches the tray handler only");
+        CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
+        CHECK([v showTrayTable:0 backdrop:0] == 0 && v.trayTable == 0 && [[v trayMessages] count] == 0, "the tray clears");
+        CHECK(v.buttonCount >= 24, "the console buttons stay");
     }
     puts(fails ? "kpeasel FAILED" : "kpeasel: all passed");
     return fails != 0;
