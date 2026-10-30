@@ -159,6 +159,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
+@property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
 @property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
@@ -2338,6 +2339,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [redo setTarget:self];
     [edit addItem:[NSMenuItem separatorItem]];
     [[edit addItemWithTitle:@"Colors\u2026" action:@selector(showColorPicker:) keyEquivalent:@""] setTarget:self];
+    [[edit addItemWithTitle:@"Alphabet Text\u2026" action:@selector(showAlphabetTextDialog:) keyEquivalent:@""] setTarget:self];
     [editItem setSubmenu:edit];
     [NSApp setMainMenu:bar];
 }
@@ -2353,6 +2355,38 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
     else if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0];
+}
+
+// The Letters brush's text (RABCTextDlg of the original: OK 1395, Cancel 1396); the entry field sits over the dialog's white box.
+- (void)showAlphabetTextDialog:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RABCTextDlg"] : nil;
+    if (!view) { NSBeep(); return; }
+    if (self.abcDialog) {
+        for (NSView *sub in [self.abcDialog.contentView subviews]) if ([sub isKindOfClass:[NSTextField class]]) [(NSTextField *)sub setStringValue:self.canvas.abcText ?: @""];
+        [self.abcDialog makeKeyAndOrderFront:nil];
+        return;
+    }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Alphabet Text";
+    w.releasedWhenClosed = NO;
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(90, view.frame.size.height - 214, 325, 62)] autorelease];
+    field.stringValue = self.canvas.abcText ?: @"";
+    field.font = [NSFont systemFontOfSize:22];
+    field.bordered = NO;
+    field.drawsBackground = NO;
+    field.focusRingType = NSFocusRingTypeNone;
+    [view addSubview:field];
+    __block KPAppDelegate *me = self;
+    view.messageHandler = ^(int message) {
+        if (message == 1395) me.canvas.abcText = field.stringValue;
+        if (message == 1395 || message == 1396) [me.abcDialog close];
+    };
+    w.contentView = view;
+    self.abcDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
 }
 
 - (void)showColorPicker:(id)sender

@@ -23,11 +23,14 @@ static void loadRegistration(MHKArchive *archive, uint16_t set, MHKPlayer *p)
     uint32_t tag = MHK_TYPE('R', 'E', 'G', 'S');
     size_t length;
     const uint8_t *xs = MHKArchiveResourceData(archive, tag, set, &length);
-    for (size_t i = 0; xs && i < p->celCount && i * 2 + 1 < length; i++)
-        p->hotX[i] = signedWord(xs + i * 2);
+    // some sets carry one leading word before the cels' values (13 cels, 14 words)
+    size_t skip = length == (p->celCount + 1) * 2 ? 2 : 0;
+    for (size_t i = 0; xs && i < p->celCount && skip + i * 2 + 1 < length; i++)
+        p->hotX[i] = signedWord(xs + skip + i * 2);
     const uint8_t *ys = MHKArchiveResourceData(archive, tag, set + 1, &length);
-    for (size_t i = 0; ys && i < p->celCount && i * 2 + 1 < length; i++)
-        p->hotY[i] = signedWord(ys + i * 2);
+    skip = length == (p->celCount + 1) * 2 ? 2 : 0;
+    for (size_t i = 0; ys && i < p->celCount && skip + i * 2 + 1 < length; i++)
+        p->hotY[i] = signedWord(ys + skip + i * 2);
 }
 
 MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID)
