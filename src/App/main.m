@@ -390,8 +390,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         for (NSView *v in every) if ([v isKindOfClass:[NSSegmentedControl class]] && v != self.sizeControl && [(NSSegmentedControl *)v segmentCount] > 40) picker = (NSSegmentedControl *)v;
         CGFloat w = self.canvas.bounds.size.width, h = self.canvas.bounds.size.height;
         NSArray *plan = @[@[@"Brush", @(0.1), @(0.2), @(0.9), @(0.25)], @[@"Rainbow", @(0.1), @(0.4), @(0.9), @(0.45)], @[@"Bristle", @(0.1), @(0.6), @(0.9), @(0.7)],
-                          @[@"Spray", @(0.2), @(0.8), @(0.8), @(0.85)], @[@"Whirl", @(0.4), @(0.2), @(0.6), @(0.8)], @[@"Circle", @(0.6), @(0.3), @(0.85), @(0.6)]];
+                          @[@"Spray", @(0.2), @(0.8), @(0.8), @(0.85)], @[@"Whirl", @(0.5), @(0.225), @(0.5), @(0.225)], @[@"Circle", @(0.6), @(0.3), @(0.85), @(0.6)]];
         for (NSArray *step in plan) {
+            if (getenv("KP3D_DEMO_SKIP") && [step[0] isEqualToString:[NSString stringWithUTF8String:getenv("KP3D_DEMO_SKIP")]]) continue;
             for (NSInteger i = 0; i < [picker segmentCount]; i++) if ([[picker labelForSegment:i] isEqualToString:step[0]]) { [picker setSelectedSegment:i]; [self toolChanged:picker]; }
             [self.canvas strokeFrom:NSMakePoint(w * [step[1] doubleValue], h * (1 - [step[2] doubleValue])) to:NSMakePoint(w * [step[3] doubleValue], h * (1 - [step[4] doubleValue]))];
         }
