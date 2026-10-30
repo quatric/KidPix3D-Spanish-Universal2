@@ -383,6 +383,18 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 224: [me nextTemplate:nil]; break;       // Backgrounds
                 case 225: [me addSound:nil]; break;           // Sounds & Movies
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
+                // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
+                case 281: [me savePicture:nil]; break;        // Save (the orange disk)
+                case 285: [me.canvas clear]; break;           // Create New Picture
+                case 242: [me.canvas print:nil]; break;       // Print
+                case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
+                case 270: [me playSlideShow:nil]; break;      // Go to Slide Show
+                case 301: [me addSlide:nil]; break;           // Flipbook: a picture into the slide show
+                case 239: {                                   // Help: the user guide
+                    NSString *guide = [[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"];
+                    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:guide]];
+                    break;
+                }
             }
         };
     }

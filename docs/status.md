@@ -49,3 +49,5 @@ Ported onto HSQTKit (copied from HyperStudioAuthor-Universal2 into `src/HSQTKit`
 `KPVideoRecordingController` (record/stop with the original's flag word, temp `.mov`, preview, playback, Import, costume-frame guideline). File > Record Video…
 Import copies the take to Movies/Kid Pix 3D (the original placed a `MooV` object in the page; the shell has no movie objects). Count-down, time labels, device menu and
 window controls are tested (`tests/kpvideorecording_test.m`); the camera path itself is unverified (no camera here). The bundle now declares NSCameraUsageDescription.
+
+Console buttons wired from the user guide's Paint Zone picture and the position of each button's art (`KPEaselView` hit map): 281 Save, 285 Create New Picture, 242 Print, 266 firehose screen eraser, 270 Go to Slide Show, 301 Flipbook (adds a slide), 239 Help (opens the User Guide PDF), 222 to 225 and 267 as before. The play/stop pair (243, 244), 238, 300 and the projector buttons (302, 303) are not wired. The tool trays of Tp.MHK (MBTN 9383 for Text, 926 for the cut tools) show with their art; their buttons do not act yet.
