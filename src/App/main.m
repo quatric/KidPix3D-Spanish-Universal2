@@ -405,6 +405,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 242: [me.canvas print:nil]; break;       // Print
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
+                case 302: [me undoPainting:nil]; break;       // the undo arrow of the blue pair at the left
+                case 303: [me redoPainting:nil]; break;       // and its redo arrow
+                case 300: [me toggleGlasses:nil]; break;      // the red-blue glasses: the 3D effect on or off
                 case 301: [me addSlide:nil]; break;           // Flipbook: a picture into the slide show
                 case 239: {                                   // Help: the user guide
                     NSString *guide = [[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"];
@@ -1726,7 +1729,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 - (void)toggleGlasses:(NSMenuItem *)item
 {
     self.canvas.threeDGlasses = !self.canvas.threeDGlasses;
-    [item setState:self.canvas.threeDGlasses ? NSControlStateValueOn : NSControlStateValueOff];
+    if (item) [item setState:self.canvas.threeDGlasses ? NSControlStateValueOn : NSControlStateValueOff];
 }
 - (void)undoPainting:(id)sender { if (![self.canvas undo]) NSBeep(); }
 - (void)redoPainting:(id)sender { if (![self.canvas redo]) NSBeep(); }
