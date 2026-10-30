@@ -159,6 +159,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
+@property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
@@ -280,6 +281,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
     NSSegmentedControl *tools = [NSSegmentedControl segmentedControlWithLabels:@[@"Pencil", @"Brush", @"Eraser", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Stamp", @"Mosaic", @"Smear", @"X-ray", @"Fill", @"Line", @"Spray", @"Blur", @"Sepia", @"Lighten", @"Darken", @"Strip", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", @"Airbrush", @"Square", @"Circle", @"Kaleido", @"Splat", @"Bristle", @"Rainbow", @"Gradient", @"Leaky", @"Loops", @"Loops 2", @"Pattern", @"Wavelet", @"Burlap", @"Bubbles", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"Marker", @"Crayon", @"Chalk", @"8-Way", @"ColorTile", @"Bricks", @"Log", @"Door", @"Door 2", @"Window", @"Roof", @"Box", @"Oval", @"Poly", @"Tree", @"Dot2Dot", @"ABC", @"Madona", @"Particle", @"Cut box", @"Cut oval", @"Cut free", @"Curve", @"Text", @"Drippy", @"Poly line", @"ColorCycle", @"Poly fill"] trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(toolChanged:)];
+    self.toolControl = tools;
     [tools setSelectedSegment:1];
     [tools setFrame:NSMakeRect(10, 68, frame.size.width - 20, 24)];
     [content addSubview:tools];
@@ -405,6 +407,14 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 242: [me.canvas print:nil]; break;       // Print
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
+                case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Mix, Eraser, Stamp, Text, Grab, Fill
+                case 233: [me selectToolNamed:@"Brush"]; break;
+                case 234: [me selectToolNamed:@"Smear"]; break;
+                case 237: [me selectToolNamed:@"Eraser"]; break;
+                case 236: [me selectToolNamed:@"Stamp"]; break;
+                case 229: [me selectToolNamed:@"Text"]; break;
+                case 227: [me selectToolNamed:@"Cut box"]; break;
+                case 228: [me selectToolNamed:@"Fill"]; break;
                 case 302: [me undoPainting:nil]; break;       // the undo arrow of the blue pair at the left
                 case 303: [me redoPainting:nil]; break;       // and its redo arrow
                 case 300: [me toggleGlasses:nil]; break;      // the red-blue glasses: the 3D effect on or off
@@ -686,6 +696,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
             [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
             EXPECT(self.slideShow.count == 2 && self.slideListView.selectedIndex == 1);
             [self.slideListWindow close];
+            // a tool well picks its tool
+            [self selectToolNamed:@"Eraser"];
+            EXPECT(self.canvas.tool == KPToolEraser);
             // Play Slide Show opens the player on the show; time passing moves it on, and running past the end closes the window
             [self playSlideShow:nil];
             EXPECT([self.slideWindow isVisible] && self.slideView.currentIndex == 0 && self.slideView.transition == KPTransitionFade);
@@ -2348,6 +2361,12 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[edit addItemWithTitle:@"Alphabet Text\u2026" action:@selector(showAlphabetTextDialog:) keyEquivalent:@""] setTarget:self];
     [editItem setSubmenu:edit];
     [NSApp setMainMenu:bar];
+}
+
+- (void)selectToolNamed:(NSString *)name
+{
+    for (NSInteger i = 0; i < [self.toolControl segmentCount]; i++)
+        if ([[self.toolControl labelForSegment:i] isEqualToString:name]) { [self.toolControl setSelectedSegment:i]; [self toolChanged:self.toolControl]; return; }
 }
 
 - (void)toolChanged:(NSSegmentedControl *)sender
