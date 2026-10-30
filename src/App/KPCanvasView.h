@@ -163,6 +163,8 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // objects, `mode` 0 to the front, 1 one step forward, 2 one step back, 3 to the back (an undo step; NO when nothing is chosen or it does not move).
 @property (nonatomic, assign) NSInteger selectedThreeDObject;
 - (BOOL)reorderSelectedThreeDObject:(int)mode;
+// Make Sticker: the piece the cut tools lifted becomes the picture the Stamp tool puts down (NO when nothing is lifted).
+- (BOOL)makeStampFromCut;
 // 3D glasses: a toon whose frames carry two pictures (one per eye) is drawn as a red and cyan anaglyph when on (the red channel from the
 // first picture, green and blue from the second); off (the default) shows the first picture only.
 @property (nonatomic, assign) BOOL threeDGlasses;

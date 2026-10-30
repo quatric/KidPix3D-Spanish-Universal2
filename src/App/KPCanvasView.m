@@ -739,6 +739,14 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     return YES;
 }
 
+- (BOOL)makeStampFromCut
+{
+    if (!_cutImage) return NO;
+    [self setStampImage:_cutImage];
+    self.tool = KPToolStamp;
+    return YES;
+}
+
 - (BOOL)reorderSelectedThreeDObject:(int)mode
 {
     NSInteger from = _selectedThreeDObject, last = (NSInteger)[_threeDObjects count] - 1;

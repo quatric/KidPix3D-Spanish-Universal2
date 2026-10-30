@@ -1265,6 +1265,7 @@ int main(void)
                 CHECK([v openDocumentAtPath:file] && v.threeDObjectCount == 2);
                 CHECK(fabs([v threeDObjectScaleAtIndex:0] - 3) < 0.001 && fabs([v threeDObjectScaleAtIndex:1] - 1) < 0.001 && fabs([v threeDObjectScaleAtIndex:9] - 1) < 1e-9);
             }
+            CHECK(![v makeStampFromCut]);   // nothing lifted yet
             {   // the order buttons: the object just placed is the chosen one; scales tell the objects apart
                 [v clear];
                 [v addThreeDObject:toon atPoint:NSMakePoint(100, 100) scale:1];

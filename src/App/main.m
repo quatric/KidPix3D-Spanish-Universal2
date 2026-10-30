@@ -413,6 +413,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
             if (me.easel.trayTable == 926) {                   // the Cut tool's tray, its labels in the art: Bring to Front, Bring Forward, Send Backward, Send to Back
                 int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
+                if (message == 22361) { if (![me.canvas makeStampFromCut]) NSBeep(); return; }     // the Make Sticker slot at the tray's left
                 if (mode >= 0 && ![me.canvas reorderSelectedThreeDObject:mode]) NSBeep();
                 return;
             }
