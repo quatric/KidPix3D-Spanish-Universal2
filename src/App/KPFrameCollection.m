@@ -170,6 +170,7 @@
         for (NSString *c in categories) {
             NSTabViewItem *t = [[[NSTabViewItem alloc] initWithIdentifier:c] autorelease];
             t.label = c;
+            t.view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 320)] autorelease];
             [_tabs addTabViewItem:t];
         }
         [_window.contentView addSubview:_tabs];

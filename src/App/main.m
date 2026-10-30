@@ -40,6 +40,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPFrameCollection.h"
 #import "KPPanelAccessories.h"
 #import "KPChooseFileDialog.h"
+#import "KPEaselView.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -155,6 +156,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
+@property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
 @property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
 @property (nonatomic, retain) KPSlideShowView *slideView;
@@ -371,6 +373,19 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     NSTextField *label = [NSTextField labelWithString:[NSString stringWithFormat:@"Kid Pix 3D %@ - Universal 2 port in progress, engine not ported yet", version ?: @"?"]];
     [label setFrame:NSMakeRect(10, 8, frame.size.width - 320, 20)];
     [content addSubview:label];
+    if (getenv("KP3D_RESOURCES") && !getenv("KP3D_NOEASEL")) {
+        self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+        __block KPAppDelegate *me = self;
+        self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
+            switch (message) {
+                case 222: [me showStickerPanel:nil]; break;   // Stickers
+                case 223: [me nextMovieTool:nil]; break;      // Animations
+                case 224: [me nextTemplate:nil]; break;       // Backgrounds
+                case 225: [me addSound:nil]; break;           // Sounds & Movies
+                case 267: [NSApp terminate:nil]; break;       // the door: Quit
+            }
+        };
+    }
     [self layoutWindowControls:content canvas:self.canvas tools:tools label:label width:frame.size.width pictureHeight:size.height];
     [self installMenus];
     [self.window center];
@@ -399,6 +414,10 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         CGImageRef image = [self.canvas flattenedPictureWithToons:YES anaglyph:NO];
         NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithCGImage:image] autorelease];
         [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_DEMO")] atomically:YES];
+        NSView *whole = [self.window contentView];       // and the whole window, console art included
+        NSBitmapImageRep *shot = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
+        [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:shot];
+        [[shot representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[[NSString stringWithUTF8String:getenv("KP3D_DEMO")] stringByAppendingString:@".window.png"] atomically:YES];
         [NSApp terminate:nil];
     }
     if (getenv("KP3D_CLICKTEST")) {
@@ -432,6 +451,17 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [content addSubview:strip];
     CGFloat bottom = toolsY + 42;
     [label setFrame:NSMakeRect(10, 6, W - 20, 20)];
+    KPEaselView *easel = self.easel;
+    if (easel) {
+        // the original's console: the picture area of Easel.MHK is where the canvas sits, the rest of the art is its frame and buttons
+        [easel setFrame:NSMakeRect((W - 1024) / 2, bottom, 1024, 768)];
+        [content addSubview:easel positioned:NSWindowBelow relativeTo:canvas];
+        NSRect dr = easel.drawingRect;
+        NSSize cs = canvas.frame.size;
+        [canvas setFrameOrigin:NSMakePoint(easel.frame.origin.x + dr.origin.x + (dr.size.width - cs.width) / 2, bottom + 768 - dr.origin.y - dr.size.height + (dr.size.height - cs.height) / 2)];
+        [self.window setContentSize:NSMakeSize(W, bottom + 768)];
+        return;
+    }
     [canvas setFrameOrigin:NSMakePoint(canvas.frame.origin.x, bottom)];
     [self.window setContentSize:NSMakeSize(W, bottom + pictureHeight)];
 }
