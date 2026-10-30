@@ -2473,6 +2473,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         [self loadStampAtIndex:self.stampIndex];
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
+    if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     if (getenv("KP3D_RESOURCES")) self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the original's cursor for the tool
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];

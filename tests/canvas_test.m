@@ -1422,11 +1422,15 @@ int main(void)
                     CHECK(![v exportMovieToPath:@"/tmp/none.mov" frames:3 anaglyph:NO]);            // no toons: nothing to animate
                     [v addThreeDObject:toon atPoint:NSMakePoint(300, 200)];
                 }
+                NSCursor *tool = [NSCursor crosshairCursor], *grab = [NSCursor closedHandCursor];
+                v.toolCursor = tool; v.grabCursor = grab;
                 KPCanvasSetModifierFlagsOverride(YES, NSEventModifierFlagCommand);
                 NSPoint start = [v convertPoint:NSMakePoint(150, 100) toView:nil], end = [v convertPoint:NSMakePoint(200, 60) toView:nil];
                 [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:start modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:1 pressure:1]];
                 [v mouseDragged:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:end modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:51 clickCount:1 pressure:1]];
+                CHECK(v.toolCursor == grab);                                                      // the grab hand shows while the object is dragged
                 [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:end modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil eventNumber:52 clickCount:1 pressure:0]];
+                CHECK(v.toolCursor == tool);                                                      // and the tool's cursor is back after
                 NSPoint moved = [v threeDObjectPointAtIndex:0];
                 CHECK(fabs(moved.x - 400) < 2 && fabs(moved.y - 280) < 2);                      // the view moved (+50, 40 down) = bitmap (+100, +80 down): (300, 200) -> (400, 280)
                 CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);        // the painting was not touched

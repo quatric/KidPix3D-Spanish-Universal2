@@ -175,6 +175,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSInteger _toonDragIndex;       // the placed toon being dragged (valid while _toonDragging)
     NSPoint _toonDragOffset;
     BOOL _toonDragging;
+    NSCursor *_cursorBeforeGrab;    // the tool's cursor while the grab hand (grabCursor) shows over a dragged placed object
     NSTimer *_threeDTimer;
     NSMutableArray<NSDictionary *> *_threeDObjects;   // @"data", @"point"
     NSMutableArray<NSDictionary *> *_soundObjects;     // @"pcm" (int16 samples), @"rate"
@@ -222,7 +223,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _mirrorCentre;   // R8WayMirror: the point of the first click
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
-@synthesize toolCursor, eyeDropperHandler;
+@synthesize toolCursor, eyeDropperHandler, grabCursor;
 
 - (void)setToolCursor:(NSCursor *)c
 {
@@ -276,6 +277,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [_redoStack release];
     [_color release];
     [_backgroundImage release];
+    [grabCursor release];
+    [eyeDropperHandler release];
     [super dealloc];
 }
 
@@ -3992,6 +3995,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
                 _selectedThreeDObject = hit;
                 _toonDragOffset = NSMakePoint(at.x - top.x, at.y - top.y);
                 _toonDragging = YES;
+                if (self.grabCursor) { _cursorBeforeGrab = [toolCursor retain]; self.toolCursor = self.grabCursor; }
             }
             return;
         }
@@ -4122,7 +4126,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 {
     if (_movieToolIndex) return;
     [self postQDEvent:event];
-    if (_toonDragging) { _toonDragging = NO; return; }
+    if (_toonDragging) {
+        _toonDragging = NO;
+        if (_cursorBeforeGrab) { self.toolCursor = _cursorBeforeGrab; [_cursorBeforeGrab release]; _cursorBeforeGrab = nil; }
+        return;
+    }
     [_toolSound end];
     [_spiralTimer invalidate];
     _spiralTimer = nil;
