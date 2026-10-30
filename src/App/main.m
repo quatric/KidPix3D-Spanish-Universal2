@@ -161,6 +161,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *flattenDialog;         // the flatten dialog, while open
 @property (nonatomic, retain) NSWindow *backgroundDialog;      // the slide background colour dialog, while open
 @property (nonatomic, retain) NSWindow *nameDialog;            // the page name dialog, while open
 @property (nonatomic, copy) NSString *pendingSaveName;      // the name the page name dialog gave, for the next save panel
@@ -2331,6 +2332,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Background Color\u2026" action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Flatten\u2026" action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
@@ -2572,6 +2574,31 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.backgroundDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Flatten (RFlattenDlg of the original): the placed objects become part of the painting. The picture has no selection of objects, so both choices
+// (1600 and 1601, the two buttons of the second row) flatten them all; 1395 closes the dialog.
+- (void)showFlattenDialog:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RFlattenDlg"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Flatten";
+    w.releasedWhenClosed = NO;
+    __block NSWindow *win = w;
+    __block KPAppDelegate *me = self;
+    view.messageHandler = ^(int message) {
+        if (message == 1600 || message == 1601) {
+            CGImageRef flat = [me.canvas flattenedPictureWithToons:YES anaglyph:NO];
+            if (flat) { [me.canvas beginUndoStep]; [me.canvas setPaintingFromImage:flat]; CGImageRelease(flat); }
+            [win close];
+        } else if (message == 1395) [win close];
+    };
+    w.contentView = view;
+    self.flattenDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
