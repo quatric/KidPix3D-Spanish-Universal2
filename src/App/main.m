@@ -43,6 +43,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPEaselView.h"
 #import "KPCursors.h"
 #import "KPSplash.h"
+#import "KPColorPicker.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -158,6 +159,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransition;     // the KPTransition the player uses between slides (default Fade)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
+@property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
 @property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
 @property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
@@ -2327,6 +2329,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[edit addItemWithTitle:@"Undo" action:@selector(undoPainting:) keyEquivalent:@"z"] setTarget:self];
     NSMenuItem *redo = [edit addItemWithTitle:@"Redo" action:@selector(redoPainting:) keyEquivalent:@"Z"];
     [redo setTarget:self];
+    [edit addItem:[NSMenuItem separatorItem]];
+    [[edit addItemWithTitle:@"Colors\u2026" action:@selector(showColorPicker:) keyEquivalent:@""] setTarget:self];
     [editItem setSubmenu:edit];
     [NSApp setMainMenu:bar];
 }
@@ -2342,6 +2346,23 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
     else if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0];
+}
+
+- (void)showColorPicker:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPColorPicker *picker = res ? [KPColorPicker pickerWithResourcesPath:[NSString stringWithUTF8String:res]] : nil;
+    if (!picker) { [[NSColorPanel sharedColorPanel] orderFront:nil]; return; }
+    if (self.colorPickerWindow) { [self.colorPickerWindow makeKeyAndOrderFront:nil]; return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:picker.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskUtilityWindow backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Colors";
+    w.releasedWhenClosed = NO;
+    w.contentView = picker;
+    __block KPAppDelegate *me = self;
+    picker.pickHandler = ^(NSColor *c) { me.canvas.color = c; };
+    self.colorPickerWindow = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
 }
 
 - (void)colorChanged:(NSColorWell *)sender
