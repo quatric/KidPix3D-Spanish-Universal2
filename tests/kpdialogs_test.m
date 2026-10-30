@@ -28,6 +28,27 @@ int main(void)
         e.messageHandler = ^(int msg) { got = msg; };
         [e pressMessage:1396];
         CHECK(got == 1396, "a press sends the message");
+        // the controls the app lays over each dialog sit inside its picture and clear of every button
+        struct { const char *name; NSRect r[4]; int count; } overlays[] = {
+            {"TimerSettings", {{190, 120, 50, 22}}, 1},
+            {"TransSound", {{197, 95, 215, 28}, {197, 216, 215, 28}}, 2},
+            {"EnterName", {{124, 106, 248, 26}}, 1},
+            {"RPickBgColorDlg", {{78, 136, 44, 44}, {140, 124, 280, 72}}, 2},
+            {"StampEd", {{137, 105, 256, 256}, {436, 106, 44, 44}, {421, 176, 72, 16}, {421, 199, 78, 169}}, 4}};
+        for (size_t k = 0; k < sizeof overlays / sizeof overlays[0]; k++) {
+            KPEaselView *d = [KPEaselView dialogViewWithResourcesPath:root name:[NSString stringWithUTF8String:overlays[k].name]];
+            for (int j = 0; j < overlays[k].count && d; j++) {
+                NSRect r = overlays[k].r[j];
+                char m[120];
+                snprintf(m, sizeof m, "%s overlay %d is inside the picture", overlays[k].name, j);
+                CHECK(NSContainsRect(d.bounds, r), m);
+                for (NSNumber *msg in [d buttonMessages]) {
+                    NSRect b = [d rectForMessage:[msg intValue]];
+                    snprintf(m, sizeof m, "%s overlay %d clear of button %d", overlays[k].name, j, [msg intValue]);
+                    CHECK(NSIsEmptyRect(b) || !NSIntersectsRect(b, r) || (!strcmp(overlays[k].name, "TimerSettings") && [msg intValue] == 1407), m);   // the field sits in the "After" row's own hot area
+                }
+            }
+        }
         CHECK([KPEaselView dialogViewWithResourcesPath:root name:@"NoSuchDialog"] == nil, "no archive, no dialog");
     }
     puts(fails ? "kpdialogs FAILED" : "kpdialogs: all passed");
