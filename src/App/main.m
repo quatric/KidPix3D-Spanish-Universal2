@@ -383,6 +383,23 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         NSLog(@"selftest ok: bundle id %@, FourCC %@", [EXBundleID identifier], [NSString stringWithFourCharCode:'KPXD']);
         [NSApp terminate:nil];
     }
+    if (getenv("KP3D_DEMO")) {      // KP3D_DEMO=file.png: draws with a handful of tools, saves the page as a PNG and quits (a look at real painting)
+        NSMutableArray *every = [NSMutableArray arrayWithObject:content];
+        for (NSUInteger i = 0; i < [every count]; i++) [every addObjectsFromArray:[every[i] subviews]];
+        NSSegmentedControl *picker = nil;
+        for (NSView *v in every) if ([v isKindOfClass:[NSSegmentedControl class]] && v != self.sizeControl && [(NSSegmentedControl *)v segmentCount] > 40) picker = (NSSegmentedControl *)v;
+        CGFloat w = self.canvas.bounds.size.width, h = self.canvas.bounds.size.height;
+        NSArray *plan = @[@[@"Brush", @(0.1), @(0.2), @(0.9), @(0.25)], @[@"Rainbow", @(0.1), @(0.4), @(0.9), @(0.45)], @[@"Bristle", @(0.1), @(0.6), @(0.9), @(0.7)],
+                          @[@"Spray", @(0.2), @(0.8), @(0.8), @(0.85)], @[@"Whirl", @(0.4), @(0.2), @(0.6), @(0.8)], @[@"Circle", @(0.6), @(0.3), @(0.85), @(0.6)]];
+        for (NSArray *step in plan) {
+            for (NSInteger i = 0; i < [picker segmentCount]; i++) if ([[picker labelForSegment:i] isEqualToString:step[0]]) { [picker setSelectedSegment:i]; [self toolChanged:picker]; }
+            [self.canvas strokeFrom:NSMakePoint(w * [step[1] doubleValue], h * (1 - [step[2] doubleValue])) to:NSMakePoint(w * [step[3] doubleValue], h * (1 - [step[4] doubleValue]))];
+        }
+        CGImageRef image = [self.canvas flattenedPictureWithToons:YES anaglyph:NO];
+        NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithCGImage:image] autorelease];
+        [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_DEMO")] atomically:YES];
+        [NSApp terminate:nil];
+    }
     if (getenv("KP3D_CLICKTEST")) {
         KPCanvasSetModifierFlagsOverride(YES, 0);   // a key held on this machine must not change what the tools paint
         [self performSelector:@selector(clickTest) withObject:nil afterDelay:0.5];
