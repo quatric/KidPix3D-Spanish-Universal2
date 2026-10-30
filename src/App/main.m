@@ -407,6 +407,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 281: [me savePicture:nil]; break;        // Save (the orange disk)
                 case 285: [me.canvas clear]; break;           // Create New Picture
                 case 242: [me.canvas print:nil]; break;       // Print
+                case 243: [me playSlideShow:nil]; break;      // the round button at the top right: play the slide show
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Mix, Eraser, Stamp, Text, Grab, Fill
@@ -2462,20 +2463,26 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     w.title = @"Transitions and Sounds";
     w.releasedWhenClosed = NO;
     NSPopUpButton *trans = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 95, 215, 28) pullsDown:NO] autorelease];
-    for (NSInteger k = 0; k < KPTransitionCount; k++) [trans addItemWithTitle:KPTransitionName((KPTransition)k)];
-    [trans selectItemAtIndex:MIN((NSInteger)KPTransitionCount - 1, MAX(0, self.slideTransition))];
+    NSInteger kinds[] = {-1, -2};
+    NSArray *special = @[@"No Transition", @"Random"];
+    for (int k = 0; k < 2; k++) { [trans addItemWithTitle:special[k]]; trans.lastItem.tag = kinds[k]; }
+    for (NSInteger k = 0; k < KPTransitionCount; k++) { [trans addItemWithTitle:KPTransitionName((KPTransition)k)]; trans.lastItem.tag = k; }
+    [trans selectItemWithTag:self.slideTransition];
     NSPopUpButton *snd = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 216, 215, 28) pullsDown:NO] autorelease];
-    [snd addItemsWithTitles:@[@"Default", @"None"]];
-    [snd selectItemAtIndex:MIN(1, MAX(0, [KPPreferences integerForTag:KPPrefTransitionSound]))];
+    NSArray *sounds = @[@"Transition's own", @"No sound", @"Random"];
+    NSInteger soundTags[] = {-1, -2, -3};
+    for (int k = 0; k < 3; k++) { [snd addItemWithTitle:sounds[k]]; snd.lastItem.tag = soundTags[k]; }
+    [snd selectItemWithTag:self.slideTransitionSound];
     [view addSubview:trans];
     [view addSubview:snd];
     __block KPAppDelegate *me = self;
     __block NSWindow *win = w;
     view.messageHandler = ^(int message) {
         if (message == 1395 || message == 1462) {
-            me.slideTransition = trans.indexOfSelectedItem;
-            [KPPreferences setValue:@(trans.indexOfSelectedItem) forTag:KPPrefTransition];
-            [KPPreferences setValue:@(snd.indexOfSelectedItem) forTag:KPPrefTransitionSound];
+            me.slideTransition = trans.selectedItem.tag;
+            me.slideTransitionSound = snd.selectedItem.tag;
+            [KPPreferences setValue:@(trans.selectedItem.tag) forTag:KPPrefTransition];
+            [KPPreferences setValue:@(snd.selectedItem.tag) forTag:KPPrefTransitionSound];
             [win close];
         } else if (message == 1396) [win close];
     };
