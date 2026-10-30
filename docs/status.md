@@ -65,3 +65,4 @@ The colour wheel at the console's bottom left has no MBTN record; a press on tha
 
 File > Slide Show Timer… opens the original TimerSettings dialog (arrows 1410/1412 step the seconds, OK 1395 saves the interval, 1462 applies it to every slide); the other ways to advance (mouse click, key, text, sound) are shown but not supported. Untested in the app: only that the dialog loads.
 - File > Slide Show Transitions… opens the original TransSound dialog art with pop-up menus over its Transition and Sound fields (picture grids and Preview not ported).
+- The console Save button first asks the page name (EnterName art with a text field), which becomes the save panel's default name.

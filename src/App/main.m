@@ -161,6 +161,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *nameDialog;            // the page name dialog, while open
+@property (nonatomic, copy) NSString *pendingSaveName;      // the name the page name dialog gave, for the next save panel
 @property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
@@ -404,7 +406,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 225: [me addSound:nil]; break;           // Sounds & Movies
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
                 // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
-                case 281: [me savePicture:nil]; break;        // Save (the orange disk)
+                case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
                 case 285: [me.canvas clear]; break;           // Create New Picture
                 case 242: [me.canvas print:nil]; break;       // Print
                 case 243: [me playSlideShow:nil]; break;      // the round button at the top right: play the slide show
@@ -1729,12 +1731,48 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     QDNavDefaultOptions(&options);
     strcpy(options.title, "Save Picture");
     strcpy(options.defaultName, "My Picture.kpx");
+    if (self.pendingSaveName.length) {
+        snprintf(options.defaultName, sizeof options.defaultName, "%s.kpx", [self.pendingSaveName UTF8String]);
+        self.pendingSaveName = nil;
+    }
     QDFSSpec spec;
     char path[1536];
     if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
     NSString *file = [NSString stringWithUTF8String:path];
     BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];
     if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) NSBeep();
+}
+
+// "Give your page a name" (EnterName of the original): its OK 1395 hands the typed name to `done`, Cancel 1396 closes without it.
+- (void)askPageName:(void (^)(NSString *name))done
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"EnterName"] : nil;
+    if (!view) { done(nil); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Page Name";
+    w.releasedWhenClosed = NO;
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(124, 106, 248, 26)] autorelease];
+    field.stringValue = @"My Picture";
+    field.bordered = NO;
+    field.drawsBackground = NO;
+    field.focusRingType = NSFocusRingTypeNone;
+    [view addSubview:field];
+    __block KPAppDelegate *me = self;
+    __block NSWindow *win = w;
+    void (^finish)(NSString *) = [[done copy] autorelease];
+    view.messageHandler = ^(int message) {
+        if (message != 1395 && message != 1396) return;
+        NSString *name = message == 1395 ? [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : nil;
+        [win close];
+        me.nameDialog = nil;
+        finish(name.length ? name : nil);
+    };
+    w.contentView = view;
+    self.nameDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+    [w makeFirstResponder:field];
 }
 
 - (void)toggleReduced:(NSMenuItem *)item
