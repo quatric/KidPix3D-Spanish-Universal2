@@ -29,6 +29,15 @@ int main(void)
         NSColor *c = [v paintColorAtPoint:NSMakePoint(100, 100)];
         CHECK([c alphaComponent] > 0.8 && [c blueComponent] > 0.9 && [c redComponent] < 0.1);
         CHECK([[v paintColorAtPoint:NSMakePoint(100, 150)] alphaComponent] == 0);
+        {   // the eye dropper: a press takes the colour under it (white over nothing), paints nothing and is spent
+            v.color = [NSColor redColor]; v.eyeDropper = YES;
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(100, 100) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:50 clickCount:1 pressure:1]];
+            CHECK([v.color blueComponent] > 0.9 && [v.color redComponent] < 0.1 && !v.eyeDropper);
+            v.eyeDropper = YES;
+            [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(100, 190) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:51 clickCount:1 pressure:1]];
+            CHECK([v.color redComponent] > 0.99 && [v.color greenComponent] > 0.99 && [v.color blueComponent] > 0.99);
+            v.color = [NSColor blueColor];
+        }
         v.tool = KPToolEraser;
         [v strokeFrom:NSMakePoint(90, 100) to:NSMakePoint(110, 100)];
         CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);

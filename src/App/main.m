@@ -417,6 +417,12 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 if (mode >= 0 && ![me.canvas reorderSelectedThreeDObject:mode]) NSBeep();
                 return;
             }
+            if (me.easel.trayTable == 9384) {                  // the Backgrounds tray: tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
+                if (message == 200) [me useStarrySky:nil];     // BACKGROUNDS: the one backdrop archive the shell reads
+                else if (message == 201) [me nextTemplate:nil];   // PROJECTS: the Idea Machine pages
+                else NSBeep();                                 // MAPS: no map art in the install
+                return;
+            }
             if (me.easel.trayTable != 9383) return;
             if (message == 210) [me.canvas changeTextFamily:++me.textFamily];     // the font button, four cels: here the next of three families
             else if (message == 209) [me.canvas toggleTextUnderline];                // the third of the three small buttons: underline
@@ -432,7 +438,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
             switch (message) {
                 case 222: [me showStickerPanel:nil]; break;   // Stickers
                 case 223: [me nextMovieTool:nil]; break;      // Animations
-                case 224: [me nextTemplate:nil]; break;       // Backgrounds
+                case 224: [me.easel showTrayTable:9384 backdrop:0]; [me nextTemplate:nil]; break;       // Backgrounds: its category tabs come up
                 case 225: [me addSound:nil]; break;           // Sounds & Movies
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
                 // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
@@ -2448,6 +2454,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [redo setTarget:self];
     [edit addItem:[NSMenuItem separatorItem]];
     [[edit addItemWithTitle:@"Colors\u2026" action:@selector(showColorPicker:) keyEquivalent:@""] setTarget:self];
+    [[edit addItemWithTitle:@"Eye Dropper" action:@selector(armEyeDropper:) keyEquivalent:@"i"] setTarget:self];
     [[edit addItemWithTitle:@"Alphabet Text\u2026" action:@selector(showAlphabetTextDialog:) keyEquivalent:@""] setTarget:self];
     [editItem setSubmenu:edit];
     [NSApp setMainMenu:bar];
@@ -2874,6 +2881,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
+
+- (void)armEyeDropper:(id)sender { self.canvas.eyeDropper = YES; }
 
 - (void)colorChanged:(NSColorWell *)sender
 {

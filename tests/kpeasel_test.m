@@ -47,6 +47,7 @@ int main(void)
         [v pressTrayMessage:22351];
         CHECK(tray == 22351 && got == 222, "a tray press reaches the tray handler only");
         CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
+        CHECK([v showTrayTable:9384 backdrop:0] == 3 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202])], "MBTN 9384 (the Backgrounds tray) has the BACK, PROJ and MAPS tabs");
         CHECK([v showTrayTable:0 backdrop:0] == 0 && v.trayTable == 0 && [[v trayMessages] count] == 0, "the tray clears");
         CHECK(v.buttonCount >= 24, "the console buttons stay");
     }

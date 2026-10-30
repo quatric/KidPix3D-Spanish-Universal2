@@ -270,4 +270,7 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 - (void)spiralStep;
 // The RGBA value of the paint at a view point (alpha 0 where nothing is painted).
 - (NSColor *)paintColorAtPoint:(NSPoint)point;
+// The Eye Dropper of the user guide's Color Picker: armed, the next press in the picture takes the colour under it (white where nothing is painted)
+// as the current colour instead of painting, and the dropper is spent.
+@property (nonatomic, assign) BOOL eyeDropper;
 @end
