@@ -62,3 +62,5 @@ Dialogs: `KPEaselView dialogViewWithResourcesPath:name:` loads any of the origin
 Edit > Alphabet Text… opens the original RABCTextDlg (OK 1395, Cancel 1396) with an entry field over its white box; OK sets the Letters brush's text.
 
 The colour wheel at the console's bottom left has no MBTN record; a press on that part of the picture (`pictureHandler`) opens the colour picker. With the hot spot fix the eight tool wells show their icons.
+
+File > Slide Show Timer… opens the original TimerSettings dialog (arrows 1410/1412 step the seconds, OK 1395 saves the interval, 1462 applies it to every slide); the other ways to advance (mouse click, key, text, sound) are shown but not supported. Untested in the app: only that the dialog loads.

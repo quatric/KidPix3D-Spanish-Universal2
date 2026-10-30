@@ -160,6 +160,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *preferencesWindow;
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
+@property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
@@ -2284,6 +2285,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Show Slides\u2026" action:@selector(showSlideList:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Replace Selected Slide" action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
     // The picker of the original's Slide Show (GFXTransitions.MHK: STRL 7500 names in this order, tBMP 7500 on the icons), then the shell's
@@ -2410,6 +2412,38 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.abcDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Advance to Next Slide (TimerSettings of the original): the seconds a slide stays (the arrows 1410 and 1412 step them), OK 1395 saves them as
+// the slide interval, "Apply to all slides" 1462 also sets every slide of the show; the other ways to advance are not supported by the player.
+- (void)showTimerSettings:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TimerSettings"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Slide Show Timer";
+    w.releasedWhenClosed = NO;
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(190, 120, 50, 22)] autorelease];
+    field.stringValue = [NSString stringWithFormat:@"%g", [KPPreferences doubleForTag:KPPrefSlideInterval]];
+    field.bordered = NO;
+    field.drawsBackground = NO;
+    field.focusRingType = NSFocusRingTypeNone;
+    [view addSubview:field];
+    __block KPAppDelegate *me = self;
+    __block NSWindow *win = w;
+    view.messageHandler = ^(int message) {
+        double seconds = MAX(1.0, field.doubleValue);
+        if (message == 1410) field.stringValue = [NSString stringWithFormat:@"%g", seconds + 1];
+        else if (message == 1412) field.stringValue = [NSString stringWithFormat:@"%g", MAX(1.0, seconds - 1)];
+        else if (message == 1462) [me.slideShow setSecondsForAllSlides:seconds];
+        else if (message == 1395) { [KPPreferences setValue:@(seconds) forTag:KPPrefSlideInterval]; [win close]; }
+        else if (message == 1396) [win close];
+    };
+    w.contentView = view;
+    self.timerDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
