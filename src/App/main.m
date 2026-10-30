@@ -628,6 +628,29 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
             EXPECT(self.slideView.currentIndex == 1);
             [self.slideView tickBy:10];
             EXPECT(self.slideView.finished && ![self.slideWindow isVisible]);
+            {   // the canvas's mouse handlers driven with real NSEvents (window sendEvent: does not dispatch for a window that is not frontmost)
+                [self.canvas clear];
+                self.canvas.movieToolIndex = 0;       // the click test left a movie tool chosen; its press only plays an animation
+                [self.canvas setTool:KPToolBrush];
+                [self.canvas setBrushSize:6];
+                [self.canvas setColor:[NSColor redColor]];
+                NSRect cb = [self.canvas convertRect:[self.canvas bounds] toView:nil];
+                NSPoint a = NSMakePoint(NSMinX(cb) + 60, NSMinY(cb) + 80), b = NSMakePoint(NSMinX(cb) + 200, NSMinY(cb) + 80);
+                NSInteger win = [self.window windowNumber];
+                [self.canvas mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:a modifierFlags:0 timestamp:0 windowNumber:win context:nil eventNumber:1 clickCount:1 pressure:1]];
+                for (int i = 1; i <= 10; i++)
+                    [self.canvas mouseDragged:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:NSMakePoint(a.x + (b.x - a.x) * i / 10, a.y) modifierFlags:0 timestamp:0 windowNumber:win context:nil eventNumber:1 clickCount:1 pressure:1]];
+                [self.canvas mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:b modifierFlags:0 timestamp:0 windowNumber:win context:nil eventNumber:1 clickCount:1 pressure:0]];
+                NSPoint mid = [self.canvas convertPoint:NSMakePoint((a.x + b.x) / 2, a.y) fromView:nil];
+                NSColor *painted = [self.canvas paintColorAtPoint:mid];
+                printf("mouse path: canvas point %.0f,%.0f colour %.2f %.2f %.2f a=%.2f tool=%d window=%ld first responder canvas=%d hit=%d\n", mid.x, mid.y, painted.redComponent, painted.greenComponent, painted.blueComponent, painted.alphaComponent, (int)self.canvas.tool, (long)win, [self.window firstResponder] == self.canvas, [[self.window contentView] hitTest:[[self.window contentView] convertPoint:a fromView:nil]] == self.canvas);
+                EXPECT([painted alphaComponent] > 0.5 && [painted redComponent] > 0.7 && [painted blueComponent] < 0.4);   // a drag with the mouse leaves a red line
+            }
+            {   // Add to iTunes: the AppleScript it sends compiles (running it needs the Music app and a library)
+                NSAppleScript *script = [[[NSAppleScript alloc] initWithSource:@"tell application \"Music\" to add POSIX file \"/tmp/none.mov\""] autorelease];
+                NSDictionary *err = nil;
+                EXPECT([script compileAndReturnError:&err]);
+            }
             {   // the File menu's save and open actions through the chooser: the real panels are modal, the chooser stands in for the user's pick
                 NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"kp-menu-%d", getpid()]];
                 [[NSFileManager defaultManager] createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:NULL];
