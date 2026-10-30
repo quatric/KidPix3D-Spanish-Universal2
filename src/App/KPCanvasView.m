@@ -739,10 +739,27 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     return YES;
 }
 
+- (BOOL)reorderSelectedThreeDObject:(int)mode
+{
+    NSInteger from = _selectedThreeDObject, last = (NSInteger)[_threeDObjects count] - 1;
+    if (from < 0 || from > last) return NO;
+    NSInteger to = mode == 0 ? last : mode == 1 ? MIN(last, from + 1) : mode == 2 ? MAX(0, from - 1) : 0;
+    if (to == from) return NO;
+    [self beginUndoStep];
+    NSDictionary *object = [[_threeDObjects[(NSUInteger)from] retain] autorelease];
+    [_threeDObjects removeObjectAtIndex:(NSUInteger)from];
+    [_threeDObjects insertObject:object atIndex:(NSUInteger)to];
+    _selectedThreeDObject = to;
+    [self setNeedsDisplay:YES];
+    return YES;
+}
+
 - (BOOL)removeThreeDObjectAtIndex:(NSUInteger)i
 {
     if (i >= [_threeDObjects count]) return NO;
     [self beginUndoStep];
+    if (_selectedThreeDObject == (NSInteger)i) _selectedThreeDObject = -1;
+    else if (_selectedThreeDObject > (NSInteger)i) _selectedThreeDObject--;
     [_threeDObjects removeObjectAtIndex:i];
     [self updateThreeDTimer];
     [self setNeedsDisplay:YES];
@@ -782,6 +799,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [self beginUndoStep];
     if (!_threeDObjects) _threeDObjects = [[NSMutableArray alloc] init];
     [_threeDObjects addObject:@{@"data": copy, @"point": [NSValue valueWithPoint:point], @"scale": @(MAX(0.1, MIN(10, scale)))}];
+    _selectedThreeDObject = (NSInteger)[_threeDObjects count] - 1;
     [self updateThreeDTimer];
     [self setNeedsDisplay:YES];
     return YES;
@@ -3956,6 +3974,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
                 NSPoint at = [_threeDObjects[(NSUInteger)hit][@"point"] pointValue];
                 [self beginUndoStep];
                 _toonDragIndex = hit;
+                _selectedThreeDObject = hit;
                 _toonDragOffset = NSMakePoint(at.x - top.x, at.y - top.y);
                 _toonDragging = YES;
             }

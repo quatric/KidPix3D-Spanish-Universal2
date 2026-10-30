@@ -159,6 +159,10 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (NSInteger)threeDObjectIndexAtPoint:(NSPoint)bitmapPoint;
 - (BOOL)moveThreeDObjectAtIndex:(NSUInteger)index toPoint:(NSPoint)point;
 - (BOOL)removeThreeDObjectAtIndex:(NSUInteger)index;
+// The chosen object (the one just placed, or pressed with Command; -1 for none): the Cut tool tray's order buttons move it in the stack of placed
+// objects, `mode` 0 to the front, 1 one step forward, 2 one step back, 3 to the back (an undo step; NO when nothing is chosen or it does not move).
+@property (nonatomic, assign) NSInteger selectedThreeDObject;
+- (BOOL)reorderSelectedThreeDObject:(int)mode;
 // 3D glasses: a toon whose frames carry two pictures (one per eye) is drawn as a red and cyan anaglyph when on (the red channel from the
 // first picture, green and blue from the second); off (the default) shows the first picture only.
 @property (nonatomic, assign) BOOL threeDGlasses;

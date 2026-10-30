@@ -1265,6 +1265,18 @@ int main(void)
                 CHECK([v openDocumentAtPath:file] && v.threeDObjectCount == 2);
                 CHECK(fabs([v threeDObjectScaleAtIndex:0] - 3) < 0.001 && fabs([v threeDObjectScaleAtIndex:1] - 1) < 0.001 && fabs([v threeDObjectScaleAtIndex:9] - 1) < 1e-9);
             }
+            {   // the order buttons: the object just placed is the chosen one; scales tell the objects apart
+                [v clear];
+                [v addThreeDObject:toon atPoint:NSMakePoint(100, 100) scale:1];
+                [v addThreeDObject:toon atPoint:NSMakePoint(200, 100) scale:2];
+                [v addThreeDObject:toon atPoint:NSMakePoint(300, 100) scale:3];
+                CHECK(v.selectedThreeDObject == 2 && ![v reorderSelectedThreeDObject:0]);          // already in front
+                CHECK([v reorderSelectedThreeDObject:3] && v.selectedThreeDObject == 0 && fabs([v threeDObjectScaleAtIndex:0] - 3) < 1e-9);
+                CHECK([v reorderSelectedThreeDObject:1] && v.selectedThreeDObject == 1 && fabs([v threeDObjectScaleAtIndex:1] - 3) < 1e-9);
+                CHECK([v reorderSelectedThreeDObject:0] && v.selectedThreeDObject == 2 && fabs([v threeDObjectScaleAtIndex:2] - 3) < 1e-9);
+                CHECK([v reorderSelectedThreeDObject:2] && v.selectedThreeDObject == 1);
+                CHECK([v undo] && fabs([v threeDObjectScaleAtIndex:2] - 3) < 1e-9);                // undo puts the stack back
+            }
             {   // drawn over the painting: green where the toon sits, nothing elsewhere; one frame, so stepping keeps it
                 [v clear];
                 CHECK([v addThreeDObject:toon atPoint:NSMakePoint(300, 200)]);                  // the centre of the 600 x 400 picture

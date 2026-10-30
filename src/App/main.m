@@ -411,6 +411,11 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
             if (NSPointInRect(p, NSMakeRect(36, 640, 114, 122))) [me showColorPicker:nil];
         };
         self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
+            if (me.easel.trayTable == 926) {                   // the Cut tool's tray, its labels in the art: Bring to Front, Bring Forward, Send Backward, Send to Back
+                int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
+                if (mode >= 0 && ![me.canvas reorderSelectedThreeDObject:mode]) NSBeep();
+                return;
+            }
             if (me.easel.trayTable != 9383) return;
             if (message == 210) [me.canvas changeTextFamily:++me.textFamily];     // the font button, four cels: here the next of three families
             else if (message == 209) [me.canvas toggleTextUnderline];                // the third of the three small buttons: underline
