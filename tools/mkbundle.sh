@@ -35,6 +35,9 @@ if [ -n "$STANDALONE" ]; then
 	[ -d "${LIBS:-}" ] && ditto "$LIBS" "$APP/Contents/Libraries"
 else
 	ln -s "$ORIG/Contents/Resources" "$APP/Contents/Resources"
+	# the toons, stamps, frames and sounds: LIBS, else the installed original's
+	L=${LIBS:-/Volumes/SSD/Applications/Kid Pix 3D.app/Contents/Libraries}
+	[ -d "$L" ] && ln -s "$L" "$APP/Contents/Libraries"
 fi
 python3 -I - "$ORIG/Contents/Info.plist" "$APP/Contents/Info.plist" <<'P'
 import plistlib,sys
