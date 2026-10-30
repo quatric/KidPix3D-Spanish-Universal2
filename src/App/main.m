@@ -413,6 +413,14 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
                 case 285: [me.canvas clear]; break;           // Create New Picture
                 case 242: [me.canvas print:nil]; break;       // Print
+                case 238: {                                   // the slider beside the canister at the bottom right: its height sets the brush size (top largest)
+                    NSEvent *e = [NSApp currentEvent];
+                    if (!e) break;
+                    NSPoint p = [me.easel convertPoint:[e locationInWindow] fromView:nil];
+                    double f = MIN(1.0, MAX(0.0, (p.y - 520) / 100.0));
+                    me.canvas.brushSize = round(40 - f * 36);
+                    break;
+                }
                 case 243: [me playSlideShow:nil]; break;      // the round button at the top right: play (the blue triangle of its art)
                 case 244: if (me.slideView.stopHandler) me.slideView.stopHandler(); break;   // and its stop state (the blue square)
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
