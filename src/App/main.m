@@ -37,6 +37,8 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPVideoRecording.h"
 #import "KPSlideShowControls.h"
 #import "KPImportAccessory.h"
+#import "KPFrameCollection.h"
+#import "KPChooseFileDialog.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -1977,6 +1979,36 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [accessory release];
 }
 
+// File > Choose Frame: the movie frame picker over the 36 frames of Frames.klb, one tab per category; Add places the chosen frame.
+- (void)chooseFrame:(id)sender
+{
+    NSArray *entries = [self frameEntries];
+    if (![entries count]) { NSBeep(); return; }
+    NSArray *categories = @[@"Adventure", @"Everyday", @"Fantasy"];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSArray *e in entries)
+        [items addObject:[[[KPFrameItem alloc] initWithId:[e[1] intValue] libraryURL:[NSURL fileURLWithPath:e[0]] image:nil title:e[3] category:categories[[e[4] intValue]]] autorelease]];
+    KPMovieFramePicker *picker = [[KPMovieFramePicker alloc] initWithFrameItems:items categories:categories];
+    if ([picker runModal] == 1) {
+        int chosen = [[picker outputOptions][@"RSelectedFrameIdKey"] intValue];
+        for (NSArray *e in entries) if ([e[1] intValue] == chosen) { [self useFrameEntry:e]; break; }
+    }
+    [picker release];
+}
+
+// File > Idea Machine: the original's list of ready-made pages (en.lproj/Idea Machine), each previewed from its own tBMP 2; Open loads it.
+- (void)openIdeaMachine:(id)sender
+{
+    const char *resources = getenv("KP3D_RESOURCES");
+    if (!resources) { NSBeep(); return; }
+    NSURL *dir = [NSURL fileURLWithPath:[[NSString stringWithUTF8String:resources] stringByAppendingPathComponent:@"en.lproj/Idea Machine"] isDirectory:YES];
+    KPChooseFileDialog *d = [[KPChooseFileDialog alloc] initWithTitle:@"Idea Machine" searchDirectory:dir];
+    if ([d runModal] == 1 && [d selectedFileURL]) {
+        if (![self.canvas openDocumentAtPath:[[d selectedFileURL] path]]) NSBeep();
+    }
+    [d release];
+}
+
 - (void)removeLastSound:(id)sender
 {
     if (!self.canvas.soundObjectCount || ![self.canvas removeSoundObjectAtIndex:self.canvas.soundObjectCount - 1]) NSBeep();
@@ -2084,6 +2116,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [file addItemWithTitle:@"Export Movie to Music\u2026" action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
     NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
+    [[file addItemWithTitle:@"Choose Frame\u2026" action:@selector(chooseFrame:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Idea Machine\u2026" action:@selector(openIdeaMachine:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Import Picture\u2026" action:@selector(importPicture:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Record Video\u2026" action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
