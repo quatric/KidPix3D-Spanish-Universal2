@@ -224,6 +224,7 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // The picture the stamp tool puts down. White that touches the picture's edge
 // becomes transparent; white inside the artwork stays.
 - (void)setStampImage:(CGImageRef)image;
+- (CGImageRef)copyStampImage;                    // the stamp as set (transparent edges), the caller releases it; NULL before any
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize;
 - (void)clear;
 // Draws a stroke segment from one point to the next, in view coordinates.

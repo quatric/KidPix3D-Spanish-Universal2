@@ -1169,6 +1169,8 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     return CGPointMake(p.x * _pixelSize.width / size.width, p.y * _pixelSize.height / size.height);
 }
 
+- (CGImageRef)copyStampImage { return _stamp ? CGImageRetain(_stamp) : NULL; }
+
 - (void)setStampImage:(CGImageRef)image
 {
     CGImageRelease(_stamp);

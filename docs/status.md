@@ -67,3 +67,4 @@ File > Slide Show Timer… opens the original TimerSettings dialog (arrows 1410/
 - File > Slide Show Transitions… opens the original TransSound dialog art with pop-up menus over its Transition and Sound fields (picture grids and Preview not ported).
 - The console Save button first asks the page name (EnterName art with a text field), which becomes the save panel's default name.
 - File > Flatten… (RFlattenDlg art): both choice buttons bake the placed 3D objects into the painting; File > Slide Show Background Color… (RPickBgColorDlg, swatch colours sampled from its art) sets the player's letterbox colour; console 243/244 play/stop (by their art).
+- File > Stamp Editor… (StampEd art): 128 px bitmap at 2x with pencil, brush, eraser, turn, flip, undo, restore, 6x13 swatches read from the art; OK sets the Stamp tool's picture. Tool identities by art only.

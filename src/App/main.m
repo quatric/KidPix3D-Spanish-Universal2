@@ -44,6 +44,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPCursors.h"
 #import "KPSplash.h"
 #import "KPColorPicker.h"
+#import "KPStampPaintView.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
@@ -161,6 +162,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSInteger slideTransitionSound;   // TransitionSounds.MHK's sound (0...29), -1 the transition's own, -2 none, -3 random
 @property (nonatomic, assign) NSSegmentedControl *toolControl;    // the tool picker, which the console's tool wells drive
 @property (nonatomic, retain) NSWindow *timerDialog;             // the slide timer dialog, while open
+@property (nonatomic, retain) NSWindow *stampDialog;           // the stamp editor, while open
 @property (nonatomic, retain) NSWindow *flattenDialog;         // the flatten dialog, while open
 @property (nonatomic, retain) NSWindow *backgroundDialog;      // the slide background colour dialog, while open
 @property (nonatomic, retain) NSWindow *nameDialog;            // the page name dialog, while open
@@ -2333,6 +2335,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Background Color\u2026" action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Flatten\u2026" action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Stamp Editor\u2026" action:@selector(showStampEditor:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
     NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
     NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
@@ -2599,6 +2602,80 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     };
     w.contentView = view;
     self.flattenDialog = w;
+    [w center];
+    [w makeKeyAndOrderFront:nil];
+}
+
+// Stamp Editor (StampEd of the original): the stamp the Stamp tool puts down, painted at twice its size. The left column's tools are named by their
+// art: 19000 pencil, 19001 brush, 19003 eraser, 19005 turn, 19004 flip, 19002 the Undo Guy; 19006 Restore Original, 19007 Cancel, 19008 OK (puts the
+// picture back as the stamp). The 6 by 13 swatches' colours were read from the dialog's art, the grid located by it.
+- (void)showStampEditor:(id)sender
+{
+    static const unsigned palette[13][6] = {
+        {0xe1ffa4, 0xbaff4f, 0x8eff09, 0x498d03, 0x1f3a01, 0x0e1f00}, {0xa7ffc2, 0x57ff89, 0x1ee639, 0x16a82b, 0x0a5118, 0x06320e},
+        {0xa6eaff, 0x54d7ff, 0x15adff, 0x0f76ae, 0x09466f, 0x021e2a}, {0xa4c0ff, 0x5085ff, 0x0032ff, 0x0020ae, 0x00186f, 0x001039},
+        {0xb7a0ff, 0x7642ff, 0x3e00ff, 0x1d00ae, 0x11006f, 0x0d0031}, {0xde9fff, 0xbf35ff, 0x9800ff, 0x6500ae, 0x3f006f, 0x1d0031},
+        {0xfda0cb, 0xfc4492, 0xfb0056, 0xac0040, 0x6d0024, 0x300012}, {0xfda2a4, 0xfc484f, 0xfb0007, 0xac0004, 0x6d0002, 0x300000},
+        {0xfecba4, 0xfd914f, 0xfc5208, 0xac3d04, 0x6d2202, 0x301100}, {0xffeba4, 0xfecd4f, 0xfdaf09, 0xc18106, 0x6e4f02, 0x3f2b01},
+        {0xffffa4, 0xffff4f, 0xffff0a, 0xaeb107, 0x677103, 0x2b3201}, {0xfed6c2, 0xfd9981, 0xad664f, 0x663f31, 0x311e17, 0x171212},
+        {0xfefefe, 0xc2c2c2, 0x818181, 0x404040, 0x1f1f1f, 0x090909}};
+    const char *res = getenv("KP3D_RESOURCES");
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"StampEd"] : nil;
+    if (!view) { NSBeep(); return; }
+    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Stamp Editor";
+    w.releasedWhenClosed = NO;
+    CGImageRef stamp = [self.canvas copyStampImage];
+    KPStampPaintView *paint = [[[KPStampPaintView alloc] initWithFrame:NSMakeRect(137, 105, 256, 256) stampImage:stamp] autorelease];
+    CGImageRelease(stamp);
+    NSImageView *preview = [[[NSImageView alloc] initWithFrame:NSMakeRect(436, 106, 44, 44)] autorelease];
+    NSColorWell *bar = [[[NSColorWell alloc] initWithFrame:NSMakeRect(421, 176, 72, 16)] autorelease];
+    bar.bordered = NO;
+    bar.enabled = NO;
+    bar.color = paint.color;
+    __block KPStampPaintView *pv = paint;
+    __block NSImageView *pi = preview;
+    paint.changeHandler = ^{
+        CGImageRef img = [pv copyImage];
+        pi.image = [[[NSImage alloc] initWithCGImage:img size:NSMakeSize(44, 44)] autorelease];
+        CGImageRelease(img);
+    };
+    paint.changeHandler();
+    [view addSubview:paint];
+    [view addSubview:preview];
+    [view addSubview:bar];
+    __block NSWindow *win = w;
+    __block KPAppDelegate *me = self;
+    __block NSColorWell *barWell = bar;
+    view.pictureHandler = ^(NSPoint p) {
+        int col = (int)floor((p.x - 421) / 13), row = (int)floor((p.y - 199) / 13);
+        if (col < 0 || col > 5 || row < 0 || row > 12) return;
+        unsigned c = palette[row][col];
+        NSColor *color = [NSColor colorWithDeviceRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
+        pv.color = color;
+        barWell.color = color;
+    };
+    view.messageHandler = ^(int message) {
+        switch (message) {
+            case 19000: pv.tool = KPStampPaintPencil; break;
+            case 19001: pv.tool = KPStampPaintBrush; break;
+            case 19003: pv.tool = KPStampPaintEraser; break;
+            case 19005: [pv rotate]; break;
+            case 19004: [pv flip]; break;
+            case 19002: [pv undo]; break;
+            case 19006: [pv restoreOriginal]; break;
+            case 19007: [win close]; break;
+            case 19008: {
+                CGImageRef img = [pv copyImage];
+                [me.canvas setStampImage:img];
+                CGImageRelease(img);
+                [win close];
+                break;
+            }
+        }
+    };
+    w.contentView = view;
+    self.stampDialog = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
 }
