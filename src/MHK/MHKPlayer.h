@@ -19,6 +19,8 @@ uint32_t MHKPlayerFrameCount(const MHKPlayer *player);
 // Ticks per second the script asks for (from its tempo op), or 0 when it has none.
 uint32_t MHKPlayerTempo(const MHKPlayer *player);
 // Draws frame index (0 based) with its cels placed by their hot spots.
+void MHKPlayerDrawFrameAt(const MHKPlayer *player, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height);
+CGRect MHKPlayerContentBounds(const MHKPlayer *player, uint32_t index);
 void MHKPlayerDrawFrame(const MHKPlayer *player, uint32_t index, CGContextRef context);
 
 #ifdef __cplusplus

@@ -77,9 +77,44 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
     if (first == 0xffff) return nil;
     KPEaselView *v = [self consoleViewWithResourcesPath:resources file:file background:first table:nb ? btn[0] : 0];
     if (!v) return nil;
-    NSRect r;
-    CGImageRef pic = FrameImage(v->_archive, first, &r, NULL);
-    if (!pic) return nil;
+    // The picture is every script of the archive that no button uses (the panel, the labels, the fields' backdrops) drawn where its rectangle puts it;
+    // the panel reaches past the first script's own rectangle.
+    NSMutableSet *used = [NSMutableSet set];
+    size_t blen = 0;
+    const uint8_t *table = nb ? MHKArchiveResourceData(v->_archive, MHK_TYPE('M', 'B', 'T', 'N'), btn[0], &blen) : NULL;
+    for (size_t o = 0; table && o + 32 <= blen; o += 32) {
+        for (int k = 0; k < 16; k++) { int id = (table[o + 2 * k] << 8) | table[o + 2 * k + 1]; if ((k < 4 || k == 10) && id) [used addObject:@(id)]; }
+    }
+    NSMutableArray *players = [NSMutableArray array];
+    NSRect all = NSZeroRect;
+    BOOL have = NO;
+    for (uint32_t i = 0; i < ns && i < 256; i++) {
+        if ([used containsObject:@(scr[i])]) continue;
+        NSRect sr;
+        CGImageRef probe = FrameImage(v->_archive, scr[i], &sr, NULL);
+        if (!probe) continue;
+        CGImageRelease(probe);
+        MHKPlayer *pl = MHKPlayerCreate(v->_archive, scr[i]);
+        if (!pl) continue;
+        CGRect cb = MHKPlayerContentBounds(pl, 0);
+        if (CGRectIsNull(cb)) { MHKPlayerFree(pl); continue; }
+        NSRect stage = NSMakeRect(sr.origin.x + cb.origin.x, sr.origin.y + cb.origin.y, cb.size.width, cb.size.height);
+        if (have && !NSIntersectsRect(NSInsetRect(all, -20, -20), stage)) { MHKPlayerFree(pl); continue; }     // scripts off the panel keep another frame of reference
+        all = have ? NSUnionRect(all, stage) : stage;
+        have = YES;
+        [players addObject:@[[NSValue valueWithPointer:pl], @(sr.origin.x), @(sr.origin.y), @(scr[i])]];
+    }
+    if (!have) return nil;
+    NSRect r = all;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef bc = CGBitmapContextCreate(NULL, (size_t)r.size.width, (size_t)r.size.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    for (NSArray *e in players) {
+        MHKPlayer *pl = [[e objectAtIndex:0] pointerValue];
+        MHKPlayerDrawFrameAt(pl, 0, bc, [e[1] doubleValue] - r.origin.x, [e[2] doubleValue] - r.origin.y, r.size.height);
+        MHKPlayerFree(pl);
+    }
+    CGImageRef pic = CGBitmapContextCreateImage(bc);
+    CGContextRelease(bc); CGColorSpaceRelease(cs);
     CGImageRelease(v->_background);
     v->_background = pic;
     for (NSUInteger i = 0; i < v->_count; i++) { v->_buttons[i].rect.origin.x -= r.origin.x; v->_buttons[i].rect.origin.y -= r.origin.y; }

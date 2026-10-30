@@ -117,9 +117,15 @@ uint32_t MHKPlayerTempo(const MHKPlayer *p)
 // origin at the top left, so y is flipped.
 void MHKPlayerDrawFrame(const MHKPlayer *p, uint32_t index, CGContextRef context)
 {
+    MHKPlayerDrawFrameAt(p, index, context, 0, 0, MHKPlayerSize(p).height);
+}
+
+// The same with the script's top left at (dx, dy) from the top left of a context `height` high.
+void MHKPlayerDrawFrameAt(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height)
+{
     if (index >= p->frameCount)
         return;
-    CGSize size = MHKPlayerSize(p);
+    CGSize size = CGSizeMake(0, height - dy);
     for (uint32_t c = p->frameStarts[index]; c < p->frameStarts[index + 1]; c++) {
         const MHKScriptCommand *command = &p->script->commands[c];
         if (command->op != MHKScriptCommandCels)
@@ -133,7 +139,28 @@ void MHKPlayerDrawFrame(const MHKPlayer *p, uint32_t index, CGContextRef context
             CGFloat w = (CGFloat)CGImageGetWidth(image), h = (CGFloat)CGImageGetHeight(image);
             CGFloat left = ref->x - p->hotX[cel - 1];
             CGFloat top = ref->y - p->hotY[cel - 1];
-            CGContextDrawImage(context, CGRectMake(left, size.height - top - h, w, h), image);
+            CGContextDrawImage(context, CGRectMake(left + dx, size.height - top - h, w, h), image);
         }
     }
+}
+
+// The union of the frame's cels, from the script's top left (it can reach past the script's own rectangle).
+CGRect MHKPlayerContentBounds(const MHKPlayer *p, uint32_t index)
+{
+    CGRect all = CGRectNull;
+    if (index >= p->frameCount)
+        return all;
+    for (uint32_t c = p->frameStarts[index]; c < p->frameStarts[index + 1]; c++) {
+        const MHKScriptCommand *command = &p->script->commands[c];
+        if (command->op != MHKScriptCommandCels)
+            continue;
+        for (uint32_t k = 0; k < command->itemCount; k++) {
+            const MHKScriptCel *ref = &p->script->cels[command->firstItem + k];
+            uint32_t cel = p->sequential ? p->celOrdinals[c] + k + 1 : ref->cel;
+            if (cel < 1 || cel > p->celCount || !p->cels[cel - 1])
+                continue;
+            all = CGRectUnion(all, CGRectMake(ref->x - p->hotX[cel - 1], ref->y - p->hotY[cel - 1], CGImageGetWidth(p->cels[cel - 1]), CGImageGetHeight(p->cels[cel - 1])));
+        }
+    }
+    return all;
 }
