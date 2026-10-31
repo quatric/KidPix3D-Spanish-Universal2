@@ -394,6 +394,19 @@ def build(path, a):
             t = newtmp("c")
             ops.append(("ARITH", ARITH[code], t, inner, (0, 0, 0, 0)))
             return (7, t, 0, 0)
+        text = re.sub(r"\(\s*(\w+)\s*\*\*+\s*\)", lambda mm: mm.group(0) if mm.group(1) in TW else "(int *)", text) if "**)" in text.replace(" ", "") else text
+        um = re.fullmatch(r"([-~])\s*(\(.+\)|\w+(?:\[\w+\])?|\*\(.+)", text)
+        if um and not re.fullmatch(r"-\d+|-0x[0-9a-f]+", text):
+            inner = expr(um.group(2))
+            t = newtmp("u")
+            if um.group(1) == "-":
+                ops.append(("ARITH", ARITH["-"], t, (0, 0, 0, 0), inner))
+            else:
+                ops.append(("ARITH", ARITH["^"], t, inner, (0, 0xffffffff, 0, 0)))
+            return (7, t, 0, 0)
+        pm = re.fullmatch(r"\*PTR_(?:\w*?_)?([0-9a-f]{8})", text)
+        if pm:
+            return (13, int(pm.group(1), 16), 0, 4)
         wc = re.fullmatch(r"\((?:int|uint|long|ulong|undefined4|undefined|size_t|code \*|void \*|int \*|char \*|undefined4 \*|uint \*)\)\s*(.+)", text)
         if wc:
             return expr(wc.group(1))
