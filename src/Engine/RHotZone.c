@@ -11,3 +11,5 @@ int RIdleGate(double now, double lastMove, double *lastFire, double *elapsed) {
     if (0.2 < e && 0.11 < now - *lastFire) { *lastFire = now; return 1; }
     return 0;
 }
+
+int16_t RQuickTimeEraserResourceId(int16_t state) { return (int16_t)(state + 0xdf9); }

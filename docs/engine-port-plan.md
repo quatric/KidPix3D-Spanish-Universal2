@@ -372,3 +372,9 @@ Class reconstruction, `RCyclic` (the `CyclicBitmap` tool, vtable 0x34e4e8; `src/
 
 ### Tool-object helpers (RBubbleCleaner vtable 0x356288, 23 slots)
 Correction: RBubbleCleaner is not dead; its vtable is at 0x356288 (derived from REraser). The earlier "dead" note came from mistaking the exception-type table for a vtable. Ported the pure parts in `RHotZone`: the half-open hit box test (FUN_0016fec6) and the idle gate (FUN_0016aa7a, 0.2 s / 0.11 s). The remaining methods (FUN_0016aae2, FUN_001705f0, ...) are Carbon event-handler and engine-global glue. RClipNode (0x3580a8) is five no-op slots plus a destructor, nothing to port. `tools/classdump.py <vtable>` lists a class's slots.
+
+### RInputObject / RQuickTimeEraser
+RInputObject (0x34a128, 14 slots): ported fully as `RInputRegistry` (FUN_00075774 register-at-front, FUN_000757d6 erase, FUN_00075864 linear find) plus the seven default "not handled" handlers (FUN_000756e0..00075710) and three no-ops. RQuickTimeEraser (0x346a08): FUN_00019330 (resource id) ported; the rest is window/Carbon glue.
+
+### Page objects (RSoundPageObject 0x34b928, RTextPageObject 0x34b8a8, RBitMapPageObject 0x34bb28, RMoviePageObject 0x34b9a8)
+Shared accessor slots ported in `RPageObject` (FUN_000c1a6e, 000c0b08, 000c325a, 000c0ec4/0ed2, 000c0adc, 000c0c54, 000c0c8c, 000c0e24). The remaining slots (destructors, FUN_000c4e68 virtual dispatch, FUN_000c0fee lazy handle copy, FUN_000c31de/000c3218 redraw calls) call into Mac handle/resource APIs and are not ported.

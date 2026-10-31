@@ -12,4 +12,6 @@ int RHotBoxContains(const RHotBox *box, int16_t window, int16_t currentWindow, u
 /* Idle gate of FUN_0016aa7a: fire only when more than 0.2 s passed since the last
    mouse movement and more than 0.11 s since the last fire; *lastFire is updated. */
 int RIdleGate(double now, double lastMove, double *lastFire, double *elapsed);
+/* RQuickTimeEraser (vtable 0x346a08) slot 0xc, FUN_00019330: resource id = state + 0xdf9. */
+int16_t RQuickTimeEraserResourceId(int16_t state);
 #endif

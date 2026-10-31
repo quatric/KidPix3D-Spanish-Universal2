@@ -12,6 +12,7 @@ int main(void) {
     CHECK(!RIdleGate(0.15, 0, &last, &el));
     CHECK(RIdleGate(0.3, 0, &last, &el) && last == 0.3 && el == 0.3);
     CHECK(!RIdleGate(0.35, 0, &last, &el));
+    CHECK(RQuickTimeEraserResourceId(1) == 0xdfa);
     printf("rhotzone ok\n");
     return 0;
 }
