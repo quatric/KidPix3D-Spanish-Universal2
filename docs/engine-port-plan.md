@@ -390,3 +390,6 @@ RSender (0x34bec8, shared by RPopup 0x34a528): the 0x28-byte event record builde
 
 ### Shared tool-base methods (found by counting uncited vtable slots across all classes)
 `tools` classes with 48+ slots share one base. Ported: FUN_0012a508 mouse-move filter (`RMoveFilter`, ~40 classes), FUN_00127654 clamp/wrap move (`RToolMove`, 11 classes), FUN_0013c56e ring cursor, FUN_0013c714 crosshair, FUN_0013cfd8 centre, FUN_0013aefe repeat gate, FUN_00128fd6 corner store (in `RFillGeom`). FUN_0013cbb4 (816 bytes, 135 classes) is CoreGraphics preview drawing and FUN_0013c848 (54 classes) is an event post: both glue.
+
+### Leaf functions (`RLeaf`)
+Counting uncited functions with no outgoing calls, no vtable dispatch and no global pointers gave 296 candidates (list kept outside the repo). `RLeaf` ports the first batch (about 50 addresses collapsing into 30 functions, since many are repeated template instantiations): vector get, std::copy variants, 16.16 multiply, byte swaps, key compares, upper bound, tens/units split and similar. FUN_0016fec6-style global-state resets (`if (a == 1 && b == 0xffff)` initialisers writing DAT globals) are the module-init stubs for engine statics and are not ported.
