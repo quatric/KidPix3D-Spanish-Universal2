@@ -91,7 +91,7 @@ uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *callerPa
 {
     uint32_t params[24] = {0}; /* parameters are the callee's own copies, so assigning to one stays local */
     for (int k = 0; k < port->nparams && k < 24; k++) params[k] = callerParams[k];
-    uint32_t tmp[32] = {0};
+    uint32_t tmp[256] = {0};
     int pc = 0;
     unsigned steps = 0;
     while (pc < port->nops) {

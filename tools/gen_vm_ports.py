@@ -113,7 +113,7 @@ def build(path, a):
             idx = 0
             while idx in used:
                 idx += 1
-            if idx >= 30:
+            if idx >= 250:
                 raise Skip("tmps")
             tmps[name] = idx
         return tmps[name]
