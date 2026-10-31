@@ -490,8 +490,8 @@ def build(path, a):
             ops.append(("ARITH", ARITH[code], t, inner, (0, 0, 0, 0)))
             return (7, t, 0, 0)
         text = re.sub(r"\(\s*(\w+)\s*\*\*+\s*\)", lambda mm: mm.group(0) if mm.group(1) in TW else "(int *)", text) if "**)" in text.replace(" ", "") else text
-        um = re.fullmatch(r"([-~])\s*(\(.+\)|\w+(?:\[\w+\])?|\*\(.+)", text)
-        if um and not re.fullmatch(r"-\d+|-0x[0-9a-f]+", text):
+        um = re.fullmatch(r"([-~])\s*(.+)", text)
+        if um and not re.fullmatch(r"-\d+|-0x[0-9a-f]+|" + FLIT, text):
             inner = expr(um.group(2))
             t = newtmp("u")
             if um.group(1) == "-":
@@ -499,6 +499,16 @@ def build(path, a):
             else:
                 ops.append(("ARITH", ARITH["^"], t, inner, (0, 0xffffffff, 0, 0)))
             return (7, t, 0, 0)
+        vcx = parse_vcall(re.sub(r"^\([\w \*]+\)\s*", "", text)) if "(**(code **)" in text and text.rstrip().endswith(")") else None
+        if vcx:
+            c = mkcall("_t%d" % len(ops), None, vcx[1], vcx[0])
+            ops.append(("CALL",) + c[1:])
+            return (7, tmp("_t%d" % (len(ops) - 1)), 0, 0)
+        icm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\s*\((.*)\)", text)
+        if icm and not icm.group(1).startswith(("PTR_", "DAT_", "param_", "CONCAT", "local_", "SUB", "ZEXT", "SEXT", "POPCOUNT")) and icm.group(1) not in tmps and icm.group(1) not in ("sizeof", "code", "int", "uint", "short", "float", "bool", "char", "byte", "ushort", "longdouble", "undefined", "undefined1", "undefined2", "undefined4"):
+            c = mkcall("_t%d" % len(ops), icm.group(1), icm.group(2))
+            ops.append(("CALL",) + c[1:])
+            return (7, tmp("_t%d" % (len(ops) - 1)), 0, 0)
         pm = re.fullmatch(r"\*PTR_(?:\w*?_)?([0-9a-f]{8})", text)
         if pm:
             return (13, int(pm.group(1), 16), 0, 4)
