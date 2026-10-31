@@ -24,6 +24,7 @@
 @property (nonatomic, retain) NSColor *backgroundColor;      // what shows round a fitted page (default black)
 @property (nonatomic, assign) BOOL loops;                     // after the last slide go back to the first (default NO)
 @property (nonatomic, assign) BOOL paused;
+@property (nonatomic, assign) BOOL manualAdvance;             // the slides' times do not run: a click, Space or an arrow changes slide (a click on the last one ends the show)
 @property (nonatomic, readonly) BOOL finished;                // the last slide's time ran out (never when looping)
 @property (nonatomic, copy) void (^stopHandler)(void);       // Escape, or the end of the show
 - (void)tickBy:(double)seconds;

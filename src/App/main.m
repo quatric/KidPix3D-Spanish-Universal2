@@ -189,6 +189,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
 @property (nonatomic, copy) NSString *slideSoundtrackPath;           // the song of the slide show's Import soundtrack button, played while the show plays
 @property (nonatomic, retain) AVAudioPlayer *soundtrackPlayer;
+@property (nonatomic, assign) BOOL slideManualAdvance;      // Slide Show Timer… "Click to Advance": slides change on a click or key, not by their times
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
 @property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
 @property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
@@ -1846,6 +1847,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
+    if ([item action] == @selector(toggleSlideManualAdvance:)) { [item setState:self.slideManualAdvance ? NSControlStateValueOn : NSControlStateValueOff]; return YES; }
     if ([item action] == @selector(undoPainting:)) return self.canvas.canUndo;
     if ([item action] == @selector(redoPainting:)) return self.canvas.canRedo;
     return YES;
@@ -2200,6 +2202,8 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();
 }
 
+- (void)toggleSlideManualAdvance:(id)sender { self.slideManualAdvance = !self.slideManualAdvance; self.slideView.manualAdvance = self.slideManualAdvance; }
+
 - (void)undoSlideEdit:(id)sender { [self stepSlideEdit:[self.slideShow undo]]; }
 - (void)redoSlideEdit:(id)sender { [self stepSlideEdit:[self.slideShow redo]]; }
 
@@ -2234,6 +2238,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.soundEnabled = [KPPreferences boolForTag:KPPrefSlideShowSounds];
+    self.slideView.manualAdvance = self.slideManualAdvance;
     NSArray *back = [KPPreferences valueForTag:KPPrefBackgroundColor];
     self.slideView.backgroundColor = [NSColor colorWithDeviceRed:[back[0] doubleValue] green:[back[1] doubleValue] blue:[back[2] doubleValue] alpha:1];
     KPSlideShowControls *controls = [[[KPSlideShowControls alloc] init] autorelease];
@@ -2461,6 +2466,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Replace Selected Slide" action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Slide Show Click to Advance" action:@selector(toggleSlideManualAdvance:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Slide Show Background Color\u2026" action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Flatten\u2026" action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Stamp Editor\u2026" action:@selector(showStampEditor:) keyEquivalent:@""] setTarget:self];

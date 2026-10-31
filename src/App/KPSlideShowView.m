@@ -5,7 +5,7 @@
     KPSlideShow *_show;
     NSUInteger _index;
     double _elapsed;
-    BOOL _paused, _finished, _loops;
+    BOOL _paused, _finished, _loops, _manual;
     KPTransition _transition;
     double _transitionSeconds;
     BOOL _soundEnabled, _soundStarted;
@@ -71,6 +71,8 @@
 
 - (BOOL)loops { return _loops; }
 - (void)setLoops:(BOOL)on { _loops = on; }
+- (BOOL)manualAdvance { return _manual; }
+- (void)setManualAdvance:(BOOL)on { _manual = on; }
 - (BOOL)paused { return _paused; }
 - (void)setPaused:(BOOL)on { _paused = on; }
 - (BOOL)finished { return _finished; }
@@ -98,6 +100,7 @@
 {
     if (_paused || _finished || ![_show count] || seconds <= 0) return;
     if (!_soundStarted) { _soundStarted = YES; [self startSlideSound]; }
+    if (_manual) return;       // the show waits for a click or key
     _elapsed += seconds;
     [self announceTransition];
     while (!_finished && _elapsed >= [_show secondsAtIndex:_index]) {
@@ -138,6 +141,14 @@
 
 - (void)stop { [_timer invalidate]; _timer = nil; [_soundPlayer stop]; }
 - (void)timerTick:(NSTimer *)timer { [self tickBy:1.0 / 30]; }
+
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+
+- (void)mouseDown:(NSEvent *)event
+{
+    if (!_manual) { [super mouseDown:event]; return; }
+    if ([self hasNext]) [self nextSlide]; else [self finish];
+}
 
 - (void)keyDown:(NSEvent *)event
 {

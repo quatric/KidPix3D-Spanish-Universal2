@@ -156,6 +156,19 @@ int main(void)
             KPSlideShowView *pv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:three] autorelease];
             __block int stopped = 0;
             pv.stopHandler = ^{ stopped++; };
+            {   // manual advance: the times do not run, a click goes to the next slide and a click on the last one ends the show
+                pv.manualAdvance = YES;
+                [pv tickBy:5];
+                CHECK(pv.currentIndex == 0 && !pv.finished);
+                NSEvent *click = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(5, 5) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+                [pv mouseDown:click]; [pv mouseDown:click];
+                CHECK(pv.currentIndex == 2 && !pv.finished && stopped == 0);
+                [pv mouseDown:click];
+                CHECK(pv.finished && stopped == 1);
+                stopped = 0;
+                pv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:three] autorelease];
+                pv.stopHandler = ^{ stopped++; };
+            }
             __block int announced = 0; __block NSUInteger announcedFrom = 99;
             pv.transitionHandler = ^(KPTransition kind, NSUInteger from) { announced++; announcedFrom = from; };
             CHECK(pv.currentIndex == 0 && pv.fade == 0 && !pv.finished);
