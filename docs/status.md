@@ -81,5 +81,13 @@ File > Slide Show Timer… opens the original TimerSettings dialog (arrows 1410/
 - `RBubbleCleaner` (the one class name in the binary with no counterpart here) has no vtable of its own: its typeinfo is referenced only by exception type tables, nothing constructs it. Nothing to port.
 - File > Slide Show Click to Advance: the player stops running the slides' times (`KPSlideShowView.manualAdvance`); a click, Space or an arrow changes slide and a click on the last slide ends the show. This is the "mouse click" way to advance the Timer dialog lists; key, text and sound advance are still not supported.
 
+## What is left (879 functions, 93.7% cited)
+`tools/gen_vm_ports.py` turns 3,480 functions into operation-table rows; the 879 it still skips (`VMREASONS=1` lists why) are 153 with
+decompiler artifacts (`unaff_`, `extraout_`, `stack0x`, floating-point `double`), 134 with statements outside its grammar (Carbon, CoreFoundation,
+AudioConverter, ATSU and QuickTime calls with computed arguments, switch-table labels), and a tail of odd operands. Sampled by size, the smallest
+are stack-argument thunks (`_ATSUSetLineControls` over `&stack0x0000000c`), indirect-jump trampolines the decompiler could not resolve, and
+`CONCAT44` register artifacts; the shell replaces the platform calls with AppKit, AVFoundation and CoreText. A try at renaming `*Stack_*`
+arrays to `local_` names lost 25 ports and was dropped.
+
 ## Note on the function count
 `tools/porting_count.py` counts only functions cited by address, so it understates what is reconstructed. Example: the six 409-byte functions `FUN_00017400`, `FUN_00017f8a`, `FUN_00018cf2`, `FUN_0001987a`, `FUN_0001a614` and `FUN_0001c0a0` are the per-effect row loops of the warp effects (each calls one mapping function and shares the same copy loop); the effects they serve are in `src/Effects/KPWarpEffects`, with the mapping functions cited in `docs/inventory.md` (for example `FUN_00017644`, `FUN_00018f36`). Of the uncited functions that remain, the call-free ones read in the latest passes were mostly `std` templates and field initialisers; the real remainder is object methods that need their classes reconstructed first.
