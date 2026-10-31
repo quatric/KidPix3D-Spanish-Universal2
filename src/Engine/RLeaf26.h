@@ -15,7 +15,7 @@ void RSetByteIfChanged(uint8_t *obj, uint8_t v, void (*set)(uint32_t h, uint8_t 
 uint8_t RModeToState(const uint8_t *obj);
 /* FUN_00209754: copies 0xc byte items: while next(&first, &last) reports more runs copyOne(dst, first), advancing both by 0xc; returns the final dst. */
 uint8_t *RCopyItems12(uint8_t *first, uint8_t *last, uint8_t *dst, char (*next)(uint8_t **first, uint8_t **last), void (*copyOne)(uint8_t *dst, const uint8_t *src));
-/* FUN_002161a4: r = base(); when r is 0 or -0x2692 turns it into -0x2692 when call(child, 0, 0x3fd00000) returns 0, else that result; returns r. */
+/* FUN_002161a4 and FUN_00216260 (the same body over another base call): r = base(); when r is 0 or -0x2692 turns it into -0x2692 when call(child, 0, 0x3fd00000) returns 0, else that result; returns r. */
 int RRetryResult(int (*base)(void), int (*call)(int zero, uint32_t timeout));
 /* Callback slot shared by FUN_0021a22a and FUN_0021d470. */
 typedef struct { void (*cb)(void *obj, const uint16_t *code, void *arg); void *arg; int16_t done; int16_t active; } RCallbackSlot;
