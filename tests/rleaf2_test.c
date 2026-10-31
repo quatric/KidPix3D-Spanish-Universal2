@@ -69,6 +69,18 @@ int main(void) {
     CHECK(RPointLineDistance(0, 0, 10, 0, 5, 3) == 3.0f && RPointLineDistance(1, 1, 1, 1, 5, 5) == 0.0f);
     uint8_t shb[0x20]; for (int i = 0; i < 0x20; i++) shb[i] = (uint8_t)i; RSoundHeaderFields sf; RParseSoundHeader(shb, &sf);
     CHECK(sf.rate == 0x0c0d && sf.f1c == 0x0e0f && sf.f34 == 0x1c1d && sf.f38 == 0 && sf.f30 == 0x1a1b);
+    uint8_t pal[4 + 256 * 4]; memset(pal, 0, sizeof pal); uint16_t p16[256]; uint32_t p32[256];
+    pal[2] = 16; pal[3] = 1; pal[4] = 0xff; pal[5] = 0x7f; pal[6] = 0x1f; pal[7] = 0x00;
+    RPaletteTo1555(pal, p16); CHECK(p16[0] == 0x7fff && p16[1] == 0x001f && p16[2] == 0);
+    RPaletteToARGB(pal, p32); CHECK(p32[0] == 0x00ffffff && p32[1] == 0x000000ff && p32[2] == 0);
+    pal[2] = 32; pal[3] = 0; pal[4] = 0xff; pal[5] = 0x80; pal[6] = 0x08; pal[7] = 0xff;
+    RPaletteTo1555(pal, p16); CHECK(p16[0] == ((1 << 15) | (0x08 >> 3 << 10) | (0x80 >> 3 << 5) | (0xff >> 3)));
+    RPaletteToARGB(pal, p32); CHECK(p32[0] == 0xff0880ffu);
+    pal[2] = 24; pal[3] = 0; pal[4] = 0x08; pal[5] = 0x10; pal[6] = 0x20;
+    RPaletteTo1555(pal, p16); CHECK(p16[0] == ((0x20 >> 3) << 10 | (0x10 >> 3) << 5 | (0x08 >> 3)));
+    uint8_t jpg[] = {0xff, 0xd8, 0xff, 0xdb, 0, 4, 0, 0, 0xff, 0xc0, 0, 0};
+    size_t dq, sfo; CHECK(RFindJpegMarkers(jpg, sizeof jpg, &dq, &sfo) && dq == 2 && sfo == 8);
+    uint8_t nojpg[] = {1, 2, 3}; CHECK(!RFindJpegMarkers(nojpg, 3, &dq, &sfo));
     printf("rleaf2 ok\n");
     return 0;
 }

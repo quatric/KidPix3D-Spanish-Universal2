@@ -102,4 +102,16 @@ float RPointLineDistance(float x1, float y1, float x2, float y2, float px, float
 /* FUN_000732d6: reads a big-endian sound-header chunk into native fields. */
 typedef struct { uint32_t rate; uint16_t f1c, f14, f28, f2c, f2e, f32, f30, f34; uint32_t f38; } RSoundHeaderFields;
 void RParseSoundHeader(const uint8_t *src, RSoundHeaderFields *out);
+
+/* FUN_0022f474: converts a colour-table record to 256 RGB555/1555 entries. `pal` points at the
+   record: byte +2 is the depth (16, 32 or other = 3 bytes per entry), byte +3 the last valid
+   index, entries from +4. Entries above the last index are 0. */
+void RPaletteTo1555(const uint8_t *pal, uint16_t out[256]);
+/* FUN_0022f54a: the same record to 256 32-bit entries: depth 32 copies, depth 16 expands 5-bit
+   channels (x * 255 / 31) with the top bit extended to the alpha byte, others pack the three
+   bytes (note the original reads the bytes at +4,+5,+6 of a pointer that advances by 3). */
+void RPaletteToARGB(const uint8_t *pal, uint32_t out[256]);
+/* FUN_0014fc7d: finds the offsets of the first 0xDB and 0xC0 JPEG markers by the original's
+   byte scan (0xFF fill skipping and zero-stuffing handling). Returns 1 when both are found. */
+int RFindJpegMarkers(const uint8_t *buf, size_t len, size_t *dqtOffset, size_t *sofOffset);
 #endif

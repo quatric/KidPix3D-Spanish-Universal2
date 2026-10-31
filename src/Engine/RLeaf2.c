@@ -310,3 +310,62 @@ void RParseSoundHeader(const uint8_t *s, RSoundHeaderFields *o) {
     o->f38 = 0;
 #undef B16
 }
+
+void RPaletteTo1555(const uint8_t *p, uint16_t out[256]) {
+    uint8_t last = p[3];
+    for (int i = 0; i < 256; i++) {
+        if ((int16_t)last < (int16_t)i) { out[i] = 0; continue; }
+        if (p[2] == 0x10) {
+            out[i] = (uint16_t)(p[4 + i * 2] | p[5 + i * 2] << 8);
+        } else if (p[2] == 0x20) {
+            uint32_t u = (uint32_t)p[4 + i * 4] | (uint32_t)p[5 + i * 4] << 8 | (uint32_t)p[6 + i * 4] << 16 | (uint32_t)p[7 + i * 4] << 24;
+            out[i] = (uint16_t)((u >> 31) << 15) | ((uint16_t)(u >> 9) & 0x7c00) | ((uint16_t)(u >> 3) & 0x1f) | ((uint16_t)(u >> 6) & 0x3e0);
+        } else {
+            const uint8_t *q = p + i * 3;
+            out[i] = (uint16_t)((q[6] >> 3) << 10 | (q[5] >> 3) << 5 | (q[4] >> 3));
+        }
+    }
+}
+
+void RPaletteToARGB(const uint8_t *p, uint32_t out[256]) {
+    uint8_t last = p[3];
+    for (int i = 0; i < 256; i++) {
+        uint32_t v = 0;
+        if ((int16_t)i <= (int16_t)last) {
+            if (p[2] == 0x20) {
+                v = (uint32_t)p[4 + i * 4] | (uint32_t)p[5 + i * 4] << 8 | (uint32_t)p[6 + i * 4] << 16 | (uint32_t)p[7 + i * 4] << 24;
+            } else if (p[2] == 0x10) {
+                uint32_t u = (uint32_t)(p[4 + i * 2] | p[5 + i * 2] << 8);
+                v = ((((u & 0x7c00) >> 10) * 0xff) / 0x1f & 0xff) << 16 | ((((u & 0x3e0) >> 5) * 0xff) / 0x1f & 0xff) << 8 |
+                    ((u & 0x1f) * 0xff) / 0x1f & 0xff | (uint32_t)((int32_t)(int16_t)u >> 31) << 24;
+            } else {
+                const uint8_t *q = p + i * 3;
+                v = (uint32_t)q[6] << 16 | (uint32_t)q[5] << 8 | q[4];
+            }
+        }
+        out[i] = v;
+    }
+}
+
+static int jpegFind(const uint8_t *b, size_t len, uint8_t target, size_t *off) {
+    size_t i = 0;
+    uint8_t c;
+    do {
+        if (i >= len) return 0;
+        c = b[i++];
+        while (c == 0xff) { if (i >= len) return 0; c = b[i++]; }
+        while (c == 0) {
+            size_t j = i;
+            while (j < len && b[j] != 0xff) j++;
+            if (j + 1 >= len) return 0;
+            c = b[j + 1];
+            i = j + 2;
+        }
+    } while (c != target);
+    *off = i - 2;
+    return 1;
+}
+
+int RFindJpegMarkers(const uint8_t *buf, size_t len, size_t *dqtOffset, size_t *sofOffset) {
+    return jpegFind(buf, len, 0xdb, dqtOffset) && jpegFind(buf, len, 0xc0, sofOffset);
+}
