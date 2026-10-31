@@ -405,3 +405,25 @@ void RCopyCountedList12(uint32_t *dst, const uint32_t *src) {
     const uint32_t *smaller = src[0] < dst[0] ? src : dst;
     memmove(dst, src, (size_t)smaller[0] * 12 + 4);
 }
+
+void RAdjustHeap(uint8_t *base, size_t elem, long hole, long len, const void *value, RHeapLess less)
+{
+    long top = hole, child = hole;
+    while (child = hole * 2 + 2, child < len) {
+        long left = hole * 2 + 1;
+        if (less(base + child * elem, base + left * elem)) child = left;
+        memcpy(base + hole * elem, base + child * elem, elem);
+        hole = child;
+    }
+    if (child == len) {
+        memcpy(base + hole * elem, base + (len - 1) * elem, elem);
+        hole = len - 1;
+    }
+    long parent = (hole - 1) / 2;
+    while (top < hole && less(base + parent * elem, value)) {
+        memcpy(base + hole * elem, base + parent * elem, elem);
+        hole = parent;
+        parent = (hole - 1) / 2;
+    }
+    memcpy(base + hole * elem, value, elem);
+}

@@ -4,6 +4,8 @@
 #include "../src/Engine/RLeaf2.h"
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); exit(1); } } while (0)
 static int lt(uint32_t a, uint32_t b) { return a < b; }
+static int lessInt(const void *a, const void *b) { return *(const int *)a < *(const int *)b; }
+
 int main(void) {
     uint8_t be[6] = {0x12, 0x34, 0xde, 0xad, 0xbe, 0xef}; uint16_t o2[2]; uint32_t cons = 0;
     CHECK(RReadBE16x2Checked(be, 4, o2, &cons) && o2[0] == 0x1234 && cons == 4);
@@ -93,6 +95,21 @@ int main(void) {
     RVecEraseRange4(&bv3, (uint8_t *)(erv + 1), (uint8_t *)(erv + 3)); CHECK(erv[1] == 4 && erv[2] == 5 && bv3.end == (uint8_t *)(erv + 3));
     uint32_t la[7] = {2, 1, 2, 3, 4, 5, 6}, lb[7] = {1, 9, 9, 9, 0, 0, 0};
     RCopyCountedList12(lb, la); CHECK(lb[0] == 2 && lb[1] == 1 && lb[3] == 3 && lb[4] == 0);
+    {
+        int h[7] = {9, 8, 7, 3, 4, 5, 6};
+        int v = 10;
+        RAdjustHeap((uint8_t *)h, sizeof(int), 0, 7, &v, lessInt);
+        CHECK(h[0] == 10 && h[1] == 8 && h[2] == 7);
+        /* push-style use: hole at the end, value sifted up */
+        int g[6] = {9, 8, 7, 3, 4, 0};
+        int w = 8 + 0;
+        RAdjustHeap((uint8_t *)g, sizeof(int), 5, 6, &w, lessInt);
+        CHECK(g[2] == 8 && g[5] == 7);
+        int e[4] = {5, 4, 3, 0};   /* even length: one-child trailing hole */
+        int x = 1;
+        RAdjustHeap((uint8_t *)e, sizeof(int), 0, 4, &x, lessInt);
+        CHECK(e[0] == 4 && e[1] == 1 && e[2] == 3 && e[3] == 0);
+    }
     printf("rleaf2 ok\n");
     return 0;
 }

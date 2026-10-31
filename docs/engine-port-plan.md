@@ -408,3 +408,4 @@ The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in
 `RGlyphWalk` ports FUN_001d5b85 (walk the groups and entries of a big endian font-like table, building a five word record per entry for a callback).
 `RMhwkParse` ports the header validation of FUN_001d5454 (MHWK/RSRC archive); the malloc'd 0x40 byte object it builds is not reproduced.
 `RReadEdge` (FUN_001db05e) decodes a curve or line edge from the bit stream for a callback.
+`RAdjustHeap` ports FUN_002084a6 and FUN_0002abf7 (std::__adjust_heap with 32 byte elements, generic over the element size).

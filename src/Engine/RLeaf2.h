@@ -130,4 +130,9 @@ void *RVecErase(RByteVec *v, uint8_t *pos, size_t elementSize);
 void *RVecEraseRange4(RByteVec *v, uint8_t *first, uint8_t *last);
 /* FUN_001e4374: copies a counted record list ({count, 12-byte entries}), taking the smaller count. */
 void RCopyCountedList12(uint32_t *dst, const uint32_t *src);
+
+/* FUN_002084a6 (32 byte elements; the same template as FUN_0002abf7): std::__adjust_heap. Sifts the hole at `hole` down to a leaf choosing the child for which
+   less(right, left) is false, moves the last element into a trailing one-child hole, then sifts `value` back up while less(parent, value). */
+typedef int (*RHeapLess)(const void *a, const void *b);
+void RAdjustHeap(uint8_t *base, size_t elem, long hole, long len, const void *value, RHeapLess less);
 #endif
