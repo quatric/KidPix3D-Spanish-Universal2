@@ -58,8 +58,8 @@ int main(void)
     CHECK(rdd(0x808) == 5.0 && calls == 1);
     w32(0x800 + 0x18, 80000); calls = 0; RSetAndCheckLimit(&G, 0x800, 5.0, gd, call); CHECK(calls == 0);
     float one = 1.0f; memcpy(M + 0xa00, &one, 4); w32(0x800 + 0x18, 70000);
-    CHECK(RBelowLimit(&G, 0x800, 0x900, 0xa00, gd) == 0);
-    w32(0x800 + 0x18, 70001); CHECK(RBelowLimit(&G, 0x800, 0x900, 0xa00, gd) == 1);
+    CHECK(RBelowLimit111(&G, 0x800, 0x900, 0xa00, gd) == 0);
+    w32(0x800 + 0x18, 70001); CHECK(RBelowLimit111(&G, 0x800, 0x900, 0xa00, gd) == 1);
     w32(0xb00 + 0x110, 1); w32(0xb00 + 0x114, 9); wd(0xb40, 6.0);
     CHECK(RRateHook(&G, 0xb00, 0xb40, 0, gf, hook) == 0xffffdd48 && M[0xc19] == 1);
     wd(0xb40, 1.0); CHECK(RRateHook(&G, 0xb00, 0xb40, 4, gf, hook) == 0xffffffd9);

@@ -83,7 +83,7 @@ void RSetAndCheckLimit(const RGuest70 *g, uint32_t p, double t, RDoubleCall111 f
     if (g->rd32(p + 0x18) < u) over(0, 0, 0, 0, 0, 0, 0, 0);
 }
 
-int RBelowLimit(const RGuest70 *g, uint32_t p, uint32_t scratch, uint32_t fAddr, RDoubleCall111 f)
+int RBelowLimit111(const RGuest70 *g, uint32_t p, uint32_t scratch, uint32_t fAddr, RDoubleCall111 f)
 {
     uint32_t u = RClampedFromPair(g, p, scratch, f);
     uint32_t w = g->rd32(p + 0x18);

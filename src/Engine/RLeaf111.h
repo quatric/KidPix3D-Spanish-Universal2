@@ -26,7 +26,7 @@ uint32_t RClampedFromPair(const RGuest70 *g, uint32_t p, uint32_t scratch, RDoub
 /* FUN_0020539e: double p + 8 = t; u = RDoubleToU32(f(p)); word p + 0x18 < u: over(). */
 void RSetAndCheckLimit(const RGuest70 *g, uint32_t p, double t, RDoubleCall111 f, RCall8 over);
 /* FUN_002056da: u from FUN_002052a4's steps; (u >> 16) * 65536.0f + (u & 0xffff) < ((w >> 16) * 65536.0f + (w & 0xffff)) * float at fAddr, w = word p + 0x18. */
-int RBelowLimit(const RGuest70 *g, uint32_t p, uint32_t scratch, uint32_t fAddr, RDoubleCall111 f);
+int RBelowLimit111(const RGuest70 *g, uint32_t p, uint32_t scratch, uint32_t fAddr, RDoubleCall111 f);
 /* FUN_0026b084: t = double at tp; f = getF(p); hook word p + 0x110 set and hook(1, t / (double)f, word p + 0x114) != 0: byte p + 0x119 = 1, 0xffffdd48; else flags & 4 ? 0xffffffd9 : 0. */
 uint32_t RRateHook(const RGuest70 *g, uint32_t p, uint32_t tp, uint8_t flags, RFloatCall111 getF, int16_t (*hook)(uint32_t one, double ratio, uint32_t ctx));
 /* FUN_000520aa: word p + 0x870 set: code 4, s = lookup(word p + 0x870, 4): s set: d = atoi-like(s) as float, rel(s), return d; otherwise 7.0f. */
