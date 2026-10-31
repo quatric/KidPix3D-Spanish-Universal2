@@ -1,0 +1,57 @@
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../src/Engine/RLeaf3.h"
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); exit(1); } } while (0)
+#define NEAR(a, b) (fabsf((a) - (b)) < 1e-4f)
+static int lt(uint32_t a, uint32_t b) { return a < b; }
+static int hits;
+static void bump(void *ctx) { (void)ctx; ++hits; }
+static uint32_t gotCode, gotEnd; static int16_t gotMinus1;
+static void grab(void *ctx, const RCodeEvent *ev) { (void)ctx; gotCode = ev->code; gotEnd = ev->codeEnd; gotMinus1 = ev->minus1; }
+
+int main(void) {
+    RShortRef *r = malloc(sizeof *r); r->count = 2; r->data = malloc(4);
+    RShortRef *keep = r;
+    RShortRefRelease(&r); CHECK(r == keep && r->count == 1);
+    RShortRefRelease(&r); CHECK(r == NULL);
+    RShortRef *none = NULL; RShortRefRelease(&none);
+
+    RFloatTuple t = {9, 9, 9, 9};
+    CHECK(RParseFloatTuple(&t, "1.5,2.5,7,0.25,") == 0 && t.a == 1.5f && t.b == 2.5f && t.n == 7 && t.c == 0.25f);
+    RParseFloatTuple(&t, "1,2,3"); CHECK(t.n == 7);   /* three values: untouched */
+    RParseFloatTuple(&t, NULL);
+
+    RVelocity v = {0, 0, 3, 4, 20};
+    RVelocityLimitSqrt(&v);   /* speed 5 -> sqrt(100) = 10 < 20 */
+    CHECK(NEAR(v.speed, 10) && NEAR(v.vx, 6) && NEAR(v.vy, 8) && NEAR(v.angle, atan2f(4, 3)));
+    RVelocity w = {0, 0, 3, 4, 20};
+    RVelocityLimitSquare(&w); /* 25 / 20 = 1.25 */
+    CHECK(NEAR(w.speed, 1.25f) && NEAR(w.vx, 0.75f) && NEAR(w.vy, 1.0f));
+    RVelocity big = {0, 0, 30, 40, 20};
+    RVelocityLimitSquare(&big); CHECK(NEAR(big.vx, 30) && NEAR(big.speed, 50));
+    RVelocity bs = {0, 0, 30, 40, 20}; RVelocityLimitSqrt(&bs); CHECK(NEAR(bs.speed, sqrtf(1000)) && NEAR(bs.vx, 30));  /* sqrt(50*20)=31.6 >= 20: vector kept */
+    RVelocity z = {1, 2, 0, 0, 5}; RVelocityLimitSqrt(&z); CHECK(z.angle == 1 && z.speed == 2);
+    RVelocity tn = {0, 0, 3, 4, 5};   /* sqrt(25)/5 = 1, turn = pi / (6/3) */
+    RVelocityTurn(&tn, 3, 0);
+    CHECK(NEAR(tn.angle, atan2f(4, 3) + 3.1415927f / 2) && NEAR(tn.speed, 5));
+    RVelocity tc = {0, 0, 3, 4, 5}; RVelocityTurn(&tc, 3, 1); CHECK(NEAR(tc.angle, atan2f(4, 3) - 3.1415927f / 2));
+
+    uint8_t f = 0;
+    CHECK(RToggleFlag(&f, -1, bump, NULL) == 0x81 && f == 1 && hits == 1);
+    CHECK(RToggleFlag(&f, 5, bump, NULL) == 0x81 && hits == 1);
+    CHECK(RToggleFlag(&f, 0, bump, NULL) == 0 && f == 0 && hits == 2);
+    CHECK(RToggleFlag(&f, 0, bump, NULL) == 0 && hits == 2);
+    CHECK(RToggleFlag(&f, -2, bump, NULL) == 0x81 && hits == 3);
+
+    uint32_t a = 1, b = 5, c = 3;
+    CHECK(RMedianOf3(&a, &b, &c, lt) == &c); CHECK(RMedianOf3(&b, &a, &c, lt) == &c);
+    CHECK(RMedianOf3(&a, &c, &b, lt) == &c); CHECK(RMedianOf3(&c, &b, &a, lt) == &c);
+    CHECK(RMedianOf3(&b, &c, &a, lt) == &c); CHECK(RMedianOf3(&c, &a, &b, lt) == &c);
+
+    RSendCodeEvent(0xf2, grab, NULL);
+    CHECK(gotCode == 0xf2 && gotEnd == 0xf2 && gotMinus1 == -1);
+    printf("rleaf3 ok\n");
+    return 0;
+}

@@ -410,3 +410,4 @@ The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in
 `RReadEdge` (FUN_001db05e) decodes a curve or line edge from the bit stream for a callback.
 `RAdjustHeap` ports FUN_002084a6 and FUN_0002abf7 (std::__adjust_heap with 32 byte elements, generic over the element size).
 `RRefBlockRelease` ports FUN_001d444c (drop one reference of a counted block, destroy at 0), `RBufReset` FUN_001e3016 (empty a growable buffer record) and `RNormalizeCounted12` FUN_001e6074 (zero entries of a counted 12 byte list that have a zero word).
+`RLeaf3` ports FUN_0000a648 (drop a reference of a counted short block), FUN_0000bb4a (parse a "%f,%f,%u,%f," tuple), the velocity limiters FUN_000181ce, FUN_0001a858 and FUN_0001c2e4, FUN_0001e1fe (toggle a flag from a command), FUN_0002aaa8 (std::__median of three) and the event senders FUN_00026f58, FUN_00026fe4 and FUN_00027070 (codes 0xf3, 0xf2, 0xf1).
