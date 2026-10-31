@@ -356,3 +356,45 @@ void RSwap32Bytes(uint32_t a[8], uint32_t b[8])
 {
     for (int i = 0; i < 8; i++) { uint32_t t = a[i]; a[i] = b[i]; b[i] = t; }
 }
+
+int RBitAlign(RBitReader *r, unsigned n)
+{
+    if (r->status) return r->status;
+    unsigned used = (unsigned)(r->cur - r->start);
+    if ((long)used == r->size) { r->status = 1; return 1; }
+    if (n != 0) {
+        unsigned bits = r->bit + used * 8;
+        unsigned rem = bits % n;
+        if (rem != 0) bits = bits + n - rem;
+        if ((unsigned long)r->size < (bits >> 3)) { r->status = 2; return 2; }
+        r->cur = r->start + (bits >> 3);
+        r->bit = (uint8_t)(bits & 7);
+    }
+    return r->status;
+}
+
+void RScaleStrided32(int32_t *first, const int32_t *end, int stride, float scale)
+{
+    while (first != end) {
+        for (int k = 0; k < 4; k++) first[k * stride] = (int32_t)((float)first[k * stride] * scale);
+        first += 4 * stride;
+    }
+}
+
+void RAudioSetChannels(RAudioFormat *f, uint32_t channels, int interleaved)
+{
+    uint32_t flags = f->flags, per;
+    if (f->bytesPerFrame == 0) per = (f->bitsPerChannel + 7) >> 3;
+    else {
+        uint32_t div;
+        if (f->formatID == 0x6c70636d) { div = 1; if ((flags & 0x20) == 0) div = f->channels; }
+        else div = f->channels;
+        per = div ? f->bytesPerFrame / div : 0;
+        if (per == 0) per = (f->bitsPerChannel + 7) >> 3;
+    }
+    f->framesPerPacket = 1;
+    f->channels = channels;
+    if (!interleaved) { f->bytesPerFrame = per; flags |= 0x20; f->bytesPerPacket = per; }
+    else { flags &= 0xffffffdf; f->bytesPerFrame = per * channels; f->bytesPerPacket = per * channels; }
+    f->flags = flags;
+}

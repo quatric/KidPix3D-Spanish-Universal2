@@ -114,4 +114,14 @@ typedef struct RPool32 { int unused0, usedHead, freeHead; int *nodes; } RPool32;
 void RPool32Free(RPool32 *p, int index1);
 typedef struct RPool16 { short unused0, usedHead, freeHead; short pad; short *nodes; } RPool16;
 void RPool16Free(RPool16 *p, short index1);
+
+// FUN_00164a10 and FUN_00164988: a 2D affine transform (a, b, c, d, tx, ty) with its inverse (CGAffineTransformInvert), and a point mapped through it:
+// x' = a x + c y + tx (minus 1 when the host's mode word is 1) and y' = b x + d y + ty, both truncated to 16 bits and packed (x' low, y' high).
+typedef struct RAffine { float a, b, c, d, tx, ty; } RAffine;
+void RAffineInvert(const RAffine *m, RAffine *inv);
+int32_t RAffineMapPoint(const RAffine *m, int mode, short x, short y);
+
+// FUN_00187846: clears (to zero) a width by height block of 32 bit pixels in a bitmap (`step` bytes between pixels, `rowBytes` between rows). The binary first takes
+// width = min(width of the first rectangle, width of the second) and the same for the height, and does nothing when either is 0; that part belongs to the caller here.
+void RClearRect32(uint8_t *base, int step, int rowBytes, short width, short height);
 #endif

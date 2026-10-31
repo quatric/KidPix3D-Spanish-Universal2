@@ -262,6 +262,33 @@ int main(void)
         uint32_t a[8] = {1, 2, 3, 4, 5, 6, 7, 8}, b[8] = {9, 9, 9, 9, 9, 9, 9, 9};
         RSwap32Bytes(a, b); CHECK(a[0] == 9 && a[7] == 9 && b[0] == 1 && b[7] == 8);
     }
+    {   // align, 32 bit scale, channels, affine, clear
+        const uint8_t bytes[4] = {1, 2, 3, 4};
+        RBitReader r = {bytes, 4, bytes, 0, 0, 0, 0};
+        uint32_t v; RBitRead(&r, &v, 3);
+        CHECK(RBitAlign(&r, 8) == 0 && r.cur == bytes + 1 && r.bit == 0);
+        RBitRead(&r, &v, 1); CHECK(RBitAlign(&r, 16) == 0 && r.cur == bytes + 2 && r.bit == 0);
+        CHECK(RBitAlign(&r, 64) == 2 && RBitAlign(&r, 8) == 2);
+        int32_t s32[8] = {10, 11, 12, 13, 14, 15, 16, -9};
+        RScaleStrided32(s32, s32 + 8, 1, 0.5f); CHECK(s32[0] == 5 && s32[1] == 5 && s32[7] == -4);
+        RAudioFormat f = {44100.0, 0x6c70636d, 0, 4, 1, 4, 2, 16};
+        RAudioSetChannels(&f, 1, 0);                       // per channel size 4 / 2 = 2 (interleaved source), now one non-interleaved channel
+        CHECK(f.channels == 1 && f.bytesPerFrame == 2 && f.bytesPerPacket == 2 && (f.flags & 0x20) && f.framesPerPacket == 1);
+        RAudioSetChannels(&f, 2, 1);                       // non-interleaved source: the size is the per channel one
+        CHECK(f.channels == 2 && f.bytesPerFrame == 4 && !(f.flags & 0x20));
+        RAudioFormat g = {1.0, 0x696d6134, 0, 0, 0, 0, 0, 12}; RAudioSetChannels(&g, 3, 1); CHECK(g.bytesPerFrame == 6);   // (12 + 7) / 8 = 2, times 3
+    }
+    {
+        RAffine m = {2, 0, 0, 4, 10, 20}, inv;
+        RAffineInvert(&m, &inv);
+        CHECK(inv.a == 0.5f && inv.d == 0.25f && inv.tx == -5.0f && inv.ty == -5.0f && inv.b == 0 && inv.c == 0);
+        int32_t p = RAffineMapPoint(&m, 0, 3, 5);
+        CHECK((short)p == 16 && (short)(p >> 16) == 40);
+        p = RAffineMapPoint(&m, 1, 3, 5); CHECK((short)p == 15);
+        uint32_t bmp[3 * 3]; for (int i = 0; i < 9; i++) bmp[i] = 0xffffffffu;
+        RClearRect32((uint8_t *)bmp, 4, 12, 2, 2);
+        CHECK(bmp[0] == 0 && bmp[1] == 0 && bmp[2] == 0xffffffffu && bmp[3] == 0 && bmp[4] == 0 && bmp[6] == 0xffffffffu);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

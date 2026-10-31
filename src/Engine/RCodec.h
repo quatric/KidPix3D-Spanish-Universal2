@@ -92,4 +92,16 @@ void RAspectGrow(const short inner[4], const short outer[4], short out[4]);
 
 // FUN_0020820a: exchanges two 32 byte records.
 void RSwap32Bytes(uint32_t a[8], uint32_t b[8]);
+
+// FUN_001d6520: advances a bit reader to the next multiple of `n` bits (counted from the start of the buffer); the status becomes 2 when that is past the end.
+// Returns the status (an already set status is kept).
+int RBitAlign(RBitReader *r, unsigned n);
+
+// FUN_002693a0 (32 bit, truncating): the strided scale of RScaleStrided16 / 64 for 32 bit elements.
+void RScaleStrided32(int32_t *first, const int32_t *end, int stride, float scale);
+
+// FUN_002038f4: sets the channel count of a stream description and recomputes its byte sizes: the per-channel size is bytesPerFrame / channels (for linear PCM
+// that is not marked non-interleaved, bytesPerFrame itself), or (bits + 7) / 8 when that is 0. Frames per packet becomes 1. With `interleaved` the frame and packet
+// sizes are that times `channels` and the non-interleaved flag (0x20) is cleared, otherwise they are the per-channel size and the flag is set.
+void RAudioSetChannels(RAudioFormat *f, uint32_t channels, int interleaved);
 #endif

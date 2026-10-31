@@ -360,3 +360,31 @@ void RPool16Free(RPool16 *p, short index1)
     n[1] = i;
     p->freeHead = i;
 }
+
+void RAffineInvert(const RAffine *m, RAffine *o)
+{
+    double det = (double)m->a * m->d - (double)m->c * m->b;
+    if (det == 0) { *o = *m; return; }
+    o->a = (float)(m->d / det);
+    o->b = (float)(-m->b / det);
+    o->c = (float)(-m->c / det);
+    o->d = (float)(m->a / det);
+    o->tx = (float)((m->c * m->ty - m->d * m->tx) / det);
+    o->ty = (float)((m->b * m->tx - m->a * m->ty) / det);
+}
+
+int32_t RAffineMapPoint(const RAffine *m, int mode, short x, short y)
+{
+    short lo = (short)((short)(int)(m->a * (float)x + m->c * (float)y + m->tx) - (short)(mode == 1));
+    short hi = (short)(int)((float)x * m->b + (float)y * m->d + m->ty);
+    return (int32_t)((uint32_t)(uint16_t)lo | (uint32_t)(uint16_t)hi << 16);
+}
+
+void RClearRect32(uint8_t *base, int step, int rowBytes, short width, short height)
+{
+    if (width == 0 || height == 0) return;
+    for (int y = 0; y < height; y++) {
+        uint8_t *p = base + (long)y * rowBytes;
+        for (int x = 0; x < width; x++, p += step) *(uint32_t *)p = 0;
+    }
+}
