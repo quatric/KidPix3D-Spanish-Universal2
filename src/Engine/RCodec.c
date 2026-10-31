@@ -82,3 +82,117 @@ uint32_t RSoundDescriptionFromFormat(const RAudioFormat *f, uint32_t out[7])
     half[5] = (uint16_t)(bits < 0x11 ? bits : 0x10);
     return 0;
 }
+
+static int Compat(uint32_t a, uint32_t b) { return a == 0 || b == 0 || a == b; }
+
+int RAudioFormatMatches(const RAudioFormat *a, const RAudioFormat *b)
+{
+    if (a->rate != 0.0 && b->rate != 0.0 && (a->rate != b->rate || a->rate != a->rate || b->rate != b->rate)) return 0;
+    if (!Compat(a->formatID, b->formatID)) return 0;
+    uint32_t fa = a->flags, fb = b->flags;
+    if (a->formatID != 0 && b->formatID != 0 && fa != 0 && fb != 0) {
+        if (a->formatID == 0x6c70636d) {
+            uint32_t x = fa & 0x7fffffff, y = fb & 0x7fffffff;
+            if (x & y & 8) { x = fa & 0x7fffffef; y = fb & 0x7fffffef; }
+            if (x & y & 1) { x &= 0xfffffffb; y &= 0xfffffffb; }
+            fa = x;
+            if (a->bitsPerChannel < 9 && (x & 8)) fa = x & 0xfffffffd;
+            fb = y;
+            if (b->bitsPerChannel < 9 && (y & 8)) fb = y & 0xfffffffd;
+            if (a->channels < 2 && b->channels < 2) { fa &= 0xffffffdf; fb &= 0xffffffdf; }
+        }
+        if (fa != fb) return 0;
+    }
+    return Compat(a->bytesPerPacket, b->bytesPerPacket) && Compat(a->framesPerPacket, b->framesPerPacket) && Compat(a->bytesPerFrame, b->bytesPerFrame)
+        && Compat(a->channels, b->channels) && Compat(a->bitsPerChannel, b->bitsPerChannel);
+}
+
+static int Gcd(int a, int b) { while (b) { int t = a % b; a = b; b = t; } return a; }
+
+void RRotateWords(uint32_t *first, uint32_t *middle, uint32_t *last)
+{
+    if (middle == first || last == middle) return;
+    int n = (int)(last - first), k = (int)(middle - first), l = n - k;
+    if (k == l) { for (uint32_t *p = middle; first != middle; first++, p++) { uint32_t t = *first; *first = *p; *p = t; } return; }
+    int d = Gcd(n, k);
+    uint32_t *a = first, *edge = first + l;
+    for (int c = 0; c < d; c++) {
+        uint32_t v = *a, *p = a;
+        if (k < l) {
+            for (int i = 0; i < l / d; i++) {
+                uint32_t *q = p;
+                if (edge < p) { q = p - l; *p = *q; }
+                p = q + k;
+                *q = *p;
+            }
+        } else {
+            for (int i = 0; i < k / d - 1; i++) {
+                uint32_t *q = p;
+                if (p < last - k) { q = p + k; *p = *q; }
+                p = q - l;
+                *q = *p;
+            }
+        }
+        *p = v;
+        a++; edge++;
+    }
+}
+
+void RCopyRows(uint8_t *dst, const uint8_t *src, int dstStride, int srcStride, unsigned width, int rows)
+{
+    for (; rows > 0; rows--) {
+        for (unsigned i = 0; i < width; i++) dst[i] = src[i];
+        dst += dstStride;
+        src += srcStride;
+    }
+}
+
+uint32_t RMediaResourceType(uint32_t t, int masked)
+{
+    switch (t) {
+    case 0x41494643: case 0x41494646: case 0x41552020: case 0x43444441: case 0x414c4157: case 0x4d344120: case 0x4d344220: case 0x4d345020:
+    case 0x4d504733: case 0x4d703320: case 0x524d4150: case 0x534e4420: case 0x554c4157: case 0x57415645:
+        return 0x74574156;
+    case 0x4d6f6f56: case 0x6d706567: case 0x6d706734:
+        return 0x744d4f56;
+    case 0x5357464c:
+        return 0x74535746;
+    case 0x2e534749: case 0x424d5066: case 0x47494666: case 0x4a504547: case 0x50494354: case 0x50444620: case 0x50534420: case 0x504e4766:
+    case 0x54494646: case 0x54504943:
+        return masked == 1 ? 0x744d424d : 0x74424d50;
+    }
+    return 0x6e547970;
+}
+
+int RJpegReadFrame(const uint8_t *seg, int skip, unsigned *width, unsigned *height, unsigned *depth, unsigned *next)
+{
+    unsigned len = (unsigned)(seg[0] << 8 | seg[1]);
+    if (skip) { *next = len; return 0; }
+    unsigned h = (unsigned)(seg[3] << 8 | seg[4]), w = (unsigned)(seg[5] << 8 | seg[6]);
+    *next = len;
+    if (w == 0 || h == 0) return 0;
+    uint8_t comps = seg[7];
+    *width = w; *height = h;
+    if (comps == 3 || comps == 4) *depth = 0x20;
+    else if (comps == 1) *depth = 0x28;
+    else return -50;
+    return 0;
+}
+
+int RFftButterflies(double *data, unsigned n, double *const *twiddle, unsigned stages)
+{
+    unsigned half = 1;
+    for (unsigned s = 1; s <= stages; s++) {
+        for (unsigned j = 0; j != half; j++) {
+            double wr = twiddle[s][2 * j], wi = twiddle[s][2 * j + 1];
+            for (unsigned i = j; i < n; i += half * 2) {
+                double *lo = data + 2 * i, *hi = data + 2 * (i + half);
+                double tr = wr * hi[0] - hi[1] * wi, ti = hi[0] * wi + hi[1] * wr;
+                hi[0] = lo[0] - tr; hi[1] = lo[1] - ti;
+                lo[0] = tr + lo[0]; lo[1] = ti + lo[1];
+            }
+        }
+        half *= 2;
+    }
+    return 0;
+}

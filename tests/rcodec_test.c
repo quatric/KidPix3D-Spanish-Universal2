@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "../src/Engine/RCodec.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -81,6 +82,59 @@ int main(void)
     CHECK(RSoundDescriptionFromFormat(&odd, d) == 0xffffd58c);
     RAudioFormat adpcm = {22050.0, 0x696d6134, 0x55, 34, 64, 0, 1, 4};
     CHECK(RSoundDescriptionFromFormat(&adpcm, d) == 0 && d[1] == 0x696d6134 && d[0] == 0x55);
+    {   // format matching: zero fields are wildcards
+        RAudioFormat a = {44100.0, 0x6c70636d, 4, 4, 1, 4, 2, 16}, b = a;
+        CHECK(RAudioFormatMatches(&a, &b));
+        b.rate = 0; b.channels = 0; CHECK(RAudioFormatMatches(&a, &b));
+        b.rate = 48000.0; CHECK(!RAudioFormatMatches(&a, &b));
+        b = a; b.flags = 4 | 0x80000000u; CHECK(RAudioFormatMatches(&a, &b));          // the top bit does not count
+        b.flags = 0; CHECK(RAudioFormatMatches(&a, &b));                                // no flags: any
+        b.flags = 4 | 8; CHECK(!RAudioFormatMatches(&a, &b));
+        b = a; b.formatID = 0x696d6134; CHECK(!RAudioFormatMatches(&a, &b));
+        a.channels = 1; b = a; a.flags = 4 | 0x20; b.flags = 4; CHECK(RAudioFormatMatches(&a, &b));   // non-interleaved ignored for mono
+        a.channels = 2; b.channels = 2; CHECK(!RAudioFormatMatches(&a, &b));
+    }
+    {   // rotate
+        uint32_t w[7] = {1, 2, 3, 4, 5, 6, 7};
+        RRotateWords(w, w + 2, w + 7); CHECK(w[0] == 3 && w[4] == 7 && w[5] == 1 && w[6] == 2);
+        uint32_t v[6] = {1, 2, 3, 4, 5, 6};
+        RRotateWords(v, v + 3, v + 6); CHECK(v[0] == 4 && v[3] == 1 && v[5] == 3);
+        uint32_t u[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+        RRotateWords(u, u + 5, u + 8); CHECK(u[0] == 6 && u[2] == 8 && u[3] == 1 && u[7] == 5);
+        RRotateWords(u, u, u + 8); CHECK(u[0] == 6);
+    }
+    {   // copy rows
+        uint8_t src[40], dst[64]; for (int i = 0; i < 40; i++) src[i] = (uint8_t)i; memset(dst, 0xee, sizeof dst);
+        RCopyRows(dst, src, 16, 10, 7, 3);
+        CHECK(dst[0] == 0 && dst[6] == 6 && dst[7] == 0xee && dst[16] == 10 && dst[22] == 16 && dst[32] == 20 && dst[38] == 26);
+    }
+    CHECK(RMediaResourceType(0x57415645, 0) == 0x74574156 && RMediaResourceType(0x6d706734, 0) == 0x744d4f56 && RMediaResourceType(0x4a504547, 0) == 0x74424d50
+          && RMediaResourceType(0x4a504547, 1) == 0x744d424d && RMediaResourceType(0x5357464c, 1) == 0x74535746 && RMediaResourceType(0x12345678, 0) == 0x6e547970);
+    {   // JPEG frame
+        uint8_t sof[] = {0, 17, 8, 0x01, 0x00, 0x02, 0x80, 3, 0, 0, 0};
+        unsigned w = 0, h = 0, d = 0, next = 0;
+        CHECK(RJpegReadFrame(sof, 0, &w, &h, &d, &next) == 0 && w == 640 && h == 256 && d == 32 && next == 17);
+        sof[7] = 1; RJpegReadFrame(sof, 0, &w, &h, &d, &next); CHECK(d == 40);
+        sof[7] = 2; CHECK(RJpegReadFrame(sof, 0, &w, &h, &d, &next) == -50);
+        CHECK(RJpegReadFrame(sof, 1, &w, &h, &d, &next) == 0 && next == 17);
+    }
+    {   // FFT of 8 points against a direct DFT
+        enum { N = 8 };
+        double x[N][2], in[N][2], tw1[2], tw2[4], tw3[8];
+        for (int i = 0; i < N; i++) { x[i][0] = (double)((i * 7) % 5) - 1.5; x[i][1] = (double)(i % 3) * 0.5; }
+        double *tw[4] = {0, tw1, tw2, tw3};
+        for (int s = 1; s <= 3; s++) for (int j = 0; j < (1 << (s - 1)); j++) {
+            double ang = -3.14159265358979323846 * j / (double)(1 << (s - 1));
+            tw[s][2 * j] = cos(ang); tw[s][2 * j + 1] = sin(ang);
+        }
+        for (int i = 0; i < N; i++) { int r = ((i & 1) << 2) | (i & 2) | ((i & 4) >> 2); in[r][0] = x[i][0]; in[r][1] = x[i][1]; }   // bit reversed
+        CHECK(RFftButterflies(&in[0][0], N, tw, 3) == 0);
+        for (int k = 0; k < N; k++) {
+            double re = 0, im = 0;
+            for (int i = 0; i < N; i++) { double ang = -2 * 3.14159265358979323846 * i * k / N; re += x[i][0] * cos(ang) - x[i][1] * sin(ang); im += x[i][0] * sin(ang) + x[i][1] * cos(ang); }
+            CHECK(fabs(re - in[k][0]) < 1e-9 && fabs(im - in[k][1]) < 1e-9);
+        }
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

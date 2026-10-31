@@ -20,4 +20,32 @@ int RLzssDecode(uint8_t *out, const uint8_t *in, uint32_t size, int swapped);
 // code left 0 where the binary leaves it (e.g. 24 bit data that is not signed).
 typedef struct RAudioFormat { double rate; uint32_t formatID, flags, bytesPerPacket, framesPerPacket, bytesPerFrame, channels, bitsPerChannel; } RAudioFormat;
 uint32_t RSoundDescriptionFromFormat(const RAudioFormat *f, uint32_t out[7]);
+
+// FUN_001e3084: whether two stream descriptions can stand for each other, a zero field in either meaning "any". The rates must be equal when both are set. For
+// linear PCM the flag words are compared after the flags that do not matter are masked: the top bit; the packed bit (0x10) when both are packed-high (8);
+// the float bit's partner (4, big endian) when both are float (1); the signed bit (2) when the depth is 8 bits or less and the data is aligned high (8); and the
+// non-interleaved bit (0x20) when both have fewer than two channels.
+int RAudioFormatMatches(const RAudioFormat *a, const RAudioFormat *b);
+
+// FUN_0017f9d6 and FUN_0017f87c (the same code twice, std::rotate on 32 bit words): rotates [first, last) left so that `middle` becomes the first word.
+void RRotateWords(uint32_t *first, uint32_t *middle, uint32_t *last);
+
+// FUN_0022ab8a: copies `rows` rows of `width` bytes from src (row step srcStride) to dst (row step dstStride), forward, the way the binary's unrolled copy does.
+void RCopyRows(uint8_t *dst, const uint8_t *src, int dstStride, int srcStride, unsigned width, int rows);
+
+// FUN_0009a691: the resource type the engine files an imported media file under, from the file's four character type: sounds (AIFC, AIFF, AU, CDDA, ALAW, M4A, M4B,
+// M4P, MPG3, Mp3, RMAP, SND, ULAW, WAVE) 'tWAV' (0x74574156), movies (MooV, mpeg, mpg4) 'tMOV' (0x744d4f56), pictures (.SGI, BMPf, GIFf, JPEG, PICT, PDF, PSD,
+// PNGf, TIFF, TPIC) 'tBMP' (0x74424d50), or 'tMBM' (0x744d424d) when `masked` is 1, Flash (SWFL) 'tSWF' (0x74535746), anything else 'nTyp' (0x6e547970).
+uint32_t RMediaResourceType(uint32_t fileType, int masked);
+
+// FUN_0014fed1: reads a JPEG start-of-frame segment. `seg` points at the segment (its length word first, big endian), and the image's height and width (words at +3
+// and +5, big endian) and component count (byte at +7) are read. With both sizes non-zero and 3 or 4 components the depth is 32, with 1 component 40 (grey), otherwise
+// the result is -50. Returns the offset of the next segment (the length word's value) in *next and fills the three outputs; skip != 0 only skips the segment.
+// Returns 0 or -50; width or height 0 leaves the outputs untouched.
+int RJpegReadFrame(const uint8_t *seg, int skip, unsigned *width, unsigned *height, unsigned *depth, unsigned *next);
+
+// FUN_00100cf8: the butterfly passes of an in-place FFT over complex doubles (re, im pairs). `data` holds n values already in bit-reversed order, and
+// twiddle[s] points at the 2^(s-1) factors of stage s (s = 1 .. stages): for each group the factor multiplies the second half and the pair becomes the sum and the
+// difference. Returns 0.
+int RFftButterflies(double *data, unsigned n, double *const *twiddle, unsigned stages);
 #endif
