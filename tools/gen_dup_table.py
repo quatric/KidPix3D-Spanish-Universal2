@@ -5,7 +5,11 @@ usage: tools/gen_dup_table.py > src/Engine/RDupTable.c"""
 import glob, os, re
 
 KINDS = [('RDUP_VEC4_PUSH', '00182992'), ('RDUP_TREE_ERASE', '0021274e'), ('RDUP_PEN_SIZE_1', '0012bccc'), ('RDUP_PEN_SIZE_5', '001241a8'),
-         ('RDUP_FIELD4', '001aeffe'), ('RDUP_ADD16', '0020555a'), ('RDUP_NODE_ASSIGN', '001d76aa'), ('RDUP_MAP_INIT', '002028a2')]
+         ('RDUP_FIELD4', '001aeffe'), ('RDUP_ADD16', '0020555a'), ('RDUP_NODE_ASSIGN', '001d76aa'), ('RDUP_MAP_INIT', '002028a2'),
+         ('RDUP_FIELD8', '001b35ec'), ('RDUP_FIELD12', '001b35c8'), ('RDUP_DEREF', '00256be2'), ('RDUP_SHORT48', '000192dc'), ('RDUP_GLOBAL_SET', '0016fa1a'),
+         ('RDUP_WORD_DISTANCE', '0020b2ce'), ('RDUP_ITER_NE', '002031dc'), ('RDUP_ITER_EQ', '002082a4'), ('RDUP_COPY_8_C', '0016ea44'), ('RDUP_SET_14', '0016ea36'),
+         ('RDUP_LOWER_BOUND', '0020cd60'), ('RDUP_UPPER_BOUND', '002055a4'), ('RDUP_TREE_FIND', '0020ce4e'), ('RDUP_TREE_SUBSCRIPT', '001b0278'),
+         ('RDUP_KIND_OF', '00240f8e'), ('RDUP_LIST_REMOVE_ALL', '00272a24'), ('RDUP_COLOR_SWIZZLE', '0001c652'), ('RDUP_GRID_DRIVER', '0001a19e'), ('RDUP_SORT_HEAP', '0018fd86')]
 
 def norm(t):
     t = re.sub(r'/\*.*?\*/', '', t, flags=re.S)
