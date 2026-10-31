@@ -403,3 +403,4 @@ Counting uncited functions with no outgoing calls, no vtable dispatch and no glo
 The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in `RHsv`.
 `RStrokeFit` ports the straight-line detector of FUN_0016e65c (least-squares fit over the current run, cut at the previous point when a point is more than the tolerance from the line), using the already ported `RLineDistance` (FUN_0016e614).
 `RSpanSearch` ports FUN_0016bee6 (find the overlapping span with the smallest start in the next row, or the largest end in the previous row).
+`RSpanNeighbour` ports FUN_0016baba (neighbouring span before/after a span that overlaps a reference span).

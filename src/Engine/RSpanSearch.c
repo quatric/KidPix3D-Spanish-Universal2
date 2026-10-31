@@ -38,3 +38,39 @@ int RSpanSearch(const RSpanRow *rows, int rowCount, const int32_t range[2],
     }
     return found;
 }
+
+static int overlapsSpan(const RSpan *s, const RSpan *r) {
+    return (s->start <= r->start && r->start <= s->end) ||
+           (s->start <= r->end && r->end <= s->end) ||
+           (r->start <= s->start && s->end <= r->end);
+}
+
+int RSpanNeighbour(const RSpanRow *rows, int self, int row, int refIdx, int refRow,
+                   int *outIndex, int *outRow, int mode) {
+    const RSpanRow *r = &rows[row];
+    const RSpan *ref = &rows[refRow].spans[refIdx];
+    int found = 0;
+    if (mode == 2) {
+        int best = -1;
+        for (int i = 0; i < r->count; i++) {
+            const RSpan *s = &r->spans[i];
+            if (!((s->flags >> 8) & 0xff)) continue;
+            if (!overlapsSpan(s, ref)) continue;
+            if (s->end < r->spans[self].start) {
+                found = 1;
+                if (best < s->end) { *outRow = row; *outIndex = i; best = s->end; }
+            }
+        }
+    } else if (mode == -2) {
+        int best = 1000000;
+        for (int i = 0; i < r->count; i++) {
+            const RSpan *s = &r->spans[i];
+            if (!(s->flags & 0xff) || !(r->spans[self].end < s->start)) continue;
+            if (overlapsSpan(s, ref)) {
+                found = 1;
+                if (s->start < best) { *outRow = row; *outIndex = i; best = s->start; }
+            }
+        }
+    }
+    return found;
+}

@@ -17,6 +17,22 @@ int main(void) {
     CHECK(RSpanSearch(rows, 2, rg, 0, 0, &idx, &row, 0) == 0);
     int32_t none[2] = {100, 200};
     CHECK(RSpanSearch(rows, 2, none, 0, -1, &idx, &row, 0) == 0);
+    {
+        RSpan q[] = {{0, 4, 0}, {6, 9, 0x100}, {12, 15, 0x100}, {20, 30, 1}, {40, 50, 1}};
+        RSpanRow qr[] = {{q, 5}};
+        int oi = -1, orow = -1;
+        /* ref = span 3 {20,30}; self = span 3: before it with flag byte 1 */
+        CHECK(RSpanNeighbour(qr, 3, 0, 3, 0, &oi, &orow, 2) == 0);
+        /* ref = {10,13}: overlaps {12,15} (flag set), which ends before self {20,30} */
+        RSpan ref[] = {{10, 13, 0}};
+        RSpanRow rr[] = {{q, 5}, {ref, 1}};
+        CHECK(RSpanNeighbour(rr, 3, 0, 0, 1, &oi, &orow, 2) == 1 && oi == 2 && orow == 0);
+        /* mode -2: after self {0,4}, flag 0 set, overlapping {45,60} */
+        RSpan ref2[] = {{45, 60, 0}};
+        RSpanRow r2[] = {{q, 5}, {ref2, 1}};
+        CHECK(RSpanNeighbour(r2, 0, 0, 0, 1, &oi, &orow, -2) == 1 && oi == 3 + 1 && orow == 0);
+        CHECK(RSpanNeighbour(r2, 0, 0, 0, 1, &oi, &orow, 3) == 0);
+    }
     printf("rspansearch ok\n");
     return 0;
 }
