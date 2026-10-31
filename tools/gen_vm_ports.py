@@ -104,7 +104,7 @@ def build(path, a):
         else:
             joined.append(l)
     lines = joined
-    if any(w in " ".join(lines) for w in ("float", "double", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_")):
+    if re.search(r"\b(?:float|double|stack0x\w+|UNRECOVERED|unaff_\w+|in_[A-Za-z]\w*|extraout_\w+)\b|&stack", " ".join(lines)):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
