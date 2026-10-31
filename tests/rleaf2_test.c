@@ -100,11 +100,11 @@ int main(void) {
         int v = 10;
         RAdjustHeap((uint8_t *)h, sizeof(int), 0, 7, &v, lessInt);
         CHECK(h[0] == 10 && h[1] == 8 && h[2] == 7);
-        /* push-style use: hole at the end, value sifted up */
+        /* a hole at a leaf: nothing above the initial index moves */
         int g[6] = {9, 8, 7, 3, 4, 0};
         int w = 8 + 0;
         RAdjustHeap((uint8_t *)g, sizeof(int), 5, 6, &w, lessInt);
-        CHECK(g[2] == 8 && g[5] == 7);
+        CHECK(g[2] == 7 && g[5] == 8);   /* the sift up stops at the initial hole */
         int e[4] = {5, 4, 3, 0};   /* even length: one-child trailing hole */
         int x = 1;
         RAdjustHeap((uint8_t *)e, sizeof(int), 0, 4, &x, lessInt);
