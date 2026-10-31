@@ -21,12 +21,16 @@ TW = {"size_t": 4, "id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uin
       "float": 4, "longdouble": 4, "pthread_t": 4, "integer_t": 4, "__darwin_ct_rune_t": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
+WT = ("undefined8", "ulonglong", "longlong")
+
 class Skip(Exception):
     pass
 
 def parse_params(sig):
     ps = {}
-    for i, p in enumerate([x.strip() for x in sig.split(",") if x.strip()]):
+    slot = 0
+    for p in [x.strip() for x in sig.split(",") if x.strip()]:
+        i = slot
         m = re.fullmatch(r"([\w ]+?)\s*(\**)\s*(\w+)", p)
         if not m:
             raise Skip("param")
@@ -34,9 +38,14 @@ def parse_params(sig):
         stars = len(m.group(2))
         if stars > 1:
             raise Skip("ptrtype")
+        if ty in WT and not stars:
+            ps[m.group(3)] = (i, 0, 4, ty)
+            slot += 2
+            continue
         if ty not in TW:
             ty = "int"
         ps[m.group(3)] = (i, stars, TW[ty], ty)
+        slot += 1
     return ps
 
 def build(path, a):
@@ -57,7 +66,16 @@ def build(path, a):
     ptr_locals = set()
     locs = {}
     decl_types = []
+    wide = set()
     for l in lines:
+        wm = re.fullmatch(r"(?:undefined8|ulonglong|longlong)\s+(\w+);", l)
+        if wm:
+            if ("&" + wm.group(1)) in body:
+                locs[wm.group(1)] = (4, "int", 1)
+            else:
+                wide.add(wm.group(1))
+            decl_lines.add(l)
+            continue
         lm = re.fullmatch(r"([A-Za-z_][\w ]*?)\s*(\**)\s*(local_\w+)\s*(?:\[(\w+)\])?;", l)
         if lm and lm.group(1).split()[-1] == "return":
             lm = None
@@ -586,6 +604,25 @@ def build(path, a):
             if slot is None:
                 raise Skip("slot")
         return slot, argtext
+    def wide_parts(t):
+        t = t.strip()
+        if t in wide:
+            return (7, tmp(t + "_lo"), 0, 0), (7, tmp(t + "_hi"), 0, 0)
+        if t in ps and ps[t][3] in WT and not ps[t][1]:
+            return (1, ps[t][0], 0, 0), (1, ps[t][0] + 1, 0, 0)
+        cm = re.fullmatch(r"CONCAT44\((.+)\)", t)
+        if cm:
+            pr = split_args(cm.group(1))
+            if len(pr) == 2:
+                return expr(pr[1]), expr(pr[0])
+            return None
+        m = re.fullmatch(r"\*\(\s*(?:undefined8|ulonglong|longlong)\s*\*\)\s*(.+)", t)
+        if m:
+            lo = operand("*(undefined4 *)" + m.group(1))
+            if lo[0] not in (2, 3, 9, 13):
+                return None
+            return lo, (lo[0], lo[1], (lo[2] + 4) & 0xffffffff, lo[3])
+        return None
     def mkcall(dst_name, name, argtext, vslot=None):
         args = split_args(argtext)
         if name == "_objc_msgSend":
@@ -613,7 +650,13 @@ def build(path, a):
             pending.append((dst_name, hidden))
             dst_name = hidden
         dst = tmp(dst_name) if dst_name else -1
-        return ("V" if vslot is not None else "C", vslot, name, [expr(x) for x in args], dst)
+        eargs = []
+        for x in args:
+            wp = wide_parts(x)
+            eargs.extend(wp if wp else [expr(x)])
+        if len(eargs) > 16:
+            raise Skip("nargs")
+        return ("V" if vslot is not None else "C", vslot, name, eargs, dst)
     def close_one():
         i, extra = stack.pop()
         if ops[i][0] == "ELSE":
@@ -767,7 +810,8 @@ def build(path, a):
                 ops.append(("CALL",) + c[1:])
                 ops.append(("RET", operand("_ret")))
                 return
-            ops.append(("RET", expr(m.group(1))))
+            wr = wide_parts(m.group(1))
+            ops.append(("RET", wr[0] if wr else expr(m.group(1))))
             return
         m = re.fullmatch(r"\}\s*else\s+if\s*\((.+)\)\s*\{", l)
         if m:
@@ -914,6 +958,21 @@ def build(path, a):
         m = re.fullmatch(r"(.+?)\s*=\s*(.+);", l)
         if m:
             lhs, rhs = m.group(1).strip(), m.group(2).strip()
+            lwm = re.fullmatch(r"\*\(\s*(?:undefined8|ulonglong|longlong)\s*\*\)\s*(.+)", lhs)
+            if lhs in wide or lwm:
+                rp = wide_parts(rhs)
+                if rp is None:
+                    rp = (expr(rhs), (0, 0, 0, 0))
+                if lhs in wide:
+                    dl, dh = (7, tmp(lhs + "_lo"), 0, 0), (7, tmp(lhs + "_hi"), 0, 0)
+                else:
+                    dl = operand("*(undefined4 *)" + lwm.group(1))
+                    if dl[0] not in (2, 3, 9, 13):
+                        raise Skip("wide lhs")
+                    dh = (dl[0], dl[1], (dl[2] + 4) & 0xffffffff, dl[3])
+                ops.append(("STORE", dl, rp[0]))
+                ops.append(("STORE", dh, rp[1]))
+                return
             vcr = parse_vcall(re.sub(r"^\([\w \*]+\)\s*", "", rhs)) if "(**(code **)" in rhs else None
             if vcr:
                 c = mkcall("_t%d" % len(ops), None, vcr[1], vcr[0])
@@ -963,7 +1022,7 @@ def build(path, a):
         if name not in labels:
             raise Skip("label")
         ops[i] = ("JMP", labels[name] - (i + 1))
-    return ops, len(ps)
+    return ops, sum(2 if v[3] in WT and not v[1] else 1 for v in ps.values())
 
 def fmt(x):
     k, a, b, c = x
