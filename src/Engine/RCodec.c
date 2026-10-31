@@ -266,6 +266,34 @@ int RBitReadMatrix(RBitReader *r, int16_t out[8], int four)
     return 0;
 }
 
+unsigned RReadEdge(RBitReader *r, unsigned flags, REdgeCallback cb, void *ctx)
+{
+    unsigned w = (flags & 0xf) + 2;
+    float v[4] = {0, 0, 0, 0};
+    int32_t d = 0;
+    uint32_t bit = 0;
+    if (!(flags & 0x10)) {
+        for (int i = 0; i < 4; i++) {
+            if (RBitReadSigned(r, &d, w) != 0) return 2;
+            v[i] = (float)d;
+        }
+        return cb(0x63757276, v, 16, ctx);
+    }
+    if (RBitRead(r, &bit, 1) != 0) return 2;
+    if (bit == 0) {
+        if (RBitRead(r, &bit, 1) != 0) return 2;
+        if (RBitReadSigned(r, &d, w) != 0) return 2;
+        if (bit != 0) { v[0] = 0; v[1] = (float)d; }
+        else { v[0] = (float)d; v[1] = 0; }
+    } else {
+        if (RBitReadSigned(r, &d, w) != 0) return 2;
+        v[0] = (float)d;
+        if (RBitReadSigned(r, &d, w) != 0) return 2;
+        v[1] = (float)d;
+    }
+    return cb(0x6c696e65, v, 8, ctx);
+}
+
 void RDragBoxFor(RDragBox *b, short ax, short ay, short maxW, short maxH, short x, short y)
 {
     int dx = x - ax, dy = y - ay;

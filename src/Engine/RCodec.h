@@ -63,6 +63,12 @@ int RBitReadSigned(RBitReader *r, int32_t *value, unsigned n);
 // (they stay 0 without it, the values unread being 0). A bit reader error is returned at once and nothing is stored.
 int RBitReadMatrix(RBitReader *r, int16_t out[8], int four);
 
+// FUN_001db05e: reads one shape edge and hands it to `cb(tag, values, size, ctx)`, returning the callback's result (2 on any bit reader error). The field width is
+// (flags & 15) + 2. Without bit 0x10 of `flags` it is a curve ('curv', 4 floats, size 16: four signed values). With it it is a line ('line', 2 floats, size 8): a general
+// flag bit; if clear, a vertical flag bit and one signed delta (vertical: x = 0, y = delta; otherwise x = delta, y = 0); if set, signed x then signed y.
+typedef unsigned (*REdgeCallback)(uint32_t tag, const float *values, unsigned size, void *ctx);
+unsigned RReadEdge(RBitReader *r, unsigned flags, REdgeCallback cb, void *ctx);
+
 // FUN_0011f34c: the box a drag leaves, from the anchor (ax, ay) and the pointer (x, y), with the box size limits (maxW, maxH) the tool keeps at +0x114 and +0x116.
 // Ported literally: tooWide = maxW <= |x - ax|, near = |y - ay| < maxH; the horizontal side takes the box from the anchor to x, or a width of maxW when the pointer
 // is nearer than that (on the left of the anchor the pointer is replaced by anchor - maxW when it is nearer, on the right the right edge is anchor + maxW when it is

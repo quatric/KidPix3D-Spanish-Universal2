@@ -33,6 +33,14 @@ static size_t encode(const uint8_t *src, size_t n, uint8_t *dst, int be)
     return o;
 }
 
+static unsigned edgeCapture(uint32_t tag, const float *v, unsigned size, void *ctx)
+{
+    struct { uint32_t tag; float v[4]; unsigned size; } *e = ctx;
+    e->tag = tag; e->size = size;
+    for (int i = 0; i < 4; i++) e->v[i] = i < (int)(size / 4) ? v[i] : 0;
+    return 77;
+}
+
 int main(void)
 {
     enum { N = 6000 };
@@ -333,6 +341,25 @@ int main(void)
         const uint8_t sb[] = {0xC0};
         r = (RBitReader){sb, 1, sb, 0, 0, 0, 0};
         CHECK(RBitReadSigned(&r, &sv, 3) == 0 && sv == -2);
+    }
+    {
+        typedef struct { uint32_t tag; float v[4]; unsigned size; } Edge;
+        static Edge e;
+        unsigned (*cb)(uint32_t, const float *, unsigned, void *) = edgeCapture;
+        /* flags 0x10 | 1 -> width 3; bits: 0 (general=0) 1 (vertical) 110 (-2) */
+        const uint8_t a[] = {0x6C /* 0110 1100 */};
+        RBitReader r = {a, 1, a, 0, 0, 0, 0};
+        CHECK(RReadEdge(&r, 0x11, cb, &e) == 77 && e.tag == 0x6c696e65 && e.size == 8 && e.v[0] == 0 && e.v[1] == -2);
+        /* general: 1, x = 011 (3), y = 101 (-3): 1 011 101 0 */
+        const uint8_t g[] = {0xBA};
+        r = (RBitReader){g, 1, g, 0, 0, 0, 0};
+        CHECK(RReadEdge(&r, 0x11, cb, &e) == 77 && e.v[0] == 3 && e.v[1] == -3);
+        /* curve, width 2: 01 10 11 00 -> 1, -2, -1, 0 */
+        const uint8_t c[] = {0x6C};
+        r = (RBitReader){c, 1, c, 0, 0, 0, 0};
+        CHECK(RReadEdge(&r, 0x0, cb, &e) == 77 && e.tag == 0x63757276 && e.size == 16 && e.v[0] == 1 && e.v[1] == -2 && e.v[2] == -1 && e.v[3] == 0);
+        r = (RBitReader){c, 1, c, 0, 0, 0, 0};
+        CHECK(RReadEdge(&r, 0x7, cb, &e) == 2);
     }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
