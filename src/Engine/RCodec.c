@@ -226,6 +226,46 @@ int RBitRead(RBitReader *r, uint32_t *value, unsigned n)
     return r->status;
 }
 
+int RBitReadSigned(RBitReader *r, int32_t *value, unsigned n)
+{
+    uint32_t v = 0;
+    int st = RBitRead(r, &v, n);
+    if (st == 0) {
+        if (v & (1u << ((n - 1) & 31))) v |= (uint32_t)-1 << (n & 31);
+        *value = (int32_t)v;
+    }
+    return st;
+}
+
+int RBitReadMatrix(RBitReader *r, int16_t out[8], int four)
+{
+    uint32_t t = 0;
+    int st = RBitRead(r, &t, 1);
+    uint32_t hasScale = t;
+    if (st != 0) return st;
+    if ((st = RBitRead(r, &t, 1)) != 0) return st;
+    uint32_t hasRotate = t;
+    if ((st = RBitRead(r, &t, 4)) != 0) return st;
+    unsigned w = t & 0xff;
+    int count = four ? 4 : 3;
+    int16_t scale[4] = {0x100, 0x100, 0x100, 0x100}, rot[4] = {0, 0, 0, 0};
+    for (int pass = 0; pass < 2; pass++) {
+        if (!(pass == 0 ? hasScale : hasRotate)) continue;
+        int16_t *dst = pass == 0 ? scale : rot;
+        for (int i = 0; i < count; i++) {
+            int32_t v = 0;
+            if ((st = RBitReadSigned(r, &v, w)) != 0) return st;
+            dst[i] = (int16_t)v;
+        }
+        if (pass == 0) {
+            for (int i = 0; i < 4; i++) out[i] = scale[i];
+        }
+    }
+    if (!hasScale) for (int i = 0; i < 4; i++) out[i] = scale[i];
+    for (int i = 0; i < 4; i++) out[4 + i] = rot[i];
+    return 0;
+}
+
 void RDragBoxFor(RDragBox *b, short ax, short ay, short maxW, short maxH, short x, short y)
 {
     int dx = x - ax, dy = y - ay;

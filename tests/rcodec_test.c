@@ -314,6 +314,26 @@ int main(void)
         RCopyRowsPalette16(dst, src, 8, 2, 2, 2, pal);
         CHECK(dst[0] == 1 && dst[1] == 0x1005 && dst[4] == 0x1007 && dst[5] == 1);
     }
+    {
+        const uint8_t bytes[] = {0x90, 0x7D, 0xC0};
+        RBitReader r = {bytes, 3, bytes, 0, 0, 0, 0};
+        int16_t m[8] = {0};
+        CHECK(RBitReadMatrix(&r, m, 0) == 0);
+        CHECK(m[0] == 1 && m[1] == -1 && m[2] == 7 && m[3] == 0x100 && m[4] == 0 && m[7] == 0);
+        r = (RBitReader){bytes, 3, bytes, 0, 0, 0, 0};
+        int16_t m4[8] = {0};
+        CHECK(RBitReadMatrix(&r, m4, 1) == 0 && m4[0] == 1 && m4[1] == -1 && m4[2] == 7 && m4[3] == 0);
+        const uint8_t none[] = {0x00, 0x00};
+        r = (RBitReader){none, 2, none, 0, 0, 0, 0};
+        CHECK(RBitReadMatrix(&r, m, 0) == 0 && m[0] == 0x100 && m[3] == 0x100 && m[4] == 0);
+        const uint8_t shortb[] = {0x90};
+        r = (RBitReader){shortb, 1, shortb, 0, 0, 0, 0};
+        CHECK(RBitReadMatrix(&r, m, 0) == 2);
+        int32_t sv = 0;
+        const uint8_t sb[] = {0xC0};
+        r = (RBitReader){sb, 1, sb, 0, 0, 0, 0};
+        CHECK(RBitReadSigned(&r, &sv, 3) == 0 && sv == -2);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

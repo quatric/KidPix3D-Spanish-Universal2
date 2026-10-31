@@ -55,6 +55,14 @@ int RFftButterflies(double *data, unsigned n, double *const *twiddle, unsigned s
 typedef struct RBitReader { const uint8_t *start; long size; const uint8_t *cur, *cached; uint8_t bit, cache; int status; } RBitReader;
 int RBitRead(RBitReader *r, uint32_t *value, unsigned n);
 
+// FUN_001d671e: reads `n` bits as a two's complement value (sign extended from bit n - 1). Returns the status; the value is stored only on success.
+int RBitReadSigned(RBitReader *r, int32_t *value, unsigned n);
+
+// FUN_001d6c90: reads a transform record from a bit stream: a flag bit (scale), a flag bit (rotate), a 4 bit field width w, then, when the scale flag is set, 3 (4 when
+// `four` is non-zero) signed w-bit values into out[0..3]; out[0..3] otherwise stay 0x100 (the unit scale). Then the same for the rotate flag into out[4..7]
+// (they stay 0 without it, the values unread being 0). A bit reader error is returned at once and nothing is stored.
+int RBitReadMatrix(RBitReader *r, int16_t out[8], int four);
+
 // FUN_0011f34c: the box a drag leaves, from the anchor (ax, ay) and the pointer (x, y), with the box size limits (maxW, maxH) the tool keeps at +0x114 and +0x116.
 // Ported literally: tooWide = maxW <= |x - ax|, near = |y - ay| < maxH; the horizontal side takes the box from the anchor to x, or a width of maxW when the pointer
 // is nearer than that (on the left of the anchor the pointer is replaced by anchor - maxW when it is nearer, on the right the right edge is anchor + maxW when it is
