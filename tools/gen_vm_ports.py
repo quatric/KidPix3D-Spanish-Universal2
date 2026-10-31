@@ -18,7 +18,7 @@ for f in glob.glob("docs/*.md"):
         cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
 
 TW = {"size_t": 4, "id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
-      "float": 4, "longdouble": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
+      "float": 4, "longdouble": 4, "pthread_t": 4, "integer_t": 4, "__darwin_ct_rune_t": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
 class Skip(Exception):
@@ -76,6 +76,11 @@ def build(path, a):
             continue
         if lm and lm.group(1).split()[-1] in TW and not lm.group(2):
             locs[lm.group(3)] = (TW[lm.group(1).split()[-1]], lm.group(1).split()[-1], int(lm.group(4), 0) if lm.group(4) else 0)
+            decl_types.append(lm.group(1).split()[-1])
+            decl_lines.add(l)
+            continue
+        if lm and lm.group(1).split()[-1] not in ("double", "float", "longdouble", "return", "void", "longlong", "ulonglong", "undefined8", "undefined6", "undefined5", "undefined7", "undefined3", "pthread_t", "integer_t", "__darwin_ct_rune_t"):
+            locs[lm.group(3)] = (4, "int", int(lm.group(4), 0) if lm.group(4) else 1)
             decl_types.append(lm.group(1).split()[-1])
             decl_lines.add(l)
             continue
