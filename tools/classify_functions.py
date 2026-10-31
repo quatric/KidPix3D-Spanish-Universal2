@@ -39,7 +39,7 @@ def classify(text):
     stmts = [s.strip() for s in re.sub(r'\b(undefined\d?|int|uint|short|ushort|char|byte|bool|code|void|float|longdouble)\b[\s*]*\w+(\[\d+\])?;', '', body).split(';') if s.strip()]
     flat = re.sub(r'\s+', '', body)
     own = re.search(r'FUN_[0-9a-f]{8}', text).group(0)
-    if re.fullmatch(r'(return;)?', flat) or 'infinitelooP'.lower() in flat.lower() or 'WARNING:Donothingblock' in text:
+    if re.fullmatch(r'(return;)?', flat) or 'infinitelooP'.lower() in flat.lower() or 'Do nothing block with infinite loop' in text:
         return 'empty'
     if re.fullmatch(r'return(0x)?[0-9a-fx-]*;', flat):
         return 'constant'
