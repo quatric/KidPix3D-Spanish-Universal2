@@ -766,8 +766,8 @@ def build(path, a):
                 ops.append(("STORE", (7, tmp(lhs), 0, 0), expr(rhs)))
                 return
             ld = operand(lhs)
-            if ld[0] not in (2, 3, 9, 11, 13):
-                raise Skip("lhs")
+            if ld[0] not in (1, 2, 3, 9, 11, 13):
+                raise Skip("lhs %s k%d" % (lhs, ld[0]))
             ops.append(("STORE", ld, expr(rhs)))
             return
         raise Skip("stmt: " + l)

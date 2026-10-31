@@ -87,8 +87,10 @@ static uint32_t arith(int code, uint32_t a, uint32_t b)
     }
 }
 
-uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *params, uint32_t frame, RVmCall call, void *ctx)
+uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *callerParams, uint32_t frame, RVmCall call, void *ctx)
 {
+    uint32_t params[24] = {0}; /* parameters are the callee's own copies, so assigning to one stays local */
+    for (int k = 0; k < port->nparams && k < 24; k++) params[k] = callerParams[k];
     uint32_t tmp[32] = {0};
     int pc = 0;
     unsigned steps = 0;
@@ -101,6 +103,7 @@ uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *params, 
             switch (o->a.kind) {
             case 2: writew(g, params[o->a.x] + o->a.y, o->a.w, v); break;
             case 3: writew(g, o->a.x, o->a.w, v); break;
+            case 1: params[o->a.x] = v; break;
             case 7: tmp[o->a.x] = v; break;
             case 9: writew(g, tmp[o->a.x] + o->a.y, o->a.w, v); break;
             case 11: writew(g, frame - o->a.x, o->a.w, v); break;
