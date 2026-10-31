@@ -142,3 +142,31 @@ int RFormatTimingRecord(const RTimingRecord *r, char *out, unsigned size)
     return snprintf(out, size, "%u,%u,%u,%u,%u,%u,%u,%2.1f,%u,%u", (unsigned)r->a, (unsigned)r->b, count, (unsigned)(uint8_t)r->e, fifth,
                     (unsigned)r->d, (unsigned)r->f, (double)r->rate, ninth, (unsigned)r->d);
 }
+
+int RParseTimingRecord(RTimingRecord *r, const char *text, uint8_t defaultE)
+{
+    unsigned a = 1, b = 1, cnt = 0, e = defaultE, fifth = 0, ninth = 0, sixth = 0, tenth = 0, seventh = 0;
+    float rate = 0;
+    if (text) sscanf(text, "%u,%u,%u,%u,%u,%u,%u,%f,%u,%u,", &a, &b, &cnt, &e, &fifth, &sixth, &seventh, &rate, &ninth, &tenth);
+    r->a = (uint16_t)a;
+    r->b = (uint16_t)b;
+    if (rate == 0.0f) rate = (float)cnt;
+    r->rate = rate;
+    r->e = (uint16_t)(uint8_t)e;
+    if (ninth == 0) ninth = fifth & 0xffff;
+    r->c = (uint16_t)ninth;
+    if (tenth == 0) tenth = sixth & 0xffff;
+    r->d = (uint16_t)tenth;
+    r->f = (uint16_t)seventh;
+    return 0;
+}
+
+void RAffineFromRects(float out[6], int dx0, int dy0, int dx1, int dy1, int sx0, int sy0, int sx1, int sy1)
+{
+    float w = (float)(sx1 - sx0), h = (float)(sy1 - sy0);
+    float fx = w != 0.0f ? (float)(dx1 - dx0) / w : 1.0f;
+    float fy = h != 0.0f ? (float)(dy1 - dy0) / h : 1.0f;
+    out[0] = fx; out[1] = 0; out[2] = 0; out[3] = fy;
+    out[4] = (float)dx0 - fx * (float)sx0;
+    out[5] = (float)dy0 - fy * (float)sy0;
+}

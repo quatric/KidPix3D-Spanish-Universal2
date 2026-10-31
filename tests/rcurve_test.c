@@ -46,6 +46,26 @@ int main(void)
     RTimingRecord q = {1, 2, 20, 4, -3.0f, 0x1ff, 6};
     RFormatTimingRecord(&q, s, sizeof s);
     CHECK(strcmp(s, "1,2,1,255,20,4,6,-3.0,20,4") == 0);
+    // the parser reads what the formatter wrote, and fills in the defaults
+    RTimingRecord back;
+    RFormatTimingRecord(&r, s, sizeof s); strcat(s, ",");
+    CHECK(RParseTimingRecord(&back, s, 9) == 0 && back.a == 7 && back.b == 9 && back.c == 30 && back.d == 5 && back.e == 3 && back.f == 8 && fabsf(back.rate - 12.3f) < 1e-4f);
+    RParseTimingRecord(&back, "4,5,6", 9);                 // short text: rate takes the count, e the default, ninth and tenth the fifth and sixth (0)
+    CHECK(back.a == 4 && back.b == 5 && back.rate == 6 && back.e == 9 && back.c == 0 && back.d == 0 && back.f == 0);
+    RParseTimingRecord(&back, 0, 9);
+    CHECK(back.a == 1 && back.b == 1 && back.rate == 0 && back.e == 9);
+    RParseTimingRecord(&back, "1,2,3,4,20,7,8,2.5,0,0,", 0);   // ninth and tenth zero: the fifth and sixth
+    CHECK(back.c == 20 && back.d == 7 && back.rate == 2.5f && back.f == 8);
+
+    float m[6];
+    RAffineFromRects(m, 100, 200, 300, 600, 0, 0, 10, 20);
+    CHECK(m[0] == 20 && m[3] == 20 && m[4] == 100 && m[5] == 200 && m[1] == 0 && m[2] == 0);
+    RAffineFromRects(m, 5, 6, 50, 60, 3, 4, 3, 4);         // a flat source: scale 1, only the shift
+    CHECK(m[0] == 1 && m[3] == 1 && m[4] == 2 && m[5] == 2);
+    // FUN_002076f4: the two part ramp through 1.0
+    float rp[8];
+    RRampFill(rp, 8, 0, 3, 2, 1.0f);
+    CHECK(rp[0] == 0 && rp[1] == 0 && rp[2] == 0.5f && rp[4] == 1.0f && rp[6] == 2.0f);
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

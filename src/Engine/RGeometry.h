@@ -49,4 +49,15 @@ void RRampFill(float *dst, unsigned count, float a, float b, int mode, float mid
 // 0 becomes 1); when c is 30 the fifth is 4 and the ninth 30, otherwise both are c. Returns the length.
 typedef struct RTimingRecord { uint16_t a, b, c, d; float rate; uint16_t e, f; } RTimingRecord;
 int RFormatTimingRecord(const RTimingRecord *r, char *out, unsigned size);
+
+// FUN_0009f2fc: reads the text RFormatTimingRecord writes (sscanf "%u,%u,%u,%u,%u,%u,%u,%f,%u,%u,") back into a record. Missing fields keep the defaults
+// 1, 1, 0 (a, b, the count), `defaultE` (the byte at PTR_DAT_00384324 in the binary), 0 for the others; a zero rate takes the count; a zero ninth or tenth
+// number takes the fifth or sixth. A NULL text gives the defaults. Always returns 0.
+int RParseTimingRecord(RTimingRecord *r, const char *text, uint8_t defaultE);
+
+// FUN_002735da: the affine map (a, b, c, d, tx, ty with b = c = 0) taking the source rectangle (sx0, sy0, sx1, sy1) onto the destination one,
+// the scale being 1 when the source is flat in that direction. Arguments follow the binary: dst x0, y0, x1, y1 then src x0, y0, x1, y1.
+void RAffineFromRects(float out[6], int dx0, int dy0, int dx1, int dy1, int sx0, int sy0, int sx1, int sy1);
+
+// FUN_002076f4 is RRampFill with mid = 1.0 (the two part ramp runs a to 1, then 1 to b).
 #endif
