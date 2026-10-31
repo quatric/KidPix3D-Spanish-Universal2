@@ -446,3 +446,4 @@ The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in
 - RShapes grew to 32 families and 381 members: base-then-virtual-call, constant and self returns, virtual calls on other arguments, call chains, store-then-call, free-if-set, double-dereference reads, destructor-and-delete, factory-init and call-call-return instances; each member cites its address.
 - RShapes grew to 50 families and 446 members (more call-through, virtual-call, field-test and default-returning instances); each member cites its address.
 - RShapes grew to 69 families and 492 members (pointer differences, field offsets, mask-and-virtual-call, stored function addresses, two-level stores, call-with-result instances); each member cites its address.
+- RShapes grew to 94 families and 544 members (field increments, comparisons, guarded virtual calls, virtual-base accessors, clear-then-call instances); each member cites its address.

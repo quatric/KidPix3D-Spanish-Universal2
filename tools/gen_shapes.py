@@ -78,6 +78,31 @@ FAMILIES = [  # (name, normalised body text of the function after its signature)
     ('STORE_SHORT_CALL_VCALL', '{ int *piVar1; *(undefined2 *)(param_1 + N) = N; piVar1 = (int *)F(); (**(code **)(*piVar1 + N))(); return; }'),
     ('VCALL_ARG_STORE_SHORT', '{ (**(code **)(*param_1 + N))(param_1,N); *(undefined2 *)((int)param_1 + N) = N; return; }'),
     ('STORE_TWO_SHORTS_DEEP', '{ *(undefined2 *)(*(int *)(*(int *)(param_1 + N) + N) + N) = param_2; *(undefined2 *)(*(int *)(*(int *)(param_1 + N) + N) + N) = param_3; return; }'),
+    ('GUARD_VCALL_CLEAR_CALL', '{ int *piVar1; piVar1 = *(int **)(param_1 + N); if (piVar1 != (int *)N) { (**(code **)(*piVar1 + N))(piVar1); } *(undefined4 *)(param_1 + N) = N; F(); return; }'),
+    ('CALL_NULL_ELSE_VCALL', '{ int *piVar1; piVar1 = (int *)F(param_1); if (piVar1 == (int *)N) { F(); return; } (**(code **)(*piVar1 + N))(); return; }'),
+    ('STORE_P2_CALL', '{ *(undefined4 *)(param_1 + N) = param_2; F(); return; }'),
+    ('LESS_FIELD_P2', '{ return *(uint *)(param_1 + N) < *(uint *)(param_2 + N); }'),
+    ('LESS_DEREF', '{ return *param_1 < *param_2; }'),
+    ('FIELDS_DIFFER', '{ return *(int *)(param_1 + N) != *(int *)(param_1 + N); }'),
+    ('DEREF_FIELD_PTR', '{ return **(undefined4 **)(param_1 + N); }'),
+    ('VBASE_OFFSET_PLUS', '{ return *(int *)(*param_1 + -N) + N; }'),
+    ('RET_P1', '{ return param_1; }'),
+    ('RET_CHAR', "{ return '\\N'; }"),
+    ('INC_FIELD32', '{ *(int *)(param_1 + N) = *(int *)(param_1 + N) + N; return; }'),
+    ('INC_FIELD16', '{ *(short *)(param_1 + N) = *(short *)(param_1 + N) + N; return; }'),
+    ('CALL_THEN_STORE16', '{ F(param_1); *(undefined2 *)(param_1 + N) = N; return; }'),
+    ('CALL_FIELD_P2', '{ F(*(undefined4 *)(param_1 + N),param_2); return; }'),
+    ('CALL_TWO_FIELDS_P2', '{ F(*(undefined4 *)(param_1 + N),*(undefined4 *)(param_1 + N),param_2); return; }'),
+    ('CALL_IF_P2', '{ if (param_2 != N) { param_1 = param_2; F(); return; } return; }'),
+    ('CALL4_STORE_P3', '{ F(param_1,param_2,param_3,param_4); *(undefined4 *)(param_3 + N) = N; return; }'),
+    ('CMP3_DEREF', '{ int iVar1; iVar1 = N; if (*param_2 != *param_1) { iVar1 = (-(uint)(*param_2 < *param_1) & N) - N; } return iVar1; }'),
+    ('VCALL_GUARDED_RET', '{ if (param_1 != (int *)N) { (**(code **)(*param_1 + N))(param_1); } return N; }'),
+    ('VCALL_ZERO_TO_MINUS', '{ int iVar1; iVar1 = (**(code **)(*param_1 + N))(param_1); if (iVar1 == N) { iVar1 = -N; } return iVar1; }'),
+    ('CALL_IF_P1_ZERO_P2', '{ if (param_1 == N && param_2 != N) { F(param_2); } return N; }'),
+    ('VBASE_BYTE_FIELD', '{ return *(undefined1 *)((int)param_1 + *(int *)(*param_1 + -N) + N); }'),
+    ('STORE_BYTE_VBASE_CALL', '{ *(undefined1 *)(param_1 + N) = N; F((int)param_1 + *(int *)(*param_1 + -N),N); return; }'),
+    ('CLEAR_FIELD_CALL', '{ if (*(int *)(param_1 + N) != N) { F(*(int *)(param_1 + N)); *(undefined4 *)(param_1 + N) = N; } F(); return; }'),
+    ('CALL_RESULT_FIELD_NE', '{ int iVar1; iVar1 = F(); return *(int *)(iVar1 + N) != N; }'),
     ('PAIR_CALL', '{ undefined4 local_14; undefined4 local_10 [N]; local_14 = *param_1; local_10[N] = param_1[N]; F(local_10,&local_14); return; }'),
 ]
 
@@ -118,9 +143,9 @@ names = [n for n, _ in FAMILIES]
 for n in names:
     out.append('const RShapeMember kRShape_%s[] = {' % n)
     for a, nums, calls in members[n]:
-        ns = (nums + [0] * 6)[:6]
+        ns = (nums + [0] * 10)[:10]
         cs = (calls + [0, 0])[:2]
-        out.append('    {0x%s, {%d, %d, %d, %d, %d, %d}, {0x%x, 0x%x}}, /* FUN_%s */' % (a, ns[0], ns[1], ns[2], ns[3], ns[4], ns[5], cs[0], cs[1], a))
+        out.append('    {0x%s, {%s}, {0x%x, 0x%x}}, /* FUN_%s */' % (a, ', '.join(str(x) for x in ns), cs[0], cs[1], a))
     out.append('};')
     out.append('const unsigned kRShapeCount_%s = %d;' % (n, len(members[n])))
 out.append('')

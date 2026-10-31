@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+static int ld32x(const void *p) { int v; memcpy(&v, p, 4); return v; }
 static int fails, ncalls, nfail, nrel, nvc; static uint32_t lastTarget; static size_t lastBytes; static int lastOff;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 static intptr_t hc(uint32_t t, const intptr_t *a, int n, void *c) { (void)a; (void)n; (void)c; lastTarget = t; ncalls++; return 0; }
@@ -76,6 +77,18 @@ int main(void)
         mm = RShapeMembers(RS_FIELD_SHORT_EQ, &nn); uint8_t fs[0x100] = {0}; int16_t cv = (int16_t)mm[0].k[1]; memcpy(fs + mm[0].k[0], &cv, 2); intptr_t fsp[1] = {(intptr_t)fs};
         CHECK(RShapeRun(RS_FIELD_SHORT_EQ, &mm[0], fsp, &h) == 1);
         mm = RShapeMembers(RS_STORE_TWO_SHORTS_DEEP, &nn); CHECK(nn >= 2);
+    }
+    {
+        unsigned nn; const RShapeMember *mm;
+        mm = RShapeMembers(RS_RET_P1, &nn); intptr_t r1[1] = {77}; CHECK(nn >= 2 && RShapeRun(RS_RET_P1, &mm[0], r1, &h) == 77);
+        mm = RShapeMembers(RS_LESS_DEREF, &nn); int32_t lv[2] = {1, 2}; intptr_t lp[2] = {(intptr_t)&lv[0], (intptr_t)&lv[1]};
+        CHECK(RShapeRun(RS_LESS_DEREF, &mm[0], lp, &h) == 1 && RShapeRun(RS_LESS_DEREF, &mm[0], (intptr_t[]){lp[1], lp[0]}, &h) == 0);
+        mm = RShapeMembers(RS_CMP3_DEREF, &nn); CHECK(RShapeRun(RS_CMP3_DEREF, &mm[0], lp, &h) == -1 && RShapeRun(RS_CMP3_DEREF, &mm[0], (intptr_t[]){lp[1], lp[0]}, &h) == 1 && RShapeRun(RS_CMP3_DEREF, &mm[0], (intptr_t[]){lp[0], lp[0]}, &h) == 0);
+        mm = RShapeMembers(RS_INC_FIELD32, &nn); uint8_t ib[0x400] = {0}; intptr_t ibp[1] = {(intptr_t)ib};
+        RShapeRun(RS_INC_FIELD32, &mm[0], ibp, &h); CHECK(ld32x(ib + mm[0].k[1]) == mm[0].k[2]);
+        mm = RShapeMembers(RS_VCALL_GUARDED_RET, &nn); intptr_t vg[1] = {0}; nvc = 0; CHECK(RShapeRun(RS_VCALL_GUARDED_RET, &mm[0], vg, &h) == mm[0].k[2] && nvc == 0);
+        vg[0] = 4; RShapeRun(RS_VCALL_GUARDED_RET, &mm[0], vg, &h); CHECK(nvc == 1);
+        mm = RShapeMembers(RS_CALL_NULL_ELSE_VCALL, &nn); CHECK(nn >= 2);
     }
     CHECK(RShapeFamilyOf(1, NULL) == -1);
     if (!fails) printf("rshapes ok\n");
