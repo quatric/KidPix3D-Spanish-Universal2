@@ -80,7 +80,7 @@ def build(path, a):
             decl_lines.add(l)
             continue
         if lm:
-            raise Skip("local type")
+            raise Skip("local type " + l.strip())
         dm = re.fullmatch(r"([A-Za-z_][\w ]*?)\s*(\**)\s*(\w+);", l)
         if dm and dm.group(1).split()[-1] in TW and dm.group(1) != "return":
             tinfo[dm.group(3)] = (len(dm.group(2)), TW[dm.group(1).split()[-1]] if len(dm.group(2)) < 2 else 4, dm.group(1).split()[-1])
@@ -519,6 +519,13 @@ def build(path, a):
                     if opn in ("<", "<=", ">", ">=") and (is_unsigned(text[:i]) or is_unsigned(text[i + len(opn):])):
                         cname = "u" + opn
                     return CMP[cname], expr(text[:i]), expr(text[i + len(opn):])
+        neg = False
+        if text.startswith("!"):
+            neg, text = True, text[1:].strip()
+            while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+                text = text[1:-1].strip()
+        if re.fullmatch(r"(?:\(bool\))?\(?[\w.]+\)?|\(bool\)\*?\w+|\*?\w+(?:\[-?\w+\])?", text):
+            return (CMP["=="] if neg else CMP["!="]), expr(text.replace("(bool)", "")), (0, 0, 0, 0)
         raise Skip("leaf: " + text)
     def emit_cond(text):
         """Appends ops evaluating the condition and returns the (cmp, a, b) the IF must test."""
