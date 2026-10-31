@@ -213,7 +213,7 @@ def build(path, a):
         if m and base_of(m.group(1)):
             bb = base_of(m.group(1))
             return field(m.group(1), 0, bb[5] if bb[4] else 4)
-        m = re.fullmatch(r"(\w+)\[(\w+)\]", e)
+        m = re.fullmatch(r"(\w+)\[(-?\w+)\]", e)
         if m and base_of(m.group(1)) and base_of(m.group(1))[4] and num(m.group(2)) is not None:
             bb = base_of(m.group(1))
             return field(m.group(1), num(m.group(2)) * bb[5], bb[5])
@@ -407,7 +407,7 @@ def build(path, a):
         pm = re.fullmatch(r"\*PTR_(?:\w*?_)?([0-9a-f]{8})", text)
         if pm:
             return (13, int(pm.group(1), 16), 0, 4)
-        wc = re.fullmatch(r"\((?:int|uint|long|ulong|undefined4|undefined|size_t|code \*|void \*|int \*|char \*|undefined4 \*|uint \*)\)\s*(.+)", text)
+        wc = re.fullmatch(r"\((?:uint3|undefined3|int|uint|long|ulong|undefined4|undefined|size_t|code \*|void \*|int \*|char \*|undefined4 \*|uint \*)\)\s*(.+)", text)
         if wc:
             return expr(wc.group(1))
         return operand(text)
