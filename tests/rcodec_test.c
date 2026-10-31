@@ -347,7 +347,7 @@ int main(void)
         static Edge e;
         unsigned (*cb)(uint32_t, const float *, unsigned, void *) = edgeCapture;
         /* flags 0x10 | 1 -> width 3; bits: 0 (general=0) 1 (vertical) 110 (-2) */
-        const uint8_t a[] = {0x6C /* 0110 1100 */};
+        const uint8_t a[] = {0x70};
         RBitReader r = {a, 1, a, 0, 0, 0, 0};
         CHECK(RReadEdge(&r, 0x11, cb, &e) == 77 && e.tag == 0x6c696e65 && e.size == 8 && e.v[0] == 0 && e.v[1] == -2);
         /* general: 1, x = 011 (3), y = 101 (-3): 1 011 101 0 */
