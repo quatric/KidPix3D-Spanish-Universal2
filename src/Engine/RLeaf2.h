@@ -89,4 +89,17 @@ int RSwapHeader20Checked(const uint8_t *src, uint32_t avail, uint8_t *dst);
    2 end. Returns the new offset, or -1 with *err = 22. */
 typedef struct { uint32_t base, position, size; } RMemStream;
 int64_t RMemSeek(RMemStream *s, int32_t offset, int whence, int *err);
+
+/* std::find over an array of 32-bit values (unrolled by four in the original): FUN_00005fa2,
+   FUN_0003e472, FUN_000753d3, FUN_000a691b, FUN_000bfd32, FUN_000bfee2, FUN_001ba918.
+   Returns the matching pointer or `last`. */
+int *RFindWord(int *first, int *last, int value);
+/* FUN_00169445: the same over 24-byte records, comparing their first word. */
+int *RFindRecord24(int *first, int *last, int value);
+/* FUN_0016e01a, FUN_0016ea52: distance from point (px,py) to the line through (x1,y1),(x2,y2),
+   0 for a degenerate line. Argument order follows the decompile: x1,y1,x2,y2,px,py. */
+float RPointLineDistance(float x1, float y1, float x2, float y2, float px, float py);
+/* FUN_000732d6: reads a big-endian sound-header chunk into native fields. */
+typedef struct { uint32_t rate; uint16_t f1c, f14, f28, f2c, f2e, f32, f30, f34; uint32_t f38; } RSoundHeaderFields;
+void RParseSoundHeader(const uint8_t *src, RSoundHeaderFields *out);
 #endif

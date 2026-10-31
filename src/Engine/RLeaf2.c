@@ -283,3 +283,30 @@ int64_t RMemSeek(RMemStream *s, int32_t offset, int whence, int *err) {
     *err = 22;
     return -1;
 }
+
+int *RFindWord(int *first, int *last, int value) {
+    for (; first != last; first++) if (*first == value) return first;
+    return last;
+}
+
+int *RFindRecord24(int *first, int *last, int value) {
+    for (; first != last; first += 6) if (*first == value) return first;
+    return last;
+}
+
+float RPointLineDistance(float x1, float y1, float x2, float y2, float px, float py) {
+    float dx = x1 - x2, dy = y1 - y2;
+    float len = sqrtf(dx * dx + dy * dy);
+    float r = 0.0f;
+    if (len != 0.0f) r = fabsf((px - x2) * dy - dx * (py - y2)) / len;
+    return r;
+}
+
+void RParseSoundHeader(const uint8_t *s, RSoundHeaderFields *o) {
+#define B16(off) (uint16_t)(s[off] << 8 | s[(off) + 1])
+    o->rate = B16(0xc);
+    o->f1c = B16(0xe); o->f14 = B16(0x10); o->f28 = B16(0x12); o->f2c = B16(0x14);
+    o->f2e = B16(0x16); o->f32 = B16(0x18); o->f30 = B16(0x1a); o->f34 = B16(0x1c);
+    o->f38 = 0;
+#undef B16
+}

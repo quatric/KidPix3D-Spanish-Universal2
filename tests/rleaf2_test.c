@@ -62,6 +62,13 @@ int main(void) {
     RMemStream ms = {100, 100, 50}; int er; CHECK(RMemSeek(&ms, 10, 0, &er) == 10 && ms.position == 110 && er == 0);
     CHECK(RMemSeek(&ms, 5, 1, &er) == 15 && RMemSeek(&ms, 0, 2, &er) == 50);
     CHECK(RMemSeek(&ms, 1, 2, &er) == -1 && er == 22 && RMemSeek(&ms, 0, 7, &er) == -1);
+    int fw[7] = {5, 6, 7, 8, 9, 10, 11};
+    CHECK(RFindWord(fw, fw + 7, 5) == fw && RFindWord(fw, fw + 7, 9) == fw + 4 && RFindWord(fw, fw + 7, 11) == fw + 6 && RFindWord(fw, fw + 7, 1) == fw + 7);
+    int fr24[18] = {0}; fr24[0] = 3; fr24[6] = 4; fr24[12] = 5;
+    CHECK(RFindRecord24(fr24, fr24 + 18, 5) == fr24 + 12 && RFindRecord24(fr24, fr24 + 18, 9) == fr24 + 18);
+    CHECK(RPointLineDistance(0, 0, 10, 0, 5, 3) == 3.0f && RPointLineDistance(1, 1, 1, 1, 5, 5) == 0.0f);
+    uint8_t sh[0x20]; for (int i = 0; i < 0x20; i++) sh[i] = (uint8_t)i; RSoundHeaderFields sf; RParseSoundHeader(sh, &sf);
+    CHECK(sf.rate == 0x0c0d && sf.f1c == 0x0e0f && sf.f34 == 0x1c1d && sf.f38 == 0 && sf.f30 == 0x1a1b);
     printf("rleaf2 ok\n");
     return 0;
 }
