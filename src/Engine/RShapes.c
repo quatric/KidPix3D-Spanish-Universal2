@@ -83,6 +83,94 @@ intptr_t RShapeRun(int family, const RShapeMember *m, const intptr_t *p, const R
         h->call(m->callee[0], a, 2, h->ctx);
         return 0;
     }
+    case RS_BASE_THEN_VCALL: {
+        intptr_t a[4] = {p[0], p[1], p[2], p[3]};
+        h->call(m->callee[0], a, 4, h->ctx);
+        return h->vcall((void *)p[0], m->k[0], h->ctx);
+    }
+    case RS_CONST_ID:
+        return m->k[0];
+    case RS_RET_ONE:
+        return 1;
+    case RS_RET_SELF:
+        return p[0];
+    case RS_VCALL_P3:
+        return h->vcall((void *)p[2], m->k[0], h->ctx);
+    case RS_VCALL_P2_GUARDED:
+        return p[1] ? h->vcall((void *)p[1], m->k[1], h->ctx) : 0;
+    case RS_CALL_THEN_CALL_RESULT: {
+        intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
+        intptr_t a[2] = {r, p[0]};
+        h->call(m->callee[1], a, 2, h->ctx);
+        return 0;
+    }
+    case RS_CALL_RET_CONST:
+        h->call(m->callee[0], NULL, 0, h->ctx);
+        return m->k[0];
+    case RS_STORE_SHORT_CALL: {
+        int16_t v = (int16_t)m->k[1];
+        memcpy((uint8_t *)p[0] + m->k[0], &v, 2);
+        h->call(m->callee[0], NULL, 0, h->ctx);
+        return 0;
+    }
+    case RS_FREE_IF_SET: {
+        void *q; memcpy(&q, (const void *)p[0], sizeof q);
+        if (q) h->release(q, h->ctx);
+        return 0;
+    }
+    case RS_DEREF2_SHORT: {
+        const uint8_t *inner; memcpy(&inner, (const uint8_t *)p[0] + m->k[0], sizeof inner);
+        int16_t v; memcpy(&v, inner + m->k[1], 2);
+        return (uint16_t)v;
+    }
+    case RS_CALL_FIELD: {
+        intptr_t a[1] = {ld32((const uint8_t *)p[0] + m->k[0])};
+        h->call(m->callee[0], a, 1, h->ctx);
+        return 0;
+    }
+    case RS_CALL_FIELD_RET16: {
+        intptr_t a[1] = {ld32((const uint8_t *)p[0] + m->k[0])};
+        return (uint16_t)h->call(m->callee[0], a, 1, h->ctx);
+    }
+    case RS_DEREF_FIELD: {
+        const uint8_t *inner; memcpy(&inner, (const uint8_t *)p[0] + m->k[0], sizeof inner);
+        return ld32(inner + m->k[1]);
+    }
+    case RS_COPY_THEN_CALL:
+        memcpy((void *)p[2], (const void *)p[0], 4);
+        h->call(m->callee[0], NULL, 0, h->ctx);
+        return 0;
+    case RS_VCALL_THEN_VCALL:
+        h->vcall((void *)p[0], m->k[0], h->ctx);
+        return h->vcall((void *)p[0], m->k[1], h->ctx);
+    case RS_DTOR_DELETE_P1:
+    case RS_DTOR_DELETE_P2: {
+        intptr_t o = family == RS_DTOR_DELETE_P1 ? p[0] : p[1];
+        if (o) {
+            intptr_t a[1] = {o};
+            h->call(m->callee[0], a, 1, h->ctx);
+            h->release((void *)o, h->ctx);
+        }
+        return 0;
+    }
+    case RS_VCALL_ARGS_RET:
+        h->vcall((void *)p[0], m->k[0], h->ctx);
+        return m->k[4];
+    case RS_FACTORY_INIT: {
+        intptr_t a0[1] = {m->k[0]};
+        intptr_t r = h->call(m->callee[0], a0, 1, h->ctx);
+        intptr_t a[5] = {r, p[0], p[1], p[2], p[3]};
+        h->call(m->callee[1], a, 5, h->ctx);
+        return r;
+    }
+    case RS_CALL_CALL_RET:
+    case RS_CALL_CALL_RET_CHAR: {
+        intptr_t a0[3] = {p[0], p[1], m->k[0]};
+        intptr_t r = h->call(m->callee[0], a0, 3, h->ctx);
+        intptr_t a[3] = {p[2], p[3], r};
+        h->call(m->callee[1], a, 3, h->ctx);
+        return r;
+    }
     default:
         return 0;
     }

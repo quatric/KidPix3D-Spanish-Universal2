@@ -19,6 +19,28 @@ FAMILIES = [  # (name, normalised body text of the function after its signature)
     ('FIELD_GUARD_CALL', '{ if (*(int *)(param_1 + N) != N) { F(); return; } return; }'),
     ('CALL_FIELD_THEN_CALL', '{ F(param_1,*(undefined4 *)(param_1 + N)); F(); return; }'),
     ('DELETE_THEN_CALL', '{ if ((void *)*param_1 != (void *)N) { operator_delete((void *)*param_1); } F(); return; }'),
+    ('BASE_THEN_VCALL', '{ F(param_1,param_2,param_3,param_4); (**(code **)(*param_1 + N))(); return; }'),
+    ('CONST_ID', '{ return (id)N; }'),
+    ('RET_ONE', "{ return '\\x01'; }"),
+    ('RET_SELF', '{ return self; }'),
+    ('VCALL_P3', '{ (**(code **)(*param_3 + N))(); return; }'),
+    ('VCALL_P2_GUARDED', '{ if (param_2 != (int *)N) { param_1 = param_2; (**(code **)(*param_2 + N))(); return; } return; }'),
+    ('CALL_THEN_CALL_RESULT', '{ undefined4 uVar1; uVar1 = F(); F(uVar1,param_1); return; }'),
+    ('CALL_RET_CONST', '{ F(); return N; }'),
+    ('STORE_SHORT_CALL', '{ *(undefined2 *)(param_1 + N) = N; F(); return; }'),
+    ('FREE_IF_SET', '{ if ((void *)*param_1 != (void *)N) { operator_delete((void *)*param_1); return; } return; }'),
+    ('DEREF2_SHORT', '{ return *(undefined2 *)(**(int **)(param_1 + N) + N); }'),
+    ('CALL_FIELD', '{ F(*(undefined4 *)(param_1 + N)); return; }'),
+    ('CALL_FIELD_RET16', '{ undefined2 uVar1; uVar1 = F(*(undefined4 *)(param_1 + N)); return uVar1; }'),
+    ('DEREF_FIELD', '{ return *(undefined4 *)(*(int *)(param_1 + N) + N); }'),
+    ('COPY_THEN_CALL', '{ *param_3 = *param_1; F(); return; }'),
+    ('VCALL_THEN_VCALL', '{ (**(code **)(*param_1 + N))(param_1); (**(code **)(*param_1 + N))(); return; }'),
+    ('DTOR_DELETE_P1', '{ if (param_1 != (void *)N) { F(param_1); operator_delete(param_1); return; } return; }'),
+    ('DTOR_DELETE_P2', '{ if (param_2 != (void *)N) { F(param_2); operator_delete(param_2); return; } return; }'),
+    ('VCALL_ARGS_RET', '{ (**(code **)(*param_1 + N))(param_1,N,N,N); return N; }'),
+    ('FACTORY_INIT', '{ undefined4 uVar1; uVar1 = F(N); F(uVar1,param_1,param_2,param_3,param_4); return uVar1; }'),
+    ('CALL_CALL_RET', '{ undefined4 uVar1; uVar1 = F(param_1,param_2,N); F(param_3,param_4,uVar1); return uVar1; }'),
+    ('CALL_CALL_RET_CHAR', '{ undefined4 uVar1; uVar1 = F(param_1,param_2,N); F(param_3,param_4,uVar1,(char)uVar1); return uVar1; }'),
     ('PAIR_CALL', '{ undefined4 local_14; undefined4 local_10 [N]; local_14 = *param_1; local_10[N] = param_1[N]; F(local_10,&local_14); return; }'),
 ]
 
@@ -59,9 +81,9 @@ names = [n for n, _ in FAMILIES]
 for n in names:
     out.append('const RShapeMember kRShape_%s[] = {' % n)
     for a, nums, calls in members[n]:
-        ns = (nums + [0, 0, 0])[:3]
+        ns = (nums + [0] * 6)[:6]
         cs = (calls + [0, 0])[:2]
-        out.append('    {0x%s, {%d, %d, %d}, {0x%x, 0x%x}}, /* FUN_%s */' % (a, ns[0], ns[1], ns[2], cs[0], cs[1], a))
+        out.append('    {0x%s, {%d, %d, %d, %d, %d, %d}, {0x%x, 0x%x}}, /* FUN_%s */' % (a, ns[0], ns[1], ns[2], ns[3], ns[4], ns[5], cs[0], cs[1], a))
     out.append('};')
     out.append('const unsigned kRShapeCount_%s = %d;' % (n, len(members[n])))
 out.append('')

@@ -36,6 +36,22 @@ int main(void)
     RShapeRun(RS_DELETE_THEN_CALL, &m[0], sp, &h); CHECK(nrel == 1 && lastTarget == m[0].callee[0]);
     m = RShapeMembers(RS_PAIR_CALL, &n); int32_t pr[2] = {1, 2}; intptr_t pp[1] = {(intptr_t)pr};
     ncalls = 0; RShapeRun(RS_PAIR_CALL, &m[0], pp, &h); CHECK(ncalls == 1 && lastTarget == m[0].callee[0]);
+    {
+        unsigned nn; const RShapeMember *mm;
+        mm = RShapeMembers(RS_CONST_ID, &nn); CHECK(RShapeRun(RS_CONST_ID, &mm[0], bp, &h) == mm[0].k[0]);
+        CHECK(RShapeRun(RS_RET_ONE, RShapeMembers(RS_RET_ONE, &nn), bp, &h) == 1);
+        CHECK(RShapeRun(RS_RET_SELF, RShapeMembers(RS_RET_SELF, &nn), bp, &h) == bp[0]);
+        mm = RShapeMembers(RS_FACTORY_INIT, &nn); ncalls = 0; intptr_t fp[4] = {1, 2, 3, 4};
+        RShapeRun(RS_FACTORY_INIT, &mm[0], fp, &h); CHECK(ncalls == 2 && lastTarget == mm[0].callee[1]);
+        mm = RShapeMembers(RS_CALL_CALL_RET, &nn); ncalls = 0; RShapeRun(RS_CALL_CALL_RET, &mm[0], fp, &h); CHECK(ncalls == 2);
+        mm = RShapeMembers(RS_DEREF_FIELD, &nn); uint8_t inner[0x100] = {0}, outer[0x100] = {0}; uint8_t *ip = inner;
+        memcpy(outer + mm[0].k[0], &ip, sizeof ip); inner[mm[0].k[1]] = 9; intptr_t op[1] = {(intptr_t)outer};
+        CHECK(RShapeRun(RS_DEREF_FIELD, &mm[0], op, &h) == 9);
+        mm = RShapeMembers(RS_STORE_SHORT_CALL, &nn); uint8_t ob[0x400] = {0}; intptr_t sp2[1] = {(intptr_t)ob};
+        ncalls = 0; RShapeRun(RS_STORE_SHORT_CALL, &mm[0], sp2, &h); CHECK(ncalls == 1 && ob[mm[0].k[0]] == (uint8_t)mm[0].k[1]);
+        mm = RShapeMembers(RS_DTOR_DELETE_P1, &nn); nrel = 0; intptr_t dp[2] = {0, 0}; RShapeRun(RS_DTOR_DELETE_P1, &mm[0], dp, &h); CHECK(nrel == 0);
+        dp[0] = 8; RShapeRun(RS_DTOR_DELETE_P1, &mm[0], dp, &h); CHECK(nrel == 1);
+    }
     CHECK(RShapeFamilyOf(1, NULL) == -1);
     if (!fails) printf("rshapes ok\n");
     return fails != 0;
