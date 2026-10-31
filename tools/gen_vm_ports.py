@@ -835,6 +835,20 @@ def build(path, a):
                 c = mkcall(m.group(1), None, vc[1], vc[0])
                 ops.append(("CALL",) + c[1:])
                 return
+        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(\(\*\(code \*\).*\));", l)
+        if m:
+            tx = m.group(2)
+            d = 0
+            for k, ch in enumerate(tx):
+                d += (ch == "(") - (ch == ")")
+                if d == 0:
+                    break
+            inner, after = tx[1:k], tx[k + 1:].strip()
+            if after.startswith("(") and after.endswith(")") and inner.startswith("*(code *)"):
+                target = inner[len("*(code *)"):]
+                c = mkcall(m.group(1), "<indirect>", target + ("," + after[1:-1] if after[1:-1].strip() else ""))
+                ops.append(("CALL",) + c[1:])
+                return
         m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?\(\*(\w+)\)\((.*)\);", l)
         if m and (m.group(2) in tmps or m.group(2) in tinfo):
             c = mkcall(m.group(1), "<indirect>", m.group(2) + ("," + m.group(3) if m.group(3).strip() else ""))
