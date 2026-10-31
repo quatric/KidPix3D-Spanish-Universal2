@@ -23,6 +23,8 @@ int main(void) {
     int16_t d[3]; RParticleDefaults(d); CHECK(d[0] == 5 && d[1] == 10 && d[2] == 50);
     float fx, fy; int16_t ph, pv; RParticleSetPosition(0xfff90004u, &fx, &fy, &ph, &pv);
     CHECK(fx == 4.0f && ph == 4 && pv == -7);
+    RCrossRect cv, ch; RCrosshairRects(10, 20, 30, 60, &cv, &ch);
+    CHECK(cv.x == 10 && cv.h == 20 && cv.w == 0.5f && ch.y == 20 && ch.w == 40 && ch.h == 0.5f);
     printf("rfillgeom ok\n");
     return 0;
 }

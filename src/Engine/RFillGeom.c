@@ -38,3 +38,9 @@ void RParticleSetPosition(uint32_t p, float *x, float *y, int16_t *h, int16_t *v
     *y = (float)((int)p >> 16);
     *h = (int16_t)p; *v = (int16_t)(p >> 16);
 }
+
+void RCrosshairRects(int16_t left, int16_t top, int16_t right, int16_t bottom, RCrossRect *v, RCrossRect *hz) {
+    float w = (float)(int)(int16_t)(right - left), h = (float)(int)(int16_t)(bottom - top);
+    v->x = w * 0.5f; v->y = 0; v->w = 0.5f; v->h = w;
+    hz->x = 0; hz->y = h * 0.5f; hz->w = h; hz->h = 0.5f;
+}

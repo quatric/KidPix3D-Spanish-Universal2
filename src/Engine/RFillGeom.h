@@ -32,4 +32,10 @@ void RRectMoveBy(RFillRect *r, uint32_t packedPoint, int16_t prevH, int16_t prev
 void RParticleDefaults(int16_t out[3]);
 /* RParticle FUN_00135c58: position as floats, from the packed point. */
 void RParticleSetPosition(uint32_t packed, float *x, float *y, int16_t *h, int16_t *v);
+
+/* Tool cursor crosshair, FUN_0013c714 (RSpiral and the other 48-slot tool classes): two thin
+   stroked rects (line width 0.5, black). The vertical bar is {w/2, 0, 0.5, w}, the horizontal bar
+   {0, h/2, h, 0.5}, where w and h are the (right-left) and (bottom-top) of the tool's rect. */
+typedef struct { float x, y, w, h; } RCrossRect;
+void RCrosshairRects(int16_t left, int16_t top, int16_t right, int16_t bottom, RCrossRect *vertical, RCrossRect *horizontal);
 #endif
