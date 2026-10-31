@@ -398,3 +398,66 @@ void RAudioSetChannels(RAudioFormat *f, uint32_t channels, int interleaved)
     else { flags &= 0xffffffdf; f->bytesPerFrame = per * channels; f->bytesPerPacket = per * channels; }
     f->flags = flags;
 }
+
+static int CharClassFor(unsigned short key, unsigned short ch, int digits)
+{
+    if ((key >> 8) == 0) {
+        unsigned low = key & 0xff;
+        if (low == 8) return 1;
+        if (low - 0x1c < 4) return 2;
+        if (low == 1 || low == 4 || low == 0xb || low == 0xc || low == 0x7f) return 3;
+    }
+    int control = !((ch > 0x1f && ch != 0x7f) || ch == 0xd || ch == 9);
+    if (control) return 6;
+    if (digits) return ((ch >> 8) != 0 || (unsigned short)(ch - 0x30) > 9) ? 5 : 0;
+    switch (ch) {
+    case 9: case 0x20: case 0x22: case 0x28: case 0x29: case 0x2a: case 0x2b: case 0x2c: case 0x2d: case 0x2e: case 0x2f:
+    case 0x3a: case 0x3b: case 0x3d: case 0x3f: case 0x5b: case 0x5d: case 0x7b: case 0x7d:
+        return 5;
+    }
+    return 0;
+}
+
+int RCharClassDigits(unsigned short key, unsigned short ch) { return CharClassFor(key, ch, 1); }
+int RCharClassWord(unsigned short key, unsigned short ch) { return CharClassFor(key, ch, 0); }
+
+unsigned RFindTag(const uint8_t *buf, unsigned size, uint32_t tag)
+{
+    for (unsigned i = 0xc; i < size - 3U; i++)
+        if (buf[i] == (uint8_t)(tag >> 24) && buf[i + 1] == (uint8_t)(tag >> 16) && buf[i + 2] == (uint8_t)(tag >> 8) && buf[i + 3] == (uint8_t)tag) return i;
+    return 0;
+}
+
+void RUtoa(int value, char *out)
+{
+    short digits[16];
+    int n = 0;
+    for (;;) {
+        int q = value / 10;
+        if (q == 0) break;
+        digits[n + 1] = (short)((short)value + (short)q * -10);
+        value = q;
+        n++;
+    }
+    digits[(short)n + 1] = (short)value;
+    int j = 0;
+    for (int k = n; k >= 0; k--) out[j++] = (char)(digits[k + 1] + '0');
+    out[(short)j] = 0;
+}
+
+int RNonZeroIndices(const short *table, short n, short *out)
+{
+    int c = 0;
+    for (short i = 0; i < n; i++) if (table[i] != 0) out[c++] = (short)(i + 1);
+    out[c] = 0;
+    return c;
+}
+
+int RAudioIsPlainFloat32(const RAudioFormat *f, int expectInterleaved)
+{
+    if (f->formatID != 0x6c70636d || f->framesPerPacket != 1 || f->bytesPerPacket != f->bytesPerFrame) return 0;
+    uint32_t fl = f->flags;
+    if (!(fl & 1) || (((fl >> 5) ^ 1) & 1) != (uint32_t)(expectInterleaved == 1) || (fl & 2) || f->bitsPerChannel != 0x20) return 0;
+    uint32_t per = (fl >> 5 & 1) == 0 ? f->channels : 1;
+    return f->bytesPerPacket == per * 4;
+}

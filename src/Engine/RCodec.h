@@ -104,4 +104,26 @@ void RScaleStrided32(int32_t *first, const int32_t *end, int stride, float scale
 // that is not marked non-interleaved, bytesPerFrame itself), or (bits + 7) / 8 when that is 0. Frames per packet becomes 1. With `interleaved` the frame and packet
 // sizes are that times `channels` and the non-interleaved flag (0x20) is cleared, otherwise they are the per-channel size and the flag is set.
 void RAudioSetChannels(RAudioFormat *f, uint32_t channels, int interleaved);
+
+// FUN_00153dda and FUN_00154db2: character classes of the text editing (caret movement) code. `key` is the key word (a zero high byte means a control key: 8 gives 1, 0x1c to
+// 0x1f give 2, and 1, 4, 11, 12 and 0x7f give 3; anything else goes on to classify the character). `ch` is the 16 bit character: a control character (below 0x20 other than
+// 9 and 13, or 0x7f) is class 6; for FUN_00153dda a digit is class 0 and every other character 5; for FUN_00154db2 the separators (tab, space, quote, parentheses, * + , - . /,
+// : ; = ?, [ ], { }) are class 5 and every other character 0.
+int RCharClassDigits(unsigned short key, unsigned short ch);
+int RCharClassWord(unsigned short key, unsigned short ch);
+
+// FUN_001555b3: the offset of a four character tag in a chunked file image (the search starts at offset 12 and ends 3 bytes before `size`), or 0 when it is absent.
+// The tag is given as a 32 bit number, first character in the top byte.
+unsigned RFindTag(const uint8_t *buf, unsigned size, uint32_t tag);
+
+// FUN_0014c8d4: writes a non-negative number as decimal digits and a terminating 0 (the digits are taken with 16 bit arithmetic as the binary does).
+void RUtoa(int value, char *out);
+
+// FUN_0008d75e: the 1 based positions of the non-zero entries of a table of `n` shorts, as a 0 terminated array written to `out` (which holds n + 1 shorts);
+// returns the count. The binary returns a new array, or none when every entry is zero.
+int RNonZeroIndices(const short *table, short n, short *out);
+
+// FUN_001ef68a: whether a stream description is 32 bit float linear PCM in the shape the engine can use directly: format 'lpcm', one frame per packet, bytes per
+// packet equal to bytes per frame, the float bit set and the signed bit clear, 32 bits, interleaving matching `expectInterleaved` (1: the non-interleaved flag clear, otherwise set) and the packet four bytes per channel.
+int RAudioIsPlainFloat32(const RAudioFormat *f, int expectInterleaved);
 #endif

@@ -289,6 +289,21 @@ int main(void)
         RClearRect32((uint8_t *)bmp, 4, 12, 2, 2);
         CHECK(bmp[0] == 0 && bmp[1] == 0 && bmp[2] == 0xffffffffu && bmp[3] == 0 && bmp[4] == 0 && bmp[6] == 0xffffffffu);
     }
+    {   // character classes, tags, numbers
+        CHECK(RCharClassDigits(8, 'a') == 1 && RCharClassDigits(0x1d, 'a') == 2 && RCharClassDigits(4, 'a') == 3 && RCharClassDigits(0x7f, 'a') == 3);
+        CHECK(RCharClassDigits(0x141, '7') == 0 && RCharClassDigits(0x141, 'x') == 5 && RCharClassDigits(0x141, 0x3b1) == 5 && RCharClassDigits(0x141, 5) == 6 && RCharClassDigits(0x141, 9) == 5);
+        CHECK(RCharClassWord(0x141, 'x') == 0 && RCharClassWord(0x141, ' ') == 5 && RCharClassWord(0x141, '(') == 5 && RCharClassWord(0x141, '7') == 0 && RCharClassWord(0x141, 0x7f) == 6 && RCharClassWord(0x141, 13) == 0);
+        const uint8_t img[24] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'T', 'a', 'g', '1', 0, 0, 0, 0, 'S', 'N', 'D', ' '};
+        CHECK(RFindTag(img, 24, 0x54616731) == 12 && RFindTag(img, 24, 0x534e4420) == 20 && RFindTag(img, 24, 0x41424344) == 0 && RFindTag(img, 20, 0x534e4420) == 0);
+        char num[16]; RUtoa(0, num); CHECK(strcmp(num, "0") == 0); RUtoa(7, num); CHECK(strcmp(num, "7") == 0); RUtoa(12045, num); CHECK(strcmp(num, "12045") == 0);
+        short tbl[5] = {0, 3, 0, 0, 9}, idx[6];
+        CHECK(RNonZeroIndices(tbl, 5, idx) == 2 && idx[0] == 2 && idx[1] == 5 && idx[2] == 0);
+        RAudioFormat pf = {44100.0, 0x6c70636d, 1, 8, 1, 8, 2, 32};     // float, interleaved stereo
+        CHECK(RAudioIsPlainFloat32(&pf, 1));
+        CHECK(!RAudioIsPlainFloat32(&pf, 0));
+        pf.flags = 1 | 0x20; pf.bytesPerFrame = pf.bytesPerPacket = 4; CHECK(RAudioIsPlainFloat32(&pf, 0));
+        pf.flags |= 2; CHECK(!RAudioIsPlainFloat32(&pf, 0));
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }
