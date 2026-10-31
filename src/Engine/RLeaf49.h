@@ -11,7 +11,7 @@ int REscapeKeyPost(uint32_t key, void (*post)(uint32_t msg));
 void RForEachPairAt37c(const uint8_t *obj, void (*fn)(uint32_t a, uint32_t b));
 /* FUN_0009ad20: asks ask(h, key) for every key in [b, e), returning the first non-zero answer; then for the fixed keys 0x7454484d and 0x74415458, returning a non-zero answer; finally runs finish() and returns 0. */
 int RAskKeysThenFixed(const uint32_t *b, const uint32_t *e, int (*ask)(uint32_t key), void (*finish)(void));
-/* FUN_000a4c8b: insertion sort of words over [b, e) with less(a, b); a value that sorts before the first element is moved to the front (the range before it is shifted up by one). */
+/* FUN_000a4c8b (also FUN_0002af0a and FUN_0008f3a4, the same loop over other vectors): insertion sort of words over [b, e) with less(a, b); a value that sorts before the first element is moved to the front (the range before it is shifted up by one). */
 void RInsertionSortWords(uint32_t *b, uint32_t *e, char (*less)(uint32_t a, uint32_t b));
 /* FUN_000a1ea6: (item count of [b, e) in words, or 0 when equal) plus extra, low 16 bits. */
 uint32_t RCountPlusU16(const uint8_t *b, const uint8_t *e, uint16_t extra);
