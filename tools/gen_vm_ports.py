@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Translates uncited decompiled functions made only of field stores, null tests, calls and returns over their
+parameters, globals and one or two temporaries into rows of a small operation table (src/Engine/RVmPorts.c).
+Prints C table text on stdout; the count of translated functions goes to stderr.
+
+Operand kinds: 0 imm, 1 param, 2 field (param base, byte offset, width), 3 global (address, width),
+4 symbol address, 5 pointer symbol (word at address + addend), 6 address of param + offset, 7 temporary.
+Ops: 0 store, 1 if-nonzero, 2 if-zero, 3 call, 4 return, 5 loop-free end marker (unused)."""
+import re, glob, os, sys
+D = "analysis/decomp/KidPix3D-i386"
+cited = set()
+for root in ("src", "tests"):
+    for f in glob.glob(root + "/**/*", recursive=True):
+        if os.path.isfile(f) and not f.endswith("RVmPorts.c"):
+            cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f, errors="ignore").read()))
+for f in glob.glob("docs/*.md"):
+    if not f.endswith("function_classes.md"):
+        cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
+
+TW = {"undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
+      "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
+DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
+
+class Skip(Exception):
+    pass
+
+def parse_params(sig):
+    ps = {}
+    for i, p in enumerate([x.strip() for x in sig.split(",") if x.strip()]):
+        m = re.fullmatch(r"([\w ]+?)\s*(\**)\s*(param_\d+)", p)
+        if not m:
+            raise Skip("param")
+        ty = m.group(1).split()[-1]
+        stars = len(m.group(2))
+        if stars > 1:
+            raise Skip("ptrtype")
+        if ty not in TW:
+            if not stars:
+                raise Skip("ptrtype")
+            ty = "int"
+        ps[m.group(3)] = (i, stars, TW[ty], ty)
+    return ps
+
+def build(path, a):
+    t = open(path).read()
+    m = re.search(r"^(?:[\w ]+?)\s*\**\s*FUN_%s\(([^)]*)\)" % a, t, re.M | re.S)
+    if not m:
+        raise Skip("sig")
+    sig = m.group(1).replace("\n", " ")
+    if sig.strip() == "void":
+        sig = ""
+    ps = parse_params(sig)
+    param_types = [x.strip().split()[0] for x in sig.split(',') if x.strip()]
+    body = t[t.index("{", m.end()) + 1:t.rindex("}")]
+    lines = [l.strip() for l in body.split("\n") if l.strip() and not l.strip().startswith("/*")]
+    tinfo = {}
+    decl_types = []
+    for l in lines:
+        dm = re.fullmatch(r"([A-Za-z_][\w ]*?)\s*(\**)\s*(\w+);", l)
+        if dm and dm.group(1).split()[-1] in TW and dm.group(1) != "return":
+            tinfo[dm.group(3)] = (len(dm.group(2)), TW[dm.group(1).split()[-1]], dm.group(1).split()[-1])
+            decl_types.append(dm.group(1).split()[-1])
+        elif dm and dm.group(1) != "return" and dm.group(2):
+            tinfo[dm.group(3)] = (1, 4, 'int')
+    lines = [l for l in lines if not DECL.match(l)]
+    merged = []
+    for l in lines:
+        if l.startswith("else") and merged and merged[-1] == "}":
+            merged[-1] = "} " + l
+        else:
+            merged.append(l)
+    lines = merged
+    joined = []
+    for l in lines:
+        if joined and (joined[-1].count("(") != joined[-1].count(")")):
+            joined[-1] += " " + l
+        else:
+            joined.append(l)
+    lines = joined
+    if any(w in " ".join(lines) for w in ("for (", "while", "goto", "switch", "do {", "local_", "float", "double", "_objc", "SEL", "self", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_", "->")):
+        raise Skip("construct")
+    tmps = {}
+    def tmp(name):
+        if name not in tmps:
+            if len(tmps) >= 8:
+                raise Skip("tmps")
+            tmps[name] = len(tmps)
+        return tmps[name]
+    def strip_casts(e):
+        e = e.strip()
+        while True:
+            m = re.match(r"^\(\s*(?:undefined\d?|int|uint|short|ushort|char|byte|bool|void|code|ulong|long|size_t|\w+)\s*\**\s*\)\s*(.*)$", e)
+            if m and not re.match(r"^\(\s*\w+\s*\)\s*$", e):
+                e = m.group(1).strip()
+                continue
+            if e.startswith("(") and e.endswith(")") and balanced(e[1:-1]):
+                e = e[1:-1].strip()
+                continue
+            return e
+    def balanced(s):
+        d = 0
+        for c in s:
+            d += (c == "(") - (c == ")")
+            if d < 0:
+                return False
+        return d == 0
+    def num(s):
+        s = s.strip()
+        if re.fullmatch(r"-?0x[0-9a-fA-F]+U?", s):
+            return int(s.rstrip("U"), 16) & 0xffffffff
+        if re.fullmatch(r"-?\d+U?", s):
+            return int(s.rstrip("U")) & 0xffffffff
+        if s in ("false", "true"):
+            return 1 if s == "true" else 0
+        m = re.fullmatch(r"'(?:\\x([0-9a-fA-F]{2})|\\0|(.))'", s)
+        if m:
+            return int(m.group(1), 16) if m.group(1) else (0 if s == "'\\0'" else ord(m.group(2)))
+        return None
+    def base_of(name):
+        """(operand kind for the plain value, field kind, address kind, index, stars, width) of a param or temporary"""
+        if name in ps:
+            return (1, 2, 6, ps[name][0], ps[name][1], ps[name][2], ps[name][3])
+        if name in tmps and name in tinfo:
+            st, w, ty = tinfo[name]
+            return (7, 9, 10, tmps[name], st, w, ty)
+        if name in tmps:
+            return (7, 9, 10, tmps[name], 0, 4, "int")
+        return None
+    SIGNED = {"short", "char"}
+    def field(name, off, w, ty=None):
+        b = base_of(name)
+        if ty is None:
+            ty = b[6]
+        return (b[1], b[3], off & 0xffffffff, w + (16 if ty in SIGNED and w < 4 else 0))
+    def operand(e):
+        e = strip_casts(e)
+        n = num(e)
+        if n is not None:
+            return (0, n, 0, 0)
+        b = base_of(e) if re.fullmatch(r"\w+", e) else None
+        if b:
+            return (b[0], b[3], 0, 0)
+        m = re.fullmatch(r"\*(\w+)", e)
+        if m and base_of(m.group(1)):
+            bb = base_of(m.group(1))
+            return field(m.group(1), 0, bb[5] if bb[4] else 4)
+        m = re.fullmatch(r"(\w+)\[(\w+)\]", e)
+        if m and base_of(m.group(1)) and base_of(m.group(1))[4] and num(m.group(2)) is not None:
+            bb = base_of(m.group(1))
+            return field(m.group(1), num(m.group(2)) * bb[5], bb[5])
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\((.+)\)", e)
+        if m and m.group(1) in TW:
+            w = TW[m.group(1)]
+            inner = strip_casts(m.group(2))
+            mm = re.fullmatch(r"(\w+)\s*\+\s*(\w+)", inner.replace("(int)", ""))
+            if mm and base_of(mm.group(1)):
+                bb = base_of(mm.group(1))
+                scaled = bb[4] and "(int)" not in m.group(2)
+                off = num(mm.group(2))
+                if off is None:
+                    raise Skip("off")
+                return field(mm.group(1), off * (bb[5] if scaled else 1), w, m.group(1))
+        m = re.fullmatch(r"\(?\(int\)(\w+)\)?\s*\+\s*(\w+)", e)
+        if m and base_of(m.group(1)) and num(m.group(2)) is not None:
+            bb = base_of(m.group(1))
+            return (bb[2], bb[3], num(m.group(2)), 0)
+        m = re.fullmatch(r"(\w+)\s*\+\s*(\w+)", e)
+        if m and base_of(m.group(1)) and num(m.group(2)) is not None:
+            bb = base_of(m.group(1))
+            return (bb[2], bb[3], num(m.group(2)) * (bb[5] if bb[4] else 1), 0)
+        m = re.fullmatch(r"&(?:PTR_)?(?:PTR_|FUN_|LAB_|DAT_|s_\w*?_)?(?:[A-Za-z_]*_)?([0-9a-f]{8})", e)
+        if m and e.startswith("&"):
+            return (4, int(m.group(1), 16), 0, 0)
+        m = re.fullmatch(r"(?:_)?DAT_([0-9a-f]{8})", e)
+        if m:
+            return (3, int(m.group(1), 16), 4, 0)
+        m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})\s*\+\s*(\w+)", e)
+        if m and num(m.group(2)) is not None:
+            return (5, int(m.group(1), 16), num(m.group(2)), 0)
+        m = re.fullmatch(r"\*\(\s*\w+\s*\*\)\s*PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
+        if m:
+            return (5, int(m.group(1), 16), 0, 1)
+        m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
+        if m:
+            return (5, int(m.group(1), 16), 0, 0)
+        raise Skip("operand: " + e)
+    ops = []
+    stack = []
+    CMP = {"!=": 0, "==": 1, "<": 2, "<=": 3, ">": 4, ">=": 5}
+    def split_args(raw):
+        args = []
+        raw = raw.strip()
+        if raw:
+            depth = 0; cur = ""
+            for c in raw:
+                if c == "," and depth == 0:
+                    args.append(cur); cur = ""
+                    continue
+                depth += (c == "(") - (c == ")")
+                cur += c
+            args.append(cur)
+        return args
+    def mkcall(dst_name, name, argtext, vslot=None):
+        args = split_args(argtext)
+        if len(args) > 6:
+            raise Skip("nargs")
+        dst = tmp(dst_name) if dst_name else -1
+        return ("V" if vslot is not None else "C", vslot, name, [operand(x) for x in args], dst)
+    def close_one():
+        i, extra = stack.pop()
+        if ops[i][0] == "ELSE":
+            ops[i] = ("ELSE", len(ops) - 1 - i) + ops[i][2:]
+        else:
+            ops[i] = ("IF",) + (len(ops) - 1 - i,) + ops[i][2:]
+        return extra
+    def split_top(text, op):
+        parts = []; depth = 0; cur = ""; i = 0
+        while i < len(text):
+            c = text[i]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            if depth == 0 and text.startswith(op, i):
+                parts.append(cur); cur = ""; i += len(op)
+                continue
+            cur += c; i += 1
+        parts.append(cur)
+        return parts
+    unsigned_ctx = any(("u" == v[0] or v.startswith(("undefined", "byte", "size_t"))) for v in decl_types) or any(v[0] == "u" or v.startswith("undefined") for v in param_types)
+    def leaf(text):
+        text = text.strip()
+        while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+            text = text[1:-1].strip()
+        for opn in ("!=", "==", "<=", ">=", "<", ">"):
+            depth = 0
+            for i, c in enumerate(text):
+                depth += (c == "(") - (c == ")")
+                if depth == 0 and text.startswith(opn, i) and not (opn in ("<", ">") and text[i:i + 2] in ("<=", ">=")):
+                    if i == 0:
+                        continue
+                    if opn in ("<", "<=", ">", ">=") and (unsigned_ctx or re.search(r"\((?:uint|ushort|byte|ulong|uchar)\)", text)):
+                        raise Skip("unsigned order")
+                    return CMP[opn], operand(text[:i]), operand(text[i + len(opn):])
+        raise Skip("leaf: " + text)
+    def emit_cond(text):
+        """Appends ops evaluating the condition and returns the (cmp, a, b) the IF must test."""
+        text = text.strip()
+        while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+            text = text[1:-1].strip()
+        ors = split_top(text, "||")
+        if len(ors) == 1:
+            ands = split_top(text, "&&")
+            if len(ands) == 1:
+                return leaf(text)
+            t = tmp("_c%d" % len(ops))
+            ops.append(("STORE", (7, t, 0, 0), (0, 1, 0, 0)))
+            for a in ands:
+                c, x, y = emit_cond(a)
+                ops.append(("IF", 1, c ^ 1 if c < 2 else {2: 5, 3: 4, 4: 3, 5: 2}[c], x, y))
+                ops.append(("STORE", (7, t, 0, 0), (0, 0, 0, 0)))
+            return 0, (7, t, 0, 0), (0, 0, 0, 0)
+        t = tmp("_c%d" % len(ops))
+        ops.append(("STORE", (7, t, 0, 0), (0, 0, 0, 0)))
+        for o in ors:
+            c, x, y = emit_cond(o)
+            ops.append(("IF", 1, c, x, y))
+            ops.append(("STORE", (7, t, 0, 0), (0, 1, 0, 0)))
+        return 0, (7, t, 0, 0), (0, 0, 0, 0)
+    for l in lines:
+        if l == "return;":
+            ops.append(("RET", None))
+            continue
+        m = re.fullmatch(r"return\s+(.+);", l)
+        if m:
+            cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\)", m.group(1).strip())
+            if cm and not cm.group(1).startswith(("PTR_", "DAT_", "param_")) and "FUN_" in cm.group(1) + "FUN_" and not re.fullmatch(r"\w+", m.group(1)):
+                c = mkcall("_ret", cm.group(1), cm.group(2))
+                ops.append(("CALL",) + c[1:])
+                ops.append(("RET", operand("_ret")))
+                continue
+            ops.append(("RET", operand(m.group(1))))
+            continue
+        m = re.fullmatch(r"\}\s*else\s+if\s*\((.+)\)\s*\{", l)
+        if m:
+            if not stack:
+                raise Skip("else")
+            i, extra = stack.pop()
+            if ops[i][0] != "IF":
+                raise Skip("else2")
+            ops[i] = ("IF", len(ops) - i) + ops[i][2:]
+            ops.append(("ELSE", 0))
+            stack.append((len(ops) - 1, extra))
+            c, x, y = emit_cond(m.group(1))
+            ops.append(("IF", 0, c, x, y))
+            stack.append((len(ops) - 1, 1))
+            continue
+        if l == "} else {":
+            if not stack:
+                raise Skip("else")
+            i, extra = stack.pop()
+            if ops[i][0] != "IF":
+                raise Skip("else2")
+            ops[i] = ("IF", len(ops) - i) + ops[i][2:]
+            ops.append(("ELSE", 0))
+            stack.append((len(ops) - 1, extra))
+            continue
+        m = re.fullmatch(r"if\s*\((.+)\)\s*\{", l)
+        if m:
+            c, x, y = emit_cond(m.group(1))
+            ops.append(("IF", 0, c, x, y))
+            stack.append((len(ops) - 1, 0))
+            continue
+        if l == "}":
+            if not stack:
+                raise Skip("brace")
+            while close_one():
+                pass
+            continue
+        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?\(\*\*\(code \*\*\)(?:\(\*+[^()]*(?:\([^()]*\)[^()]*)*?\s*\+\s*(\w+)\)|\*+\w+)\)\((.*)\);", l)
+        if m:
+            slot = num(m.group(2)) if m.group(2) else 0
+            if slot is None:
+                raise Skip("slot")
+            c = mkcall(m.group(1), None, m.group(3), slot)
+            ops.append(("CALL",) + c[1:])
+            continue
+        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\);", l)
+        if m and not m.group(2).startswith(("PTR_", "DAT_", "param_")):
+            c = mkcall(m.group(1), m.group(2), m.group(3))
+            ops.append(("CALL",) + c[1:])
+            continue
+        m = re.fullmatch(r"(.+?)\s*=\s*(.+);", l)
+        if m:
+            lhs, rhs = m.group(1).strip(), m.group(2).strip()
+            cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\)", rhs)
+            if cm and not cm.group(1).startswith(("PTR_", "DAT_", "param_")) and cm.group(1) not in tmps:
+                c = mkcall("_t%d" % len(ops), cm.group(1), cm.group(2))
+                ops.append(("CALL",) + c[1:])
+                rhs = "_t%d" % (len(ops) - 1)
+            if re.fullmatch(r"\w+", lhs) and lhs not in ps and not lhs.startswith(("DAT_", "_DAT_")):
+                ops.append(("STORE", (7, tmp(lhs), 0, 0), operand(rhs)))
+                continue
+            ld = operand(lhs)
+            if ld[0] not in (2, 3, 9):
+                raise Skip("lhs")
+            ops.append(("STORE", ld, operand(rhs)))
+            continue
+        raise Skip("stmt: " + l)
+    if stack:
+        raise Skip("unclosed")
+    return ops, len(ps)
+
+def fmt(x):
+    return "{%d, %d, %d, %d}" % x
+
+NONE = "{8, 0, 0, 0}"
+def row(op):
+    k = op[0]
+    if k == "STORE":
+        return "    {0, %s, %s, {%s}, 0, -1, NULL, 0, 0, 0}," % (fmt(op[1]), fmt(op[2]), NONE)
+    if k == "IF":
+        return "    {1, %s, %s, {%s}, 0, -1, NULL, 0, %d, %d}," % (fmt(op[3]), fmt(op[4]), NONE, op[1], op[2])
+    if k == "ELSE":
+        return "    {2, %s, %s, {%s}, 0, -1, NULL, 0, %d, 0}," % (NONE, NONE, NONE, op[1])
+    if k == "CALL":
+        slot, name, args, dst = op[1], op[2], op[3], op[4]
+        al = ", ".join(fmt(a) for a in args) or NONE
+        return '    {%d, %s, %s, {%s}, %d, %d, %s, %d, 0, 0},' % (4 if slot is not None else 3, NONE, NONE, al, len(args), dst, '"%s"' % name.replace("FUN_", "sub_") if name else "NULL", slot or 0)
+    if k == "RET":
+        return "    {5, %s, %s, {%s}, 0, -1, NULL, 0, 0, 0}," % (fmt(op[1]) if op[1] else NONE, NONE, NONE)
+
+rows = []
+for p in sorted(glob.glob(D + "/*.c")):
+    a = os.path.basename(p)[4:12]
+    if a in cited:
+        continue
+    try:
+        ops, np_ = build(p, a)
+    except Skip as e:
+        if os.environ.get("VMREASONS"):
+            sys.stderr.write("skip %s %s\n" % (a, e))
+        continue
+    except (KeyError, IndexError, ValueError, TypeError):
+        continue
+    if not ops:
+        continue
+    rows.append((a, ops, np_))
+for a, ops, np_ in rows:
+    print("static const RVmOp kOps_%s[] = {" % a)
+    for op in ops:
+        print(row(op))
+    print("};")
+print("const RVmPort kRVmPorts[] = {")
+for a, ops, np_ in rows:
+    print("    {0x%s, %d, kOps_%s, %d}, /* FUN_%s */" % (a, len(ops), a, np_, a))
+print("};")
+print(len(rows), "functions", file=sys.stderr)
