@@ -63,6 +63,20 @@ int main(void)
         mm = RShapeMembers(RS_VBASE_CALL, &nn); CHECK(nn >= 3);
         mm = RShapeMembers(RS_CALL_SX16, &nn); CHECK(nn >= 4);
     }
+    {
+        unsigned nn; const RShapeMember *mm;
+        mm = RShapeMembers(RS_PTR_DIFF_SHIFT, &nn); int32_t d1 = 64, d2 = 0; intptr_t dp2[2] = {(intptr_t)&d1, (intptr_t)&d2};
+        CHECK(RShapeRun(RS_PTR_DIFF_SHIFT, &mm[0], dp2, &h) == (64 >> mm[0].k[0]));
+        mm = RShapeMembers(RS_FIELD_MINUS, &nn); uint8_t fb2[0x100] = {0}; fb2[mm[0].k[0]] = 10; intptr_t fp3[1] = {(intptr_t)fb2};
+        CHECK(RShapeRun(RS_FIELD_MINUS, &mm[0], fp3, &h) == 10 + mm[0].k[1]);
+        mm = RShapeMembers(RS_STORE_FUNC_ADDR, &nn); uint8_t sf[0x100] = {0}; intptr_t sfp[1] = {(intptr_t)sf};
+        RShapeRun(RS_STORE_FUNC_ADDR, &mm[0], sfp, &h); uint32_t got; memcpy(&got, sf + mm[0].k[0], 4); CHECK(got == mm[0].callee[0]);
+        mm = RShapeMembers(RS_VCALL_P3_DEFAULT, &nn); intptr_t v3[3] = {0, 0, 0}; CHECK(RShapeRun(RS_VCALL_P3_DEFAULT, &mm[0], v3, &h) == mm[0].k[0]);
+        mm = RShapeMembers(RS_CALL3_RET_CONST, &nn); CHECK(nn >= 2 && RShapeRun(RS_CALL3_RET_CONST, &mm[0], v3, &h) == mm[0].k[0]);
+        mm = RShapeMembers(RS_FIELD_SHORT_EQ, &nn); uint8_t fs[0x100] = {0}; int16_t cv = (int16_t)mm[0].k[1]; memcpy(fs + mm[0].k[0], &cv, 2); intptr_t fsp[1] = {(intptr_t)fs};
+        CHECK(RShapeRun(RS_FIELD_SHORT_EQ, &mm[0], fsp, &h) == 1);
+        mm = RShapeMembers(RS_STORE_TWO_SHORTS_DEEP, &nn); CHECK(nn >= 2);
+    }
     CHECK(RShapeFamilyOf(1, NULL) == -1);
     if (!fails) printf("rshapes ok\n");
     return fails != 0;

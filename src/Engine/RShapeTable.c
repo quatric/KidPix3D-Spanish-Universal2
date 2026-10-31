@@ -583,6 +583,109 @@ const RShapeMember kRShape_CALL5_ADJ[] = {
     {0x0018fd57, {-4, -4, -4, 0, 0, 0}, {0x18fd2d, 0x0}}, /* FUN_0018fd57 */
 };
 const unsigned kRShapeCount_CALL5_ADJ = 4;
+const RShapeMember kRShape_PTR_DIFF_SHIFT[] = {
+    {0x002082d0, {5, 0, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_002082d0 */
+    {0x002087c0, {5, 0, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_002087c0 */
+    {0x002111c2, {3, 0, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_002111c2 */
+};
+const unsigned kRShapeCount_PTR_DIFF_SHIFT = 3;
+const RShapeMember kRShape_PTR_DIFF_MUL[] = {
+    {0x002087fe, {2, 1431655765, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_002087fe */
+    {0x00209158, {3, 1431655765, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00209158 */
+    {0x0020dfe6, {2, 858993459, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_0020dfe6 */
+};
+const unsigned kRShapeCount_PTR_DIFF_MUL = 3;
+const RShapeMember kRShape_FIELD_MINUS[] = {
+    {0x0020a560, {4, -4, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_0020a560 */
+    {0x0020b318, {4, -4, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_0020b318 */
+    {0x0020e984, {4, -3, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_0020e984 */
+};
+const unsigned kRShapeCount_FIELD_MINUS = 3;
+const RShapeMember kRShape_BYTE_MASK_VCALL[] = {
+    {0x002145f4, {24, 2, 0, 104, -9874, 0}, {0x0, 0x0}}, /* FUN_002145f4 */
+    {0x0021463a, {24, 2, 0, 104, -9874, 0}, {0x0, 0x0}}, /* FUN_0021463a */
+    {0x0021566c, {24, 2, 0, 104, -9874, 0}, {0x0, 0x0}}, /* FUN_0021566c */
+};
+const unsigned kRShapeCount_BYTE_MASK_VCALL = 3;
+const RShapeMember kRShape_CALL_FIELD_P2_RET_P1[] = {
+    {0x0021e354, {24, 0, 0, 0, 0, 0}, {0x245e4e, 0x0}}, /* FUN_0021e354 */
+    {0x002453d8, {24, 0, 0, 0, 0, 0}, {0x245e4e, 0x0}}, /* FUN_002453d8 */
+    {0x00246d10, {32, 0, 0, 0, 0, 0}, {0x2472f8, 0x0}}, /* FUN_00246d10 */
+};
+const unsigned kRShapeCount_CALL_FIELD_P2_RET_P1 = 3;
+const RShapeMember kRShape_CALL_THEN_FIELD[] = {
+    {0x00250556, {4, 4, 0, 0, 0, 0}, {0x2504d6, 0x0}}, /* FUN_00250556 */
+    {0x00250580, {2, 4, 0, 0, 0, 0}, {0x2504d6, 0x0}}, /* FUN_00250580 */
+    {0x002505ce, {2, 4, 0, 0, 0, 0}, {0x2504d6, 0x0}}, /* FUN_002505ce */
+};
+const unsigned kRShapeCount_CALL_THEN_FIELD = 3;
+const RShapeMember kRShape_DEREF2_SHORT_B[] = {
+    {0x00257d22, {40, 8, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00257d22 */
+    {0x00257d32, {40, 10, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00257d32 */
+    {0x00257d50, {40, 16, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00257d50 */
+};
+const unsigned kRShapeCount_DEREF2_SHORT_B = 3;
+const RShapeMember kRShape_FIELD_SHORT_EQ[] = {
+    {0x00054818, {234, 0, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00054818 */
+    {0x000edbf8, {200, 22301, 0, 0, 0, 0}, {0x0, 0x0}}, /* FUN_000edbf8 */
+};
+const unsigned kRShapeCount_FIELD_SHORT_EQ = 2;
+const RShapeMember kRShape_CALL3_RET_CONST[] = {
+    {0x00086f74, {0, 0, 0, 0, 0, 0}, {0x403ee, 0x0}}, /* FUN_00086f74 */
+    {0x00086fa2, {0, 0, 0, 0, 0, 0}, {0x4050e, 0x0}}, /* FUN_00086fa2 */
+};
+const unsigned kRShapeCount_CALL3_RET_CONST = 2;
+const RShapeMember kRShape_CALL3_ROT_RET_P1[] = {
+    {0x0000dfe0, {0, 0, 0, 0, 0, 0}, {0xdd20, 0x0}}, /* FUN_0000dfe0 */
+    {0x0000e00a, {0, 0, 0, 0, 0, 0}, {0xdd76, 0x0}}, /* FUN_0000e00a */
+};
+const unsigned kRShapeCount_CALL3_ROT_RET_P1 = 2;
+const RShapeMember kRShape_CALL_CALL_RET_CONST[] = {
+    {0x000a6c27, {0, 0, 0, 0, 0, 0}, {0xa70d7, 0xa7228}}, /* FUN_000a6c27 */
+    {0x000a6d60, {0, 0, 0, 0, 0, 0}, {0xa70d7, 0xa729e}}, /* FUN_000a6d60 */
+};
+const unsigned kRShapeCount_CALL_CALL_RET_CONST = 2;
+const RShapeMember kRShape_STORE_FUNC_ADDR[] = {
+    {0x00081e04, {516, 0, 0, 0, 0, 0}, {0x81dbc, 0x0}}, /* FUN_00081e04 */
+    {0x00081e16, {520, 0, 0, 0, 0, 0}, {0x8317a, 0x0}}, /* FUN_00081e16 */
+};
+const unsigned kRShapeCount_STORE_FUNC_ADDR = 2;
+const RShapeMember kRShape_CALL_CONST_SX16[] = {
+    {0x00062ca4, {8396832, 7004, 0, 0, 0, 0}, {0x161700, 0x0}}, /* FUN_00062ca4 */
+    {0x00062cec, {8396832, 7006, 0, 0, 0, 0}, {0x161700, 0x0}}, /* FUN_00062cec */
+};
+const unsigned kRShapeCount_CALL_CONST_SX16 = 2;
+const RShapeMember kRShape_CALL5_RET16[] = {
+    {0x0006374a, {20, 20, 0, 0, 0, 0}, {0x63096, 0x0}}, /* FUN_0006374a */
+    {0x00063780, {10, 20, 0, 0, 0, 0}, {0x63096, 0x0}}, /* FUN_00063780 */
+    {0x000637b6, {30, 10, 0, 0, 0, 0}, {0x63096, 0x0}}, /* FUN_000637b6 */
+};
+const unsigned kRShapeCount_CALL5_RET16 = 3;
+const RShapeMember kRShape_GUARDED_VCALL2[] = {
+    {0x00054864, {136, 0, 136, 40, 0, 0}, {0x0, 0x0}}, /* FUN_00054864 */
+    {0x00254ad0, {32, 0, 32, 24, 0, 0}, {0x0, 0x0}}, /* FUN_00254ad0 */
+};
+const unsigned kRShapeCount_GUARDED_VCALL2 = 2;
+const RShapeMember kRShape_VCALL_P3_DEFAULT[] = {
+    {0x0009dcf2, {-9874, 0, 12, 0, 0, 0}, {0x0, 0x0}}, /* FUN_0009dcf2 */
+    {0x00177086, {-9874, 0, 24, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00177086 */
+};
+const unsigned kRShapeCount_VCALL_P3_DEFAULT = 2;
+const RShapeMember kRShape_STORE_SHORT_CALL_VCALL[] = {
+    {0x00034e9a, {174, 0, 16, 0, 0, 0}, {0x16fb2b, 0x0}}, /* FUN_00034e9a */
+    {0x00083374, {82, 0, 16, 0, 0, 0}, {0x16fb2b, 0x0}}, /* FUN_00083374 */
+};
+const unsigned kRShapeCount_STORE_SHORT_CALL_VCALL = 2;
+const RShapeMember kRShape_VCALL_ARG_STORE_SHORT[] = {
+    {0x00081e28, {108, 7, 530, 1, 0, 0}, {0x0, 0x0}}, /* FUN_00081e28 */
+    {0x00081e52, {108, 8, 530, 0, 0, 0}, {0x0, 0x0}}, /* FUN_00081e52 */
+};
+const unsigned kRShapeCount_VCALL_ARG_STORE_SHORT = 2;
+const RShapeMember kRShape_STORE_TWO_SHORTS_DEEP[] = {
+    {0x00082e5e, {504, 336, 220, 504, 152, 220}, {0x0, 0x0}}, /* FUN_00082e5e */
+    {0x00082e94, {504, 336, 202, 504, 152, 202}, {0x0, 0x0}}, /* FUN_00082e94 */
+};
+const unsigned kRShapeCount_STORE_TWO_SHORTS_DEEP = 2;
 const RShapeMember kRShape_PAIR_CALL[] = {
     {0x002032e8, {3, 0, 1, 0, 0, 0}, {0x2032d6, 0x0}}, /* FUN_002032e8 */
     {0x00204e9c, {3, 0, 1, 0, 0, 0}, {0x204e8a, 0x0}}, /* FUN_00204e9c */

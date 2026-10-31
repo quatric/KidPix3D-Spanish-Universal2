@@ -242,6 +242,93 @@ intptr_t RShapeRun(int family, const RShapeMember *m, const intptr_t *p, const R
         h->call(m->callee[0], a, 5, h->ctx);
         return 0;
     }
+    case RS_PTR_DIFF_SHIFT:
+        return (int32_t)(ld32((const void *)p[0]) - ld32((const void *)p[1])) >> m->k[0];
+    case RS_PTR_DIFF_MUL:
+        return ((int32_t)(ld32((const void *)p[0]) - ld32((const void *)p[1])) >> m->k[0]) * m->k[1];
+    case RS_FIELD_MINUS:
+        return ld32((const uint8_t *)p[0] + m->k[0]) + m->k[1];
+    case RS_BYTE_MASK_VCALL:
+        if (((const uint8_t *)p[0])[m->k[0]] & m->k[1]) h->vcall((void *)p[0], m->k[3], h->ctx);
+        return m->k[4];
+    case RS_CALL_FIELD_P2_RET_P1: {
+        intptr_t a[2] = {p[0], ld32((const uint8_t *)p[1] + m->k[0])};
+        h->call(m->callee[0], a, 2, h->ctx);
+        return p[0];
+    }
+    case RS_CALL_THEN_FIELD: {
+        intptr_t a[3] = {p[0], m->k[0], p[1]};
+        h->call(m->callee[0], a, 3, h->ctx);
+        return ld32((const uint8_t *)p[0] + m->k[1]);
+    }
+    case RS_DEREF2_SHORT_B: {
+        const uint8_t *inner; memcpy(&inner, (const uint8_t *)p[0] + m->k[0], sizeof inner);
+        int16_t v; memcpy(&v, inner + m->k[1], 2);
+        return (uint16_t)v;
+    }
+    case RS_FIELD_SHORT_EQ: {
+        int16_t v; memcpy(&v, (const uint8_t *)p[0] + m->k[0], 2);
+        return v == m->k[1];
+    }
+    case RS_CALL3_RET_CONST: {
+        intptr_t a[3] = {p[0], p[1], p[2]};
+        h->call(m->callee[0], a, 3, h->ctx);
+        return m->k[0];
+    }
+    case RS_CALL3_ROT_RET_P1: {
+        intptr_t a[3] = {p[1], p[2], p[0]};
+        h->call(m->callee[0], a, 3, h->ctx);
+        return p[0];
+    }
+    case RS_CALL_CALL_RET_CONST: {
+        intptr_t a0[1] = {p[0]};
+        intptr_t r = h->call(m->callee[0], a0, 1, h->ctx);
+        intptr_t a[2] = {r, p[1]};
+        h->call(m->callee[1], a, 2, h->ctx);
+        return m->k[0];
+    }
+    case RS_STORE_FUNC_ADDR: {
+        uint32_t target = m->callee[0];
+        memcpy((uint8_t *)p[0] + m->k[0], &target, 4);
+        return 0;
+    }
+    case RS_CALL_CONST_SX16: {
+        intptr_t a[3] = {m->k[0], m->k[1], p[1]};
+        return (int16_t)h->call(m->callee[0], a, 3, h->ctx);
+    }
+    case RS_CALL5_RET16: {
+        intptr_t a[5] = {p[0], p[1], p[2], m->k[0], m->k[1]};
+        return (uint16_t)h->call(m->callee[0], a, 5, h->ctx);
+    }
+    case RS_GUARDED_VCALL2: {
+        void *inner; memcpy(&inner, (const uint8_t *)p[0] + m->k[0], sizeof inner);
+        if (inner) h->vcall(inner, m->k[3], h->ctx);
+        return 0;
+    }
+    case RS_VCALL_P3_DEFAULT:
+        return p[2] ? h->vcall((void *)p[2], m->k[2], h->ctx) : m->k[0];
+    case RS_STORE_SHORT_CALL_VCALL: {
+        int16_t v = (int16_t)m->k[1];
+        memcpy((uint8_t *)p[0] + m->k[0], &v, 2);
+        intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
+        return h->vcall((void *)r, m->k[2], h->ctx);
+    }
+    case RS_VCALL_ARG_STORE_SHORT: {
+        h->vcall((void *)p[0], m->k[0], h->ctx);
+        int16_t v = (int16_t)m->k[2];
+        memcpy((uint8_t *)p[0] + m->k[3], &v, 2);
+        return 0;
+    }
+    case RS_STORE_TWO_SHORTS_DEEP: {
+        const uint8_t *a; memcpy(&a, (const uint8_t *)p[0] + m->k[0], sizeof a);
+        uint8_t *b; memcpy(&b, a + m->k[1], sizeof b);
+        int16_t v2 = (int16_t)p[1], v3 = (int16_t)p[2];
+        memcpy(b + m->k[2], &v2, 2);
+        const uint8_t *a2; memcpy(&a2, (const uint8_t *)p[0] + m->k[3], sizeof a2);
+        uint8_t *b2; memcpy(&b2, a2 + m->k[4], sizeof b2);
+        memcpy(b2 + m->k[5], &v3, 2);
+        return 0;
+    }
     default:
         return 0;
     }
