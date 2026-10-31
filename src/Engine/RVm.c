@@ -121,7 +121,7 @@ uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *params, 
             break;
         case RVM_CALL:
         case RVM_VCALL: {
-            uint32_t args[6];
+            uint32_t args[10];
             for (int k = 0; k < o->nargs; k++) args[k] = eval(g, &o->args[k], params, tmp, frame);
             uint32_t r = o->op == RVM_CALL ? call(ctx, o->name, 0, args, o->nargs) : call(ctx, NULL, o->slot, args, o->nargs);
             if (o->dst >= 0) tmp[o->dst] = r;

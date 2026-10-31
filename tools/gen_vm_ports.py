@@ -17,7 +17,7 @@ for f in glob.glob("docs/*.md"):
     if not f.endswith("function_classes.md"):
         cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
 
-TW = {"undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
+TW = {"id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
       "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
@@ -27,7 +27,7 @@ class Skip(Exception):
 def parse_params(sig):
     ps = {}
     for i, p in enumerate([x.strip() for x in sig.split(",") if x.strip()]):
-        m = re.fullmatch(r"([\w ]+?)\s*(\**)\s*(param_\d+)", p)
+        m = re.fullmatch(r"([\w ]+?)\s*(\**)\s*(\w+)", p)
         if not m:
             raise Skip("param")
         ty = m.group(1).split()[-1]
@@ -35,8 +35,6 @@ def parse_params(sig):
         if stars > 1:
             raise Skip("ptrtype")
         if ty not in TW:
-            if not stars:
-                raise Skip("ptrtype")
             ty = "int"
         ps[m.group(3)] = (i, stars, TW[ty], ty)
     return ps
@@ -54,6 +52,7 @@ def build(path, a):
     body = t[t.index("{", m.end()) + 1:t.rindex("}")]
     lines = [l.strip() for l in body.split("\n") if l.strip() and not l.strip().startswith("/*")]
     tinfo = {}
+    decl_lines = set()
     ptr_locals = set()
     locs = {}
     decl_types = []
@@ -67,20 +66,24 @@ def build(path, a):
             tinfo[lm.group(3)] = (st, TW.get(tn, 4) if st == 1 else 4, tn if tn in TW else "int")
             decl_types.append(tn)
             ptr_locals.add(lm.group(3))
+            decl_lines.add(l)
             continue
         if lm and lm.group(1).split()[-1] in TW and not lm.group(2):
             locs[lm.group(3)] = (TW[lm.group(1).split()[-1]], lm.group(1).split()[-1], int(lm.group(4), 0) if lm.group(4) else 0)
             decl_types.append(lm.group(1).split()[-1])
+            decl_lines.add(l)
             continue
         if lm:
             raise Skip("local type")
         dm = re.fullmatch(r"([A-Za-z_][\w ]*?)\s*(\**)\s*(\w+);", l)
         if dm and dm.group(1).split()[-1] in TW and dm.group(1) != "return":
-            tinfo[dm.group(3)] = (len(dm.group(2)), TW[dm.group(1).split()[-1]], dm.group(1).split()[-1])
+            tinfo[dm.group(3)] = (len(dm.group(2)), TW[dm.group(1).split()[-1]] if len(dm.group(2)) < 2 else 4, dm.group(1).split()[-1])
             decl_types.append(dm.group(1).split()[-1])
+            decl_lines.add(l)
         elif dm and dm.group(1) != "return" and dm.group(2):
             tinfo[dm.group(3)] = (1, 4, 'int')
-    lines = [l for l in lines if not DECL.match(l) and not (re.fullmatch(r"[\w ]+?\s*\**\s*local_\w+\s*(?:\[\w+\])?;", l) and not l.startswith("return"))]
+            decl_lines.add(l)
+    lines = [l for l in lines if l not in decl_lines and not DECL.match(l) and not (re.fullmatch(r"[\w ]+?\s*\**\s*local_\w+\s*(?:\[\w+\])?;", l) and not l.startswith("return"))]
     merged = []
     for l in lines:
         if l.startswith("else") and merged and merged[-1] == "}":
@@ -95,7 +98,7 @@ def build(path, a):
         else:
             joined.append(l)
     lines = joined
-    if any(w in " ".join(lines) for w in ("goto", "switch", "float", "double", "_objc", "SEL", "self", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_", "->")):
+    if any(w in " ".join(lines) for w in ("switch", "float", "double", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_")):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
@@ -122,6 +125,16 @@ def build(path, a):
             if d < 0:
                 return False
         return d == 0
+    def crc(name):
+        import zlib
+        return zlib.crc32(name.encode()) & 0xffffffff
+    ivars = {}
+    def ivar_off(name):
+        off = 0x10 + 4 * (crc(name) % 4096)
+        if off in ivars.values() and ivars.get(name) != off:
+            raise Skip("ivar collision")
+        ivars[name] = off
+        return off
     def num(s):
         s = s.strip()
         if re.fullmatch(r"-?0x[0-9a-fA-F]+U?", s):
@@ -171,6 +184,12 @@ def build(path, a):
         b = base_of(e) if re.fullmatch(r"\w+", e) else None
         if b:
             return (b[0], b[3], 0, 0)
+        m = re.fullmatch(r"(\w+)->(_\w+)", e)
+        if m and base_of(m.group(1)):
+            return field(m.group(1), ivar_off(m.group(2)), 4, "int")
+        m = re.fullmatch(r"&?(?:cfstr_|sel_|cls_|s_|PTR_s_)\w+|\"[^\"]*\"", e)
+        if m:
+            return (0, crc(e.lstrip("&")), 0, 0)
         m = re.fullmatch(r"\*(\w+)", e)
         if m and base_of(m.group(1)):
             bb = base_of(m.group(1))
@@ -302,7 +321,25 @@ def build(path, a):
         return args
     def mkcall(dst_name, name, argtext, vslot=None):
         args = split_args(argtext)
-        if len(args) > 6:
+        if name == "_objc_msgSend":
+            if len(args) < 2:
+                raise Skip("msgsend")
+            recv, sel = args[0].strip(), args[1].strip()
+            sm = re.fullmatch(r"sel_(\w+)", sel)
+            cm = re.fullmatch(r"cls_(\w+)", recv)
+            if sm and cm:
+                name = "objc:+%s %s" % (cm.group(1), sm.group(1))
+                args = args[2:]
+            elif sm:
+                name = "objc:-%s" % sm.group(1)
+                args = [args[0]] + args[2:]
+            elif cm:
+                name = "objc:+%s *" % cm.group(1)
+                args = args[1:]
+            else:
+                name = "objc:-*"
+                args = args
+        if len(args) > 10:
             raise Skip("nargs")
         dst = tmp(dst_name) if dst_name else -1
         return ("V" if vslot is not None else "C", vslot, name, [expr(x) for x in args], dst)
@@ -370,7 +407,18 @@ def build(path, a):
             ops.append(("IF", 1, c, x, y))
             ops.append(("STORE", (7, t, 0, 0), (0, 1, 0, 0)))
         return 0, (7, t, 0, 0), (0, 0, 0, 0)
+    labels = {}
+    gotos = []
     def stmt(l):
+        gm = re.fullmatch(r"goto\s+(\w+);", l)
+        if gm:
+            gotos.append((len(ops), gm.group(1)))
+            ops.append(("JMP", 0))
+            return
+        lm = re.fullmatch(r"(LAB_\w+):", l)
+        if lm:
+            labels[lm.group(1)] = len(ops)
+            return
         if l == "return;":
             ops.append(("RET", None))
             return
@@ -494,6 +542,10 @@ def build(path, a):
         stmt(l)
     if stack:
         raise Skip("unclosed")
+    for i, name in gotos:
+        if name not in labels:
+            raise Skip("label")
+        ops[i] = ("JMP", labels[name] - (i + 1))
     return ops, len(ps)
 
 def fmt(x):

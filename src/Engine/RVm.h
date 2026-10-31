@@ -5,6 +5,7 @@
 
 /* A small operation table for decompiled functions made only of field and global stores, null and compare tests (with else branches), calls (named or through a vtable slot) and returns over their parameters, up to thirty temporaries, locals, arithmetic and loops and fixed-address globals. tools/gen_vm_ports.py translates the functions into rows of kRVmPorts; RVmRun interprets one.
    Operand kinds: 0 immediate x; 1 parameter x; 2 field of parameter x at byte offset y; 3 global word at address x; 4 symbol address x; 5 pointer symbol: word at x (twice when w is 1) plus y; 6 address of parameter x plus y; 7 temporary x; 8 none; 9 field of temporary x at offset y; 10 address of temporary x plus y; 11 local variable at frame - x; 12 address of the local at frame - x.
+   Objective-C methods run too: self->_ivar is a four-byte field at 0x10 + 4 * (crc32(name) % 4096) of the object, and a message send is a call named objc:-selector (receiver first) or objc:+Class selector.
    A field width w is 1, 2 or 4 bytes, plus 16 when the type is signed. */
 typedef struct RVmArg { int kind; uint32_t x; uint32_t y; int w; } RVmArg;
 enum { RVM_STORE = 0, RVM_IF = 1, RVM_ELSE = 2, RVM_CALL = 3, RVM_VCALL = 4, RVM_RET = 5, RVM_ARITH = 6, RVM_JMP = 7 };
@@ -13,7 +14,7 @@ enum { RVM_ADD = 0, RVM_SUB = 1, RVM_MUL = 2, RVM_AND = 3, RVM_OR = 4, RVM_XOR =
 typedef struct RVmOp {
     int op;
     RVmArg a, b;
-    RVmArg args[6];
+    RVmArg args[10];
     int nargs;
     int dst;           /* temporary receiving a call result, or -1 */
     const char *name;  /* callee of RVM_CALL */
