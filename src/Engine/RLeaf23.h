@@ -8,7 +8,7 @@
 
 /* FUN_0002ad26 and FUN_0018fdc6 (the same body over another sift): make_heap over [first, last): sift(first, i, n, first[i]) for i = (n - 2) / 2 down to 0 when n > 1. */
 void RMakeHeapWords(uint32_t *first, uint32_t *last, void *cmp, void (*sift)(uint32_t *first, int i, int n, uint32_t value, void *cmp));
-/* FUN_0002ae33, FUN_0008f01c and FUN_000a4ba7 (the same body over other helpers): introsort loop: while the range holds more than 16 words: when depth is 0 runs heapSort(), else picks the median of first, middle and last - 1 with median3, partitions with
+/* FUN_0002ae33, FUN_0008f01c, FUN_000a4ba7 and FUN_0018fecf (the same body over other helpers): introsort loop: while the range holds more than 16 words: when depth is 0 runs heapSort(), else picks the median of first, middle and last - 1 with median3, partitions with
    partition(first, last, pivotValue, cmp), recurses on the upper part and continues on the lower. */
 void RIntroLoopWords(uint32_t *first, uint32_t *last, int depth, void *cmp,
                      uint32_t *(*median3)(uint32_t *a, uint32_t *b, uint32_t *c, void *cmp),

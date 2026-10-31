@@ -22,7 +22,7 @@ typedef struct { uint8_t *begin; uint8_t *end; uint8_t *cap; } RVecStride;
 void RPushBackStride(RVecStride *v, size_t stride, const uint8_t *item, void (*grow)(RVecStride *v, const uint8_t *item), void (*construct)(uint8_t *at, const uint8_t *item));
 /* FUN_0016d56e (stride 8) and FUN_00061fb8 (stride 2): zeroes the vector and, for n != 0, allocates begin = alloc(n), end = begin, cap = begin + n * stride. */
 void RInitVectorN(RVecStride *v, size_t n, size_t stride, uint8_t *(*alloc)(size_t n));
-/* FUN_000e2346: runs prepare(vec, n), fills n words with *value and sets end = begin + n * 4. */
+/* FUN_000e2346 and FUN_000a4de2 (the same body over another prepare): runs prepare(vec, n), fills n words with *value and sets end = begin + n * 4. */
 typedef struct { uint32_t *begin; uint32_t *end; } RWordVec;
 void RResizeFillWords(RWordVec *v, size_t n, const uint32_t *value, void (*prepare)(RWordVec *v, size_t n));
 /* FUN_000c1a18: when v differs from the short at +0x58 stores it and, with the word at +0x40 set and get() non-null, runs set(it, word, short). */
