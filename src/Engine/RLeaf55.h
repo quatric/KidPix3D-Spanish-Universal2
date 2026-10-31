@@ -8,7 +8,7 @@
 /* FUN_000327ba: -1 for an index of 4 or more, else the short at +0x86 + idx * 2. FUN_000327dc: the same slot is set to v (only for idx below 4). */
 int RGetShortSlot4(const uint8_t *obj, int16_t idx);
 void RSetShortSlot4(uint8_t *obj, int16_t idx, uint16_t v);
-/* Push back with a room check: FUN_000622f2 (2 byte items) and FUN_00096f5e (0x50 byte items): when end equals cap grow(vec, end, item) runs, else the item is copied at end and end advances by size. */
+/* Push back with a room check: FUN_000622f2 (2 byte items), FUN_00096f5e (0x50 byte items), FUN_001640bc (8 byte items), FUN_001413ba (0xc byte items) and FUN_0016b48e (0x18 byte items): when end equals cap grow(vec, end, item) runs, else the item is copied at end and end advances by size. */
 typedef struct { uint8_t *begin; uint8_t *end; uint8_t *cap; } RVec55;
 void RPushBackRoom(RVec55 *v, const void *item, size_t size, void (*grow)(RVec55 *v, uint8_t *end, const void *item));
 /* FUN_000878c0: runs call() when sel is -2 and the word at +200 is set. */
