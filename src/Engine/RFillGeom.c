@@ -25,3 +25,16 @@ void RFillOriginShift(RFillRect *a, RFillRect *b) {
     a->left += dh; a->right += dh; a->top += dv; a->bottom += dv;
     b->left += dh; b->right += dh; b->top += dv; b->bottom += dv;
 }
+
+void RRectMoveBy(RFillRect *r, uint32_t p, int16_t prevH, int16_t prevV) {
+    int16_t dh = (int16_t)((int16_t)p - prevH), dv = (int16_t)((int16_t)(p >> 16) - prevV);
+    r->left += dh; r->right += dh; r->top += dv; r->bottom += dv;
+}
+
+void RParticleDefaults(int16_t out[3]) { out[0] = 5; out[1] = 10; out[2] = 0x32; }
+
+void RParticleSetPosition(uint32_t p, float *x, float *y, int16_t *h, int16_t *v) {
+    *x = (float)(int)(int16_t)p;
+    *y = (float)((int)p >> 16);
+    *h = (int16_t)p; *v = (int16_t)(p >> 16);
+}

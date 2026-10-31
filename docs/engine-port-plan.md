@@ -384,3 +384,6 @@ RSender (0x34bec8, shared by RPopup 0x34a528): the 0x28-byte event record builde
 
 ### RFill family (RFill 0x353268, RSolidFill 0x354b08, RPatternFill 0x354448, RGradientFill 0x353968)
 `RFillGeom` ports the pure parts: record size 0x378 (FUN_0012eb1a/0012eaca), re-centring on a packed point (FUN_0012ece8), point split (FUN_00135f1e), gradient stop copy (FUN_0013198a) and origin shift (FUN_001318b6). Destructors and the calls into the base draw object are not ported.
+
+### RTimer / RandomPeriodicTimer / RParticle / RButton
+`RTimer` ports the scheduler state machine (FUN_0014dd38 start, 0014e06c tick, 0014e162 stop, 0014dcf4 pause/resume, 0014dc94 shift, 0014dca8 advance) and the random-period variant (FUN_0014dcb6, 0014ddac, using `RRandomRange`). Note the original tick's `(flags&5)==5` branch is unreachable (it sits under `flags&1 == 0`), so it is omitted. RParticle: FUN_00130c6a, 00134ed6, 00135c58 in `RFillGeom`. RButton (0x348808) is destructor/child-forwarding glue; its only logic is setting bit 0x800 on a child's flag word (FUN_00032886).

@@ -25,4 +25,11 @@ int RGradientCopyStops(const RGradientStop *src, unsigned count, RGradientStop *
 /* FUN_001318b6: the two rects at +0x110/+0x114 are the rect pair at +0x6c/+0x70 moved so the
    first rect's top-left becomes the origin. */
 void RFillOriginShift(RFillRect *a, RFillRect *b);
+
+/* RParticle (0x354308) FUN_00130c6a: moves the rect by (point - previous position). */
+void RRectMoveBy(RFillRect *r, uint32_t packedPoint, int16_t prevH, int16_t prevV);
+/* RParticle FUN_00134ed6: default three shorts (slot 0). */
+void RParticleDefaults(int16_t out[3]);
+/* RParticle FUN_00135c58: position as floats, from the packed point. */
+void RParticleSetPosition(uint32_t packed, float *x, float *y, int16_t *h, int16_t *v);
 #endif

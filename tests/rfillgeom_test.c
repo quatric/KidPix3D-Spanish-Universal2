@@ -17,6 +17,12 @@ int main(void) {
     RFillRect p = {10, 20, 30, 40}, q = {15, 25, 35, 45};
     RFillOriginShift(&p, &q);
     CHECK(p.left == 0 && p.top == 0 && p.right == 20 && q.left == 5 && q.bottom == 25);
+    RFillRect m = {0, 0, 10, 10}; 
+    RRectMoveBy(&m, (7u << 16) | 5, 2, 3);
+    CHECK(m.left == 3 && m.right == 13 && m.top == 4 && m.bottom == 14);
+    int16_t d[3]; RParticleDefaults(d); CHECK(d[0] == 5 && d[1] == 10 && d[2] == 50);
+    float fx, fy; int16_t ph, pv; RParticleSetPosition(0xfff90004u, &fx, &fy, &ph, &pv);
+    CHECK(fx == 4.0f && ph == 4 && pv == -7);
     printf("rfillgeom ok\n");
     return 0;
 }
