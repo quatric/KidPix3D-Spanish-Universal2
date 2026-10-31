@@ -298,6 +298,29 @@ def build(path, a):
                 ops.append(("STORE", (7, t, 0, 0), base))
                 base = (7, t, 0, 0)
             return (9, base[1], off, w)
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*(\w+(?:\[-?\w+\])+)", e)
+        if m and (m.group(1) in TW or m.group(1) not in ("undefined8",)):
+            w = TW.get(m.group(1), 4)
+            w = w + (16 if m.group(1) in SIGNED and w < 4 else 0)
+            if w & 15 > 4:
+                raise Skip("wide deref")
+            base = expr(m.group(2))
+            if base[0] != 7:
+                t = newtmp("b")
+                ops.append(("STORE", (7, t, 0, 0), base))
+                base = (7, t, 0, 0)
+            return (9, base[1], 0, w)
+        m = re.fullmatch(r"\*(\w+\[-?\w+\])", e)
+        if m:
+            base = expr(m.group(1))
+            if base[0] != 7:
+                t = newtmp("b")
+                ops.append(("STORE", (7, t, 0, 0), base))
+                base = (7, t, 0, 0)
+            return (9, base[1], 0, 4)
+        m = re.fullmatch(r"\*(?:_)?DAT_([0-9a-f]{8})", e)
+        if m:
+            return (13, int(m.group(1), 16), 0, 4)
         raise Skip("operand: " + e)
     ops = []
     stack = []
