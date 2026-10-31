@@ -9,7 +9,7 @@
 void RSwapSlotWordsAt(uint8_t *obj, unsigned a, unsigned b, int base, unsigned limit, void (*refresh)(uint32_t h, int z), void (*finish)(void));
 /* FUN_00072bfa: stores the three words at +0x188, +0x18c, +0x190 and, with a non-zero short id at +0x180 and a non-null get(id), runs act(). */
 void RStoreThreeThenAct(uint8_t *obj, uint32_t a, uint32_t b, uint32_t c, void *(*get)(int id), void (*act)(void));
-/* FUN_0008f32a (2 byte items), FUN_000b5dc0 (8), FUN_001411b8 and FUN_0018c2d2 (0xc): push_back by copying: when end == cap runs grow(vec, item), else copies stride bytes to end (when non-null) and advances. */
+/* FUN_0008f32a (2 byte items), FUN_000b5dc0 (8, also FUN_0027406a, FUN_0026d4d2, FUN_0016d75a), FUN_001411b8 and FUN_0018c2d2 (0xc): push_back by copying: when end == cap runs grow(vec, item), else copies stride bytes to end (when non-null) and advances. */
 typedef struct { uint8_t *begin; uint8_t *end; uint8_t *cap; } RVecCopy;
 void RPushBackCopy(RVecCopy *v, size_t stride, const uint8_t *item, void (*grow)(RVecCopy *v, const uint8_t *item));
 /* FUN_0016d5d0: copy of an 8 byte item vector: initN(dst, n, src) with n the item count, then copies the items and sets dst->end after the last. */
