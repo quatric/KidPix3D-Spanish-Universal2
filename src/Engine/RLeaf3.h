@@ -107,4 +107,15 @@ char *RCToPascal(char *s);
 /* FUN_000d0f6e: the fixed point (16.16) step for a position in a two part strip: 0x10000 outside both parts; the upper part (pos > base + 0x23) gives
    (pos - base - 0x23) * 0x800 + 0x10000 for 0..0x23, the lower part (base <= pos < base + 0x23, but not pos == base + 0x23) (pos - base) * 0x500 + 0x5000. */
 int32_t RStripStep(int16_t base, int16_t pos);
+
+/* FUN_000c6cfa: cuts a trailing ".kpp" (any case) off a name that is longer than 4 characters; returns 1 when it did. */
+int RStripKppSuffix(char *name);
+/* FUN_000cbb14 and FUN_000cbb52: values up to 30 stay, larger ones become rand() % 30. `rnd` is the rand() value drawn only in the larger case. */
+uint16_t RClampOrRandom30(uint16_t v, int (*rnd)(void));
+/* FUN_000f24cc, FUN_000f488c, FUN_000f67f2: sets the shorts at +0xca and +0xdc of each of `count` child records to `value`. Here the children are a pair of
+   short pointers per record. */
+typedef struct RChildShorts { int16_t *a, *b; } RChildShorts;
+void RSetChildShorts(RChildShorts *kids, int16_t count, int16_t value);
+/* FUN_000c62ae: replaces the owned object in *slot (the old one is released through `release` when it differs). */
+void RSwapOwned(void **slot, void *obj, void (*release)(void *old));
 #endif

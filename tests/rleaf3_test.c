@@ -19,6 +19,8 @@ static void playObj(void *c, RTypedObj *o) { (void)c; (void)o; visits++; }
 static void visit(void *c, void *ch) { (void)c; (void)ch; visits++; }
 static int picked;
 static void pick(void *c, int col) { (void)c; picked = col; }
+static int rnd47(void) { return 47; }
+static void bump2(void *o) { (void)o; ++hits; }
 int main(void) {
     RShortRef *r = malloc(sizeof *r); r->count = 2; r->data = malloc(4);
     RShortRef *keep = r;
@@ -154,6 +156,19 @@ int main(void) {
         CHECK(RStripStep(100, 50) == 0x10000 && RStripStep(100, 135) == 0x10000);
         CHECK(RStripStep(100, 100) == 0x5000 && RStripStep(100, 110) == 10 * 0x500 + 0x5000);
         CHECK(RStripStep(100, 136) == 0x10800 && RStripStep(100, 135 + 0x23) == 0x23 * 0x800 + 0x10000 && RStripStep(100, 135 + 0x24) == 0x10000);
+    }
+    {
+        char n1[16] = "Pic.KPP", n2[16] = ".kpp", n3[16] = "a.kpx";
+        CHECK(RStripKppSuffix(n1) == 1 && strcmp(n1, "Pic") == 0);
+        CHECK(RStripKppSuffix(n2) == 0 && RStripKppSuffix(n3) == 0 && strcmp(n3, "a.kpx") == 0);
+        CHECK(RClampOrRandom30(30, rnd47) == 30 && RClampOrRandom30(31, rnd47) == 47 % 30 && RClampOrRandom30(0, rnd47) == 0);
+        int16_t a[2] = {0, 0}, b[2] = {0, 0};
+        RChildShorts k[2] = {{&a[0], &b[0]}, {&a[1], &b[1]}};
+        RSetChildShorts(k, 2, 5); CHECK(a[0] == 5 && b[1] == 5);
+        int one = 1, two = 2; void *slot = &one; hits = 0;
+        RSwapOwned(&slot, &one, bump2); CHECK(hits == 0 && slot == &one);
+        RSwapOwned(&slot, &two, bump2); CHECK(hits == 1 && slot == &two);
+        slot = NULL; RSwapOwned(&slot, &one, bump2); CHECK(hits == 1 && slot == &one);
     }
     printf("rleaf3 ok\n");
     return 0;

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 void RShortRefRelease(RShortRef **slot)
 {
@@ -248,4 +249,29 @@ int32_t RStripStep(int16_t base, int16_t pos)
     int16_t p = (int16_t)(pos - base);
     if (p < 0 || p > 0x23) return 0x10000;
     return p * 0x500 + 0x5000;
+}
+
+int RStripKppSuffix(char *name)
+{
+    size_t n = strlen(name);
+    if (n > 4 && strcasecmp(name + n - 4, ".kpp") == 0) { name[n - 4] = '\0'; return 1; }
+    return 0;
+}
+
+uint16_t RClampOrRandom30(uint16_t v, int (*rnd)(void))
+{
+    return v > 0x1e ? (uint16_t)(rnd() % 0x1e) : v;
+}
+
+void RSetChildShorts(RChildShorts *kids, int16_t count, int16_t value)
+{
+    for (int16_t i = 0; i < count; i++) *kids[i].a = *kids[i].b = value;
+}
+
+void RSwapOwned(void **slot, void *obj, void (*release)(void *))
+{
+    if (*slot != obj) {
+        if (*slot) release(*slot);
+        *slot = obj;
+    }
 }
