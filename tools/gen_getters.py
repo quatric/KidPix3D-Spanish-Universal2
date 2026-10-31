@@ -21,7 +21,7 @@ def num(t):
 
 T = {'undefined4': 'I32', 'int': 'I32', 'uint': 'U32', 'undefined2': 'U16', 'short': 'I16', 'ushort': 'U16',
      'undefined1': 'U8', 'byte': 'U8', 'char': 'I8', 'undefined8': 'U64', 'float': 'F32', 'double': 'F64'}
-kinds = ['GET', 'GETSX', 'ADDR', 'CONST', 'EMPTY', 'SELF']
+kinds = ['GET', 'GETSX', 'ADDR', 'CONST', 'EMPTY', 'SELF', 'STUB']
 rows = []
 done = cited()
 for f in sorted(glob.glob(D + 'FUN_*.c')):
@@ -34,6 +34,8 @@ for f in sorted(glob.glob(D + 'FUN_*.c')):
         continue
     body = ' '.join(m.group(1).split())
     sig = t.split('{')[0]
+    if re.fullmatch(r'do \{ \} while\( true \);', body):
+        rows.append((a, 'STUB', 'I32', 0)); continue
     if body == 'return;':
         rows.append((a, 'EMPTY', 'I32', 0)); continue
     mm = re.fullmatch(r'return (-?(?:0x[0-9a-f]+|\d+));', body)

@@ -5,11 +5,7 @@
 
 const RGetterEntry kRGetters[] = {
     {0x00003264, RG_CONST, RT_I32, 3}, /* FUN_00003264 */
-    {0x00009e40, RG_SELF, RT_I32, 0}, /* FUN_00009e40 */
-    {0x00009e62, RG_EMPTY, RT_I32, 0}, /* FUN_00009e62 */
     {0x00009e68, RG_EMPTY, RT_I32, 0}, /* FUN_00009e68 */
-    {0x00009e6e, RG_EMPTY, RT_I32, 0}, /* FUN_00009e6e */
-    {0x00009e74, RG_EMPTY, RT_I32, 0}, /* FUN_00009e74 */
     {0x00009e7a, RG_EMPTY, RT_I32, 0}, /* FUN_00009e7a */
     {0x0000ddd8, RG_GET, RT_I32, 72}, /* FUN_0000ddd8 */
     {0x0000dde4, RG_GET, RT_U16, 250}, /* FUN_0000dde4 */
@@ -207,8 +203,6 @@ const RGetterEntry kRGetters[] = {
     {0x000c0f0a, RG_CONST, RT_I32, 1}, /* FUN_000c0f0a */
     {0x000c0f50, RG_GET, RT_I32, 68}, /* FUN_000c0f50 */
     {0x000c5f7c, RG_GET, RT_I32, 76}, /* FUN_000c5f7c */
-    {0x000c62a0, RG_GET, RT_I32, 576}, /* FUN_000c62a0 */
-    {0x000c62e4, RG_GET, RT_I32, 584}, /* FUN_000c62e4 */
     {0x000cbb08, RG_GET, RT_I32, 100}, /* FUN_000cbb08 */
     {0x000d0f66, RG_CONST, RT_I32, 0}, /* FUN_000d0f66 */
     {0x000d6510, RG_CONST, RT_I32, 3}, /* FUN_000d6510 */
@@ -444,8 +438,6 @@ const RGetterEntry kRGetters[] = {
     {0x001e89d4, RG_GET, RT_I32, 420}, /* FUN_001e89d4 */
     {0x001eb524, RG_EMPTY, RT_I32, 0}, /* FUN_001eb524 */
     {0x001ed7a6, RG_EMPTY, RT_I32, 0}, /* FUN_001ed7a6 */
-    {0x001ef5ce, RG_CONST, RT_I32, 0}, /* FUN_001ef5ce */
-    {0x001ef5f8, RG_EMPTY, RT_I32, 0}, /* FUN_001ef5f8 */
     {0x001ef62e, RG_CONST, RT_I32, -10879}, /* FUN_001ef62e */
     {0x001ef638, RG_CONST, RT_I32, -10879}, /* FUN_001ef638 */
     {0x001ef642, RG_CONST, RT_I32, -10879}, /* FUN_001ef642 */
@@ -458,11 +450,9 @@ const RGetterEntry kRGetters[] = {
     {0x001f6202, RG_EMPTY, RT_I32, 0}, /* FUN_001f6202 */
     {0x001f6208, RG_CONST, RT_I32, 127}, /* FUN_001f6208 */
     {0x001f6212, RG_EMPTY, RT_I32, 0}, /* FUN_001f6212 */
-    {0x001f69b0, RG_GET, RT_U8, 16}, /* FUN_001f69b0 */
     {0x001f69fe, RG_EMPTY, RT_I32, 0}, /* FUN_001f69fe */
     {0x001f6a04, RG_EMPTY, RT_I32, 0}, /* FUN_001f6a04 */
     {0x001f9374, RG_GET, RT_U8, 273}, /* FUN_001f9374 */
-    {0x001f956e, RG_EMPTY, RT_I32, 0}, /* FUN_001f956e */
     {0x001f9574, RG_EMPTY, RT_I32, 0}, /* FUN_001f9574 */
     {0x001f957a, RG_EMPTY, RT_I32, 0}, /* FUN_001f957a */
     {0x001f9580, RG_EMPTY, RT_I32, 0}, /* FUN_001f9580 */
@@ -480,107 +470,61 @@ const RGetterEntry kRGetters[] = {
     {0x001fd036, RG_GET, RT_I32, 40}, /* FUN_001fd036 */
     {0x002010a6, RG_EMPTY, RT_I32, 0}, /* FUN_002010a6 */
     {0x002010ac, RG_EMPTY, RT_I32, 0}, /* FUN_002010ac */
-    {0x00202728, RG_EMPTY, RT_I32, 0}, /* FUN_00202728 */
     {0x00202814, RG_EMPTY, RT_I32, 0}, /* FUN_00202814 */
     {0x0020289c, RG_EMPTY, RT_I32, 0}, /* FUN_0020289c */
     {0x002028e0, RG_EMPTY, RT_I32, 0}, /* FUN_002028e0 */
-    {0x002028e6, RG_EMPTY, RT_I32, 0}, /* FUN_002028e6 */
-    {0x002029d4, RG_EMPTY, RT_I32, 0}, /* FUN_002029d4 */
     {0x00203180, RG_EMPTY, RT_I32, 0}, /* FUN_00203180 */
     {0x00203342, RG_EMPTY, RT_I32, 0}, /* FUN_00203342 */
     {0x00203348, RG_EMPTY, RT_I32, 0}, /* FUN_00203348 */
     {0x0020521a, RG_EMPTY, RT_I32, 0}, /* FUN_0020521a */
     {0x0020527a, RG_EMPTY, RT_I32, 0}, /* FUN_0020527a */
-    {0x002057a0, RG_EMPTY, RT_I32, 0}, /* FUN_002057a0 */
     {0x00205992, RG_EMPTY, RT_I32, 0}, /* FUN_00205992 */
     {0x002059a2, RG_EMPTY, RT_I32, 0}, /* FUN_002059a2 */
-    {0x00205a24, RG_EMPTY, RT_I32, 0}, /* FUN_00205a24 */
     {0x00206a78, RG_EMPTY, RT_I32, 0}, /* FUN_00206a78 */
     {0x00206a9c, RG_EMPTY, RT_I32, 0}, /* FUN_00206a9c */
-    {0x00206ade, RG_EMPTY, RT_I32, 0}, /* FUN_00206ade */
     {0x00206bcc, RG_EMPTY, RT_I32, 0}, /* FUN_00206bcc */
     {0x00206c10, RG_EMPTY, RT_I32, 0}, /* FUN_00206c10 */
-    {0x00206c16, RG_EMPTY, RT_I32, 0}, /* FUN_00206c16 */
     {0x002073f6, RG_EMPTY, RT_I32, 0}, /* FUN_002073f6 */
     {0x002080f2, RG_EMPTY, RT_I32, 0}, /* FUN_002080f2 */
     {0x002080f8, RG_EMPTY, RT_I32, 0}, /* FUN_002080f8 */
     {0x002080fe, RG_EMPTY, RT_I32, 0}, /* FUN_002080fe */
     {0x00208104, RG_EMPTY, RT_I32, 0}, /* FUN_00208104 */
-    {0x00208148, RG_EMPTY, RT_I32, 0}, /* FUN_00208148 */
     {0x002081be, RG_EMPTY, RT_I32, 0}, /* FUN_002081be */
-    {0x00209334, RG_EMPTY, RT_I32, 0}, /* FUN_00209334 */
     {0x00209344, RG_EMPTY, RT_I32, 0}, /* FUN_00209344 */
     {0x002093c6, RG_EMPTY, RT_I32, 0}, /* FUN_002093c6 */
-    {0x002093cc, RG_EMPTY, RT_I32, 0}, /* FUN_002093cc */
-    {0x00209436, RG_EMPTY, RT_I32, 0}, /* FUN_00209436 */
-    {0x0020943c, RG_EMPTY, RT_I32, 0}, /* FUN_0020943c */
     {0x0020944c, RG_EMPTY, RT_I32, 0}, /* FUN_0020944c */
     {0x00209490, RG_EMPTY, RT_I32, 0}, /* FUN_00209490 */
-    {0x00209496, RG_EMPTY, RT_I32, 0}, /* FUN_00209496 */
-    {0x002095a4, RG_EMPTY, RT_I32, 0}, /* FUN_002095a4 */
     {0x002095b4, RG_EMPTY, RT_I32, 0}, /* FUN_002095b4 */
     {0x00209796, RG_EMPTY, RT_I32, 0}, /* FUN_00209796 */
     {0x0020b230, RG_EMPTY, RT_I32, 0}, /* FUN_0020b230 */
     {0x0020b4e8, RG_EMPTY, RT_I32, 0}, /* FUN_0020b4e8 */
-    {0x0020b4ee, RG_EMPTY, RT_I32, 0}, /* FUN_0020b4ee */
-    {0x0020bace, RG_EMPTY, RT_I32, 0}, /* FUN_0020bace */
     {0x0020baea, RG_EMPTY, RT_I32, 0}, /* FUN_0020baea */
     {0x0020bbd8, RG_EMPTY, RT_I32, 0}, /* FUN_0020bbd8 */
     {0x0020bc1c, RG_EMPTY, RT_I32, 0}, /* FUN_0020bc1c */
-    {0x0020bc22, RG_EMPTY, RT_I32, 0}, /* FUN_0020bc22 */
-    {0x0020bcda, RG_EMPTY, RT_I32, 0}, /* FUN_0020bcda */
     {0x0020cbc0, RG_EMPTY, RT_I32, 0}, /* FUN_0020cbc0 */
     {0x0020cbc6, RG_EMPTY, RT_I32, 0}, /* FUN_0020cbc6 */
     {0x0020cc70, RG_EMPTY, RT_I32, 0}, /* FUN_0020cc70 */
     {0x0020cc76, RG_EMPTY, RT_I32, 0}, /* FUN_0020cc76 */
-    {0x0020ceda, RG_EMPTY, RT_I32, 0}, /* FUN_0020ceda */
     {0x0020ceea, RG_EMPTY, RT_I32, 0}, /* FUN_0020ceea */
-    {0x0020cf6c, RG_EMPTY, RT_I32, 0}, /* FUN_0020cf6c */
-    {0x0020d26a, RG_EMPTY, RT_I32, 0}, /* FUN_0020d26a */
     {0x0020d27a, RG_EMPTY, RT_I32, 0}, /* FUN_0020d27a */
-    {0x0020d2fc, RG_EMPTY, RT_I32, 0}, /* FUN_0020d2fc */
-    {0x0020d496, RG_EMPTY, RT_I32, 0}, /* FUN_0020d496 */
-    {0x0020d49c, RG_EMPTY, RT_I32, 0}, /* FUN_0020d49c */
     {0x0020df5e, RG_EMPTY, RT_I32, 0}, /* FUN_0020df5e */
-    {0x0020e094, RG_EMPTY, RT_I32, 0}, /* FUN_0020e094 */
     {0x0020e8be, RG_EMPTY, RT_I32, 0}, /* FUN_0020e8be */
-    {0x0020e8c4, RG_EMPTY, RT_I32, 0}, /* FUN_0020e8c4 */
-    {0x0020e8e6, RG_EMPTY, RT_I32, 0}, /* FUN_0020e8e6 */
-    {0x0020e8ec, RG_EMPTY, RT_I32, 0}, /* FUN_0020e8ec */
     {0x0020ea96, RG_EMPTY, RT_I32, 0}, /* FUN_0020ea96 */
-    {0x0020ea9c, RG_EMPTY, RT_I32, 0}, /* FUN_0020ea9c */
-    {0x0020eb28, RG_EMPTY, RT_I32, 0}, /* FUN_0020eb28 */
-    {0x0020eb2e, RG_EMPTY, RT_I32, 0}, /* FUN_0020eb2e */
     {0x0020eb3e, RG_EMPTY, RT_I32, 0}, /* FUN_0020eb3e */
     {0x0020ebe6, RG_EMPTY, RT_I32, 0}, /* FUN_0020ebe6 */
     {0x00211100, RG_EMPTY, RT_I32, 0}, /* FUN_00211100 */
     {0x002113fe, RG_EMPTY, RT_I32, 0}, /* FUN_002113fe */
-    {0x00211404, RG_EMPTY, RT_I32, 0}, /* FUN_00211404 */
     {0x0021183c, RG_EMPTY, RT_I32, 0}, /* FUN_0021183c */
     {0x00211d16, RG_EMPTY, RT_I32, 0}, /* FUN_00211d16 */
     {0x00211e20, RG_EMPTY, RT_I32, 0}, /* FUN_00211e20 */
-    {0x00212608, RG_EMPTY, RT_I32, 0}, /* FUN_00212608 */
     {0x00212668, RG_EMPTY, RT_I32, 0}, /* FUN_00212668 */
-    {0x00212716, RG_EMPTY, RT_I32, 0}, /* FUN_00212716 */
-    {0x0021290e, RG_EMPTY, RT_I32, 0}, /* FUN_0021290e */
     {0x0021291e, RG_EMPTY, RT_I32, 0}, /* FUN_0021291e */
-    {0x002129a0, RG_EMPTY, RT_I32, 0}, /* FUN_002129a0 */
-    {0x00212c48, RG_EMPTY, RT_I32, 0}, /* FUN_00212c48 */
-    {0x00212c58, RG_EMPTY, RT_I32, 0}, /* FUN_00212c58 */
-    {0x00212c6a, RG_EMPTY, RT_I32, 0}, /* FUN_00212c6a */
     {0x00212c8c, RG_EMPTY, RT_I32, 0}, /* FUN_00212c8c */
     {0x00212f10, RG_EMPTY, RT_I32, 0}, /* FUN_00212f10 */
-    {0x00212f54, RG_EMPTY, RT_I32, 0}, /* FUN_00212f54 */
-    {0x00212f5a, RG_EMPTY, RT_I32, 0}, /* FUN_00212f5a */
-    {0x00212fa8, RG_EMPTY, RT_I32, 0}, /* FUN_00212fa8 */
-    {0x00212fae, RG_EMPTY, RT_I32, 0}, /* FUN_00212fae */
     {0x00212fbe, RG_EMPTY, RT_I32, 0}, /* FUN_00212fbe */
     {0x00213040, RG_EMPTY, RT_I32, 0}, /* FUN_00213040 */
-    {0x00213046, RG_EMPTY, RT_I32, 0}, /* FUN_00213046 */
-    {0x00213eb8, RG_EMPTY, RT_I32, 0}, /* FUN_00213eb8 */
     {0x00213edc, RG_EMPTY, RT_I32, 0}, /* FUN_00213edc */
     {0x00213f14, RG_EMPTY, RT_I32, 0}, /* FUN_00213f14 */
-    {0x00213fde, RG_EMPTY, RT_I32, 0}, /* FUN_00213fde */
     {0x00213fee, RG_EMPTY, RT_I32, 0}, /* FUN_00213fee */
     {0x00213ff4, RG_EMPTY, RT_I32, 0}, /* FUN_00213ff4 */
     {0x002143f6, RG_CONST, RT_I32, 16777216}, /* FUN_002143f6 */
@@ -623,7 +567,6 @@ const RGetterEntry kRGetters[] = {
     {0x002348a0, RG_CONST, RT_I32, 1}, /* FUN_002348a0 */
     {0x00237508, RG_CONST, RT_I32, 1}, /* FUN_00237508 */
     {0x00237512, RG_EMPTY, RT_I32, 0}, /* FUN_00237512 */
-    {0x00237526, RG_GET, RT_I32, 32}, /* FUN_00237526 */
     {0x00237590, RG_GET, RT_U8, 48}, /* FUN_00237590 */
     {0x0023841a, RG_GET, RT_I32, 204}, /* FUN_0023841a */
     {0x002391a6, RG_CONST, RT_I32, 0}, /* FUN_002391a6 */
@@ -739,8 +682,126 @@ const RGetterEntry kRGetters[] = {
     {0x002725c2, RG_CONST, RT_I32, 0}, /* FUN_002725c2 */
     {0x002725ca, RG_CONST, RT_I32, 0}, /* FUN_002725ca */
     {0x002725d2, RG_EMPTY, RT_I32, 0}, /* FUN_002725d2 */
+    {0x00384b7c, RG_STUB, RT_I32, 0}, /* FUN_00384b7c */
+    {0x00384bbd, RG_STUB, RT_I32, 0}, /* FUN_00384bbd */
+    {0x00384bfe, RG_STUB, RT_I32, 0}, /* FUN_00384bfe */
+    {0x00384c3f, RG_STUB, RT_I32, 0}, /* FUN_00384c3f */
+    {0x00384cbc, RG_STUB, RT_I32, 0}, /* FUN_00384cbc */
+    {0x00384cfd, RG_STUB, RT_I32, 0}, /* FUN_00384cfd */
+    {0x00384d3e, RG_STUB, RT_I32, 0}, /* FUN_00384d3e */
+    {0x00384d7f, RG_STUB, RT_I32, 0}, /* FUN_00384d7f */
+    {0x00384dfc, RG_STUB, RT_I32, 0}, /* FUN_00384dfc */
+    {0x00384e3d, RG_STUB, RT_I32, 0}, /* FUN_00384e3d */
+    {0x00384e7e, RG_STUB, RT_I32, 0}, /* FUN_00384e7e */
+    {0x00384ebf, RG_STUB, RT_I32, 0}, /* FUN_00384ebf */
+    {0x00384f3c, RG_STUB, RT_I32, 0}, /* FUN_00384f3c */
+    {0x00384f7d, RG_STUB, RT_I32, 0}, /* FUN_00384f7d */
+    {0x00384fbe, RG_STUB, RT_I32, 0}, /* FUN_00384fbe */
+    {0x00384fff, RG_STUB, RT_I32, 0}, /* FUN_00384fff */
+    {0x0038507c, RG_STUB, RT_I32, 0}, /* FUN_0038507c */
+    {0x003850bd, RG_STUB, RT_I32, 0}, /* FUN_003850bd */
+    {0x003850fe, RG_STUB, RT_I32, 0}, /* FUN_003850fe */
+    {0x0038513f, RG_STUB, RT_I32, 0}, /* FUN_0038513f */
+    {0x003851bc, RG_STUB, RT_I32, 0}, /* FUN_003851bc */
+    {0x003851fd, RG_STUB, RT_I32, 0}, /* FUN_003851fd */
+    {0x0038523e, RG_STUB, RT_I32, 0}, /* FUN_0038523e */
+    {0x0038527f, RG_STUB, RT_I32, 0}, /* FUN_0038527f */
+    {0x003852fc, RG_STUB, RT_I32, 0}, /* FUN_003852fc */
+    {0x0038533d, RG_STUB, RT_I32, 0}, /* FUN_0038533d */
+    {0x0038537e, RG_STUB, RT_I32, 0}, /* FUN_0038537e */
+    {0x003853bf, RG_STUB, RT_I32, 0}, /* FUN_003853bf */
+    {0x0038543c, RG_STUB, RT_I32, 0}, /* FUN_0038543c */
+    {0x0038547d, RG_STUB, RT_I32, 0}, /* FUN_0038547d */
+    {0x003854be, RG_STUB, RT_I32, 0}, /* FUN_003854be */
+    {0x003854ff, RG_STUB, RT_I32, 0}, /* FUN_003854ff */
+    {0x0038557c, RG_STUB, RT_I32, 0}, /* FUN_0038557c */
+    {0x003855bd, RG_STUB, RT_I32, 0}, /* FUN_003855bd */
+    {0x003855fe, RG_STUB, RT_I32, 0}, /* FUN_003855fe */
+    {0x0038563f, RG_STUB, RT_I32, 0}, /* FUN_0038563f */
+    {0x003856bc, RG_STUB, RT_I32, 0}, /* FUN_003856bc */
+    {0x003856fd, RG_STUB, RT_I32, 0}, /* FUN_003856fd */
+    {0x0038573e, RG_STUB, RT_I32, 0}, /* FUN_0038573e */
+    {0x0038577f, RG_STUB, RT_I32, 0}, /* FUN_0038577f */
+    {0x003857fc, RG_STUB, RT_I32, 0}, /* FUN_003857fc */
+    {0x0038583d, RG_STUB, RT_I32, 0}, /* FUN_0038583d */
+    {0x0038587e, RG_STUB, RT_I32, 0}, /* FUN_0038587e */
+    {0x003858bf, RG_STUB, RT_I32, 0}, /* FUN_003858bf */
+    {0x0038593c, RG_STUB, RT_I32, 0}, /* FUN_0038593c */
+    {0x0038597d, RG_STUB, RT_I32, 0}, /* FUN_0038597d */
+    {0x003859be, RG_STUB, RT_I32, 0}, /* FUN_003859be */
+    {0x003859ff, RG_STUB, RT_I32, 0}, /* FUN_003859ff */
+    {0x00385a7c, RG_STUB, RT_I32, 0}, /* FUN_00385a7c */
+    {0x00385abd, RG_STUB, RT_I32, 0}, /* FUN_00385abd */
+    {0x00385afe, RG_STUB, RT_I32, 0}, /* FUN_00385afe */
+    {0x00385b3f, RG_STUB, RT_I32, 0}, /* FUN_00385b3f */
+    {0x00385bbc, RG_STUB, RT_I32, 0}, /* FUN_00385bbc */
+    {0x00385bfd, RG_STUB, RT_I32, 0}, /* FUN_00385bfd */
+    {0x00385c3e, RG_STUB, RT_I32, 0}, /* FUN_00385c3e */
+    {0x00385c7f, RG_STUB, RT_I32, 0}, /* FUN_00385c7f */
+    {0x00385cfc, RG_STUB, RT_I32, 0}, /* FUN_00385cfc */
+    {0x00385d3d, RG_STUB, RT_I32, 0}, /* FUN_00385d3d */
+    {0x00385d7e, RG_STUB, RT_I32, 0}, /* FUN_00385d7e */
+    {0x00385dbf, RG_STUB, RT_I32, 0}, /* FUN_00385dbf */
+    {0x00385e3c, RG_STUB, RT_I32, 0}, /* FUN_00385e3c */
+    {0x00385e7d, RG_STUB, RT_I32, 0}, /* FUN_00385e7d */
+    {0x00385ebe, RG_STUB, RT_I32, 0}, /* FUN_00385ebe */
+    {0x00385eff, RG_STUB, RT_I32, 0}, /* FUN_00385eff */
+    {0x00385f7c, RG_STUB, RT_I32, 0}, /* FUN_00385f7c */
+    {0x00385fbd, RG_STUB, RT_I32, 0}, /* FUN_00385fbd */
+    {0x00385ffe, RG_STUB, RT_I32, 0}, /* FUN_00385ffe */
+    {0x0038603f, RG_STUB, RT_I32, 0}, /* FUN_0038603f */
+    {0x003860bc, RG_STUB, RT_I32, 0}, /* FUN_003860bc */
+    {0x003860fd, RG_STUB, RT_I32, 0}, /* FUN_003860fd */
+    {0x0038613e, RG_STUB, RT_I32, 0}, /* FUN_0038613e */
+    {0x0038617f, RG_STUB, RT_I32, 0}, /* FUN_0038617f */
+    {0x003861fc, RG_STUB, RT_I32, 0}, /* FUN_003861fc */
+    {0x0038623d, RG_STUB, RT_I32, 0}, /* FUN_0038623d */
+    {0x0038627e, RG_STUB, RT_I32, 0}, /* FUN_0038627e */
+    {0x003862bf, RG_STUB, RT_I32, 0}, /* FUN_003862bf */
+    {0x0038633c, RG_STUB, RT_I32, 0}, /* FUN_0038633c */
+    {0x0038637d, RG_STUB, RT_I32, 0}, /* FUN_0038637d */
+    {0x003863be, RG_STUB, RT_I32, 0}, /* FUN_003863be */
+    {0x003863ff, RG_STUB, RT_I32, 0}, /* FUN_003863ff */
+    {0x0038647c, RG_STUB, RT_I32, 0}, /* FUN_0038647c */
+    {0x003864bd, RG_STUB, RT_I32, 0}, /* FUN_003864bd */
+    {0x003864fe, RG_STUB, RT_I32, 0}, /* FUN_003864fe */
+    {0x0038653f, RG_STUB, RT_I32, 0}, /* FUN_0038653f */
+    {0x003865bc, RG_STUB, RT_I32, 0}, /* FUN_003865bc */
+    {0x003865fd, RG_STUB, RT_I32, 0}, /* FUN_003865fd */
+    {0x0038663e, RG_STUB, RT_I32, 0}, /* FUN_0038663e */
+    {0x0038667f, RG_STUB, RT_I32, 0}, /* FUN_0038667f */
+    {0x003866fc, RG_STUB, RT_I32, 0}, /* FUN_003866fc */
+    {0x0038673d, RG_STUB, RT_I32, 0}, /* FUN_0038673d */
+    {0x0038677e, RG_STUB, RT_I32, 0}, /* FUN_0038677e */
+    {0x003867bf, RG_STUB, RT_I32, 0}, /* FUN_003867bf */
+    {0x0038683c, RG_STUB, RT_I32, 0}, /* FUN_0038683c */
+    {0x0038687d, RG_STUB, RT_I32, 0}, /* FUN_0038687d */
+    {0x003868be, RG_STUB, RT_I32, 0}, /* FUN_003868be */
+    {0x003868ff, RG_STUB, RT_I32, 0}, /* FUN_003868ff */
+    {0x0038697c, RG_STUB, RT_I32, 0}, /* FUN_0038697c */
+    {0x003869bd, RG_STUB, RT_I32, 0}, /* FUN_003869bd */
+    {0x003869fe, RG_STUB, RT_I32, 0}, /* FUN_003869fe */
+    {0x00386a3f, RG_STUB, RT_I32, 0}, /* FUN_00386a3f */
+    {0x00386abc, RG_STUB, RT_I32, 0}, /* FUN_00386abc */
+    {0x00386afd, RG_STUB, RT_I32, 0}, /* FUN_00386afd */
+    {0x00386b3e, RG_STUB, RT_I32, 0}, /* FUN_00386b3e */
+    {0x00386b7f, RG_STUB, RT_I32, 0}, /* FUN_00386b7f */
+    {0x00386bfc, RG_STUB, RT_I32, 0}, /* FUN_00386bfc */
+    {0x00386c3d, RG_STUB, RT_I32, 0}, /* FUN_00386c3d */
+    {0x00386c7e, RG_STUB, RT_I32, 0}, /* FUN_00386c7e */
+    {0x00386cbf, RG_STUB, RT_I32, 0}, /* FUN_00386cbf */
+    {0x00386d3c, RG_STUB, RT_I32, 0}, /* FUN_00386d3c */
+    {0x00386d7d, RG_STUB, RT_I32, 0}, /* FUN_00386d7d */
+    {0x00386dbe, RG_STUB, RT_I32, 0}, /* FUN_00386dbe */
+    {0x00386dff, RG_STUB, RT_I32, 0}, /* FUN_00386dff */
+    {0x00386e7c, RG_STUB, RT_I32, 0}, /* FUN_00386e7c */
+    {0x00386ebd, RG_STUB, RT_I32, 0}, /* FUN_00386ebd */
+    {0x00386efe, RG_STUB, RT_I32, 0}, /* FUN_00386efe */
+    {0x00386f3f, RG_STUB, RT_I32, 0}, /* FUN_00386f3f */
+    {0x00386fbc, RG_STUB, RT_I32, 0}, /* FUN_00386fbc */
+    {0x00386ffd, RG_STUB, RT_I32, 0}, /* FUN_00386ffd */
 };
-const unsigned kRGetterCount = 735;
+const unsigned kRGetterCount = 796;
 
 static int64_t load(const uint8_t *p, int type, int sx)
 {
