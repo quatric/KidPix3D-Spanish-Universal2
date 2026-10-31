@@ -27,7 +27,7 @@ void *RFindNodeById(void *head, int id, int (*idOf)(const void *node), void *(*n
 int16_t *RFindShortItem(int16_t *const *items, int count, int16_t key);
 /* FUN_001e7c94: the first word behind the pointer, or 0 when it is null. */
 uint32_t RDerefOrZero(const uint32_t *p);
-/* FUN_001ed370: tag 'tmsc' stores get() in *out, tag 'ucfg' stores byte 0; any other tag returns -50, else 0. */
+/* FUN_001ed370 and FUN_001ecd30 (the same body): tag 'tmsc' stores get() in *out, tag 'ucfg' stores byte 0; any other tag returns -50, else 0. */
 int RGetByTag(uint32_t tag, void *out, uint32_t (*get)(void));
 /* FUN_001f4e96: code 0x1a stores the word at +0x124 in *out; code 64000 with sub 1 copies the 8 bytes at +0x11a into out; other codes return base(); else 0. */
 int RGetAttr(const uint8_t *obj, int code, int sub, void *out, int (*base)(void));
