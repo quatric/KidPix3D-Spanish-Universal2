@@ -138,7 +138,7 @@ int main(void)
 
     RESET;
     ret = 0x800; vret = 16;
-    CHECK(RAllocRead(&G, 0x100, 0x400, 0x404, call, call, vc) == 0x0 || 1);
+    CHECK(RAllocRead(&G, 0x100, 0x400, 0x404, call, call, vc) == 0x800);
     CHECK(r32(0x404) == 16 && r32(0x400) == 0x800 && r32(0x800 + 15) == 0x46454542);
     RESET; ret = 0; vret = 16;
     CHECK(RAllocRead(&G, 0x100, 0x400, 0x404, call, call, vc) == -1);
