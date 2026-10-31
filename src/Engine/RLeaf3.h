@@ -87,4 +87,18 @@ int RAudioFormatInfo(int32_t frames, uint16_t channels, uint32_t *rate, uint16_t
 /* FUN_00070922, FUN_000a557a, FUN_000a5ee0: return a rect of the object's bounds, or all zeros when it is absent (FUN_000a557a and FUN_000a5ee0 also when its
    +4 short is 0). RRectOrZero is that. */
 RRect16 RRectOrZero(const RRect16 *r, int present);
+
+/* Page object lists (a vector of object pointers plus an optional primary movie object). Objects carry a four character type (+8) and a short id (+0xc). */
+#define RTAG(a, b, c, d) (((uint32_t)(a) << 24) | ((uint32_t)(b) << 16) | ((uint32_t)(c) << 8) | (uint32_t)(d))
+#define RTAG_MOV RTAG('t', 'M', 'O', 'V')
+#define RTAG_ANY 0x3f3f504fu /* '??OP': matches every type */
+typedef struct RTypedObj { uint32_t type; uint16_t id; } RTypedObj;
+typedef struct RObjList { RTypedObj *const *items; size_t count; const RTypedObj *primary; } RObjList;
+
+/* FUN_000b6de4: the next free id for a type: the largest id among objects of `type` (and of the primary object when type is 'tMOV'), plus 1. */
+int16_t RNextObjectId(const RObjList *l, uint32_t type);
+/* FUN_000b6e6c: true (and `play` runs with the object) for the media types 'tMOV', 'tBMP', 'tMBM', 't3DA', 'tTXT', 'tWAV' and 'tSWF'. */
+int RPlayIfMedia(RTypedObj *o, void (*play)(void *ctx, RTypedObj *o), void *ctx);
+/* FUN_000b6fb6: steps the 1-based cursor *pos to the next object of `type` ('??OP' takes any, a NULL slot also stops); *out gets it, or NULL and 0 at the end. */
+int RNextObjectOfType(const RObjList *l, int16_t *pos, RTypedObj **out, uint32_t type);
 #endif

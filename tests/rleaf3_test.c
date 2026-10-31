@@ -15,6 +15,7 @@ static int selA, selB, refreshes, visits;
 static void sel(void *c, int16_t a, int16_t b) { (void)c; selA = a; selB = b; }
 static void refr(void *c) { (void)c; refreshes++; }
 static uint16_t fb(void *c, const int16_t p[2]) { (void)c; (void)p; return 0x77; }
+static void playObj(void *c, RTypedObj *o) { (void)c; (void)o; visits++; }
 static void visit(void *c, void *ch) { (void)c; (void)ch; visits++; }
 static int picked;
 static void pick(void *c, int col) { (void)c; picked = col; }
@@ -128,6 +129,21 @@ int main(void) {
         CHECK(RAudioFormatInfo(0, 1, &rate, NULL) == 0 && rate == 0);
         RRect16 r = {1, 2, 3, 4};
         CHECK(RRectOrZero(&r, 1).bottom == 3 && RRectOrZero(&r, 0).bottom == 0 && RRectOrZero(NULL, 1).left == 0);
+    }
+    {
+        RTypedObj a = {RTAG('t', 'B', 'M', 'P'), 3}, b = {RTAG_MOV, 7}, c2 = {RTAG('t', 'B', 'M', 'P'), 9}, mv = {RTAG_MOV, 12};
+        RTypedObj *items[3] = {&a, &b, &c2};
+        RObjList l = {items, 3, &mv};
+        CHECK(RNextObjectId(&l, RTAG('t', 'B', 'M', 'P')) == 10 && RNextObjectId(&l, RTAG_MOV) == 13);
+        CHECK(RNextObjectId(&l, RTAG('t', 'T', 'X', 'T')) == 1);
+        RTypedObj *o; int16_t pos = 0;
+        CHECK(RNextObjectOfType(&l, &pos, &o, RTAG('t', 'B', 'M', 'P')) == 1 && o == &a && pos == 1);
+        CHECK(RNextObjectOfType(&l, &pos, &o, RTAG('t', 'B', 'M', 'P')) == 1 && o == &c2 && pos == 3);
+        CHECK(RNextObjectOfType(&l, &pos, &o, RTAG('t', 'B', 'M', 'P')) == 0 && o == NULL);
+        pos = 1; CHECK(RNextObjectOfType(&l, &pos, &o, RTAG_ANY) == 1 && o == &b);
+        visits = 0;
+        CHECK(RPlayIfMedia(&a, playObj, NULL) == 1 && visits == 1);
+        RTypedObj other = {RTAG('t', 'S', 'T', 'L'), 0}; CHECK(RPlayIfMedia(&other, playObj, NULL) == 0 && visits == 1);
     }
     printf("rleaf3 ok\n");
     return 0;

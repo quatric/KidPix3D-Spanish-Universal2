@@ -194,3 +194,34 @@ RRect16 RRectOrZero(const RRect16 *r, int present)
     RRect16 zero = {0, 0, 0, 0};
     return present && r ? *r : zero;
 }
+
+int16_t RNextObjectId(const RObjList *l, uint32_t type)
+{
+    uint16_t best = 0;
+    for (size_t i = 0; i < l->count; i++)
+        if (l->items[i]->type == type && l->items[i]->id > best) best = l->items[i]->id;
+    if (type == RTAG_MOV && l->primary && l->primary->id > best) best = l->primary->id;
+    return (int16_t)(best + 1);
+}
+
+int RPlayIfMedia(RTypedObj *o, void (*play)(void *, RTypedObj *), void *ctx)
+{
+    switch (o->type) {
+    case RTAG('t', 'M', 'O', 'V'): case RTAG('t', 'B', 'M', 'P'): case RTAG('t', 'M', 'B', 'M'): case RTAG('t', '3', 'D', 'A'):
+    case RTAG('t', 'T', 'X', 'T'): case RTAG('t', 'W', 'A', 'V'): case RTAG('t', 'S', 'W', 'F'):
+        play(ctx, o);
+        return 1;
+    }
+    return 0;
+}
+
+int RNextObjectOfType(const RObjList *l, int16_t *pos, RTypedObj **out, uint32_t type)
+{
+    RTypedObj *o;
+    do {
+        if ((int)l->count <= *pos) { *out = NULL; return 0; }
+        o = l->items[(*pos)++];
+        *out = o;
+    } while (type != RTAG_ANY && o && type != o->type);
+    return 1;
+}
