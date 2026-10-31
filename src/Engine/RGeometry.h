@@ -43,4 +43,10 @@ void RScaleStrided64(int64_t *first, const int64_t *end, int stride, float scale
 // advanced by twice the step, or, in the two part mode (mode 2), a to `mid` over the first half and `mid` to b over the rest (mid is the constant at
 // PTR_DAT_003848bc, which holds 0.0 in this build).
 void RRampFill(float *dst, unsigned count, float a, float b, int mode, float mid);
+
+// FUN_0009f100: writes a timing record as the comma separated text "%u,%u,%u,%u,%u,%u,%u,%2.1f,%u,%u" (the field order is the binary's). The record is
+// eight 16 bit words with a float over words 4 and 5: a, b, c, d, rate (float), e, f. The third number is the rate as an unsigned count (negative becomes 0,
+// 0 becomes 1); when c is 30 the fifth is 4 and the ninth 30, otherwise both are c. Returns the length.
+typedef struct RTimingRecord { uint16_t a, b, c, d; float rate; uint16_t e, f; } RTimingRecord;
+int RFormatTimingRecord(const RTimingRecord *r, char *out, unsigned size);
 #endif

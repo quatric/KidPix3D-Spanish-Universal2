@@ -129,3 +129,16 @@ void RRampFill(float *dst, unsigned count, float a, float b, int mode, float mid
     if (mode == 2) { unsigned h = count >> 1; Ramp(dst, h, a, mid); Ramp(dst + h, count - h, mid, b); }
     else Ramp(dst, count, a, b);
 }
+
+#include <stdio.h>
+
+int RFormatTimingRecord(const RTimingRecord *r, char *out, unsigned size)
+{
+    float rate = r->rate <= 0.0f ? 0.0f : r->rate;
+    uint32_t count = rate >= 4294967296.0f ? 0xffffffffu : (uint32_t)rate;
+    if (count == 0) count = 1;
+    unsigned fifth = 4, ninth = 30;
+    if (r->c != 30) fifth = ninth = r->c;
+    return snprintf(out, size, "%u,%u,%u,%u,%u,%u,%u,%2.1f,%u,%u", (unsigned)r->a, (unsigned)r->b, count, (unsigned)(uint8_t)r->e, fifth,
+                    (unsigned)r->d, (unsigned)r->f, (double)r->rate, ninth, (unsigned)r->d);
+}
