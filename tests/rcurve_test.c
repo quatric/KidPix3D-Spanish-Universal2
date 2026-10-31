@@ -66,6 +66,20 @@ int main(void)
     float rp[8];
     RRampFill(rp, 8, 0, 3, 2, 1.0f);
     CHECK(rp[0] == 0 && rp[1] == 0 && rp[2] == 0.5f && rp[4] == 1.0f && rp[6] == 2.0f);
+    uint8_t col[3] = {0, 250, 100};
+    RStepColor(col, 0); CHECK(col[0] == 8 && col[1] == 0xff && col[2] == 108);
+    RStepColor(col, 1); CHECK(col[0] == 0 && col[1] == 247 && col[2] == 100);
+    {   // scrolling by pages: a 100 long list, page 10 (unit 5, count 2), position 30
+        short pos = 30; int notify;
+        CHECK(RScrollPage(100, &pos, 10, 0, 5, 2, &notify) == 1 && pos == 20 && notify == 1);      // before the position: one page back
+        pos = 5; CHECK(RScrollPage(100, &pos, 3, 0, 5, 2, &notify) == 1 && pos == 0);              // not below 0
+        pos = 30; CHECK(RScrollPage(100, &pos, 35, 0, 5, 2, &notify) == 0 && pos == 30 && notify == 1);   // inside the first page: nothing
+        pos = 30; CHECK(RScrollPage(100, &pos, 55, 0, 5, 2, &notify) == 1 && pos == 50);           // the page that holds 55 (30, 40, 50)
+        pos = 30; CHECK(RScrollPage(100, &pos, 99, 0, 5, 2, &notify) == 1 && pos == 90);           // the last page ends at max
+        pos = 30; CHECK(RScrollPage(100, &pos, 47, 1, 5, 2, &notify) == 0 && pos == 45);           // the other mode: the unit start of the click
+        pos = 30; CHECK(RScrollPage(100, &pos, 95, 1, 5, 2, &notify) == 0 && pos == 90);
+        pos = 30; CHECK(RScrollPage(100, &pos, 100, 0, 5, 2, &notify) == 0 && pos == 30 && notify == 0);   // out of range
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

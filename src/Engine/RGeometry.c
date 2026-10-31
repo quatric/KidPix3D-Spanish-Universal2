@@ -170,3 +170,41 @@ void RAffineFromRects(float out[6], int dx0, int dy0, int dx1, int dy1, int sx0,
     out[4] = (float)dx0 - fx * (float)sx0;
     out[5] = (float)dy0 - fy * (float)sy0;
 }
+
+void RStepColor(uint8_t rgb[3], int darken)
+{
+    for (int i = 0; i < 3; i++) {
+        if (!darken) rgb[i] = rgb[i] < 0xf8 ? (uint8_t)(rgb[i] + 8) : 0xff;
+        else rgb[i] = rgb[i] < 8 ? 0 : (uint8_t)(rgb[i] - 8);
+    }
+}
+
+int RScrollPage(short max, short *pos, short value, short mode, short unit, short count, int *notify)
+{
+    int redraw = 0;
+    *notify = 0;
+    if (value > -1 && value < max) {
+        short page = (short)(unit * count);
+        short limit = (short)(max - page);
+        if (mode == 0) {
+            short p = *pos;
+            if (value < p) {
+                p = (short)(p - page);
+                *pos = p < 0 ? 0 : p;
+                redraw = 1;
+            } else if ((int)page <= (int)value - (int)p) {
+                if ((short)(page + p) < limit) {
+                    short prev;
+                    do { prev = p; p = (short)(prev + page); } while ((int)prev + (int)page <= (int)value);
+                    *pos = prev;
+                } else *pos = limit;
+                redraw = 1;
+            }
+        } else {
+            if (value < limit) limit = (short)(value - value % unit);
+            *pos = limit;
+        }
+        *notify = 1;
+    }
+    return redraw;
+}

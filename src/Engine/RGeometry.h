@@ -60,4 +60,14 @@ int RParseTimingRecord(RTimingRecord *r, const char *text, uint8_t defaultE);
 void RAffineFromRects(float out[6], int dx0, int dy0, int dx1, int dy1, int sx0, int sy0, int sx1, int sy1);
 
 // FUN_002076f4 is RRampFill with mid = 1.0 (the two part ramp runs a to 1, then 1 to b).
+
+// FUN_00017982: steps the three colour bytes of a tool by 8, saturating: up to 255 when `darken` is 0 (the field at +0x1ca), down to 0 otherwise.
+void RStepColor(uint8_t rgb[3], int darken);
+
+// FUN_0002c2f0: the scroll position update of a list or scroll view after a click at `value` (0 up to max - 1; outside it nothing happens but the
+// final notify). unit * count is the page. mode 0 pages toward the click: before the position it steps back one page (not below 0), past a page
+// beyond it steps forward to the page that holds the click (at most max - page); a different mode jumps so that the click is at the start of a unit
+// (value - value % unit), at most max - page. Returns 1 when the position changed in a way that makes the view redraw (the +0x24 slot); the
+// final +0x6c(7) notification fires whenever `value` was in range, reported through *notify.
+int RScrollPage(short max, short *pos, short value, short mode, short unit, short count, int *notify);
 #endif
