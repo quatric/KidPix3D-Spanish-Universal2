@@ -405,3 +405,4 @@ The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in
 `RSpanSearch` ports FUN_0016bee6 (find the overlapping span with the smallest start in the next row, or the largest end in the previous row).
 `RSpanNeighbour` ports FUN_0016baba (neighbouring span before/after a span that overlaps a reference span).
 `RBitReadSigned` (FUN_001d671e) and `RBitReadMatrix` (FUN_001d6c90, scale/rotate transform record from the bit stream) join RCodec.
+`RGlyphWalk` ports FUN_001d5b85 (walk the groups and entries of a big endian font-like table, building a five word record per entry for a callback).
