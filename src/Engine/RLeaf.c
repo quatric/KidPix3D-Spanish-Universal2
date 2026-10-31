@@ -97,3 +97,117 @@ uint32_t RLookupDescending(const uint32_t *p, int16_t count, uint32_t key, uint3
     }
     return fallback;
 }
+
+uint32_t RThumbKindFor(uint32_t t) {
+    switch (t) {
+    case 0x74535746: case 0x74334441: case 0x74424d50: case 0x74574156: return 0x7454484d;
+    case 0x74545854: return 0x74415458;
+    default: return 0;
+    }
+}
+
+void RFourCCText(uint32_t code, int16_t reversed, char out[5]) {
+    int16_t i = (int16_t)(((reversed == 0) ? 0xfffe : 0) + 3);
+    int base = i;
+    for (; i >= 0; i--) {
+        uint8_t b = (uint8_t)code;
+        if (b < 0x20 || b == 0x7f || b > 0xd8) b = 0x2e;
+        out[i] = (char)b;
+        code >>= 8;
+    }
+    out[base + 1] = 0;
+}
+
+uint32_t RUnpackAttr(uint32_t v, uint16_t *hi, uint16_t *mid, uint16_t *low2, uint16_t *low8) {
+    *hi = (uint16_t)(v >> 21);
+    *mid = (uint16_t)((v & 0x1ffc00) >> 10);
+    *low2 = (uint16_t)((v >> 8) & 3);
+    *low8 = (uint8_t)v;
+    return v;
+}
+
+#include <math.h>
+double RLineDistance(double offset, double slope, float x, float y) {
+    return fabs(((double)x * slope - (double)y) + offset) / sqrt(slope * slope + 1.0);
+}
+
+void RLineFromPoints(float p2, float p3, float p4, float p5, float *slope, float *intercept) {
+    *slope = (p4 - p2) / (p3 - p5);
+    *intercept = (p3 * p4 - p5 * p2) / (p3 - p5);
+}
+
+int RDialogKeyCommand(int key, int acceptEnter3) {
+    if (key == 0xd || (acceptEnter3 && key == 3)) return 0x574;
+    if (key == 0x1b) return 0x573;
+    return 0;
+}
+
+void RRegionOffset(int16_t box[4], int16_t (*rects)[4], uint16_t count, int16_t dx, int16_t dy) {
+    box[0] += dx; box[2] += dx; box[1] += dy; box[3] += dy;
+    for (uint16_t i = 0; i < count; i++) {
+        rects[i][0] += dx; rects[i][2] += dx; rects[i][1] += dy; rects[i][3] += dy;
+    }
+}
+
+static uint32_t sw32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+void RSwapHeader28(uint8_t h[28]) {
+    /* host order is little endian: swapping bytes of a stored big-endian value yields native */
+    static const int w32[] = {0, 8, 4, 16, 20};
+    static const int w16[] = {12, 14, 24, 26};
+    for (int i = 0; i < 5; i++) put32(h + w32[i], sw32(h + w32[i]));
+    for (int i = 0; i < 4; i++) { uint16_t v = (uint16_t)(h[w16[i]] << 8 | h[w16[i] + 1]); put16(h + w16[i], v); }
+}
+
+uint32_t RBytesPerSample(uint32_t f, int16_t fallbackBits) {
+    uint32_t bits = (uint32_t)(int)fallbackBits;
+    if (f == 0x666c3634) bits = 0x40;
+    else if (f == 0x32336e69 || f == 0x666c3332 || f == 0x696e3332) bits = 0x20;
+    else if (f == 0x696e3234) bits = 0x18;
+    return bits >> 3;
+}
+
+int32_t RWalkStart(int32_t base, int32_t stride, int16_t a, int16_t b) {
+    int32_t r = base;
+    if (stride < 0) r = base + (((int)a - (int)b) + 1) * stride;
+    return r;
+}
+
+const uint32_t *const *RLowerBound(const uint32_t *const *first, const uint32_t *const *last, const uint32_t *key) {
+    long n = last - first;
+    while (n > 0) {
+        long half = n >> 1;
+        if (*first[half] < *key) { first += half + 1; n = n - half - 1; } else n = half;
+    }
+    return first;
+}
+
+int RReadBE16x2(const uint8_t *s, uint32_t avail, uint16_t out[2], uint32_t *consumed) {
+    if (!s || avail < 4) return 0;
+    out[0] = (uint16_t)(s[0] << 8 | s[1]);
+    out[1] = (uint16_t)(s[2] << 8 | s[3]);
+    if (consumed) *consumed = 4;
+    return 1;
+}
+
+int RReadBE16Then32(const uint8_t *s, uint32_t *avail, uint16_t *sh, uint32_t *l, int *consumed) {
+    uint32_t a = *avail;
+    if (a > 5) {
+        *sh = (uint16_t)(s[0] << 8 | s[1]);
+        *avail -= 2; *consumed += 2;
+        *l = (uint32_t)s[2] << 24 | (uint32_t)s[3] << 16 | (uint32_t)s[4] << 8 | s[5];
+        *avail -= 4; *consumed += 4;
+    }
+    return a > 5;
+}
+
+const uint8_t *RReadBE16x4(const uint8_t *s, uint16_t out[4]) {
+    for (int i = 0; i < 4; i++) out[i] = (uint16_t)(s[2 * i] << 8 | s[2 * i + 1]);
+    return s + 8;
+}
+
+int16_t RRowOfMiddle(int16_t top, int16_t bottom, int16_t listTop, int16_t rowH) {
+    int16_t mid = (int16_t)(((int)top + (int)bottom) / 2);
+    return (int16_t)((mid - listTop) / (int)rowH);
+}

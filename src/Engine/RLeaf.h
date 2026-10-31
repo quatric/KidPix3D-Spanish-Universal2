@@ -55,4 +55,44 @@ void RRowShift(int16_t *top, int16_t *bottom, int16_t rowHeight, int16_t row, in
 /* FUN_00257194: key lookup in a table of (key, value) pairs sorted descending; returns the
    value or `fallback` when the key is absent. */
 uint32_t RLookupDescending(const uint32_t *pairs, int16_t count, uint32_t key, uint32_t fallback);
+/* FUN_0009a902: maps a four-character type code to the thumbnail kind: 'tSFW', 't3DA', 'tBMP' and
+   'tWAV' give 'tTHM', 'tTXT' gives 'tATX', anything else 0. */
+uint32_t RThumbKindFor(uint32_t type);
+/* FUN_0014c958: renders a four-character code as printable text (bytes below 0x20, 0x7f or
+   above 0xd8 become '.'). The low byte goes to the last character; with `reversed` zero only two
+   characters are written (out[1], out[0]) and the string ends after them, as in the original. */
+void RFourCCText(uint32_t code, int16_t reversed, char out[5]);
+/* FUN_000c0d2e / FUN_000c0e56: unpack a packed attribute word. */
+uint32_t RUnpackAttr(uint32_t v, uint16_t *hi, uint16_t *mid, uint16_t *low2, uint16_t *low8);
+/* FUN_0016e614: distance from point (x=param_4 or so) to the line y = m*x + b; arguments are
+   (offset, slope, x, y) in the order of the decompile. */
+double RLineDistance(double offset, double slope, float x, float y);
+/* FUN_0016be1a: slope and intercept of the line through two points (x1,y1),(x2,y2) given in
+   the decompile's argument order (p2,p3,p4,p5). */
+void RLineFromPoints(float p2, float p3, float p4, float p5, float *slope, float *intercept);
+/* Dialog key handlers: FUN_00053926, FUN_0007714c, FUN_000918fe, FUN_0002580a (char form) and
+   FUN_000257b4, FUN_00053a56, FUN_0007726e, FUN_0009194c (int form, also accepting 3 as enter).
+   Return the command to send: 0x574 (OK) for return/enter, 0x573 (Cancel) for escape, else 0. */
+int RDialogKeyCommand(int key, int acceptEnter3);
+/* FUN_00243640: offsets a region record: the bounding rect at +4 and `count` rects (8 bytes each)
+   starting at +0x10, by (dx, dy). Rect order is left, top, right, bottom. */
+void RRegionOffset(int16_t box[4], int16_t (*rects)[4], uint16_t count, int16_t dx, int16_t dy);
+/* FUN_00272406 / FUN_00275101: byte swaps the 28-byte big-endian header into native order. */
+void RSwapHeader28(uint8_t h[28]);
+/* FUN_002037a4: sample size in bytes for a format code: 'fl64' 8, 'in24' 3, 'in32', 'fl32', and
+   the reversed '32ni' give 4, otherwise fallbackBits / 8. */
+uint32_t RBytesPerSample(uint32_t format, int16_t fallbackBits);
+/* FUN_0001acfc / FUN_0001b746: start pointer of a stride walk; negative strides begin at the end. */
+int32_t RWalkStart(int32_t base, int32_t stride, int16_t a, int16_t b);
+/* FUN_001d82f6 / FUN_001d8489: lower bound over an array of pointers to uint32 keys. */
+const uint32_t *const *RLowerBound(const uint32_t *const *first, const uint32_t *const *last, const uint32_t *key);
+/* FUN_001aeaa2: reads two big-endian shorts when at least 4 bytes are available. */
+int RReadBE16x2(const uint8_t *src, uint32_t avail, uint16_t out[2], uint32_t *consumed);
+/* FUN_001aee72: reads a big-endian short then a big-endian long when more than 5 bytes remain;
+   updates the remaining and consumed counters. */
+int RReadBE16Then32(const uint8_t *src, uint32_t *avail, uint16_t *s, uint32_t *l, int *consumed);
+/* FUN_001494e0: four big-endian shorts. Returns the pointer after them. */
+const uint8_t *RReadBE16x4(const uint8_t *src, uint16_t out[4]);
+/* FUN_0008b536: row number of the middle of a rect relative to the list top. */
+int16_t RRowOfMiddle(int16_t top, int16_t bottom, int16_t listTop, int16_t rowHeight);
 #endif

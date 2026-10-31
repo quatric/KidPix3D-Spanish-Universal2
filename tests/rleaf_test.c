@@ -35,6 +35,28 @@ int main(void) {
     int16_t top = 10, bot = 30; RRowShift(&top, &bot, 5, 2, 25); CHECK(top == 35 && bot == 55);
     uint32_t tbl[6] = {9, 100, 5, 200, 2, 300};
     CHECK(RLookupDescending(tbl, 3, 5, 0) == 200 && RLookupDescending(tbl, 3, 7, 1) == 1 && RLookupDescending(tbl, 3, 1, 2) == 2 && RLookupDescending(tbl, 3, 2, 0) == 300);
+    CHECK(RThumbKindFor(0x74424d50) == 0x7454484d && RThumbKindFor(0x74545854) == 0x74415458 && RThumbKindFor(1) == 0);
+    char fc[5]; RFourCCText(0x41424344, 1, fc); CHECK(strcmp(fc, "ABCD") == 0);
+    RFourCCText(0x41420001, 1, fc); CHECK(strcmp(fc, "AB..") == 0);
+    RFourCCText(0x00004142, 0, fc); CHECK(fc[0] == 'A' && fc[1] == 'B' && fc[2] == 0);
+    uint16_t ah, am, a2, a8; uint32_t av = (5u << 21) | (77u << 10) | (2u << 8) | 9;
+    CHECK(RUnpackAttr(av, &ah, &am, &a2, &a8) == av && ah == 5 && am == 77 && a2 == 2 && a8 == 9);
+    CHECK(RLineDistance(0, 1, 0, 2) > 1.41 && RLineDistance(0, 1, 0, 2) < 1.42);
+    float sl, ic; RLineFromPoints(1, 3, 5, 1, &sl, &ic); CHECK(sl == 2.0f && ic == 7.0f);
+    CHECK(RDialogKeyCommand(0xd, 0) == 0x574 && RDialogKeyCommand(3, 0) == 0 && RDialogKeyCommand(3, 1) == 0x574 && RDialogKeyCommand(0x1b, 0) == 0x573 && RDialogKeyCommand('a', 1) == 0);
+    int16_t box[4] = {0, 0, 10, 10}; int16_t rr[2][4] = {{1, 2, 3, 4}, {5, 6, 7, 8}}; RRegionOffset(box, rr, 2, 10, 20);
+    CHECK(box[0] == 10 && box[3] == 30 && rr[1][0] == 15 && rr[1][3] == 28);
+    uint8_t hd[28]; for (int i = 0; i < 28; i++) hd[i] = (uint8_t)i; RSwapHeader28(hd);
+    CHECK(hd[0] == 3 && hd[3] == 0 && hd[4] == 7 && hd[8] == 11 && hd[12] == 13 && hd[13] == 12 && hd[16] == 19 && hd[24] == 25 && hd[27] == 26);
+    CHECK(RBytesPerSample(0x666c3634, 0) == 8 && RBytesPerSample(0x696e3234, 0) == 3 && RBytesPerSample(0x696e3332, 0) == 4 && RBytesPerSample(7, 16) == 2);
+    CHECK(RWalkStart(100, 4, 5, 2) == 100 && RWalkStart(100, -4, 5, 2) == 100 + 4 * -4);
+    CHECK(RLowerBound(arr, arr + 3, &key) == arr + 1);
+    uint8_t be[6] = {0x12, 0x34, 0xde, 0xad, 0xbe, 0xef}; uint16_t o2[2], o1; uint32_t cons, l; int tot = 0;
+    CHECK(RReadBE16x2(be, 4, o2, &cons) == 1 && o2[0] == 0x1234 && o2[1] == 0xdead && cons == 4 && !RReadBE16x2(be, 3, o2, &cons));
+    uint32_t av2 = 6; CHECK(RReadBE16Then32(be, &av2, &o1, &l, &tot) && o1 == 0x1234 && l == 0xdeadbeef && av2 == 0 && tot == 6);
+    av2 = 5; CHECK(!RReadBE16Then32(be, &av2, &o1, &l, &tot));
+    uint8_t b8[8] = {0, 1, 0, 2, 0, 3, 0, 4}; uint16_t o4[4]; CHECK(RReadBE16x4(b8, o4) == b8 + 8 && o4[3] == 4);
+    CHECK(RRowOfMiddle(20, 40, 10, 5) == 4);
     printf("rleaf ok\n");
     return 0;
 }
