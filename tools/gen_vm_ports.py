@@ -778,7 +778,9 @@ def build(path, a):
     return ops, len(ps)
 
 def fmt(x):
-    return "{%d, %d, %d, %d}" % x
+    k, a, b, c = x
+    b = (b + 2**31) % 2**32 - 2**31
+    return "{%d, %d, %d, %d}" % (k, a, b, c)
 
 NONE = "{8, 0, 0, 0}"
 def row(op):
