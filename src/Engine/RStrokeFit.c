@@ -18,7 +18,7 @@ void RPtListPush(RPtList *l, RPt p) {
     l->p[l->count++] = p;
 }
 
-int RLineFit(const RPt *pts, size_t n, double *slope, double *intercept) {
+int RStrokeLineFit(const RPt *pts, size_t n, double *slope, double *intercept) {
     double sx = 0, sy = 0, sxy = 0, sxx = 0;
     for (size_t i = 0; i < n; i++) sx += (double)pts[i].x;
     for (size_t i = 0; i < n; i++) sy += (double)pts[i].y;
@@ -42,7 +42,7 @@ void RStrokeFitAdd(RStrokeFit *f, float x, float y) {
     RPtListPush(&f->run, cur);
     f->vertices.p[f->vertices.count - 1] = cur;
     double m = 0, b = 0;
-    RLineFit(f->run.p, f->run.count, &m, &b);
+    RStrokeLineFit(f->run.p, f->run.count, &m, &b);
     for (size_t i = 0; i < f->run.count; i++) {
         float d = (float)RLineDistance(b, m, f->run.p[i].x, f->run.p[i].y);
         if (f->tolerance < d) {

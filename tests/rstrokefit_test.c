@@ -6,9 +6,9 @@
 int main(void) {
     RPt line[4] = {{0, 1}, {1, 3}, {2, 5}, {3, 7}};
     double m, b;
-    CHECK(RLineFit(line, 4, &m, &b) == 1 && fabs(m - 2) < 1e-9 && fabs(b - 1) < 1e-9);
+    CHECK(RStrokeLineFit(line, 4, &m, &b) == 1 && fabs(m - 2) < 1e-9 && fabs(b - 1) < 1e-9);
     RPt vert[2] = {{2, 0}, {2, 5}};
-    CHECK(RLineFit(vert, 2, &m, &b) == 0);
+    CHECK(RStrokeLineFit(vert, 2, &m, &b) == 0);
     /* a straight run keeps one open segment: first point and the latest point */
     RStrokeFit f; RStrokeFitInit(&f, 0.5f);
     for (int i = 0; i < 6; i++) RStrokeFitAdd(&f, (float)i, (float)i * 2);

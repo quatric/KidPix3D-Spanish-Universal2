@@ -16,7 +16,7 @@ void RPtListPush(RPtList *l, RPt p);
 
 /* Least squares line y = slope * x + intercept through the points. Returns 0 when the fit is
    degenerate (all x equal), like the original's division by zero would be. */
-int RLineFit(const RPt *pts, size_t n, double *slope, double *intercept);
+int RStrokeLineFit(const RPt *pts, size_t n, double *slope, double *intercept);
 
 /* FUN_0016e65c */
 void RStrokeFitAdd(RStrokeFit *f, float x, float y);
