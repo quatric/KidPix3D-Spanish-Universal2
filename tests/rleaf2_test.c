@@ -67,7 +67,7 @@ int main(void) {
     int fr24[18] = {0}; fr24[0] = 3; fr24[6] = 4; fr24[12] = 5;
     CHECK(RFindRecord24(fr24, fr24 + 18, 5) == fr24 + 12 && RFindRecord24(fr24, fr24 + 18, 9) == fr24 + 18);
     CHECK(RPointLineDistance(0, 0, 10, 0, 5, 3) == 3.0f && RPointLineDistance(1, 1, 1, 1, 5, 5) == 0.0f);
-    uint8_t sh[0x20]; for (int i = 0; i < 0x20; i++) sh[i] = (uint8_t)i; RSoundHeaderFields sf; RParseSoundHeader(sh, &sf);
+    uint8_t shb[0x20]; for (int i = 0; i < 0x20; i++) shb[i] = (uint8_t)i; RSoundHeaderFields sf; RParseSoundHeader(shb, &sf);
     CHECK(sf.rate == 0x0c0d && sf.f1c == 0x0e0f && sf.f34 == 0x1c1d && sf.f38 == 0 && sf.f30 == 0x1a1b);
     printf("rleaf2 ok\n");
     return 0;
