@@ -104,7 +104,7 @@ def build(path, a):
         else:
             joined.append(l)
     lines = joined
-    if re.search(r"\b(?:double|stack0x\w+|UNRECOVERED|unaff_\w+|in_[A-Za-z]\w*|extraout_\w+)\b|&stack", " ".join(lines)):
+    if re.search(r"\b(?:double|UNRECOVERED|unaff_\w+|extraout_\w+)\b|(?<!&)\bstack0x", " ".join(lines)):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
@@ -190,6 +190,16 @@ def build(path, a):
         if re.fullmatch(FLIT, e):
             import struct
             return (0, struct.unpack("<I", struct.pack("<f", float(e.rstrip("f"))))[0], 0, 0)
+        sm_ = re.fullmatch(r"&stack0x([0-9a-f]{8})", e)
+        if sm_:
+            v = int(sm_.group(1), 16)
+            v = v - 2**32 if v >= 2**31 else v
+            return (12, -v & 0xffffffff, 0, 0)
+        is_ = re.fullmatch(r"in_stack_([0-9a-f]{8})", e)
+        if is_:
+            return (11, -int(is_.group(1), 16) & 0xffffffff, 0, 4)
+        if re.fullmatch(r"in_[A-Za-z]\w*", e):
+            tmp(e)
         if e in locs and not locs[e][2]:
             w, ty, _ = locs[e]
             return (11, loc_off(e), 0, w + (16 if ty in SIGNED and w < 4 else 0))
