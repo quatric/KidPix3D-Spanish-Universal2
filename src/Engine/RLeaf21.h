@@ -36,7 +36,7 @@ typedef struct { uint32_t *first; uint32_t *cur; } RDequeCursor;
 uint32_t RPrevItem(RDequeCursor *c, void (*refill)(RDequeCursor *c));
 /* FUN_0000f5a8: replaces the owned pointer: frees the old one when different and non-null. */
 void RReplaceOwned(void **slot, void *next, void (*release)(void *p));
-/* FUN_0000fad4, FUN_000100e8, FUN_00011226: lazily creates the object in the slot with create() and returns it. */
+/* FUN_0000fad4, FUN_000100e8, FUN_00011226 and the same body over other slots and constructors (FUN_000774bc, FUN_0017f0c8, FUN_00083876, FUN_0003405c): lazily creates the object in the slot with create() and returns it. */
 void *RLazyCreate(void **slot, void *(*create)(void));
 /* FUN_0000fa7c: when the handle at +0x154 is set: tests it, runs a when the test passes, always b, clears it; then returns base(obj). */
 short RReleaseHandleThenBase(uint8_t *obj, short (*test)(uint32_t h), void (*a)(uint32_t h), void (*b)(uint32_t h), short (*base)(uint8_t *obj));

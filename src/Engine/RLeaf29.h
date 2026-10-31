@@ -17,7 +17,7 @@ void RCallThenRefresh(uint8_t *obj, void (*call)(uint8_t *obj, int z), void (*re
 uint8_t *RAllocCopy8(const uint8_t *first, const uint8_t *last, uint8_t *(*alloc)(void));
 /* FUN_001d1dc0: as above for 0xc byte items with ctor(dst, src). */
 uint8_t *RAllocConstruct12(const uint8_t *first, const uint8_t *last, uint8_t *(*alloc)(void), void (*ctor)(uint8_t *dst, const uint8_t *src));
-/* FUN_000d6754 (0x10 byte items), FUN_0016ba6c and FUN_0016d982 (0xc byte items) push: when end == cap grows, else constructs at end (when non-null) and advances by stride. */
+/* FUN_000d6754 (0x10 byte items), FUN_0016ba6c and FUN_0016d982 (0xc byte items), and the same body over other strides: FUN_0016a192, FUN_001d21da, FUN_00274c5c, FUN_0016dbfa, FUN_00098108 push: when end == cap grows, else constructs at end (when non-null) and advances by stride. */
 typedef struct { uint8_t *begin; uint8_t *end; uint8_t *cap; } RVecStride;
 void RPushBackStride(RVecStride *v, size_t stride, const uint8_t *item, void (*grow)(RVecStride *v, const uint8_t *item), void (*construct)(uint8_t *at, const uint8_t *item));
 /* FUN_0016d56e (stride 8), FUN_00061fb8 (stride 2), FUN_0018a052 (stride 0xc) and the same body over other strides: FUN_0016b73e, FUN_002741fa, FUN_000a4d80, FUN_000e22e4, FUN_00275362, FUN_00141400, FUN_00273820: zeroes the vector and, for n != 0, allocates begin = alloc(n), end = begin, cap = begin + n * stride. */
