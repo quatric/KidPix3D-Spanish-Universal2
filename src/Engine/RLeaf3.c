@@ -225,3 +225,27 @@ int RNextObjectOfType(const RObjList *l, int16_t *pos, RTypedObj **out, uint32_t
     } while (type != RTAG_ANY && o && type != o->type);
     return 1;
 }
+
+char *RCToPascal(char *s)
+{
+    if (!s) return NULL;
+    size_t n = strlen(s);
+    if (n >= 0xfe) n = 0xfe;
+    if (n) memmove(s + 1, s, n);
+    *s = (char)n;
+    return s;
+}
+
+int32_t RStripStep(int16_t base, int16_t pos)
+{
+    int16_t split = (int16_t)(base + 0x23);
+    if (split < pos) {
+        int16_t p = (int16_t)(pos - split);
+        if (p < 0 || p > 0x23) return 0x10000;
+        return p * 0x800 + 0x10000;
+    }
+    if (split <= pos) return 0x10000;
+    int16_t p = (int16_t)(pos - base);
+    if (p < 0 || p > 0x23) return 0x10000;
+    return p * 0x500 + 0x5000;
+}

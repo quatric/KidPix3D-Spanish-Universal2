@@ -145,6 +145,16 @@ int main(void) {
         CHECK(RPlayIfMedia(&a, playObj, NULL) == 1 && visits == 1);
         RTypedObj other = {RTAG('t', 'S', 'T', 'L'), 0}; CHECK(RPlayIfMedia(&other, playObj, NULL) == 0 && visits == 1);
     }
+    {
+        char b[300] = "abc";
+        RCToPascal(b); CHECK(b[0] == 3 && memcmp(b + 1, "abc", 3) == 0);
+        char e[4] = ""; RCToPascal(e); CHECK(e[0] == 0);
+        char big[300]; memset(big, 'x', 299); big[299] = 0; RCToPascal(big); CHECK((unsigned char)big[0] == 0xfe && big[1] == 'x');
+        CHECK(RCToPascal(NULL) == NULL);
+        CHECK(RStripStep(100, 50) == 0x10000 && RStripStep(100, 135) == 0x10000);
+        CHECK(RStripStep(100, 100) == 0x5000 && RStripStep(100, 110) == 10 * 0x500 + 0x5000);
+        CHECK(RStripStep(100, 136) == 0x10800 && RStripStep(100, 135 + 0x23) == 0x23 * 0x800 + 0x10000 && RStripStep(100, 135 + 0x24) == 0x10000);
+    }
     printf("rleaf3 ok\n");
     return 0;
 }

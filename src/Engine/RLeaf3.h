@@ -101,4 +101,10 @@ int16_t RNextObjectId(const RObjList *l, uint32_t type);
 int RPlayIfMedia(RTypedObj *o, void (*play)(void *ctx, RTypedObj *o), void *ctx);
 /* FUN_000b6fb6: steps the 1-based cursor *pos to the next object of `type` ('??OP' takes any, a NULL slot also stops); *out gets it, or NULL and 0 at the end. */
 int RNextObjectOfType(const RObjList *l, int16_t *pos, RTypedObj **out, uint32_t type);
+
+/* FUN_000cb8ba: turns a C string in place into a Pascal string (length byte first, at most 254 characters; the buffer must have room for the extra byte). */
+char *RCToPascal(char *s);
+/* FUN_000d0f6e: the fixed point (16.16) step for a position in a two part strip: 0x10000 outside both parts; the upper part (pos > base + 0x23) gives
+   (pos - base - 0x23) * 0x800 + 0x10000 for 0..0x23, the lower part (base <= pos < base + 0x23, but not pos == base + 0x23) (pos - base) * 0x500 + 0x5000. */
+int32_t RStripStep(int16_t base, int16_t pos);
 #endif
