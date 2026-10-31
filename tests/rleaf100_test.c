@@ -71,8 +71,8 @@ int main(void)
 
     RESET;
     CHECK(RReadChunk(&G, 0, 0, 0, 0x900, 4, 0, call, call, call, call) == 0xffffffff);
-    RESET; ret = 1;
-    CHECK(RReadChunk(&G, 0, 5, 10, 0x900, 4, 6, call, call, call, call) == 0 && H[0][1] == 16 && H[1][2] == 1);
+    RESET; rets[0] = 0; rets[1] = 1; rets[2] = 0; nrets = 3;
+    CHECK(RReadChunk(&G, 0, 5, 10, 0x900, 4, 6, call, call, call, call) == 0 && H[0][1] == 16 && H[1][1] == 1 && H[1][2] == 4);
     RESET;
     CHECK(RReadChunk(&G, 0x700, 0, 0, 0x900, 4, 8, call, call, call, call) == 0 && H[0][1] == 0x708);
     RESET;
