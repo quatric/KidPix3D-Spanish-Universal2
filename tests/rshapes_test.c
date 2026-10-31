@@ -52,6 +52,17 @@ int main(void)
         mm = RShapeMembers(RS_DTOR_DELETE_P1, &nn); nrel = 0; intptr_t dp[2] = {0, 0}; RShapeRun(RS_DTOR_DELETE_P1, &mm[0], dp, &h); CHECK(nrel == 0);
         dp[0] = 8; RShapeRun(RS_DTOR_DELETE_P1, &mm[0], dp, &h); CHECK(nrel == 1);
     }
+    {
+        unsigned nn; const RShapeMember *mm;
+        mm = RShapeMembers(RS_INDEX_ADDR, &nn); int32_t base0 = 100; intptr_t ip2[2] = {(intptr_t)&base0, 3};
+        CHECK(RShapeRun(RS_INDEX_ADDR, &mm[0], ip2, &h) == 100 + 3 * mm[0].k[0]);
+        mm = RShapeMembers(RS_EQ_P3, &nn); intptr_t e3[3] = {0, 0, mm[0].k[0]}; CHECK(RShapeRun(RS_EQ_P3, &mm[0], e3, &h) == 1); e3[2]++; CHECK(RShapeRun(RS_EQ_P3, &mm[0], e3, &h) == 0);
+        mm = RShapeMembers(RS_CALL_THEN_VCALL, &nn); nvc = 0; RShapeRun(RS_CALL_THEN_VCALL, &mm[0], bp, &h); CHECK(nvc == 1 && lastOff == mm[0].k[0]);
+        mm = RShapeMembers(RS_FIRST_EQ_OR, &nn); int32_t fw[8] = {0}; fw[0] = mm[0].k[1]; fw[mm[0].k[2]] = 77; intptr_t fp2[1] = {(intptr_t)fw};
+        CHECK(RShapeRun(RS_FIRST_EQ_OR, &mm[0], fp2, &h) == 77); fw[0]++; CHECK(RShapeRun(RS_FIRST_EQ_OR, &mm[0], fp2, &h) == mm[0].k[0]);
+        mm = RShapeMembers(RS_VBASE_CALL, &nn); CHECK(nn >= 3);
+        mm = RShapeMembers(RS_CALL_SX16, &nn); CHECK(nn >= 4);
+    }
     CHECK(RShapeFamilyOf(1, NULL) == -1);
     if (!fails) printf("rshapes ok\n");
     return fails != 0;

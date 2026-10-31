@@ -171,6 +171,77 @@ intptr_t RShapeRun(int family, const RShapeMember *m, const intptr_t *p, const R
         h->call(m->callee[1], a, 3, h->ctx);
         return r;
     }
+    case RS_CALL_SX16: {
+        intptr_t a[1] = {p[0]};
+        return (int16_t)h->call(m->callee[0], a, 1, h->ctx);
+    }
+    case RS_VCALL_RET8:
+        return (uint8_t)h->vcall((void *)p[0], m->k[0], h->ctx);
+    case RS_INDEX_ADDR:
+        return (intptr_t)(int32_t)((uint32_t)p[1] * (uint32_t)m->k[0] + (uint32_t)ld32((const void *)p[0]));
+    case RS_CALL_DEREF: {
+        const uint32_t *q = (const uint32_t *)h->call(m->callee[0], NULL, 0, h->ctx);
+        return q ? (intptr_t)*q : 0;
+    }
+    case RS_CALL_RESULT_FIELD: {
+        intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
+        return ld32((const uint8_t *)r + m->k[0]);
+    }
+    case RS_CALL_THEN_CALL2: {
+        intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
+        intptr_t a[3] = {r, p[0], p[1]};
+        h->call(m->callee[1], a, 3, h->ctx);
+        return 0;
+    }
+    case RS_CALL_RET_CONST1: {
+        intptr_t a[1] = {p[0]};
+        h->call(m->callee[0], a, 1, h->ctx);
+        return m->k[0];
+    }
+    case RS_VCALL_ARG:
+        h->vcall((void *)p[0], m->k[0], h->ctx);
+        return 0;
+    case RS_EQ_P3:
+        return (int32_t)p[2] == m->k[0];
+    case RS_DEREF_OR_DEFAULT: {
+        int32_t f = ld32((const uint8_t *)p[0] + m->k[1]);
+        if (f == 0) return m->k[0];
+        const uint8_t *inner; memcpy(&inner, (const uint8_t *)p[0] + m->k[3], sizeof inner);
+        return ld32(inner + m->k[4]);
+    }
+    case RS_P2_FIELD_EQ_CALL:
+        if (ld32((const uint8_t *)p[1] + m->k[0]) == m->k[1]) h->call(m->callee[0], NULL, 0, h->ctx);
+        return 0;
+    case RS_VCALL_RET_FIELD16: {
+        int32_t f = ld32((const uint8_t *)p[0] + (size_t)m->k[0] * 4);
+        h->vcall((void *)p[0], m->k[1], h->ctx);
+        return (int16_t)f;
+    }
+    case RS_FIRST_EQ_OR:
+        return ld32((const void *)p[0]) == m->k[1] ? ld32((const uint8_t *)p[0] + (size_t)m->k[2] * 4) : m->k[0];
+    case RS_CALL_FIELD_RET8: {
+        intptr_t a[1] = {ld32((const uint8_t *)p[0] + m->k[0])};
+        return (uint8_t)h->call(m->callee[0], a, 1, h->ctx);
+    }
+    case RS_CALL_THEN_VCALL: {
+        intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
+        return h->vcall((void *)r, m->k[0], h->ctx);
+    }
+    case RS_CALL_THEN_VCALL_ARG: {
+        intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
+        return h->vcall((void *)r, m->k[0], h->ctx);
+    }
+    case RS_VBASE_CALL: {
+        intptr_t vt; memcpy(&vt, (const void *)p[0], sizeof vt);
+        intptr_t a[2] = {p[0] + ld32((const uint8_t *)vt + m->k[0]), m->k[1]};
+        h->call(m->callee[0], a, 2, h->ctx);
+        return 0;
+    }
+    case RS_CALL5_ADJ: {
+        intptr_t a[5] = {p[0], p[1] + m->k[0], p[1] + m->k[1], ld32((const uint8_t *)p[1] + m->k[2]), p[2]};
+        h->call(m->callee[0], a, 5, h->ctx);
+        return 0;
+    }
     default:
         return 0;
     }
