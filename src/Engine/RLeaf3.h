@@ -37,4 +37,27 @@ typedef struct RCodeEvent {
     uint32_t zero0; int16_t minus1; uint32_t code; uint8_t b[3]; uint16_t s0, s1; uint32_t w[3]; uint16_t s2, s3; uint32_t codeEnd;
 } RCodeEvent;
 void RSendCodeEvent(uint32_t code, void (*send)(void *ctx, const RCodeEvent *ev), void *ctx);
+
+/* Also these ten identical event senders (they differ only in the code): FUN_0004e560 0xf2, FUN_0004e5f0 0xf1, FUN_0004f6ac 0xf0, FUN_0004f73c 0xf3, FUN_0004f7cc 0xf2,
+   FUN_0004f85c 0xf1, FUN_00052c8c 0xf3, FUN_0005315e 0xf2, FUN_000531ee 0xf1, FUN_0005327e 0xf0: all are RSendCodeEvent(code, ...). */
+
+/* QuickDraw style rect and point (v first). */
+typedef struct RRect16 { int16_t top, left, bottom, right; } RRect16;
+int RPointInRect16(const RRect16 *r, const int16_t pt[2]);
+
+/* FUN_00066164: hit test of a two button control. Nothing when not enabled. A press in `first` returns 4; a press in `second` selects (1, mode == 0 ? 3 : 2),
+   refreshes and returns 5; otherwise 0. */
+typedef struct RTwoButtons { int16_t enabled, mode; const RRect16 *first, *second; } RTwoButtons;
+int16_t RTwoButtonsHit(const RTwoButtons *c, const int16_t pt[2], void (*select)(void *ctx, int16_t a, int16_t b), void (*refresh)(void *ctx), void *ctx);
+
+/* FUN_0007347e: hit test of a box control; returns 0 when idx is -1. `open` is (flagA == 0 || flagB != 0). When open, an owner that is present must have
+   ownerShow != 0; when not open the owner must be present with ownerShow != 0 and ownerKind == 2. With an all zero box the answer comes from `fallback`,
+   else the point must be inside `box`. */
+typedef struct RBoxCtl { int16_t idx, flagA, flagB; int has; int16_t ownerShow, ownerKind; RRect16 box; } RBoxCtl;
+uint16_t RBoxCtlHit(const RBoxCtl *c, const int16_t pt[2], uint16_t (*fallback)(void *ctx, const int16_t pt[2]), void *ctx);
+
+/* FUN_00053ed6, FUN_00053fda, FUN_000540b2 (slots 0x20, 0x28, 0x24 of each child's +0x1b0 object): runs `visit` over the child objects of `primary` when the mode
+   word is 0, else over `alt` (when present). Records without such an object are skipped. All return 1. */
+typedef struct RChildList { void *const *items; int16_t count; } RChildList;
+int RBroadcast(int mode, const RChildList *primary, const RChildList *alt, void (*visit)(void *ctx, void *child), void *ctx);
 #endif

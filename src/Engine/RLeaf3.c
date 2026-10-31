@@ -89,3 +89,44 @@ void RSendCodeEvent(uint32_t code, void (*send)(void *ctx, const RCodeEvent *ev)
     ev.minus1 = -1; ev.code = code; ev.codeEnd = code;
     send(ctx, &ev);
 }
+
+int RPointInRect16(const RRect16 *r, const int16_t pt[2])
+{
+    return r->top <= pt[0] && pt[0] < r->bottom && r->left <= pt[1] && pt[1] < r->right;
+}
+
+int16_t RTwoButtonsHit(const RTwoButtons *c, const int16_t pt[2], void (*select)(void *, int16_t, int16_t), void (*refresh)(void *), void *ctx)
+{
+    if (!c->enabled) return 0;
+    if (RPointInRect16(c->first, pt)) return 4;
+    if (RPointInRect16(c->second, pt)) {
+        select(ctx, 1, c->mode == 0 ? 3 : 2);
+        refresh(ctx);
+        return 5;
+    }
+    return 0;
+}
+
+uint16_t RBoxCtlHit(const RBoxCtl *c, const int16_t pt[2], uint16_t (*fallback)(void *, const int16_t[2]), void *ctx)
+{
+    if (c->idx == -1) return 0;
+    int open = c->flagA == 0 || c->flagB != 0;
+    if (open) {
+        if (c->has && (c->ownerShow == 0 || !(open || c->ownerKind == 2))) return 0;
+    } else {
+        if (!c->has) return 0;
+        if (c->ownerShow == 0 || c->ownerKind != 2) return 0;
+    }
+    if (c->box.top == 0 && c->box.bottom == 0 && c->box.left == 0 && c->box.right == 0) return fallback(ctx, pt);
+    if (c->box.top <= pt[0] && pt[0] < c->box.bottom && c->box.left <= pt[1]) return pt[1] < c->box.right;
+    return 0;
+}
+
+int RBroadcast(int mode, const RChildList *primary, const RChildList *alt, void (*visit)(void *, void *), void *ctx)
+{
+    const RChildList *l = mode == 0 ? primary : alt;
+    if (l && l->items)
+        for (int16_t i = 0; i < l->count; i++)
+            if (l->items[i]) visit(ctx, l->items[i]);
+    return 1;
+}

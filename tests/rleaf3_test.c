@@ -11,6 +11,11 @@ static void bump(void *ctx) { (void)ctx; ++hits; }
 static uint32_t gotCode, gotEnd; static int16_t gotMinus1;
 static void grab(void *ctx, const RCodeEvent *ev) { (void)ctx; gotCode = ev->code; gotEnd = ev->codeEnd; gotMinus1 = ev->minus1; }
 
+static int selA, selB, refreshes, visits;
+static void sel(void *c, int16_t a, int16_t b) { (void)c; selA = a; selB = b; }
+static void refr(void *c) { (void)c; refreshes++; }
+static uint16_t fb(void *c, const int16_t p[2]) { (void)c; (void)p; return 0x77; }
+static void visit(void *c, void *ch) { (void)c; (void)ch; visits++; }
 int main(void) {
     RShortRef *r = malloc(sizeof *r); r->count = 2; r->data = malloc(4);
     RShortRef *keep = r;
@@ -52,6 +57,37 @@ int main(void) {
 
     RSendCodeEvent(0xf2, grab, NULL);
     CHECK(gotCode == 0xf2 && gotEnd == 0xf2 && gotMinus1 == -1);
+    {
+        RRect16 r1 = {0, 0, 10, 10}, r2 = {20, 20, 30, 30};
+        int16_t in1[2] = {5, 5}, in2[2] = {25, 25}, out[2] = {10, 10};
+        CHECK(RPointInRect16(&r1, in1) && !RPointInRect16(&r1, out));
+        RTwoButtons tb = {1, 0, &r1, &r2};
+        selA = selB = refreshes = 0;
+        CHECK(RTwoButtonsHit(&tb, in1, sel, refr, NULL) == 4 && refreshes == 0);
+        CHECK(RTwoButtonsHit(&tb, in2, sel, refr, NULL) == 5 && selA == 1 && selB == 3 && refreshes == 1);
+        tb.mode = 1; RTwoButtonsHit(&tb, in2, sel, refr, NULL); CHECK(selB == 2);
+        CHECK(RTwoButtonsHit(&tb, out, sel, refr, NULL) == 0);
+        tb.enabled = 0; CHECK(RTwoButtonsHit(&tb, in1, sel, refr, NULL) == 0);
+    }
+    {
+        int16_t p[2] = {5, 5}, q[2] = {50, 5};
+        RBoxCtl b = {0, 0, 0, 0, 0, 0, {0, 0, 10, 10}};
+        CHECK(RBoxCtlHit(&b, p, fb, NULL) == 1 && RBoxCtlHit(&b, q, fb, NULL) == 0);
+        b.idx = -1; CHECK(RBoxCtlHit(&b, p, fb, NULL) == 0); b.idx = 0;
+        b.has = 1; b.ownerShow = 0; CHECK(RBoxCtlHit(&b, p, fb, NULL) == 0);   /* open, owner hidden */
+        b.ownerShow = 1; CHECK(RBoxCtlHit(&b, p, fb, NULL) == 1);
+        b.flagA = 1; b.flagB = 0; b.ownerKind = 1; CHECK(RBoxCtlHit(&b, p, fb, NULL) == 0);  /* closed, wrong kind */
+        b.ownerKind = 2; CHECK(RBoxCtlHit(&b, p, fb, NULL) == 1);
+        b.has = 0; CHECK(RBoxCtlHit(&b, p, fb, NULL) == 0);
+        RBoxCtl z = {0, 0, 0, 0, 0, 0, {0, 0, 0, 0}}; CHECK(RBoxCtlHit(&z, p, fb, NULL) == 0x77);
+    }
+    {
+        int x = 0, y = 0; void *l1[3] = {&x, NULL, &x}, *l2[1] = {&y};
+        RChildList a = {l1, 3}, b = {l2, 1};
+        visits = 0; CHECK(RBroadcast(0, &a, &b, visit, NULL) == 1 && visits == 2);
+        visits = 0; CHECK(RBroadcast(1, &a, &b, visit, NULL) == 1 && visits == 1);
+        visits = 0; RBroadcast(1, &a, NULL, visit, NULL); CHECK(visits == 0);
+    }
     printf("rleaf3 ok\n");
     return 0;
 }
