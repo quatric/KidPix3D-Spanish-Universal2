@@ -99,12 +99,12 @@ def build(path, a):
     lines = merged
     joined = []
     for l in lines:
-        if joined and (joined[-1].count("(") != joined[-1].count(")")):
+        if joined and (joined[-1].count("(") != joined[-1].count(")") or (joined[-1][-1] not in ";{}:" and joined[-1] != "else")):
             joined[-1] += " " + l
         else:
             joined.append(l)
     lines = joined
-    if any(w in " ".join(lines) for w in ("float", "double", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_")):
+    if any(w in " ".join(lines) for w in ("float", "double", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_")):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
@@ -318,6 +318,41 @@ def build(path, a):
             return operand(text)
         while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
             text = text[1:-1].strip()
+        parts_c = split_top(text, ",")
+        if len(parts_c) > 1 and not text.startswith(("CONCAT", '"')):
+            for pc in parts_c[:-1]:
+                stmt0(pc.strip() + ";")
+            return expr(parts_c[-1])
+        am = re.fullmatch(r"(\w+) = (.+)", text)
+        if am and (am.group(1) in tmps or am.group(1) in tinfo or am.group(1) in ps):
+            stmt0(text + ";")
+            return operand(am.group(1))
+        cm = re.fullmatch(r"CONCAT(\d)(\d)\((.*)\)", text)
+        if cm:
+            nh, nl = int(cm.group(1)), int(cm.group(2))
+            if nh + nl > 4:
+                raise Skip("concat64")
+            parts = split_args(cm.group(3))
+            if len(parts) != 2:
+                raise Skip("concat args")
+            hi, lo = expr(parts[0]), expr(parts[1])
+            def mk(code, a, b):
+                t = newtmp("a")
+                ops.append(("ARITH", ARITH[code], t, a, b))
+                return (7, t, 0, 0)
+            hm = mk("&", hi, (0, (1 << (8 * nh)) - 1, 0, 0))
+            hs = mk("<<", hm, (0, 8 * nl, 0, 0))
+            lm_ = mk("&", lo, (0, (1 << (8 * nl)) - 1, 0, 0))
+            return mk("|", hs, lm_)
+        sub = re.fullmatch(r"(\w+)\._(\d)_(\d)_", text)
+        if sub:
+            base = expr(sub.group(1))
+            off, nb = int(sub.group(2)), int(sub.group(3))
+            t1 = newtmp("a")
+            ops.append(("ARITH", ARITH[">>"], t1, base, (0, 8 * off, 0, 0)))
+            t2 = newtmp("a")
+            ops.append(("ARITH", ARITH["&"], t2, (7, t1, 0, 0), (0, (1 << (8 * nb)) - 1, 0, 0)))
+            return (7, t2, 0, 0)
         for opn in ("!=", "==", "<=", ">=", "<", ">"):
             depth = 0
             for i, c in enumerate(text):
@@ -355,6 +390,9 @@ def build(path, a):
             t = newtmp("c")
             ops.append(("ARITH", ARITH[code], t, inner, (0, 0, 0, 0)))
             return (7, t, 0, 0)
+        wc = re.fullmatch(r"\((?:int|uint|long|ulong|undefined4|undefined|size_t|code \*|void \*|int \*|char \*|undefined4 \*|uint \*)\)\s*(.+)", text)
+        if wc:
+            return expr(wc.group(1))
         return operand(text)
     def split_args(raw):
         args = []
@@ -470,6 +508,11 @@ def build(path, a):
         text = text.strip()
         while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
             text = text[1:-1].strip()
+        cparts = split_top(text, ",")
+        if len(cparts) > 1:
+            for pc in cparts[:-1]:
+                stmt0(pc.strip() + ";")
+            text = cparts[-1].strip()
         ors = split_top(text, "||")
         if len(ors) == 1:
             ands = split_top(text, "&&")
