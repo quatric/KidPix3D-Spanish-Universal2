@@ -20,7 +20,7 @@ uint8_t *RAllocConstruct12(const uint8_t *first, const uint8_t *last, uint8_t *(
 /* FUN_000d6754 (0x10 byte items), FUN_0016ba6c and FUN_0016d982 (0xc byte items) push: when end == cap grows, else constructs at end (when non-null) and advances by stride. */
 typedef struct { uint8_t *begin; uint8_t *end; uint8_t *cap; } RVecStride;
 void RPushBackStride(RVecStride *v, size_t stride, const uint8_t *item, void (*grow)(RVecStride *v, const uint8_t *item), void (*construct)(uint8_t *at, const uint8_t *item));
-/* FUN_0016d56e (stride 8), FUN_00061fb8 (stride 2) and FUN_0018a052 (stride 0xc): zeroes the vector and, for n != 0, allocates begin = alloc(n), end = begin, cap = begin + n * stride. */
+/* FUN_0016d56e (stride 8), FUN_00061fb8 (stride 2), FUN_0018a052 (stride 0xc) and the same body over other strides: FUN_0016b73e, FUN_002741fa, FUN_000a4d80, FUN_000e22e4, FUN_00275362, FUN_00141400, FUN_00273820: zeroes the vector and, for n != 0, allocates begin = alloc(n), end = begin, cap = begin + n * stride. */
 void RInitVectorN(RVecStride *v, size_t n, size_t stride, uint8_t *(*alloc)(size_t n));
 /* FUN_000e2346 and FUN_000a4de2 (the same body over another prepare): runs prepare(vec, n), fills n words with *value and sets end = begin + n * 4. */
 typedef struct { uint32_t *begin; uint32_t *end; } RWordVec;

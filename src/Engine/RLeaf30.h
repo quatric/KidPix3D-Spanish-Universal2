@@ -9,7 +9,7 @@
 int RAllChecksPass(const uint8_t *obj, char (*a)(const uint8_t *at), char (*b)(const uint8_t *at));
 /* FUN_00209520: passes the begin and end words of the vector to call(vec, begin, end). */
 void RCallWithRange(void **vec, void (*call)(void **vec, void *begin, void *end));
-/* FUN_0020b0c8 (0x18 byte stride) and FUN_0020b7fa (4 byte stride): push_back: when end == cap grows, else constructs at end and advances it. */
+/* FUN_0020b0c8 (0x18 byte stride), FUN_0020b7fa (4 byte stride) and the same body over other strides: FUN_0020a36a, FUN_0020e59c, FUN_0020ad80, FUN_00209e78, FUN_0021165e, FUN_0020f308: push_back: when end == cap grows, else constructs at end and advances it. */
 typedef struct { uint8_t *begin; uint8_t *end; uint8_t *cap; } RVecNC;
 void RPushBackNoCheck(RVecNC *v, size_t stride, const uint8_t *item, void (*grow)(RVecNC *v, const uint8_t *item), void (*construct)(RVecNC *v, uint8_t *at, const uint8_t *item));
 /* FUN_0020e6a2: when the byte at +0x18 and the handle word at +0x14 are set runs release(obj, handle) and clears the word. */
