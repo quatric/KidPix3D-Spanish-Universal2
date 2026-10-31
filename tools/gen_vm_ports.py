@@ -51,6 +51,7 @@ def build(path, a):
     param_types = [x.strip().split()[0] for x in sig.split(',') if x.strip()]
     body = t[t.index("{", m.end()) + 1:t.rindex("}")]
     lines = [l.strip() for l in body.split("\n") if l.strip() and not l.strip().startswith("/*")]
+    pofs = {}
     tinfo = {}
     decl_lines = set()
     ptr_locals = set()
@@ -103,7 +104,7 @@ def build(path, a):
         else:
             joined.append(l)
     lines = joined
-    if any(w in " ".join(lines) for w in ("switch", "float", "double", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_")):
+    if any(w in " ".join(lines) for w in ("float", "double", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_")):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
@@ -152,6 +153,8 @@ def build(path, a):
         if m:
             return int(m.group(1), 16) if m.group(1) else (0 if s == "'\\0'" else ord(m.group(2)))
         return None
+    def loc_off(name):
+        return pofs[name] if name in pofs else int(name[6:], 16)
     def base_of(name):
         """(operand kind for the plain value, field kind, address kind, index, stars, width) of a param or temporary"""
         if name in ps:
@@ -175,17 +178,17 @@ def build(path, a):
             return (0, n, 0, 0)
         if e in locs and not locs[e][2]:
             w, ty, _ = locs[e]
-            return (11, int(e[6:], 16), 0, w + (16 if ty in SIGNED and w < 4 else 0))
-        m = re.fullmatch(r"&(local_\w+)", e)
+            return (11, loc_off(e), 0, w + (16 if ty in SIGNED and w < 4 else 0))
+        m = re.fullmatch(r"&(\w+)", e)
         if m and m.group(1) in locs:
-            return (12, int(m.group(1)[6:], 16), 0, 0)
+            return (12, loc_off(m.group(1)), 0, 0)
         m = re.fullmatch(r"(local_\w+)\[(\w+)\]", e)
         if m and m.group(1) in locs and locs[m.group(1)][2] and num(m.group(2)) is not None:
             w, ty, _ = locs[m.group(1)]
-            return (11, int(m.group(1)[6:], 16) - num(m.group(2)) * w, 0, w + (16 if ty in SIGNED and w < 4 else 0))
+            return (11, loc_off(m.group(1)) - num(m.group(2)) * w, 0, w + (16 if ty in SIGNED and w < 4 else 0))
         m = re.fullmatch(r"(local_\w+)", e)
         if m and m.group(1) in locs and locs[m.group(1)][2]:
-            return (12, int(e[6:], 16), 0, 0)
+            return (12, loc_off(e), 0, 0)
         b = base_of(e) if re.fullmatch(r"\w+", e) else None
         if b:
             return (b[0], b[3], 0, 0)
@@ -244,6 +247,17 @@ def build(path, a):
         m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
         if m:
             return (5, int(m.group(1), 16), 0, 0)
+        m = re.fullmatch(r"\*\*\(\s*(\w+)\s*\*+\)\s*(.+)", e)
+        if m and m.group(1) in TW:
+            w = TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0)
+            pv = expr("*(int *)" + (m.group(2) if re.fullmatch(r"\w+", m.group(2)) else m.group(2)))
+            t = newtmp("d")
+            ops.append(("STORE", (7, t, 0, 0), pv))
+            return (9, t, 0, w)
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*(\w+)", e)
+        if m and m.group(1) in TW and base_of(m.group(2)):
+            w = TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0)
+            return field(m.group(2), 0, w, "int")
         m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\((.+)\)", e)
         if m and m.group(1) in TW:
             w = TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0)
@@ -293,6 +307,8 @@ def build(path, a):
         return best
     def expr(text):
         text = text.strip()
+        if text.startswith('"') and text.endswith('"') and text.count('"') == 2:
+            return operand(text)
         while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
             text = text[1:-1].strip()
         for opn in ("!=", "==", "<=", ">=", "<", ">"):
@@ -337,12 +353,15 @@ def build(path, a):
         args = []
         raw = raw.strip()
         if raw:
-            depth = 0; cur = ""
+            depth = 0; cur = ""; q = False
             for c in raw:
-                if c == "," and depth == 0:
+                if c == '"':
+                    q = not q
+                if c == "," and depth == 0 and not q:
                     args.append(cur); cur = ""
                     continue
-                depth += (c == "(") - (c == ")")
+                if not q:
+                    depth += (c == "(") - (c == ")")
                 cur += c
             args.append(cur)
         return args
@@ -436,6 +455,11 @@ def build(path, a):
         return 0, (7, t, 0, 0), (0, 0, 0, 0)
     labels = {}
     gotos = []
+    for pn, (pi, pst, pw, pty) in list(ps.items()):
+        if ("&" + pn) in body and not pst:
+            pofs[pn] = 0x2000 + 4 * pi
+            locs[pn] = (4 if pw > 4 else pw, pty, 0)
+            ops.append(("STORE", (11, pofs[pn], 0, (4 if pw > 4 else pw) + (16 if pty in SIGNED and pw < 4 else 0)), (1, pi, 0, 0)))
     def stmt(l):
         gm = re.fullmatch(r"goto\s+(\w+);", l)
         if gm:
@@ -446,6 +470,41 @@ def build(path, a):
         if lm:
             labels[lm.group(1)] = len(ops)
             return
+        sm = re.fullmatch(r"switch\s*\((.+)\)\s*\{", l)
+        if sm:
+            v = expr(sm.group(1))
+            t = newtmp("w")
+            ops.append(("STORE", (7, t, 0, 0), v))
+            ops.append(("JMP", 0))
+            stack.append(("S", t, [], [], len(ops) - 1, [None]))
+            return
+        cm = re.fullmatch(r"case\s+(.+):", l)
+        if cm:
+            top = [e for e in stack if e[0] == "S"]
+            if not top:
+                raise Skip("case outside switch")
+            val = num(cm.group(1))
+            if val is None:
+                raise Skip("case value")
+            top[-1][2].append((val, len(ops)))
+            return
+        if l == "default:":
+            top = [e for e in stack if e[0] == "S"]
+            if not top:
+                raise Skip("default outside switch")
+            top[-1][5][0] = len(ops)
+            return
+        if l in ("break;", "continue;"):
+            for e in reversed(stack):
+                if l == "break;" and e[0] == "S":
+                    e[3].append(len(ops))
+                    ops.append(("JMP", 0))
+                    return
+                if e[0] in ("W", "D"):
+                    (e[4] if e[0] == "W" else e[2]).append(len(ops)) if l == "break;" else (e[5] if e[0] == "W" else e[3]).append(len(ops))
+                    ops.append(("JMP", 0))
+                    return
+            raise Skip("break outside loop")
         if l == "return;":
             ops.append(("RET", None))
             return
@@ -483,6 +542,20 @@ def build(path, a):
             ops.append(("ELSE", 0))
             stack.append((len(ops) - 1, extra))
             return
+        if l.startswith("if (") and not l.endswith("{"):
+            depth = 0
+            for k, ch in enumerate(l):
+                depth += (ch == "(") - (ch == ")")
+                if depth == 0 and k >= 3:
+                    break
+            cond, rest = l[4:k], l[k + 1:].strip()
+            if rest and rest != "{":
+                c, x, y = emit_cond(cond)
+                ops.append(("IF", 0, c, x, y))
+                i = len(ops) - 1
+                stmt(rest)
+                ops[i] = ("IF", len(ops) - 1 - i) + ops[i][2:]
+                return
         m = re.fullmatch(r"if\s*\((.+)\)\s*\{", l)
         if m:
             c, x, y = emit_cond(m.group(1))
@@ -490,23 +563,27 @@ def build(path, a):
             stack.append((len(ops) - 1, 0))
             return
         if l == "do {":
-            stack.append(("D", len(ops)))
+            stack.append(("D", len(ops), [], []))
             return
         m = re.fullmatch(r"\}\s*while\s*\((.+)\);", l)
         if m:
             if not stack or stack[-1][0] != "D":
                 raise Skip("dowhile")
-            _, start = stack.pop()
+            _, start, brk, cnt = stack.pop()
+            for ci in cnt:
+                ops[ci] = ("JMP", len(ops) - (ci + 1))
             c, x, y = emit_cond(m.group(1))
             ops.append(("IF", 1, c, x, y))
             ops.append(("JMP", start - (len(ops) + 1)))
+            for bi in brk:
+                ops[bi] = ("JMP", len(ops) - (bi + 1))
             return
         m = re.fullmatch(r"while\s*\((.+)\)\s*\{", l)
         if m:
             start = len(ops)
             c, x, y = emit_cond(m.group(1))
             ops.append(("IF", 0, c, x, y))
-            stack.append(("W", len(ops) - 1, start, None))
+            stack.append(("W", len(ops) - 1, start, None, [], []))
             return
         m = re.fullmatch(r"for\s*\((.*);(.*);(.*)\)\s*\{", l)
         if m:
@@ -518,17 +595,34 @@ def build(path, a):
             else:
                 c, x, y = 1, (0, 0, 0, 0), (0, 0, 0, 0)
             ops.append(("IF", 0, c, x, y))
-            stack.append(("W", len(ops) - 1, start, m.group(3).strip() or None))
+            stack.append(("W", len(ops) - 1, start, m.group(3).strip() or None, [], []))
             return
         if l == "}":
             if not stack:
                 raise Skip("brace")
             if stack[-1][0] == "W":
-                _, i, start, inc = stack.pop()
+                _, i, start, inc, brk, cnt = stack.pop()
+                for ci in cnt:
+                    ops[ci] = ("JMP", len(ops) - (ci + 1))
                 if inc:
                     stmt(inc + ";")
                 ops.append(("JMP", start - (len(ops) + 1)))
                 ops[i] = ("IF", len(ops) - 1 - i) + ops[i][2:]
+                for bi in brk:
+                    ops[bi] = ("JMP", len(ops) - (bi + 1))
+                return
+            if stack[-1][0] == "S":
+                _, t, cases, brk, j0, dflt = stack.pop()
+                ops.append(("JMP", 0))
+                brk.append(len(ops) - 1)
+                ops[j0] = ("JMP", len(ops) - (j0 + 1))
+                for val, idx in cases:
+                    ops.append(("IF", 1, 1, (7, t, 0, 0), (0, val, 0, 0)))
+                    ops.append(("JMP", idx - (len(ops) + 1)))
+                if dflt[0] is not None:
+                    ops.append(("JMP", dflt[0] - (len(ops) + 1)))
+                for bi in brk:
+                    ops[bi] = ("JMP", len(ops) - (bi + 1))
                 return
             if stack[-1][0] == "D":
                 raise Skip("brace do")
