@@ -262,3 +262,97 @@ void RDefaultAudioFormat(RAudioFormat *f)
 {
     f->rate = 44100.0; f->formatID = 0x6c70636d; f->flags = 0x29; f->bytesPerPacket = 4; f->framesPerPacket = 1; f->bytesPerFrame = 4; f->channels = 2; f->bitsPerChannel = 0x20;
 }
+
+int RZipFindEnd(RZipEnd *out, const uint8_t *buf, uint32_t size)
+{
+    if (!buf || size < 0x16) return 0;
+    const uint8_t *low = size > 0xffff ? buf + (size - 0x10000) : buf;
+    const uint8_t *p = buf + (size - 0x16);
+#define LE32(q) ((uint32_t)(q)[0] | (uint32_t)(q)[1] << 8 | (uint32_t)(q)[2] << 16 | (uint32_t)(q)[3] << 24)
+#define LE16(q) ((uint16_t)((q)[0] | (q)[1] << 8))
+    do {
+        if (LE32(p) == 0x06054b50) {
+            if (p == low) return 0;
+            short entries = (short)LE16(p + 8);
+            if (entries == 0 || entries != (short)LE16(p + 10)) return 0;
+            int cdSize = (int)LE32(p + 12), cdOffset = (int)LE32(p + 16);
+            if (cdSize == 0 || cdOffset == 0) return 0;
+            if (cdOffset + cdSize != (int)(p - buf)) return 0;
+            unsigned comment = LE16(p + 20);
+            if (comment + 0x16 + (unsigned)cdOffset + (unsigned)cdSize != size) return 0;
+            out->entries = entries;
+            out->offset = cdOffset;
+            out->size = cdSize;
+            return (int)(comment + 0x16);
+        }
+        p--;
+    } while (p != low);
+    return 0;
+}
+
+static short Clamp8(int v) { return v <= 0 ? 0 : (v < 0x100 ? v : 0xff); }
+
+void RGainOffset4(uint8_t px[4], const short params[8])
+{
+    for (int i = 0; i < 4; i++) px[i] = (uint8_t)Clamp8((short)(params[4 + i] + (short)(((unsigned)px[i] * (int)params[i]) >> 8)));
+}
+
+void RHotspotFromHeader(const uint8_t *hd, short *x, short *y, short *w, short *h)
+{
+    *x = *y = *w = *h = 0;
+    short guard = 0x30;
+    const uint8_t *p = hd + 0x1a;
+    for (;;) {
+        while (*p != 0x10) {
+            if (*p == 0) guard = 0;
+            p += p[1];
+            if (guard == 0) return;
+        }
+        if (p[1] != 0) {
+            *x = (short)-(p[4] << 8 | p[5]);
+            *y = (short)-(p[6] << 8 | p[7]);
+            *w = (short)((hd[0x10] << 8 | hd[0x11]) - *x);
+            *h = (short)((hd[0x12] << 8 | hd[0x13]) - *y);
+            return;
+        }
+        p += 2;
+        if (guard == 0) return;
+    }
+}
+
+void RAspectShrink(const short in[4], const short outer[4], short out[4])
+{
+    double w = (double)(short)(in[2] - in[0]), h = (double)(short)(in[3] - in[1]);
+    double ratio = (double)(short)(outer[2] - outer[0]) / (double)(short)(outer[3] - outer[1]);
+    memcpy(out, in, 8);
+    if (ratio <= w / h) {
+        unsigned u = (unsigned)(w - ratio * h);
+        short half = (short)(((unsigned short)((u >> 15) & 1) + (short)u)) >> 1;
+        out[0] = (short)(out[0] + half); out[2] = (short)(out[2] - half);
+    } else {
+        unsigned u = (unsigned)(h - w / ratio);
+        short half = (short)(((unsigned short)((u >> 15) & 1) + (short)u)) >> 1;
+        out[1] = (short)(out[1] + half); out[3] = (short)(out[3] - half);
+    }
+}
+
+void RAspectGrow(const short in[4], const short outer[4], short out[4])
+{
+    double w = (double)(short)(in[2] - in[0]), h = (double)(short)(in[3] - in[1]);
+    double ratio = (double)(short)(outer[2] - outer[0]) / (double)(short)(outer[3] - outer[1]);
+    memcpy(out, in, 8);
+    if (w / h <= ratio) {
+        unsigned u = (unsigned)(ratio * h - w);
+        short half = (short)(((unsigned short)((u >> 15) & 1) + (short)u)) >> 1;
+        out[0] = (short)(out[0] - half); out[2] = (short)(out[2] + half);
+    } else {
+        unsigned u = (unsigned)(w / ratio - h);
+        short half = (short)(((unsigned short)((u >> 15) & 1) + (short)u)) >> 1;
+        out[1] = (short)(out[1] - half); out[3] = (short)(out[3] + half);
+    }
+}
+
+void RSwap32Bytes(uint32_t a[8], uint32_t b[8])
+{
+    for (int i = 0; i < 8; i++) { uint32_t t = a[i]; a[i] = b[i]; b[i] = t; }
+}

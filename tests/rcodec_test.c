@@ -223,6 +223,45 @@ int main(void)
         RPool16Free(&q, 1);
         CHECK(q.usedHead == 2 && sn[8 + 1] == 2 && q.freeHead == 0 && sn[0] == 1);
     }
+    {   // zip end record
+        uint8_t z[200]; memset(z, 0, sizeof z);
+        // 100 bytes of "files", a 40 byte directory at 100, the end record (22 bytes + 5 byte comment) at 140: total 167
+        uint8_t *e = z + 140;
+        e[0] = 0x50; e[1] = 0x4b; e[2] = 5; e[3] = 6; e[8] = 2; e[10] = 2; e[12] = 40; e[16] = 100; e[20] = 5;
+        RZipEnd info = {0, 0, 0, 0};
+        CHECK(RZipFindEnd(&info, z, 167) == 27 && info.entries == 2 && info.offset == 100 && info.size == 40);
+        CHECK(RZipFindEnd(&info, z, 168) == 0);                 // wrong total
+        e[10] = 3; CHECK(RZipFindEnd(&info, z, 167) == 0);      // entry counts differ
+        CHECK(RZipFindEnd(&info, z, 10) == 0 && RZipFindEnd(&info, 0, 167) == 0);
+    }
+    {   // gain and offset
+        uint8_t px[4] = {100, 255, 10, 0}; short prm[8] = {256, 128, 512, 256, 0, -10, 0, 7};
+        RGainOffset4(px, prm);
+        CHECK(px[0] == 100 && px[1] == 117 && px[2] == 20 && px[3] == 7);
+        uint8_t hi[4] = {255, 255, 0, 0}; short boost[8] = {1024, 256, 256, 256, 0, 0, -5, 0};
+        RGainOffset4(hi, boost); CHECK(hi[0] == 255 && hi[1] == 255 && hi[2] == 0);
+    }
+    {   // hot spot tags: 0x1a bytes of header, then a filler tag 0x20 of length 4, then tag 0x10 with x = 0x0003, y = 0x0005
+        uint8_t hd[64]; memset(hd, 0, sizeof hd);
+        hd[0x10] = 0; hd[0x11] = 32; hd[0x12] = 0; hd[0x13] = 16;
+        uint8_t *p = hd + 0x1a;
+        p[0] = 0x20; p[1] = 4; p += 4;
+        p[0] = 0x10; p[1] = 8; p[4] = 0; p[5] = 3; p[6] = 0; p[7] = 5;
+        short x, y, w, h;
+        RHotspotFromHeader(hd, &x, &y, &w, &h);
+        CHECK(x == -3 && y == -5 && w == 35 && h == 21);
+        memset(hd + 0x1a, 0, 8); RHotspotFromHeader(hd, &x, &y, &w, &h); CHECK(x == 0 && y == 0 && w == 0 && h == 0);
+    }
+    {   // aspect fitting
+        short in[4] = {0, 0, 200, 100}, outer[4] = {0, 0, 100, 100}, r[4];
+        RAspectShrink(in, outer, r); CHECK(r[0] == 50 && r[1] == 0 && r[2] == 150 && r[3] == 100);      // the 2:1 box trimmed to 1:1
+        short tall[4] = {0, 0, 100, 200};
+        RAspectShrink(tall, outer, r); CHECK(r[0] == 0 && r[1] == 50 && r[2] == 100 && r[3] == 150);
+        RAspectGrow(in, outer, r); CHECK(r[0] == 0 && r[1] == -50 && r[2] == 200 && r[3] == 150);       // grown to 1:1 by adding on the short side
+        RAspectGrow(tall, outer, r); CHECK(r[0] == -50 && r[1] == 0 && r[2] == 150 && r[3] == 200);
+        uint32_t a[8] = {1, 2, 3, 4, 5, 6, 7, 8}, b[8] = {9, 9, 9, 9, 9, 9, 9, 9};
+        RSwap32Bytes(a, b); CHECK(a[0] == 9 && a[7] == 9 && b[0] == 1 && b[7] == 8);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

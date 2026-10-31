@@ -69,4 +69,27 @@ void RExpandBits(uint8_t *dst, const uint32_t *mask, int dstStride, int maskStri
 // FUN_001f90ae: the default stream description of the engine's output: 44100 Hz linear PCM, flags 0x29, 4 bytes per packet, 1 frame per packet, 4 bytes per frame,
 // 2 channels of 32 bits.
 void RDefaultAudioFormat(RAudioFormat *f);
+
+// FUN_001d262e: finds and checks the end of central directory record of a zip archive held in memory (`buf`, `size`). It scans backward from size - 22 (no further
+// back than 64 KB from the start) for the signature 0x06054b50. The record is accepted when its entry counts are equal and not 0, the directory size and offset
+// are not 0, offset + size is where the record sits and the comment length makes the record end the archive exactly. A signature found at the lowest scanned
+// position, or any failed check, ends the search with 0. On success fills the entry count, directory offset and size and returns the record's length (22 + comment).
+typedef struct RZipEnd { short entries, pad; int offset, size; } RZipEnd;
+int RZipFindEnd(RZipEnd *out, const uint8_t *buf, uint32_t size);
+
+// FUN_002732bc: applies a gain and an offset to four bytes: out = clamp(offset[i] + (byte[i] * gain[i] >> 8), 0, 255), params being four gains then four offsets (shorts).
+void RGainOffset4(uint8_t px[4], const short params[8]);
+
+// FUN_00163c13: finds the hot spot record (tag 0x10) in a tag list that starts 0x1a bytes into the header (each tag one byte, then a length byte covering the
+// tag and the length; tag 0 ends the list; a tag 0x10 of length 0 is skipped as two bytes) and gives the offsets: x = -word at +4, y = -word at +6 (big endian), and the
+// size left over: width = word at header +0x10 minus x, height = word at +0x12 minus y (big endian). All four stay 0 when there is none.
+void RHotspotFromHeader(const uint8_t *header, short *x, short *y, short *w, short *h);
+
+// FUN_000fcd9a (shrink) and FUN_000fce46 (grow): fits rectangle `inner` (left, top, right, bottom) to the aspect ratio of `outer`. Shrink keeps `inner`'s edges
+// and trims the long side equally from both ends (half of the excess, rounded up when the excess has the 0x8000 bit); grow adds the same on the short side.
+void RAspectShrink(const short inner[4], const short outer[4], short out[4]);
+void RAspectGrow(const short inner[4], const short outer[4], short out[4]);
+
+// FUN_0020820a: exchanges two 32 byte records.
+void RSwap32Bytes(uint32_t a[8], uint32_t b[8]);
 #endif
