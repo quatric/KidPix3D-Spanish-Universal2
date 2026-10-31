@@ -196,3 +196,64 @@ int RFftButterflies(double *data, unsigned n, double *const *twiddle, unsigned s
     }
     return 0;
 }
+
+int RBitRead(RBitReader *r, uint32_t *value, unsigned n)
+{
+    if (r->status) return r->status;
+    const uint8_t *p = r->cur;
+    if (p - r->start == r->size) { r->status = 1; return 1; }
+    if (r->start + r->size < p + ((int)(r->bit + 7 + n) >> 3)) { r->status = 2; return 2; }
+    uint32_t v = 0;
+    if (n != 0) {
+        for (;;) {
+            if (r->cached != p) { r->cached = p; r->cache = *p; }
+            uint8_t b = r->bit, mask = (uint8_t)(0xff >> (b & 31)), room = (uint8_t)(8 - b);
+            if (n < room) {
+                v |= (uint32_t)(r->cache & mask) >> ((room - n) & 31);
+                r->bit = (uint8_t)(b + n);
+                break;
+            }
+            v |= (uint32_t)(r->cache & mask) << ((n - room) & 31);
+            n -= room;
+            r->cur++;
+            r->bit = 0;
+            if (n == 0) break;
+            p = r->cur;
+        }
+        *value = v;
+        return r->status;
+    }
+    return r->status;
+}
+
+void RDragBoxFor(RDragBox *b, short ax, short ay, short maxW, short maxH, short x, short y)
+{
+    int dx = x - ax, dy = y - ay;
+    int tooWide = maxW <= (dx < 0 ? -dx : dx);
+    int near = (dy < 0 ? -dy : dy) < maxH;
+    if (x < ax) {
+        if (!tooWide) x = (short)(ax - maxW);
+        b->left = x; b->right = ax;
+    } else {
+        b->right = tooWide ? x : (short)(maxW + ax);
+        b->left = ax;
+    }
+    if (y < ay) {
+        if (near) y = (short)(ay - maxH);
+        b->top = y; b->bottom = ay;
+    } else {
+        if (near) y = (short)(maxH + ay);
+        b->bottom = y; b->top = ay;
+    }
+}
+
+void RExpandBits(uint8_t *dst, const uint32_t *mask, int dstStride, int maskStride, int width, int rows, int skip, uint8_t value)
+{
+    for (int r = 0; r < rows; r++) {
+        const uint32_t *row = (const uint32_t *)((const uint8_t *)mask + (long)r * maskStride);
+        for (int x = 0; x < width; x++) {
+            int i = x + skip;
+            if ((row[i >> 5] >> (31 - (i & 31))) & 1) dst[(long)r * dstStride + x] = value;
+        }
+    }
+}

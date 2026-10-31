@@ -48,4 +48,21 @@ int RJpegReadFrame(const uint8_t *seg, int skip, unsigned *width, unsigned *heig
 // twiddle[s] points at the 2^(s-1) factors of stage s (s = 1 .. stages): for each group the factor multiplies the second half and the pair becomes the sum and the
 // difference. Returns 0.
 int RFftButterflies(double *data, unsigned n, double *const *twiddle, unsigned stages);
+
+// FUN_001d660a: reads `n` (0 to 32) bits, most significant first, from a byte stream. State: the buffer start (+0), its size (+4), the current byte pointer (+8),
+// the byte whose copy is cached (+0xc, cache at +0x11), the bit offset in the current byte (+0x10) and the status (+0x14: 0 ok, 1 at the end, 2 overrun, sticky).
+// Returns the status; the value is stored only when n is not 0 and the read succeeded.
+typedef struct RBitReader { const uint8_t *start; long size; const uint8_t *cur, *cached; uint8_t bit, cache; int status; } RBitReader;
+int RBitRead(RBitReader *r, uint32_t *value, unsigned n);
+
+// FUN_0011f34c: the box a drag leaves, from the anchor (ax, ay) and the pointer (x, y), with the box size limits (maxW, maxH) the tool keeps at +0x114 and +0x116.
+// Ported literally: tooWide = maxW <= |x - ax|, near = |y - ay| < maxH; the horizontal side takes the box from the anchor to x, or a width of maxW when the pointer
+// is nearer than that (on the left of the anchor the pointer is replaced by anchor - maxW when it is nearer, on the right the right edge is anchor + maxW when it is
+// farther); the vertical side takes y or a height of maxH when |y - ay| < maxH, in the same way mirrored.
+typedef struct RDragBox { short left, top, right, bottom; } RDragBox;
+void RDragBoxFor(RDragBox *box, short ax, short ay, short maxW, short maxH, short x, short y);
+
+// FUN_00234799: paints `value` into a byte bitmap wherever a one bit is set in a 1 bit mask. The mask rows are 32 bit words read most significant bit first, a row
+// `maskStride` bytes after the last, starting `skip` bits into the first word; the bitmap rows are `dstStride` bytes apart; `width` pixels by `rows` rows.
+void RExpandBits(uint8_t *dst, const uint32_t *mask, int dstStride, int maskStride, int width, int rows, int skip, uint8_t value);
 #endif

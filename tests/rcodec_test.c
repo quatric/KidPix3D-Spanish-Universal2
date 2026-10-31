@@ -135,6 +135,45 @@ int main(void)
             CHECK(fabs(re - in[k][0]) < 1e-9 && fabs(im - in[k][1]) < 1e-9);
         }
     }
+    {   // bit reader: 0xA5 0x3C = 1010 0101 0011 1100
+        const uint8_t bytes[2] = {0xa5, 0x3c};
+        RBitReader r = {bytes, 2, bytes, 0, 0, 0, 0};
+        uint32_t v = 0;
+        CHECK(RBitRead(&r, &v, 3) == 0 && v == 5);          // 101
+        CHECK(RBitRead(&r, &v, 7) == 0 && v == 0x14);          // 0 0101 00
+        r = (RBitReader){bytes, 2, bytes, 0, 0, 0, 0};
+        RBitRead(&r, &v, 12); CHECK(v == 0xa53);             // across the byte boundary
+        CHECK(RBitRead(&r, &v, 4) == 0 && v == 0xc);
+        CHECK(RBitRead(&r, &v, 1) == 1);                     // at the end
+        r = (RBitReader){bytes, 2, bytes, 0, 0, 0, 0};
+        CHECK(RBitRead(&r, &v, 17) == 2 && RBitRead(&r, &v, 1) == 2);   // overrun is sticky
+    }
+    {   // drag box
+        RDragBox b;
+        RDragBoxFor(&b, 100, 100, 20, 10, 150, 105);        // far right (not near horizontally ... see the literal rule), y within maxH
+        CHECK(b.left == 100 && b.right == 150 && b.top == 100 && b.bottom == 110);
+        RDragBoxFor(&b, 100, 100, 20, 10, 105, 60);
+        CHECK(b.left == 100 && b.right == 120 && b.top == 60 && b.bottom == 100);
+        RDragBoxFor(&b, 100, 100, 20, 10, 95, 95);
+        CHECK(b.left == 80 && b.right == 100 && b.top == 90 && b.bottom == 100);
+        RDragBoxFor(&b, 100, 100, 20, 10, 40, 100);
+        CHECK(b.left == 40 && b.right == 100 && b.top == 100 && b.bottom == 110);
+    }
+    {   // bit expansion
+        uint32_t mask[4] = {0xa0000000u, 0, 0x80000001u, 0};       // rows 8 bytes apart: row 0 = 1010..., row 1 = 1 then 31 zero ... 
+        uint8_t dst[40]; memset(dst, 0, sizeof dst);
+        RExpandBits(dst, mask, 10, 8, 4, 2, 0, 7);
+        CHECK(dst[0] == 7 && dst[1] == 0 && dst[2] == 7 && dst[3] == 0 && dst[10] == 7 && dst[11] == 0);
+        memset(dst, 0, sizeof dst);
+        RExpandBits(dst, mask, 10, 8, 4, 1, 2, 9);                 // skip two bits: bits 2..5 = 1 0 0 0
+        CHECK(dst[0] == 9 && dst[1] == 0 && dst[2] == 0 && dst[3] == 0);
+        uint32_t wide[3] = {0, 1, 0}; memset(dst, 0, sizeof dst);
+        RExpandBits(dst, wide, 40, 12, 40, 1, 0, 5);               // the last bit of the second word is pixel 63: out of 40: so row stays empty
+        CHECK(dst[0] == 0 && dst[39] == 0);
+        uint32_t two[2] = {0x00000001u, 0x80000000u}; memset(dst, 0, sizeof dst);
+        RExpandBits(dst, two, 40, 8, 40, 1, 0, 5);                 // bit 31 and bit 32
+        CHECK(dst[31] == 5 && dst[32] == 5 && dst[30] == 0 && dst[33] == 0);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }
