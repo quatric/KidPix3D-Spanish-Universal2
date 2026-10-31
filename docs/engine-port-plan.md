@@ -381,3 +381,6 @@ Shared accessor slots ported in `RPageObject` (FUN_000c1a6e, 000c0b08, 000c325a,
 
 ### RSender / RPopup / RMadonna / RTextDrawerOwner
 RSender (0x34bec8, shared by RPopup 0x34a528): the 0x28-byte event record builders FUN_000d0e78/000d0e00 ported as `RSenderBuild[Extra]`; FUN_000d0c90 and the destructors are dispatcher glue. RMadonna (0x353e28): sub-object geometry, constant (FUN_00133110) and extent doubling (FUN_00132ab2) in `RMadonna`; the sub-object loops (FUN_00132a26/00132ad6) and FUN_0013b9b0 call other engine objects and QuickDraw. RTextDrawerOwner (0x357388) is CFDictionary/CFString glue and has no pure logic to port.
+
+### RFill family (RFill 0x353268, RSolidFill 0x354b08, RPatternFill 0x354448, RGradientFill 0x353968)
+`RFillGeom` ports the pure parts: record size 0x378 (FUN_0012eb1a/0012eaca), re-centring on a packed point (FUN_0012ece8), point split (FUN_00135f1e), gradient stop copy (FUN_0013198a) and origin shift (FUN_001318b6). Destructors and the calls into the base draw object are not ported.

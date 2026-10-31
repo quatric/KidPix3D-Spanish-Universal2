@@ -1,0 +1,22 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include "../src/Engine/RFillGeom.h"
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); exit(1); } } while (0)
+int main(void) {
+    RFillRect t = {0, 0, 40, 20};
+    RFillRect r = RFillCentre(t, (100u << 16) | 200);
+    CHECK(r.left == 180 && r.right == 220 && r.top == 90 && r.bottom == 110);
+    RFillRect odd = {0, 0, 5, 3};
+    r = RFillCentre(odd, (10u << 16) | 10);
+    CHECK(r.left == 8 && r.right == 13 && r.top == 9 && r.bottom == 12);
+    int16_t h, v; RFillSplitPoint(0xfffe0003u, &h, &v);
+    CHECK(h == 3 && v == -2 && RFillRecordSize == 888);
+    RGradientStop in[3] = {{1, 2}, {3, 4}, {5, 6}}, out[8]; int16_t last = 0;
+    CHECK(RGradientCopyStops(in, 3, out, &last) == 3 && last == 2 && out[2].a == 5 && out[1].b == 4);
+    CHECK(RGradientCopyStops(in, 9, out, &last) == 0);
+    RFillRect p = {10, 20, 30, 40}, q = {15, 25, 35, 45};
+    RFillOriginShift(&p, &q);
+    CHECK(p.left == 0 && p.top == 0 && p.right == 20 && q.left == 5 && q.bottom == 25);
+    printf("rfillgeom ok\n");
+    return 0;
+}
