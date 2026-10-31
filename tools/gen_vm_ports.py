@@ -674,7 +674,7 @@ def build(path, a):
             ops.append(("STORE", (7, t, 0, 0), (0, 1, 0, 0)))
             for a in ands:
                 c, x, y = emit_cond(a)
-                ops.append(("IF", 1, c ^ 1 if c < 2 else {2: 5, 3: 4, 4: 3, 5: 2}[c], x, y))
+                ops.append(("IF", 1, c ^ 1 if c < 2 else {2: 5, 3: 4, 4: 3, 5: 2, 6: 9, 7: 8, 8: 7, 9: 6}[c], x, y))
                 ops.append(("STORE", (7, t, 0, 0), (0, 0, 0, 0)))
             return 0, (7, t, 0, 0), (0, 0, 0, 0)
         t = tmp("_c%d" % len(ops))
@@ -981,9 +981,13 @@ for p in sorted(glob.glob(D + "/*.c")):
         if os.environ.get("VMREASONS"):
             sys.stderr.write("skip %s %s\n" % (a, e))
         continue
-    except (KeyError, IndexError, ValueError, TypeError):
+    except (KeyError, IndexError, ValueError, TypeError) as e:
+        if os.environ.get("VMREASONS"):
+            sys.stderr.write("skip %s crash: %s %r\n" % (a, type(e).__name__, e))
         continue
     if not ops:
+        if os.environ.get("VMREASONS"):
+            sys.stderr.write("skip %s empty\n" % a)
         continue
     rows.append((a, ops, np_))
 for a, ops, np_ in rows:
