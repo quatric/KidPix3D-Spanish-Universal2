@@ -135,4 +135,18 @@ void RCopyCountedList12(uint32_t *dst, const uint32_t *src);
    less(right, left) is false, moves the last element into a trailing one-child hole, then sifts `value` back up while less(parent, value). */
 typedef int (*RHeapLess)(const void *a, const void *b);
 void RAdjustHeap(uint8_t *base, size_t elem, long hole, long len, const void *value, RHeapLess less);
+/* FUN_001d444c: drops one reference of a counted 'ROR M' block ({magic 0x4d524f52, count, destroy(ctx, block), ctx}). The count goes down even when the magic is
+   wrong; destroy runs when it reaches 0. Returns 2 for NULL or a block without the magic, else 0. */
+typedef struct RRefBlock { uint32_t magic; int32_t count; void (*destroy)(void *ctx, struct RRefBlock *block); void *ctx; } RRefBlock;
+#define RREF_MAGIC 0x4d524f52u
+uint8_t RRefBlockRelease(RRefBlock *b);
+
+/* FUN_001e3016: empties a growable buffer record. `own` is the byte at +4: when clear the data is freed, when set the data is only disowned (cleared). The
+   `aux` block is freed (not NULLed) and the three counters and the length are zeroed. */
+typedef struct RBuf { uint32_t length; uint8_t own; void *aux; void *data; uint32_t c4, c5, c6; } RBuf;
+void RBufReset(RBuf *b);
+
+/* FUN_001e6074: on a counted list ({count, 12-byte entries}) any entry whose second or third word is 0 gets both set to 0. Returns true for an empty list or
+   when an entry was changed. */
+int RNormalizeCounted12(uint32_t *list);
 #endif

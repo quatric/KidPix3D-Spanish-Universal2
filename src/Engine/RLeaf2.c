@@ -1,5 +1,6 @@
 #include "RLeaf2.h"
 #include <math.h>
+#include <stdlib.h>
 
 int RReadBE16x2Checked(const uint8_t *s, uint32_t avail, uint16_t out[2], uint32_t *consumed) {
     if (s && avail > 3) {
@@ -426,4 +427,33 @@ void RAdjustHeap(uint8_t *base, size_t elem, long hole, long len, const void *va
         parent = (hole - 1) / 2;
     }
     memcpy(base + hole * elem, value, elem);
+}
+
+uint8_t RRefBlockRelease(RRefBlock *b)
+{
+    if (!b) return 2;
+    int ok = b->magic == RREF_MAGIC;
+    if (--b->count == 0) b->destroy(b->ctx, b);
+    return ok ? 0 : 2;
+}
+
+void RBufReset(RBuf *b)
+{
+    b->c4 = b->c5 = b->c6 = 0;
+    if (b->data) {
+        if (!b->own) free(b->data);
+        else b->own = 0;
+        b->data = NULL;
+    }
+    b->length = 0;
+    if (b->aux) free(b->aux);
+}
+
+int RNormalizeCounted12(uint32_t *list)
+{
+    uint32_t *e = list + 1, *end = e + list[0] * 3;
+    int result = e == end;
+    for (; e != end; e += 3)
+        if (e[1] == 0 || e[2] == 0) { e[1] = e[2] = 0; result = 1; }
+    return result;
 }

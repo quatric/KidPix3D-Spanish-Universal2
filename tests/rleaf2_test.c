@@ -6,6 +6,8 @@
 static int lt(uint32_t a, uint32_t b) { return a < b; }
 static int lessInt(const void *a, const void *b) { return *(const int *)a < *(const int *)b; }
 
+static int released;
+static void relBlock(void *ctx, RRefBlock *b) { (void)b; ++*(int *)ctx; }
 int main(void) {
     uint8_t be[6] = {0x12, 0x34, 0xde, 0xad, 0xbe, 0xef}; uint16_t o2[2]; uint32_t cons = 0;
     CHECK(RReadBE16x2Checked(be, 4, o2, &cons) && o2[0] == 0x1234 && cons == 4);
@@ -109,6 +111,28 @@ int main(void) {
         int x = 1;
         RAdjustHeap((uint8_t *)e, sizeof(int), 0, 4, &x, lessInt);
         CHECK(e[0] == 4 && e[1] == 1 && e[2] == 3 && e[3] == 0);
+    }
+    {
+        uint32_t l[7] = {2, 7, 1, 2, 5, 0, 6}; /* second entry has a zero word */
+        CHECK(RNormalizeCounted12(l) && l[2] == 1 && l[3] == 2 && l[4] == 5 && l[5] == 0 && l[6] == 0);
+        uint32_t m[4] = {1, 9, 3, 4}; CHECK(!RNormalizeCounted12(m));
+        uint32_t z[1] = {0}; CHECK(RNormalizeCounted12(z));
+    }
+    {
+        RBuf r; memset(&r, 0, sizeof r);
+        r.length = 5; r.c4 = 1; r.own = 1; r.data = (void *)&r; r.aux = malloc(4);
+        RBufReset(&r); /* owned data is only disowned, not freed */
+        CHECK(r.data == NULL && r.own == 0 && r.length == 0 && r.c4 == 0);
+        r.data = malloc(8); r.aux = malloc(4); RBufReset(&r); CHECK(r.data == NULL);
+    }
+    {
+        released = 0;
+        RRefBlock b = { RREF_MAGIC, 2, relBlock, &released };
+        CHECK(RRefBlockRelease(&b) == 0 && b.count == 1 && released == 0);
+        CHECK(RRefBlockRelease(&b) == 0 && released == 1);
+        RRefBlock c = { 0, 1, relBlock, &released };
+        CHECK(RRefBlockRelease(&c) == 2 && released == 2);
+        CHECK(RRefBlockRelease(NULL) == 2);
     }
     printf("rleaf2 ok\n");
     return 0;
