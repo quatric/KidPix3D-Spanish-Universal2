@@ -1,4 +1,6 @@
 #include "RVm.h"
+#include <string.h>
+#include <stdint.h>
 
 static uint32_t readw(const RGuest70 *g, uint32_t a, int w)
 {
@@ -83,6 +85,41 @@ static uint32_t arith(int code, uint32_t a, uint32_t b)
     case RVM_ZEXT16: return (uint16_t)a;
     case RVM_SEXT8: return (uint32_t)(int32_t)(int8_t)a;
     case RVM_ZEXT8: return (uint8_t)a;
+    case RVM_FADD: case RVM_FSUB: case RVM_FMUL: case RVM_FDIV: {
+        float x, y, r;
+        memcpy(&x, &a, 4);
+        memcpy(&y, &b, 4);
+        r = code == RVM_FADD ? x + y : code == RVM_FSUB ? x - y : code == RVM_FMUL ? x * y : x / y;
+        memcpy(&a, &r, 4);
+        return a;
+    }
+    case RVM_I2F: {
+        float r = (float)(int32_t)a;
+        memcpy(&a, &r, 4);
+        return a;
+    }
+    case RVM_F2I: {
+        float x;
+        memcpy(&x, &a, 4);
+        if (!(x > -2147483648.0f)) return 0x80000000u;
+        if (x >= 2147483648.0f) return 0x80000000u;
+        return (uint32_t)(int32_t)x;
+    }
+    case RVM_DIV: return b == 0 || ((int32_t)a == INT32_MIN && (int32_t)b == -1) ? 0 : (uint32_t)((int32_t)a / (int32_t)b);
+    case RVM_UDIV: return b == 0 ? 0 : a / b;
+    case RVM_FSET + 0: case RVM_FSET + 1: case RVM_FSET + 2: case RVM_FSET + 3: case RVM_FSET + 4: case RVM_FSET + 5: {
+        float x, y;
+        memcpy(&x, &a, 4);
+        memcpy(&y, &b, 4);
+        switch (code - RVM_FSET) {
+        case RVM_NE: return x != y;
+        case RVM_EQ: return x == y;
+        case RVM_LT: return x < y;
+        case RVM_LE: return x <= y;
+        case RVM_GT: return x > y;
+        default: return x >= y;
+        }
+    }
     default: return (uint32_t)test(code - RVM_SET, a, b);
     }
 }

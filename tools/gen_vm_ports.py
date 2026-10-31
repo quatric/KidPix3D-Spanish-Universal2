@@ -18,7 +18,7 @@ for f in glob.glob("docs/*.md"):
         cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
 
 TW = {"size_t": 4, "id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
-      "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
+      "float": 4, "longdouble": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
 class Skip(Exception):
@@ -104,7 +104,7 @@ def build(path, a):
         else:
             joined.append(l)
     lines = joined
-    if re.search(r"\b(?:float|double|stack0x\w+|UNRECOVERED|unaff_\w+|in_[A-Za-z]\w*|extraout_\w+)\b|&stack", " ".join(lines)):
+    if re.search(r"\b(?:double|stack0x\w+|UNRECOVERED|unaff_\w+|in_[A-Za-z]\w*|extraout_\w+)\b|&stack", " ".join(lines)):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
@@ -187,6 +187,9 @@ def build(path, a):
         n = num(e)
         if n is not None:
             return (0, n, 0, 0)
+        if re.fullmatch(FLIT, e):
+            import struct
+            return (0, struct.unpack("<I", struct.pack("<f", float(e.rstrip("f"))))[0], 0, 0)
         if e in locs and not locs[e][2]:
             w, ty, _ = locs[e]
             return (11, loc_off(e), 0, w + (16 if ty in SIGNED and w < 4 else 0))
@@ -289,8 +292,8 @@ def build(path, a):
     ops = []
     stack = []
     CMP = {"!=": 0, "==": 1, "<": 2, "<=": 3, ">": 4, ">=": 5, "u<": 6, "u<=": 7, "u>": 8, "u>=": 9}
-    ARITH = {"+": 0, "-": 1, "*": 2, "&": 3, "|": 4, "^": 5, "<<": 6, ">>": 7, "u>>": 8, "sext16": 9, "zext16": 10, "sext8": 11, "zext8": 12}
-    PREC = [["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"], ["*"]]
+    ARITH = {"+": 0, "-": 1, "*": 2, "&": 3, "|": 4, "^": 5, "<<": 6, ">>": 7, "u>>": 8, "sext16": 9, "zext16": 10, "sext8": 11, "zext8": 12, "/": 36}
+    PREC = [["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"], ["*", "/"]]
     UTYPES = ("uint", "ushort", "byte", "uchar", "ulong", "undefined", "undefined4", "undefined2", "undefined1", "size_t")
     def is_unsigned(text):
         if re.search(r"\((?:uint|ushort|byte|ulong|uchar|size_t)\)", text):
@@ -305,6 +308,40 @@ def build(path, a):
         return False
     def newtmp(tag):
         return tmp("_%s%d" % (tag, len(ops)))
+    FNAMES = ("float", "longdouble")
+    def fname(n):
+        if n in ps:
+            return ps[n][3] in FNAMES and not ps[n][1]
+        if n in tinfo:
+            return tinfo[n][2] in FNAMES and not tinfo[n][0]
+        if n in locs:
+            return locs[n][1] in FNAMES
+        return False
+    FLIT = r"-?\d+\.\d*(?:[eE][-+]?\d+)?f?|-?\d+[eE][-+]?\d+f?"
+    def isf(text):
+        text = text.strip()
+        while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+            text = text[1:-1].strip()
+        if re.fullmatch(FLIT, text):
+            return True
+        if re.match(r"\((?:float|longdouble)\)", text):
+            return True
+        if re.match(r"\((?:int|uint|short|ushort|char|byte|uchar|long|ulong|undefined\d?|bool)\)", text):
+            return False
+        if re.match(r"\*\(\s*float\s*\*\)", text):
+            return True
+        for opn in ("+", "-", "*", "/"):
+            f = find_binop_any(text, opn)
+            if f is not None:
+                return isf(text[:f]) or isf(text[f + 3:])
+        return bool(re.fullmatch(r"\w+", text)) and fname(text)
+    def find_binop_any(text, opn):
+        depth = 0; best = None
+        for i, c in enumerate(text):
+            depth += (c == "(") - (c == ")")
+            if depth == 0 and text[i:i + 3] == " " + opn + " ":
+                best = i
+        return best
     def find_binop(text, level):
         best = None
         depth = 0
@@ -368,7 +405,10 @@ def build(path, a):
                     l = expr(text[:i])
                     r = expr(text[i + len(opn) + 2:])
                     t = newtmp("s")
-                    ops.append(("ARITH", 13 + CMP[cname], t, l, r))
+                    if isf(text[:i]) or isf(text[i + len(opn) + 2:]):
+                        ops.append(("ARITH", 40 + CMP[opn], t, l, r))
+                    else:
+                        ops.append(("ARITH", 13 + CMP[cname], t, l, r))
                     return (7, t, 0, 0)
         for level in range(len(PREC)):
             f = find_binop(text, level)
@@ -384,9 +424,26 @@ def build(path, a):
                 code = ARITH[opn]
                 if opn == ">>" and is_unsigned(text[:i]):
                     code = ARITH["u>>"]
+                if opn in ("+", "-", "*", "/") and (isf(text[:i]) or isf(text[i + len(opn) + 2:])):
+                    code = {"+": 30, "-": 31, "*": 32, "/": 33}[opn]
+                elif opn == "/":
+                    code = 37 if is_unsigned(text[:i]) else 36
                 t = newtmp("a")
                 ops.append(("ARITH", code, t, l, r))
                 return (7, t, 0, 0)
+        fm = re.fullmatch(r"\((?:float|longdouble)\)\s*(.+)", text)
+        if fm:
+            inner = fm.group(1).strip()
+            if isf(inner) or re.match(r"\*|\w+\[", inner):
+                return expr(inner)
+            t = newtmp("f")
+            ops.append(("ARITH", 34, t, expr(inner), (0, 0, 0, 0)))
+            return (7, t, 0, 0)
+        im = re.fullmatch(r"\((?:int|uint|long|ulong|short|ushort|undefined4)\)\s*(.+)", text)
+        if im and isf(im.group(1)) and not re.fullmatch(r"\w+", im.group(1).strip()):
+            t = newtmp("f")
+            ops.append(("ARITH", 35, t, expr(im.group(1)), (0, 0, 0, 0)))
+            return (7, t, 0, 0)
         m = re.fullmatch(r"\((short|ushort|char|byte|uchar|undefined2|undefined1|bool)\)\s*(.+)", text)
         if m:
             inner = expr(m.group(2))
@@ -519,6 +576,11 @@ def build(path, a):
                     cname = opn
                     if opn in ("<", "<=", ">", ">=") and (is_unsigned(text[:i]) or is_unsigned(text[i + len(opn):])):
                         cname = "u" + opn
+                    if isf(text[:i]) or isf(text[i + len(opn):]):
+                        fl_, fr_ = expr(text[:i]), expr(text[i + len(opn):])
+                        ft = newtmp("s")
+                        ops.append(("ARITH", 40 + CMP[opn], ft, fl_, fr_))
+                        return CMP["!="], (7, ft, 0, 0), (0, 0, 0, 0)
                     return CMP[cname], expr(text[:i]), expr(text[i + len(opn):])
         neg = False
         if text.startswith("!"):
@@ -763,6 +825,9 @@ def build(path, a):
                 c = mkcall("_t%d" % len(ops), cm.group(1), cm.group(2))
                 ops.append(("CALL",) + c[1:])
                 rhs = "_t%d" % (len(ops) - 1)
+            fm_ = re.fullmatch(r"\((?:int|uint|undefined4|long)\)\s*(\w+)", rhs)
+            if fm_ and fname(fm_.group(1)):
+                rhs = fm_.group(1)
             if re.fullmatch(r"\w+", lhs) and lhs not in ps and not lhs.startswith(("DAT_", "_DAT_")):
                 ops.append(("STORE", (7, tmp(lhs), 0, 0), expr(rhs)))
                 return

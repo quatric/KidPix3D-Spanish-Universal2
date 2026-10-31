@@ -95,6 +95,25 @@ int main(void)
             CHECK(strcmp(l.names[3], "operator_delete") == 0 && r32(0x1000) == 0x34b670);
         }
     }
+    /* a float setter that notifies only when the value changes as a float (so -0.0 equals 0.0) */
+    {
+        const RVmPort *p = RVmFind(0x001fa25c);
+        CHECK(p != NULL);
+        if (p) {
+            uint32_t params[2] = { 0x1000, 0x40200000u }; /* 2.5f */
+            Log l; memset(&l, 0, sizeof l);
+            fill(0); w32(0x1000 + 0x11c, 0x2000); w32(0x2000 + 0x60, 0x40200000u);
+            RVmRun(&G, p, params, 0x3f0000, cb, &l);
+            CHECK(l.n == 0);
+            w32(0x2000 + 0x60, 0x40000000u);
+            RVmRun(&G, p, params, 0x3f0000, cb, &l);
+            CHECK(l.n == 1 && l.slot[0] == 0x20 && r32(0x2000 + 0x60) == 0x40200000u);
+            params[1] = 0x80000000u; /* -0.0f */
+            memset(&l, 0, sizeof l); w32(0x2000 + 0x60, 0);
+            RVmRun(&G, p, params, 0x3f0000, cb, &l);
+            CHECK(l.n == 0 && r32(0x2000 + 0x60) == 0);
+        }
+    }
     printf(fails ? "FAILED %d\n" : "OK %u ports\n", fails ? fails : kRVmPortCount);
     return fails != 0;
 }
