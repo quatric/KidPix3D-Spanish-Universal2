@@ -103,6 +103,11 @@ FAMILIES = [  # (name, normalised body text of the function after its signature)
     ('STORE_BYTE_VBASE_CALL', '{ *(undefined1 *)(param_1 + N) = N; F((int)param_1 + *(int *)(*param_1 + -N),N); return; }'),
     ('CLEAR_FIELD_CALL', '{ if (*(int *)(param_1 + N) != N) { F(*(int *)(param_1 + N)); *(undefined4 *)(param_1 + N) = N; } F(); return; }'),
     ('CALL_RESULT_FIELD_NE', '{ int iVar1; iVar1 = F(); return *(int *)(iVar1 + N) != N; }'),
+    ('CALL_USE_RELEASE', '{ undefined4 uVar1; undefined8 uVar2; uVar2 = F(param_1,param_2); uVar1 = F(uVar2); F(param_1,uVar2); return uVar1; }'),
+    ('CALL_ERASE_DIFF', '{ int iVar1; undefined8 uVar2; uVar2 = F(param_1,param_2); iVar1 = *(int *)(param_1 + N); F(param_1,uVar2); return iVar1 - *(int *)(param_1 + N); }'),
+    ('ALLOC_NODE_INIT', '{ undefined4 uVar1; undefined4 uVar2; uVar1 = F(param_1 + N,param_3,param_2); uVar2 = F(N); F(uVar2,uVar1); return uVar2; }'),
+    ('CALL_RESULT_CHAIN', '{ undefined4 uVar1; uVar1 = F(param_1); uVar1 = F(uVar1,param_2,param_3,param_3); F(param_1); return uVar1; }'),
+    ('ALLOC_CONSTRUCT_INIT', '{ int iVar1; undefined1 local_d; iVar1 = F(param_1,N,N); F(&local_d,param_1); F(&local_d,iVar1 + N,param_2); F(&local_d); return iVar1; }'),
     ('PAIR_CALL', '{ undefined4 local_14; undefined4 local_10 [N]; local_14 = *param_1; local_10[N] = param_1[N]; F(local_10,&local_14); return; }'),
 ]
 
@@ -144,8 +149,8 @@ for n in names:
     out.append('const RShapeMember kRShape_%s[] = {' % n)
     for a, nums, calls in members[n]:
         ns = (nums + [0] * 10)[:10]
-        cs = (calls + [0, 0])[:2]
-        out.append('    {0x%s, {%s}, {0x%x, 0x%x}}, /* FUN_%s */' % (a, ', '.join(str(x) for x in ns), cs[0], cs[1], a))
+        cs = (calls + [0] * 4)[:4]
+        out.append('    {0x%s, {%s}, {0x%x, 0x%x, 0x%x, 0x%x}}, /* FUN_%s */' % (a, ', '.join(str(x) for x in ns), cs[0], cs[1], cs[2], cs[3], a))
     out.append('};')
     out.append('const unsigned kRShapeCount_%s = %d;' % (n, len(members[n])))
 out.append('')

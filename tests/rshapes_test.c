@@ -90,6 +90,14 @@ int main(void)
         vg[0] = 4; RShapeRun(RS_VCALL_GUARDED_RET, &mm[0], vg, &h); CHECK(nvc == 1);
         mm = RShapeMembers(RS_CALL_NULL_ELSE_VCALL, &nn); CHECK(nn >= 2);
     }
+    {
+        unsigned nn; const RShapeMember *mm;
+        mm = RShapeMembers(RS_ALLOC_CONSTRUCT_INIT, &nn); CHECK(nn >= 10);
+        intptr_t ap[2] = {16, 5}; ncalls = 0; RShapeRun(RS_ALLOC_CONSTRUCT_INIT, &mm[0], ap, &h);
+        CHECK(ncalls == 4 && lastTarget == mm[0].callee[3]);
+        mm = RShapeMembers(RS_CALL_USE_RELEASE, &nn); ncalls = 0; RShapeRun(RS_CALL_USE_RELEASE, &mm[0], ap, &h); CHECK(ncalls == 3 && lastTarget == mm[0].callee[2]);
+        mm = RShapeMembers(RS_ALLOC_NODE_INIT, &nn); ncalls = 0; intptr_t an[3] = {1, 2, 3}; RShapeRun(RS_ALLOC_NODE_INIT, &mm[0], an, &h); CHECK(ncalls == 3);
+    }
     CHECK(RShapeFamilyOf(1, NULL) == -1);
     if (!fails) printf("rshapes ok\n");
     return fails != 0;

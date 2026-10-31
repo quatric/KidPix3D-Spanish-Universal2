@@ -446,6 +446,52 @@ intptr_t RShapeRun(int family, const RShapeMember *m, const intptr_t *p, const R
         intptr_t r = h->call(m->callee[0], NULL, 0, h->ctx);
         return ld32((const uint8_t *)r + m->k[0]) != m->k[1];
     }
+    case RS_CALL_USE_RELEASE: {
+        intptr_t a0[2] = {p[0], p[1]};
+        intptr_t r = h->call(m->callee[0], a0, 2, h->ctx);
+        intptr_t a1[1] = {r};
+        intptr_t out = h->call(m->callee[1], a1, 1, h->ctx);
+        intptr_t a2[2] = {p[0], r};
+        h->call(m->callee[2], a2, 2, h->ctx);
+        return out;
+    }
+    case RS_CALL_ERASE_DIFF: {
+        intptr_t a0[2] = {p[0], p[1]};
+        intptr_t r = h->call(m->callee[0], a0, 2, h->ctx);
+        int32_t before = ld32((const uint8_t *)p[0] + m->k[0]);
+        intptr_t a1[2] = {p[0], r};
+        h->call(m->callee[1], a1, 2, h->ctx);
+        return before - ld32((const uint8_t *)p[0] + m->k[1]);
+    }
+    case RS_ALLOC_NODE_INIT: {
+        intptr_t a0[3] = {p[0] + m->k[0], p[2], p[1]};
+        intptr_t u = h->call(m->callee[0], a0, 3, h->ctx);
+        intptr_t a1[1] = {m->k[1]};
+        intptr_t node = h->call(m->callee[1], a1, 1, h->ctx);
+        intptr_t a2[2] = {node, u};
+        h->call(m->callee[2], a2, 2, h->ctx);
+        return node;
+    }
+    case RS_CALL_RESULT_CHAIN: {
+        intptr_t a0[1] = {p[0]};
+        intptr_t r = h->call(m->callee[0], a0, 1, h->ctx);
+        intptr_t a1[4] = {r, p[1], p[2], p[2]};
+        r = h->call(m->callee[1], a1, 4, h->ctx);
+        h->call(m->callee[2], a0, 1, h->ctx);
+        return r;
+    }
+    case RS_ALLOC_CONSTRUCT_INIT: {
+        intptr_t tmp[1] = {0};
+        intptr_t a0[3] = {p[0], m->k[0], m->k[1]};
+        intptr_t r = h->call(m->callee[0], a0, 3, h->ctx);
+        intptr_t a1[2] = {(intptr_t)tmp, p[0]};
+        h->call(m->callee[1], a1, 2, h->ctx);
+        intptr_t a2[3] = {(intptr_t)tmp, r + m->k[2], p[1]};
+        h->call(m->callee[2], a2, 3, h->ctx);
+        intptr_t a3[1] = {(intptr_t)tmp};
+        h->call(m->callee[3], a3, 1, h->ctx);
+        return r;
+    }
     default:
         return 0;
     }

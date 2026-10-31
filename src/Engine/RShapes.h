@@ -11,7 +11,7 @@ enum {
     RS_COUNT
 };
 #undef RSHAPE
-typedef struct RShapeMember { uint32_t addr; int32_t k[10]; uint32_t callee[2]; } RShapeMember;
+typedef struct RShapeMember { uint32_t addr; int32_t k[10]; uint32_t callee[4]; } RShapeMember;
 
 typedef struct RShapeHooks {
     intptr_t (*call)(uint32_t target, const intptr_t *args, int nargs, void *ctx);
