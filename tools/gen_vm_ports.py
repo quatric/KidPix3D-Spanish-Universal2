@@ -156,9 +156,13 @@ def build(path, a):
             return int(s.rstrip("U")) & 0xffffffff
         if s in ("false", "true"):
             return 1 if s == "true" else 0
-        m = re.fullmatch(r"'(?:\\x([0-9a-fA-F]{2})|\\0|(.))'", s)
+        m = re.fullmatch(r"'(?:\\x([0-9a-fA-F]{2})|\\([0nrtabfv\\'\"])|(.))'", s)
         if m:
-            return int(m.group(1), 16) if m.group(1) else (0 if s == "'\\0'" else ord(m.group(2)))
+            if m.group(1):
+                return int(m.group(1), 16)
+            if m.group(2):
+                return {"0": 0, "n": 10, "r": 13, "t": 9, "a": 7, "b": 8, "f": 12, "v": 11, "\\": 92, "'": 39, '"': 34}[m.group(2)]
+            return ord(m.group(3))
         return None
     def loc_off(name):
         return pofs[name] if name in pofs else int(name[6:], 16)
@@ -239,19 +243,19 @@ def build(path, a):
         m = re.fullmatch(r"(?:_)?DAT_([0-9a-f]{8})", e)
         if m:
             return (3, int(m.group(1), 16), 4, 0)
-        m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})\s*\+\s*(\w+)", e)
+        m = re.fullmatch(r"PTR_(?:\w*?_)?([0-9a-f]{8})\s*\+\s*(\w+)", e)
         if m and num(m.group(2)) is not None:
             return (5, int(m.group(1), 16), num(m.group(2)), 0)
-        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*PTR_(?:\w*?_)?([0-9a-f]{8})", e)
         if m and m.group(1) in TW:
             return (13, int(m.group(2), 16), 0, TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0))
-        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\(\s*PTR_[A-Za-z_]*?_?([0-9a-f]{8})\s*\+\s*(\w+)\)", e)
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\(\s*PTR_(?:\w*?_)?([0-9a-f]{8})\s*\+\s*(\w+)\)", e)
         if m and m.group(1) in TW and num(m.group(3)) is not None:
             return (13, int(m.group(2), 16), num(m.group(3)), TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0))
         m = re.fullmatch(r"FUN_([0-9a-f]{8})", e)
         if m:
             return (4, int(m.group(1), 16), 0, 0)
-        m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
+        m = re.fullmatch(r"PTR_(?:\w*?_)?([0-9a-f]{8})", e)
         if m:
             return (5, int(m.group(1), 16), 0, 0)
         m = re.fullmatch(r"\*\*\(\s*(\w+)\s*\*+\)\s*(.+)", e)
