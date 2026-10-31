@@ -378,3 +378,6 @@ RInputObject (0x34a128, 14 slots): ported fully as `RInputRegistry` (FUN_0007577
 
 ### Page objects (RSoundPageObject 0x34b928, RTextPageObject 0x34b8a8, RBitMapPageObject 0x34bb28, RMoviePageObject 0x34b9a8)
 Shared accessor slots ported in `RPageObject` (FUN_000c1a6e, 000c0b08, 000c325a, 000c0ec4/0ed2, 000c0adc, 000c0c54, 000c0c8c, 000c0e24). The remaining slots (destructors, FUN_000c4e68 virtual dispatch, FUN_000c0fee lazy handle copy, FUN_000c31de/000c3218 redraw calls) call into Mac handle/resource APIs and are not ported.
+
+### RSender / RPopup / RMadonna / RTextDrawerOwner
+RSender (0x34bec8, shared by RPopup 0x34a528): the 0x28-byte event record builders FUN_000d0e78/000d0e00 ported as `RSenderBuild[Extra]`; FUN_000d0c90 and the destructors are dispatcher glue. RMadonna (0x353e28): sub-object geometry, constant (FUN_00133110) and extent doubling (FUN_00132ab2) in `RMadonna`; the sub-object loops (FUN_00132a26/00132ad6) and FUN_0013b9b0 call other engine objects and QuickDraw. RTextDrawerOwner (0x357388) is CFDictionary/CFString glue and has no pure logic to port.
