@@ -9,6 +9,8 @@ def refs(patterns):
     found = set()
     for pattern in patterns:
         for f in glob.glob(os.path.join(root, pattern), recursive=True):
+            if f.endswith('function_classes.md'):
+                continue  # a generated list of the uncited ones
             with open(f, errors='ignore') as h:
                 found |= set(re.findall(r'FUN_([0-9a-f]{8})', h.read()))
     return found & dec
