@@ -107,6 +107,8 @@ static uint32_t arith(int code, uint32_t a, uint32_t b)
     }
     case RVM_DIV: return b == 0 || ((int32_t)a == INT32_MIN && (int32_t)b == -1) ? 0 : (uint32_t)((int32_t)a / (int32_t)b);
     case RVM_UDIV: return b == 0 ? 0 : a / b;
+    case RVM_MOD: return b == 0 || ((int32_t)a == INT32_MIN && (int32_t)b == -1) ? 0 : (uint32_t)((int32_t)a % (int32_t)b);
+    case RVM_UMOD: return b == 0 ? 0 : a % b;
     case RVM_FSET + 0: case RVM_FSET + 1: case RVM_FSET + 2: case RVM_FSET + 3: case RVM_FSET + 4: case RVM_FSET + 5: {
         float x, y;
         memcpy(&x, &a, 4);

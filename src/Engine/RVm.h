@@ -10,7 +10,7 @@
 typedef struct RVmArg { int kind; uint32_t x; uint32_t y; int w; } RVmArg;
 enum { RVM_STORE = 0, RVM_IF = 1, RVM_ELSE = 2, RVM_CALL = 3, RVM_VCALL = 4, RVM_RET = 5, RVM_ARITH = 6, RVM_JMP = 7 };
 enum { RVM_NE = 0, RVM_EQ = 1, RVM_LT = 2, RVM_LE = 3, RVM_GT = 4, RVM_GE = 5, RVM_ULT = 6, RVM_ULE = 7, RVM_UGT = 8, RVM_UGE = 9 };
-enum { RVM_ADD = 0, RVM_SUB = 1, RVM_MUL = 2, RVM_AND = 3, RVM_OR = 4, RVM_XOR = 5, RVM_SHL = 6, RVM_SAR = 7, RVM_SHR = 8, RVM_SEXT16 = 9, RVM_ZEXT16 = 10, RVM_SEXT8 = 11, RVM_ZEXT8 = 12, RVM_SET = 13 /* + a comparison: dst = (a cmp b) */, RVM_FADD = 30, RVM_FSUB = 31, RVM_FMUL = 32, RVM_FDIV = 33, RVM_I2F = 34, RVM_F2I = 35, RVM_DIV = 36, RVM_UDIV = 37, RVM_FSET = 40 /* + NE..GE: float compare */ };
+enum { RVM_ADD = 0, RVM_SUB = 1, RVM_MUL = 2, RVM_AND = 3, RVM_OR = 4, RVM_XOR = 5, RVM_SHL = 6, RVM_SAR = 7, RVM_SHR = 8, RVM_SEXT16 = 9, RVM_ZEXT16 = 10, RVM_SEXT8 = 11, RVM_ZEXT8 = 12, RVM_SET = 13 /* + a comparison: dst = (a cmp b) */, RVM_FADD = 30, RVM_FSUB = 31, RVM_FMUL = 32, RVM_FDIV = 33, RVM_I2F = 34, RVM_F2I = 35, RVM_DIV = 36, RVM_UDIV = 37, RVM_MOD = 38, RVM_UMOD = 39, RVM_FSET = 40 /* + NE..GE: float compare */ };
 typedef struct RVmOp {
     int op;
     RVmArg a, b;

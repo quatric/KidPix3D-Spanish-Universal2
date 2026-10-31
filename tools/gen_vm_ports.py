@@ -347,8 +347,8 @@ def build(path, a):
     ops = []
     stack = []
     CMP = {"!=": 0, "==": 1, "<": 2, "<=": 3, ">": 4, ">=": 5, "u<": 6, "u<=": 7, "u>": 8, "u>=": 9}
-    ARITH = {"+": 0, "-": 1, "*": 2, "&": 3, "|": 4, "^": 5, "<<": 6, ">>": 7, "u>>": 8, "sext16": 9, "zext16": 10, "sext8": 11, "zext8": 12, "/": 36}
-    PREC = [["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"], ["*", "/"]]
+    ARITH = {"+": 0, "-": 1, "*": 2, "&": 3, "|": 4, "^": 5, "<<": 6, ">>": 7, "u>>": 8, "sext16": 9, "zext16": 10, "sext8": 11, "zext8": 12, "/": 36, "%": 38}
+    PREC = [["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"], ["*", "/", "%"]]
     UTYPES = ("uint", "ushort", "byte", "uchar", "ulong", "undefined", "undefined4", "undefined2", "undefined1", "size_t")
     def is_unsigned(text):
         if re.search(r"\((?:uint|ushort|byte|ulong|uchar|size_t)\)", text):
@@ -483,6 +483,8 @@ def build(path, a):
                     code = {"+": 30, "-": 31, "*": 32, "/": 33}[opn]
                 elif opn == "/":
                     code = 37 if is_unsigned(text[:i]) else 36
+                elif opn == "%":
+                    code = 39 if is_unsigned(text[:i]) else 38
                 t = newtmp("a")
                 ops.append(("ARITH", code, t, l, r))
                 return (7, t, 0, 0)
@@ -526,6 +528,11 @@ def build(path, a):
             c = mkcall("_t%d" % len(ops), icm.group(1), icm.group(2))
             ops.append(("CALL",) + c[1:])
             return (7, tmp("_t%d" % (len(ops) - 1)), 0, 0)
+        nm = re.fullmatch(r"!\s*(.+)", text)
+        if nm and not text.startswith("!="):
+            t = newtmp("n")
+            ops.append(("ARITH", 13 + CMP["=="], t, expr(re.sub(r"^\(bool\)", "", nm.group(1))), (0, 0, 0, 0)))
+            return (7, t, 0, 0)
         pm = re.fullmatch(r"\*PTR_(?:\w*?_)?([0-9a-f]{8})", text)
         if pm:
             return (13, int(pm.group(1), 16), 0, 4)
@@ -601,6 +608,10 @@ def build(path, a):
                 args = args
         if len(args) > 16:
             raise Skip("nargs")
+        if dst_name and (dst_name in ps or dst_name.startswith(("DAT_", "_DAT_"))):
+            hidden = "_pd%d" % len(ops)
+            pending.append((dst_name, hidden))
+            dst_name = hidden
         dst = tmp(dst_name) if dst_name else -1
         return ("V" if vslot is not None else "C", vslot, name, [expr(x) for x in args], dst)
     def close_one():
@@ -687,11 +698,20 @@ def build(path, a):
     labels = {}
     gotos = []
     for pn, (pi, pst, pw, pty) in list(ps.items()):
-        if ("&" + pn) in body and not pst:
+        if ("&" + pn) in body:
             pofs[pn] = 0x2000 + 4 * pi
+            if pst:
+                pw, pty = 4, "int"
             locs[pn] = (4 if pw > 4 else pw, pty, 0)
             ops.append(("STORE", (11, pofs[pn], 0, (4 if pw > 4 else pw) + (16 if pty in SIGNED and pw < 4 else 0)), (1, pi, 0, 0)))
+    pending = []
     def stmt0(l):
+        stmt1(l)
+        while pending:
+            dn, hidden = pending.pop()
+            ld = operand(dn)
+            ops.append(("STORE", ld, (7, tmp(hidden), 0, 0)))
+    def stmt1(l):
         gm = re.fullmatch(r"goto\s+(\w+);", l)
         if gm:
             gotos.append((len(ops), gm.group(1)))
