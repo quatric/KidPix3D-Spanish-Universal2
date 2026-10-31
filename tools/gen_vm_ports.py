@@ -303,6 +303,23 @@ def build(path, a):
                 ops.append(("STORE", (7, t, 0, 0), base))
                 base = (7, t, 0, 0)
             return (9, base[1], off, w)
+        m = re.fullmatch(r"(local_\w+)\[(.+)\]", e)
+        if m and m.group(1) in locs and locs[m.group(1)][2] and balanced(m.group(2)) and num(m.group(2)) is None:
+            w, ty, _ = locs[m.group(1)]
+            iv = expr(m.group(2))
+            mt = newtmp("m")
+            ops.append(("ARITH", ARITH["*"], mt, iv, (0, w, 0, 0)))
+            at = newtmp("m")
+            ops.append(("ARITH", ARITH["+"], at, (12, loc_off(m.group(1)), 0, 0), (7, mt, 0, 0)))
+            return (9, at, 0, w + (16 if ty in SIGNED and w < 4 else 0))
+        m = re.fullmatch(r"(.+\])\[(-?\w+)\]", e)
+        if m and num(m.group(2)) is not None and balanced(m.group(1)):
+            base = expr(m.group(1))
+            if base[0] != 7:
+                t = newtmp("b")
+                ops.append(("STORE", (7, t, 0, 0), base))
+                base = (7, t, 0, 0)
+            return (9, base[1], num(m.group(2)) * 4 & 0xffffffff, 4)
         m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*(\w+(?:\[-?\w+\])+)", e)
         if m and (m.group(1) in TW or m.group(1) not in ("undefined8",)):
             w = TW.get(m.group(1), 4)
