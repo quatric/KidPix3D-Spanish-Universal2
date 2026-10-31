@@ -70,4 +70,16 @@ void RStepColor(uint8_t rgb[3], int darken);
 // (value - value % unit), at most max - page. Returns 1 when the position changed in a way that makes the view redraw (the +0x24 slot); the
 // final +0x6c(7) notification fires whenever `value` was in range, reported through *notify.
 int RScrollPage(short max, short *pos, short value, short mode, short unit, short count, int *notify);
+
+// FUN_0001ba28: the selection-marking invert. Unless the pixel's low byte is already the key (+0x19c), the colour bytes 1 to 3 are saved (+0x113 to +0x115)
+// and the pixel becomes their complements with the key as the low byte. FUN_0001ba9e is the same on a source and a destination pixel pair: when the
+// destination's low byte is the key it saves the source's colour and writes the source's complement over the destination with a second key byte (+0x19d).
+void RInvertUnlessKey(uint8_t saved[3], uint8_t key, uint32_t *pixel);
+void RInvertOverKey(uint8_t saved[3], uint8_t keyIn, uint8_t keyOut, uint32_t source, uint32_t *dest);
+
+// FUN_0001ad48 and FUN_00016d26: where a copy over a 32 bit bitmap starts. `base` is the bitmap's first byte (+0x164) and `rowBytes` its row step (+0x168, negative
+// for a bottom-up bitmap, when the start moves down by height rows first), then y rows and x pixels are added. FUN_00016d26 also gives the pixel
+// count of the row run: (rowBytes / 4 - (right - left) ... as the binary computes it, returned through *runPixels (a 16 bit value).
+long RBitmapStart(long base, long rowBytes, int height, int y, int x);
+long RBitmapStartRun(long base, long rowBytes, int height, int y, int x, int width, int bitmapRowBytes, int left, int right, unsigned short *runPixels);
 #endif

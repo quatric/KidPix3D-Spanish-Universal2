@@ -80,6 +80,20 @@ int main(void)
         pos = 30; CHECK(RScrollPage(100, &pos, 95, 1, 5, 2, &notify) == 0 && pos == 90);
         pos = 30; CHECK(RScrollPage(100, &pos, 100, 0, 5, 2, &notify) == 0 && pos == 30 && notify == 0);   // out of range
     }
+    {   // selection invert
+        uint8_t sv[3]; uint32_t px = (10u << 24) | (20u << 16) | (30u << 8) | 5u;
+        RInvertUnlessKey(sv, 7, &px);
+        CHECK(sv[0] == 30 && sv[1] == 20 && sv[2] == 10 && px == ((245u << 24) | (235u << 16) | (225u << 8) | 7u));
+        uint32_t keep = px; RInvertUnlessKey(sv, 7, &keep); CHECK(keep == px);       // already the key: untouched
+        uint32_t dst = 7; RInvertOverKey(sv, 7, 9, (1u << 24) | (2u << 16) | (3u << 8), &dst);
+        CHECK(sv[0] == 3 && sv[1] == 2 && sv[2] == 1 && dst == ((254u << 24) | (253u << 16) | (252u << 8) | 9u));
+        dst = 8; RInvertOverKey(sv, 7, 9, 0, &dst); CHECK(dst == 8);
+        CHECK(RBitmapStart(1000, 40, 10, 2, 3) == 1000 + 80 + 12);
+        { unsigned short run;
+          CHECK(RBitmapStartRun(1000, 40, 10, 2, 3, 0, 400, 10, 30, &run) == 1000 + 80 + (3 - 80) * 4 && run == 80);   // (400 - 80) / 4 = 80
+          CHECK(RBitmapStartRun(1000, -40, 10, 2, 3, 0, 400, 10, 30, &run) == 1000 - 440 - 80 + 12 && run == (unsigned short)((-80 - 400) >> 2)); }
+        CHECK(RBitmapStart(1000, -40, 10, 2, 3) == 1000 - 440 - 80 + 12);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

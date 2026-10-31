@@ -208,3 +208,42 @@ int RScrollPage(short max, short *pos, short value, short mode, short unit, shor
     }
     return redraw;
 }
+
+void RInvertUnlessKey(uint8_t saved[3], uint8_t key, uint32_t *pixel)
+{
+    uint32_t p = *pixel;
+    if ((p & 0xff) == key) return;
+    saved[0] = (uint8_t)((p & 0xff00) >> 8);
+    saved[1] = (uint8_t)((p & 0xff0000) >> 16);
+    saved[2] = (uint8_t)(p >> 24);
+    *pixel = (~((p & 0xff0000) >> 16) & 0xffu) << 16 | (~((p & 0xff00) >> 8) & 0xffu) << 8 | key | ~(p >> 24) << 24;
+}
+
+void RInvertOverKey(uint8_t saved[3], uint8_t keyIn, uint8_t keyOut, uint32_t source, uint32_t *dest)
+{
+    if ((*dest & 0xff) != keyIn) return;
+    saved[0] = (uint8_t)((source & 0xff00) >> 8);
+    saved[1] = (uint8_t)((source & 0xff0000) >> 16);
+    saved[2] = (uint8_t)(source >> 24);
+    *dest = (~((source & 0xff0000) >> 16) & 0xffu) << 16 | (~((source & 0xff00) >> 8) & 0xffu) << 8 | keyOut | ~(source >> 24) << 24;
+}
+
+long RBitmapStart(long base, long rowBytes, int height, int y, int x)
+{
+    long a = base;
+    if (rowBytes < 0) a = base + (long)(height + 1) * rowBytes;
+    return a + (long)y * rowBytes + (long)x * 4;
+}
+
+long RBitmapStartRun(long base, long rowBytes, int height, int y, int x, int width, int bitmapRowBytes, int left, int right, unsigned short *runPixels)
+{
+    (void)height; (void)width;
+    long a = base;
+    if (rowBytes < 0) {
+        *runPixels = (unsigned short)(((right - left) * -4 - bitmapRowBytes) >> 2);
+        return base + (long)(height + 1) * rowBytes + (long)y * rowBytes + (long)x * 4;
+    }
+    unsigned r = (unsigned)(bitmapRowBytes + (right - left) * -4) >> 2;
+    *runPixels = (unsigned short)r;
+    return a + (long)y * rowBytes + ((long)x - (long)(r & 0xffff)) * 4;
+}
