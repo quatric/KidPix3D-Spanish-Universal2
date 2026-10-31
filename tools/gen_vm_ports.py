@@ -17,7 +17,7 @@ for f in glob.glob("docs/*.md"):
     if not f.endswith("function_classes.md"):
         cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
 
-TW = {"id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
+TW = {"size_t": 4, "id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
       "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
@@ -66,6 +66,11 @@ def build(path, a):
             tinfo[lm.group(3)] = (st, TW.get(tn, 4) if st == 1 else 4, tn if tn in TW else "int")
             decl_types.append(tn)
             ptr_locals.add(lm.group(3))
+            decl_lines.add(l)
+            continue
+        if lm and lm.group(2) and (lm.group(4) or ("&" + lm.group(3)) in body):
+            locs[lm.group(3)] = (4, "int", int(lm.group(4), 0) if lm.group(4) else 0)
+            decl_types.append(lm.group(1).split()[-1])
             decl_lines.add(l)
             continue
         if lm and lm.group(1).split()[-1] in TW and not lm.group(2):
@@ -202,7 +207,7 @@ def build(path, a):
         if m and m.group(1) in TW:
             w = TW[m.group(1)]
             inner = strip_casts(m.group(2))
-            mm = re.fullmatch(r"(\w+)\s*\+\s*(\w+)", inner.replace("(int)", ""))
+            mm = re.fullmatch(r"(\w+)\s*\+\s*(-?\w+)", inner.replace("(int)", ""))
             if mm and base_of(mm.group(1)):
                 bb = base_of(mm.group(1))
                 scaled = bb[4] and "(int)" not in m.group(2)
@@ -214,7 +219,7 @@ def build(path, a):
         if m and base_of(m.group(1)) and num(m.group(2)) is not None:
             bb = base_of(m.group(1))
             return (bb[2], bb[3], num(m.group(2)), 0)
-        m = re.fullmatch(r"(\w+)\s*\+\s*(\w+)", e)
+        m = re.fullmatch(r"(\w+)\s*\+\s*(-?\w+)", e)
         if m and base_of(m.group(1)) and num(m.group(2)) is not None:
             bb = base_of(m.group(1))
             return (bb[2], bb[3], num(m.group(2)) * (bb[5] if bb[4] else 1), 0)
@@ -227,12 +232,34 @@ def build(path, a):
         m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})\s*\+\s*(\w+)", e)
         if m and num(m.group(2)) is not None:
             return (5, int(m.group(1), 16), num(m.group(2)), 0)
-        m = re.fullmatch(r"\*\(\s*\w+\s*\*\)\s*PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
+        if m and m.group(1) in TW:
+            return (13, int(m.group(2), 16), 0, TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0))
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\(\s*PTR_[A-Za-z_]*?_?([0-9a-f]{8})\s*\+\s*(\w+)\)", e)
+        if m and m.group(1) in TW and num(m.group(3)) is not None:
+            return (13, int(m.group(2), 16), num(m.group(3)), TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0))
+        m = re.fullmatch(r"FUN_([0-9a-f]{8})", e)
         if m:
-            return (5, int(m.group(1), 16), 0, 1)
+            return (4, int(m.group(1), 16), 0, 0)
         m = re.fullmatch(r"PTR_[A-Za-z_]*?_?([0-9a-f]{8})", e)
         if m:
             return (5, int(m.group(1), 16), 0, 0)
+        m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\((.+)\)", e)
+        if m and m.group(1) in TW:
+            w = TW[m.group(1)] + (16 if m.group(1) in SIGNED and TW[m.group(1)] < 4 else 0)
+            inner = m.group(2).strip()
+            off = 0
+            mm = re.fullmatch(r"(.+) \+ (-?\w+)", inner)
+            if mm and num(mm.group(2)) is not None:
+                inner, off = mm.group(1), num(mm.group(2))
+            base = expr(inner)
+            if base[0] == 1:
+                return (2, base[1], off, w)
+            if base[0] != 7:
+                t = newtmp("b")
+                ops.append(("STORE", (7, t, 0, 0), base))
+                base = (7, t, 0, 0)
+            return (9, base[1], off, w)
         raise Skip("operand: " + e)
     ops = []
     stack = []
@@ -533,7 +560,7 @@ def build(path, a):
                 ops.append(("STORE", (7, tmp(lhs), 0, 0), expr(rhs)))
                 return
             ld = operand(lhs)
-            if ld[0] not in (2, 3, 9, 11):
+            if ld[0] not in (2, 3, 9, 11, 13):
                 raise Skip("lhs")
             ops.append(("STORE", ld, expr(rhs)))
             return

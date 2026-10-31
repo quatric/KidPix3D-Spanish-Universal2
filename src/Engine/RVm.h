@@ -4,7 +4,7 @@
 #include "RLeaf70.h"
 
 /* A small operation table for decompiled functions made only of field and global stores, null and compare tests (with else branches), calls (named or through a vtable slot) and returns over their parameters, up to thirty temporaries, locals, arithmetic and loops and fixed-address globals. tools/gen_vm_ports.py translates the functions into rows of kRVmPorts; RVmRun interprets one.
-   Operand kinds: 0 immediate x; 1 parameter x; 2 field of parameter x at byte offset y; 3 global word at address x; 4 symbol address x; 5 pointer symbol: word at x (twice when w is 1) plus y; 6 address of parameter x plus y; 7 temporary x; 8 none; 9 field of temporary x at offset y; 10 address of temporary x plus y; 11 local variable at frame - x; 12 address of the local at frame - x.
+   Operand kinds: 0 immediate x; 1 parameter x; 2 field of parameter x at byte offset y; 3 global word at address x; 4 symbol address x; 5 pointer symbol: the word at x plus y; 13 field of width w at the address in the word at x, plus y; 6 address of parameter x plus y; 7 temporary x; 8 none; 9 field of temporary x at offset y; 10 address of temporary x plus y; 11 local variable at frame - x; 12 address of the local at frame - x.
    Objective-C methods run too: self->_ivar is a four-byte field at 0x10 + 4 * (crc32(name) % 4096) of the object, and a message send is a call named objc:-selector (receiver first) or objc:+Class selector.
    A field width w is 1, 2 or 4 bytes, plus 16 when the type is signed. */
 typedef struct RVmArg { int kind; uint32_t x; uint32_t y; int w; } RVmArg;

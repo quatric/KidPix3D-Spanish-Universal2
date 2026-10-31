@@ -44,6 +44,7 @@ static uint32_t eval(const RGuest70 *g, const RVmArg *a, const uint32_t *params,
     case 10: return tmp[a->x] + a->y;
     case 11: return readw(g, frame - a->x, a->w);
     case 12: return frame - a->x;
+    case 13: return readw(g, g->rd32(a->x) + a->y, a->w);
     default: return 0;
     }
 }
@@ -103,6 +104,7 @@ uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *params, 
             case 7: tmp[o->a.x] = v; break;
             case 9: writew(g, tmp[o->a.x] + o->a.y, o->a.w, v); break;
             case 11: writew(g, frame - o->a.x, o->a.w, v); break;
+            case 13: writew(g, g->rd32(o->a.x) + o->a.y, o->a.w, v); break;
             default: break;
             }
             pc++;
