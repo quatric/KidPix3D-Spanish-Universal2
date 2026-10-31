@@ -17,7 +17,7 @@ void RSetThreeClear(uint8_t *obj, uint8_t *block, void (*tail)(void));
 void RSwapRefWord(uint8_t *obj, uint32_t v, short (*refs)(uint32_t h), void (*release)(uint32_t h));
 /* FUN_00143284: r = call(); 0x2968 and 0x296c clear the word at +0x14, any other non-zero r is returned; on success clears the short at +0x12 and returns 0. */
 int RStatusMapClear(uint8_t *obj, int (*call)(void));
-/* FUN_00153636: while *cur differs from end: apply(next->value) and move *cur to next; returns the callback. */
+/* FUN_00153636 and the same body over other apply callbacks (FUN_001536d6, FUN_000d0bd6, FUN_000b0d96): while *cur differs from end: apply(next->value) and move *cur to next; returns the callback. */
 typedef struct RChain { void *pad; struct RChain *next; uint32_t value; } RChain;
 void *RDrainChain(RChain **cur, RChain *const *end, void (*apply)(uint32_t value));
 /* FUN_00168a9c: with flag and the byte at +0x35 set clears the words at +0x44 and +0x40 with a(obj, 1) and b(obj, 1) between; returns the word at +0x38. */

@@ -7,7 +7,7 @@
 
 /* Vtable thunks that only store a data-relative constant: FUN_001e6038, FUN_001fa860, FUN_001fa82c, FUN_001f618e, FUN_001f9080, FUN_001ff29c, FUN_001e60be, FUN_001f31aa, FUN_001f3cd6, FUN_001eccbc, FUN_001e42e2, FUN_001f6634, FUN_001e4128. */
 void RSetVtableThunk(void **dst, const void *vtable);
-/* The same with a base call after the store: FUN_001e62e8, FUN_0020f64c, FUN_00211dc4, FUN_0020de02, FUN_0020f6ae, FUN_001e6286, FUN_0020f5ea, FUN_00207a58. */
+/* The same with a base call after the store (also FUN_00206fa2, FUN_001e72ee, FUN_00206f46, FUN_001f2f4c): FUN_001e62e8, FUN_0020f64c, FUN_00211dc4, FUN_0020de02, FUN_0020f6ae, FUN_001e6286, FUN_0020f5ea, FUN_00207a58. */
 void RSetVtableThen(void **dst, const void *vtable, void (*base)(void));
 /* Erase-all over a vector {begin, end}: FUN_001afdd5, FUN_000154a7, FUN_000c87c0, FUN_0015369b, FUN_0018fb2b, FUN_000701a3, FUN_00075398, FUN_00096941, FUN_000902ee, FUN_0018261d: erase(&end, &begin, tag) with copies of both words, then end = begin. */
 typedef struct { uint8_t *begin; uint8_t *end; } RVecSE;
