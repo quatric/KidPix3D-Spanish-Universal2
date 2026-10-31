@@ -446,6 +446,7 @@ def build(path, a):
             if not m:
                 return None
             inner, after = m.group(1), m.group(2)
+        after = after.replace(") (", ")(", 1) if after.startswith(") (") else after
         if not after.startswith(")(") or not after.endswith(")"):
             return None
         argtext = after[2:-1]
