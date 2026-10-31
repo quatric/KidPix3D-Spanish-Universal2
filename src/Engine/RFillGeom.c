@@ -96,3 +96,40 @@ RFillRect RToolPreviewRect(RFillRect tool, RFillRect view, RFillRect screen) {
 }
 
 int RToolFlagSet(uint8_t flagByte) { return flagByte != 0; }
+
+RFillRect RGridCellFit(RFillRect frame, uint16_t idx, RFillRect screen) {
+    int16_t w = (int16_t)(frame.right - frame.left), hgt = (int16_t)(frame.bottom - frame.top);
+    int16_t quarter = (int16_t)((w < 0 ? w + 3 : w) >> 2);
+    int16_t left = frame.left, top = frame.top;
+    if (idx < 0x19) {
+        uint32_t bit = 1u << (idx & 0x1f);
+        if (bit & 0x1111110) left = (int16_t)((uint16_t)frame.left + quarter * 3);
+        else if (bit & 0x888888) left = (int16_t)(quarter * 2 + frame.left);
+        else if (bit & 0x444444) left = (int16_t)(quarter + frame.left);
+    }
+    int16_t sixth = (int16_t)(hgt / 6);
+    if (idx >= 5 && idx <= 8) top = (int16_t)(sixth + top);
+    else if (idx >= 9 && idx <= 12) top = (int16_t)(top + sixth * 2);
+    else if (idx >= 13 && idx <= 16) top = (int16_t)(top + sixth * 3);
+    else if (idx >= 17 && idx <= 20) top = (int16_t)(top + sixth * 4);
+    else if (idx >= 21 && idx <= 24) top = (int16_t)(top + sixth * 5);
+    RFillRect r;
+    r.left = left;
+    r.right = (int16_t)(left + quarter);
+    r.top = top;
+    r.bottom = (int16_t)(top + sixth);
+    int cellH = (int16_t)(r.bottom - r.top), cellW = (int16_t)(r.right - r.left);
+    int scrH = (int16_t)(screen.bottom - screen.top), scrW = (int16_t)(screen.right - screen.left);
+    if ((double)scrH / (double)scrW <= (double)cellH / (double)cellW) {
+        int d = cellH - (int16_t)((cellW * scrH) / scrW);
+        int16_t half = (int16_t)((uint32_t)(d - (d >> 31)) >> 1);
+        r.top = (int16_t)(r.top + half);
+        r.bottom = (int16_t)(r.bottom - half);
+    } else {
+        int d = cellW - (int16_t)((cellH * scrW) / scrH);
+        int16_t half = (int16_t)((uint32_t)(d - (d >> 31)) >> 1);
+        r.left = (int16_t)(half + left);
+        r.right = (int16_t)(r.right - half);
+    }
+    return r;
+}

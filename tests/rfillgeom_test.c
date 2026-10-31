@@ -42,6 +42,16 @@ int main(void) {
     RFillRect prv = RToolPreviewRect(tr, vw, sc);
     CHECK(prv.left == -7 && prv.top == 1 - 60 + 3 && prv.right == (105 + 640 - 1 - 5) - 5 && prv.bottom == 480 + 2 + 3);
     CHECK(RToolFlagSet(1) && !RToolFlagSet(0));
+    RFillRect fr = {0, 0, 400, 600}, scr = {0, 0, 100, 100};
+    RFillRect g1 = RGridCellFit(fr, 1, scr);                 /* cell 100 x 100: already square, nothing to trim */
+    CHECK(g1.left == 0 && g1.right == 100 && g1.top == 0 && g1.bottom == 100);
+    RFillRect g8 = RGridCellFit(fr, 8, scr);
+    CHECK(g8.left == 300 && g8.top == 100 && g8.right == 400 && g8.bottom == 200);
+    RFillRect g24 = RGridCellFit(fr, 24, scr);
+    CHECK(g24.left == 300 && g24.top == 500);
+    RFillRect wide = {0, 0, 400, 300}, sq = {0, 0, 10, 20};   /* cell 100 x 50 into a 10 x 20 screen */
+    RFillRect gw = RGridCellFit(wide, 2, sq);
+    CHECK(gw.left == 100 + 37 && gw.right == 200 - 37 + 0 - 0 + 0 && gw.top == 0 && gw.bottom == 50);
     printf("rfillgeom ok\n");
     return 0;
 }

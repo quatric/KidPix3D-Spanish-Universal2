@@ -67,4 +67,10 @@ void RStoreCorners(uint32_t a, uint32_t b, int16_t out[4]);
 RFillRect RToolPreviewRect(RFillRect tool, RFillRect view, RFillRect screen);
 /* FUN_0013b35a: forwards to the rect setter only when the tool's flag byte (+0x70) is set. */
 int RToolFlagSet(uint8_t flagByte);
+
+/* FUN_00100a96: the source cell of a 4 x 6 picture grid and its letterboxed fit to the screen
+   shape. `index` 1..24 counts left to right then down (anything else, including 0, gives the
+   top-left cell with a quarter width and sixth height as the original does); `frame` is the whole
+   picture rect and `screen` the screen rect. Returns the cell rect after the aspect adjustment. */
+RFillRect RGridCellFit(RFillRect frame, uint16_t index, RFillRect screen);
 #endif
