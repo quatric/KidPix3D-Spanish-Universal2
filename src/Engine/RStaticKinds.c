@@ -61,7 +61,7 @@ const RStaticKind kRStaticKinds[] = {
     {0x000071cb, 1, ""}, /* FUN_000071cb */
     {0x00007223, 10, ""}, /* FUN_00007223 */
     {0x00007272, 1, ""}, /* FUN_00007272 */
-    {0x000072ca, 11, ""}, /* FUN_000072ca */
+    {0x000072ca, 15, "RLibrary"}, /* FUN_000072ca */
     {0x0000735d, 1, ""}, /* FUN_0000735d */
     {0x000073b5, 1, ""}, /* FUN_000073b5 */
     {0x0000740d, 1, ""}, /* FUN_0000740d */
@@ -103,39 +103,39 @@ const RStaticKind kRStaticKinds[] = {
     {0x00009953, 10, ""}, /* FUN_00009953 */
     {0x000099a3, 10, ""}, /* FUN_000099a3 */
     {0x000099f3, 10, ""}, /* FUN_000099f3 */
-    {0x0000aa7c, 0, ""}, /* FUN_0000aa7c */
+    {0x0000aa7c, 4, "mfxApplication"}, /* FUN_0000aa7c */
     {0x0000aab1, 10, ""}, /* FUN_0000aab1 */
-    {0x0000ab10, 0, ""}, /* FUN_0000ab10 */
-    {0x0000ab45, 0, ""}, /* FUN_0000ab45 */
-    {0x0000ab7a, 0, ""}, /* FUN_0000ab7a */
-    {0x0000abaf, 0, ""}, /* FUN_0000abaf */
-    {0x0000abe4, 0, ""}, /* FUN_0000abe4 */
-    {0x0000ac19, 8, ""}, /* FUN_0000ac19 */
-    {0x0000ac76, 0, ""}, /* FUN_0000ac76 */
+    {0x0000ab10, 4, "mfxButton"}, /* FUN_0000ab10 */
+    {0x0000ab45, 4, "mfxCheckButton"}, /* FUN_0000ab45 */
+    {0x0000ab7a, 4, "mfxControl"}, /* FUN_0000ab7a */
+    {0x0000abaf, 4, "mfxCustomControl"}, /* FUN_0000abaf */
+    {0x0000abe4, 4, "mfxDestopWindow"}, /* FUN_0000abe4 */
+    {0x0000ac19, 12, "mfxDialog"}, /* FUN_0000ac19 */
+    {0x0000ac76, 4, "mfxDisplayWindow"}, /* FUN_0000ac76 */
     {0x0000acab, 10, ""}, /* FUN_0000acab */
     {0x0000ad0a, 26, ""}, /* FUN_0000ad0a */
-    {0x0000ad79, 0, ""}, /* FUN_0000ad79 */
+    {0x0000ad79, 4, "mfxLineEditor"}, /* FUN_0000ad79 */
     {0x0000adae, 10, ""}, /* FUN_0000adae */
     {0x0000ae0d, 10, ""}, /* FUN_0000ae0d */
-    {0x0000ae6c, 0, ""}, /* FUN_0000ae6c */
-    {0x0000aec5, 0, ""}, /* FUN_0000aec5 */
-    {0x0000aefa, 0, ""}, /* FUN_0000aefa */
-    {0x0000af2f, 0, ""}, /* FUN_0000af2f */
-    {0x0000af64, 0, ""}, /* FUN_0000af64 */
+    {0x0000ae6c, 4, "mfxMenu"}, /* FUN_0000ae6c */
+    {0x0000aec5, 4, "mfxEditor"}, /* FUN_0000aec5 */
+    {0x0000aefa, 4, "mfxModalDialog"}, /* FUN_0000aefa */
+    {0x0000af2f, 4, "mfxObject"}, /* FUN_0000af2f */
+    {0x0000af64, 4, "mfxPopup"}, /* FUN_0000af64 */
     {0x0000af99, 0, ""}, /* FUN_0000af99 */
-    {0x0000afce, 0, ""}, /* FUN_0000afce */
-    {0x0000b003, 0, ""}, /* FUN_0000b003 */
-    {0x0000b038, 0, ""}, /* FUN_0000b038 */
-    {0x0000b06d, 0, ""}, /* FUN_0000b06d */
-    {0x0000b0a2, 0, ""}, /* FUN_0000b0a2 */
-    {0x0000b0d7, 0, ""}, /* FUN_0000b0d7 */
-    {0x0000b10c, 0, ""}, /* FUN_0000b10c */
-    {0x0000b141, 0, ""}, /* FUN_0000b141 */
-    {0x0000b176, 0, ""}, /* FUN_0000b176 */
-    {0x0000b1ab, 0, ""}, /* FUN_0000b1ab */
+    {0x0000afce, 4, "mfxPushButton"}, /* FUN_0000afce */
+    {0x0000b003, 4, "mfxRadioButton"}, /* FUN_0000b003 */
+    {0x0000b038, 4, "mfxScrollBar"}, /* FUN_0000b038 */
+    {0x0000b06d, 4, "mfxStaticControl"}, /* FUN_0000b06d */
+    {0x0000b0a2, 4, "mfxStaticFrame"}, /* FUN_0000b0a2 */
+    {0x0000b0d7, 4, "mfxStaticIcon"}, /* FUN_0000b0d7 */
+    {0x0000b10c, 4, "mfxStaticText"}, /* FUN_0000b10c */
+    {0x0000b141, 4, "mfxStaticTextEditor"}, /* FUN_0000b141 */
+    {0x0000b176, 4, "mfxTextEditor"}, /* FUN_0000b176 */
+    {0x0000b1ab, 4, "mfxTextList|mfxTextList1|mfxTextListN"}, /* FUN_0000b1ab */
     {0x0000b1f8, 10, ""}, /* FUN_0000b1f8 */
     {0x0000b257, 16, ""}, /* FUN_0000b257 */
-    {0x0000b2a5, 0, ""}, /* FUN_0000b2a5 */
+    {0x0000b2a5, 4, "mfxWindow"}, /* FUN_0000b2a5 */
     {0x0000b2da, 10, ""}, /* FUN_0000b2da */
     {0x0000b339, 10, ""}, /* FUN_0000b339 */
 };

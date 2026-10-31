@@ -14,7 +14,7 @@ for f in sorted(glob.glob('analysis/decomp/KidPix3D-i386/FUN_*.c')):
     flags = 0
     if 'FUN_000030b0(PTR_DAT_003840cc)' in t: flags |= 1      # binds the application singleton accessors
     if 'FUN_00002a50(' in t: flags |= 2                          # registers a destructor (__cxa_atexit style)
-    names = re.findall(r'FUN_0000aa72\(&DAT_[0-9a-f]+,"([^"]*)"', t)
+    names = re.findall(r'FUN_0000aa72\(&DAT_[0-9a-f]+,"([^"]*)"', t) + re.findall(r'\bDAT_[0-9a-f]+ = "([^"]*)";', t)
     if names: flags |= 4                                           # named string constants
     calls = set(re.findall(r'FUN_[0-9a-f]{8}', t)) - {'FUN_%08x' % a, 'FUN_000030b0', 'FUN_00003058', 'FUN_00003084', 'FUN_00002a50', 'FUN_0000aa72'}
     if calls: flags |= 8                                           # constructs a static object

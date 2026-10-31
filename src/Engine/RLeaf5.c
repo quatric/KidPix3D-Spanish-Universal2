@@ -154,3 +154,45 @@ void RSlideRecCopy(RSlideRec *d, const RSlideRec *s, int full)
     d->e++;
     if (full) { d->j = s->j; d->i = s->i; d->k = s->k; }
 }
+
+void RFloatTupleSet(RFloatTuple *t, float a, float b, uint16_t n, float c) { t->a = a; t->b = b; t->n = n; t->c = c; }
+void RFloatTupleCopy(RFloatTuple *dst, const RFloatTuple *src) { *dst = *src; }
+void RFloatTupleDefault(RFloatTuple *t) { t->a = 0; t->b = 1.0f; t->c = 1.0f; t->n = 1; }
+
+void RColorCopyMasked(uint8_t dst[4], const uint8_t src[4])
+{
+    dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2]; dst[3] = src[3];
+    if (dst[3] != 0xff) dst[3] &= 0x7f;
+}
+
+void RShortQuadSet(RShortQuad *q, int16_t a, int16_t b, int16_t c, uint32_t tag)
+{
+    q->tag = tag; q->a = a; q->b = b; q->c = c; q->d = 0;
+}
+
+void RPrioInsert(RPrioNode **head, RPrioNode *node, void *value, int priority)
+{
+    node->value = value;
+    node->priority = priority;
+    RPrioNode **link = head;
+    RPrioNode *cur = *link;
+    while (cur && cur->priority < priority) { link = &cur->next; cur = *link; }
+    node->next = cur;
+    *link = node;
+}
+
+void RVec4Push(RVec4 *v, const uint32_t *value, void (*grow)(RVec4 *, const uint32_t *))
+{
+    if (v->end == v->cap) { grow(v, value); return; }
+    if (v->end) *v->end = *value;
+    v->end++;
+}
+
+const char *RStringOrEmpty(const char *s) { return s ? s : ""; }
+
+int16_t RExchangeShort(int16_t *slot, int16_t v)
+{
+    int16_t old = *slot;
+    *slot = v;
+    return old;
+}

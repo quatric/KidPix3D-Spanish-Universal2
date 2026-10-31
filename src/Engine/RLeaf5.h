@@ -54,4 +54,24 @@ typedef struct RSlideRec {
     uint32_t a, b; int16_t c, d, e, f, g, h; uint32_t i, j; int16_t k;
 } RSlideRec;
 void RSlideRecCopy(RSlideRec *dst, const RSlideRec *src, int full);
+
+/* FUN_0000b9f0, FUN_0000ba10, FUN_0000ba34: the float tuple record (see RParseFloatTuple): constructor from four values, copy, and defaults {0, 1, 1, 1}. */
+void RFloatTupleSet(RFloatTuple *t, float a, float b, uint16_t n, float c);
+void RFloatTupleCopy(RFloatTuple *dst, const RFloatTuple *src);
+void RFloatTupleDefault(RFloatTuple *t);
+/* FUN_0000a696: copies an RGBA colour (bytes r, g, b, a) and clears the top bit of its fourth byte unless that byte is 0xff. */
+void RColorCopyMasked(uint8_t dst[4], const uint8_t src[4]);
+/* FUN_0000a6b4: a record of four shorts (the third pair's second left 0) and a long. */
+typedef struct RShortQuad { uint32_t tag; int16_t a, b, c, d; } RShortQuad;
+void RShortQuadSet(RShortQuad *q, int16_t a, int16_t b, int16_t c, uint32_t tag);
+/* FUN_00009f34: links `node` (next, value, priority) into the singly linked list at *head in order of priority: before the first node whose priority is not smaller. */
+typedef struct RPrioNode { struct RPrioNode *next; void *value; int priority; } RPrioNode;
+void RPrioInsert(RPrioNode **head, RPrioNode *node, void *value, int priority);
+/* FUN_00005e5c: appends a 4 byte element to a vector {begin, end, cap}; when full `grow` runs (returns the new end). */
+typedef struct RVec4 { uint32_t *begin, *end, *cap; } RVec4;
+void RVec4Push(RVec4 *v, const uint32_t *value, void (*grow)(RVec4 *v, const uint32_t *value));
+/* FUN_0000a72a: the string of a record, or the default "" when it has none. */
+const char *RStringOrEmpty(const char *s);
+/* FUN_0000db36: stores a short in a global and returns the old value. */
+int16_t RExchangeShort(int16_t *slot, int16_t v);
 #endif

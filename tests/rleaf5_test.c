@@ -66,6 +66,21 @@ int main(void) {
     RSlideRec src = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, dst; memset(&dst, 0, sizeof dst);
     RSlideRecCopy(&dst, &src, 0); CHECK(dst.a == 1 && dst.e == 6 && dst.i == 0);
     RSlideRecCopy(&dst, &src, 1); CHECK(dst.i == 9 && dst.j == 10 && dst.k == 11);
+    {
+        RFloatTuple ft; RFloatTupleSet(&ft, 1, 2, 3, 4); CHECK(ft.b == 2 && ft.n == 3);
+        RFloatTuple fc; RFloatTupleCopy(&fc, &ft); CHECK(fc.c == 4); RFloatTupleDefault(&fc); CHECK(fc.a == 0 && fc.b == 1 && fc.c == 1 && fc.n == 1);
+        uint8_t src[4] = {1, 2, 3, 0xaa}, dst[4]; RColorCopyMasked(dst, src); CHECK(dst[3] == 0x2a && dst[0] == 1);
+        src[3] = 0xff; RColorCopyMasked(dst, src); CHECK(dst[3] == 0xff);
+        RShortQuad q; RShortQuadSet(&q, 1, 2, 3, 9); CHECK(q.d == 0 && q.tag == 9 && q.c == 3);
+        RPrioNode *head = NULL, p1, p2, p3; int v1, v2, v3;
+        RPrioInsert(&head, &p1, &v1, 5); RPrioInsert(&head, &p2, &v2, 1); RPrioInsert(&head, &p3, &v3, 5);
+        CHECK(head == &p2 && p2.next == &p3 && p3.next == &p1 && p1.next == NULL);
+        uint32_t store[2] = {0, 0}, val = 7; RVec4 vec = {store, store, store + 2};
+        RVec4Push(&vec, &val, NULL); CHECK(store[0] == 7 && vec.end == store + 1);
+        val = 8; RVec4Push(&vec, &val, NULL); CHECK(store[1] == 8 && vec.end == store + 2);
+        CHECK(strcmp(RStringOrEmpty(NULL), "") == 0 && strcmp(RStringOrEmpty("a"), "a") == 0);
+        int16_t slot = 3; CHECK(RExchangeShort(&slot, 4) == 3 && slot == 4);
+    }
     printf("rleaf5 ok\n");
     return 0;
 }
