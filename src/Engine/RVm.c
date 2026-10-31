@@ -25,7 +25,7 @@ static void writew(const RGuest70 *g, uint32_t a, int w, uint32_t v)
     }
 }
 
-static uint32_t eval(const RGuest70 *g, const RVmArg *a, const uint32_t *params, const uint32_t *tmp)
+static uint32_t eval(const RGuest70 *g, const RVmArg *a, const uint32_t *params, const uint32_t *tmp, uint32_t frame)
 {
     switch (a->kind) {
     case 0: return a->x;
@@ -42,6 +42,8 @@ static uint32_t eval(const RGuest70 *g, const RVmArg *a, const uint32_t *params,
     case 7: return tmp[a->x];
     case 9: return readw(g, tmp[a->x] + a->y, a->w);
     case 10: return tmp[a->x] + a->y;
+    case 11: return readw(g, frame - a->x, a->w);
+    case 12: return frame - a->x;
     default: return 0;
     }
 }
@@ -55,46 +57,79 @@ static int test(int cmp, uint32_t a, uint32_t b)
     case RVM_LT: return x < y;
     case RVM_LE: return x <= y;
     case RVM_GT: return x > y;
-    default: return x >= y;
+    case RVM_GE: return x >= y;
+    case RVM_ULT: return a < b;
+    case RVM_ULE: return a <= b;
+    case RVM_UGT: return a > b;
+    default: return a >= b;
     }
 }
 
-uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *params, RVmCall call, void *ctx)
+static int test(int cmp, uint32_t a, uint32_t b);
+static uint32_t arith(int code, uint32_t a, uint32_t b)
 {
-    uint32_t tmp[16] = {0};
+    switch (code) {
+    case RVM_ADD: return a + b;
+    case RVM_SUB: return a - b;
+    case RVM_MUL: return a * b;
+    case RVM_AND: return a & b;
+    case RVM_OR: return a | b;
+    case RVM_XOR: return a ^ b;
+    case RVM_SHL: return b > 31 ? 0 : a << b;
+    case RVM_SAR: return (uint32_t)((int32_t)a >> (b > 31 ? 31 : b));
+    case RVM_SHR: return b > 31 ? 0 : a >> b;
+    case RVM_SEXT16: return (uint32_t)(int32_t)(int16_t)a;
+    case RVM_ZEXT16: return (uint16_t)a;
+    case RVM_SEXT8: return (uint32_t)(int32_t)(int8_t)a;
+    case RVM_ZEXT8: return (uint8_t)a;
+    default: return (uint32_t)test(code - RVM_SET, a, b);
+    }
+}
+
+uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *params, uint32_t frame, RVmCall call, void *ctx)
+{
+    uint32_t tmp[32] = {0};
     int pc = 0;
+    unsigned steps = 0;
     while (pc < port->nops) {
+        if (++steps > 200000) return 0; /* a loop that a stand-in memory image never ends */
         const RVmOp *o = &port->ops[pc];
         switch (o->op) {
         case RVM_STORE: {
-            uint32_t v = eval(g, &o->b, params, tmp);
+            uint32_t v = eval(g, &o->b, params, tmp, frame);
             switch (o->a.kind) {
             case 2: writew(g, params[o->a.x] + o->a.y, o->a.w, v); break;
             case 3: writew(g, o->a.x, o->a.w, v); break;
             case 7: tmp[o->a.x] = v; break;
             case 9: writew(g, tmp[o->a.x] + o->a.y, o->a.w, v); break;
+            case 11: writew(g, frame - o->a.x, o->a.w, v); break;
             default: break;
             }
             pc++;
             break;
         }
         case RVM_IF:
-            pc += test(o->cmp, eval(g, &o->a, params, tmp), eval(g, &o->b, params, tmp)) ? 1 : 1 + o->skip;
+            pc += test(o->cmp, eval(g, &o->a, params, tmp, frame), eval(g, &o->b, params, tmp, frame)) ? 1 : 1 + o->skip;
             break;
         case RVM_ELSE:
+        case RVM_JMP:
             pc += 1 + o->skip;
+            break;
+        case RVM_ARITH:
+            tmp[o->dst] = arith(o->cmp, eval(g, &o->a, params, tmp, frame), eval(g, &o->b, params, tmp, frame));
+            pc++;
             break;
         case RVM_CALL:
         case RVM_VCALL: {
             uint32_t args[6];
-            for (int k = 0; k < o->nargs; k++) args[k] = eval(g, &o->args[k], params, tmp);
+            for (int k = 0; k < o->nargs; k++) args[k] = eval(g, &o->args[k], params, tmp, frame);
             uint32_t r = o->op == RVM_CALL ? call(ctx, o->name, 0, args, o->nargs) : call(ctx, NULL, o->slot, args, o->nargs);
             if (o->dst >= 0) tmp[o->dst] = r;
             pc++;
             break;
         }
         default:
-            return eval(g, &o->a, params, tmp);
+            return eval(g, &o->a, params, tmp, frame);
         }
     }
     return 0;

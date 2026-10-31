@@ -54,15 +54,33 @@ def build(path, a):
     body = t[t.index("{", m.end()) + 1:t.rindex("}")]
     lines = [l.strip() for l in body.split("\n") if l.strip() and not l.strip().startswith("/*")]
     tinfo = {}
+    ptr_locals = set()
+    locs = {}
     decl_types = []
     for l in lines:
+        lm = re.fullmatch(r"([A-Za-z_][\w ]*?)\s*(\**)\s*(local_\w+)\s*(?:\[(\w+)\])?;", l)
+        if lm and lm.group(1).split()[-1] == "return":
+            lm = None
+        if lm and lm.group(2) and not lm.group(4) and ("&" + lm.group(3)) not in body:
+            st = len(lm.group(2))
+            tn = lm.group(1).split()[-1]
+            tinfo[lm.group(3)] = (st, TW.get(tn, 4) if st == 1 else 4, tn if tn in TW else "int")
+            decl_types.append(tn)
+            ptr_locals.add(lm.group(3))
+            continue
+        if lm and lm.group(1).split()[-1] in TW and not lm.group(2):
+            locs[lm.group(3)] = (TW[lm.group(1).split()[-1]], lm.group(1).split()[-1], int(lm.group(4), 0) if lm.group(4) else 0)
+            decl_types.append(lm.group(1).split()[-1])
+            continue
+        if lm:
+            raise Skip("local type")
         dm = re.fullmatch(r"([A-Za-z_][\w ]*?)\s*(\**)\s*(\w+);", l)
         if dm and dm.group(1).split()[-1] in TW and dm.group(1) != "return":
             tinfo[dm.group(3)] = (len(dm.group(2)), TW[dm.group(1).split()[-1]], dm.group(1).split()[-1])
             decl_types.append(dm.group(1).split()[-1])
         elif dm and dm.group(1) != "return" and dm.group(2):
             tinfo[dm.group(3)] = (1, 4, 'int')
-    lines = [l for l in lines if not DECL.match(l)]
+    lines = [l for l in lines if not DECL.match(l) and not (re.fullmatch(r"[\w ]+?\s*\**\s*local_\w+\s*(?:\[\w+\])?;", l) and not l.startswith("return"))]
     merged = []
     for l in lines:
         if l.startswith("else") and merged and merged[-1] == "}":
@@ -77,12 +95,12 @@ def build(path, a):
         else:
             joined.append(l)
     lines = joined
-    if any(w in " ".join(lines) for w in ("for (", "while", "goto", "switch", "do {", "local_", "float", "double", "_objc", "SEL", "self", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_", "->")):
+    if any(w in " ".join(lines) for w in ("goto", "switch", "float", "double", "_objc", "SEL", "self", "CONCAT", "&stack", "stack0x", "UNRECOVERED", "unaff", "in_", "->")):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
         if name not in tmps:
-            if len(tmps) >= 8:
+            if len(tmps) >= 30:
                 raise Skip("tmps")
             tmps[name] = len(tmps)
         return tmps[name]
@@ -137,6 +155,19 @@ def build(path, a):
         n = num(e)
         if n is not None:
             return (0, n, 0, 0)
+        if e in locs and not locs[e][2]:
+            w, ty, _ = locs[e]
+            return (11, int(e[6:], 16), 0, w + (16 if ty in SIGNED and w < 4 else 0))
+        m = re.fullmatch(r"&(local_\w+)", e)
+        if m and m.group(1) in locs:
+            return (12, int(m.group(1)[6:], 16), 0, 0)
+        m = re.fullmatch(r"(local_\w+)\[(\w+)\]", e)
+        if m and m.group(1) in locs and locs[m.group(1)][2] and num(m.group(2)) is not None:
+            w, ty, _ = locs[m.group(1)]
+            return (11, int(m.group(1)[6:], 16) - num(m.group(2)) * w, 0, w + (16 if ty in SIGNED and w < 4 else 0))
+        m = re.fullmatch(r"(local_\w+)", e)
+        if m and m.group(1) in locs and locs[m.group(1)][2]:
+            return (12, int(e[6:], 16), 0, 0)
         b = base_of(e) if re.fullmatch(r"\w+", e) else None
         if b:
             return (b[0], b[3], 0, 0)
@@ -186,7 +217,76 @@ def build(path, a):
         raise Skip("operand: " + e)
     ops = []
     stack = []
-    CMP = {"!=": 0, "==": 1, "<": 2, "<=": 3, ">": 4, ">=": 5}
+    CMP = {"!=": 0, "==": 1, "<": 2, "<=": 3, ">": 4, ">=": 5, "u<": 6, "u<=": 7, "u>": 8, "u>=": 9}
+    ARITH = {"+": 0, "-": 1, "*": 2, "&": 3, "|": 4, "^": 5, "<<": 6, ">>": 7, "u>>": 8, "sext16": 9, "zext16": 10, "sext8": 11, "zext8": 12}
+    PREC = [["|"], ["^"], ["&"], ["<<", ">>"], ["+", "-"], ["*"]]
+    UTYPES = ("uint", "ushort", "byte", "uchar", "ulong", "undefined", "undefined4", "undefined2", "undefined1", "size_t")
+    def is_unsigned(text):
+        if re.search(r"\((?:uint|ushort|byte|ulong|uchar|size_t)\)", text):
+            return True
+        for ident in re.findall(r"\b(param_\d+|local_\w+|[a-z]{1,3}Var\d+|\w+Var\d*)\b", text):
+            if ident in ps:
+                return ps[ident][3] in UTYPES and not ps[ident][1]
+            if ident in tinfo:
+                return tinfo[ident][2] in UTYPES and not tinfo[ident][0]
+            if ident in locs:
+                return locs[ident][1] in UTYPES
+        return False
+    def newtmp(tag):
+        return tmp("_%s%d" % (tag, len(ops)))
+    def find_binop(text, level):
+        best = None
+        depth = 0
+        for i, c in enumerate(text):
+            depth += (c == "(") - (c == ")")
+            if depth:
+                continue
+            for opn in sorted(PREC[level], key=len, reverse=True):
+                if text[i:i + len(opn) + 2] == " " + opn + " ":
+                    best = (i, opn)
+        return best
+    def expr(text):
+        text = text.strip()
+        while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+            text = text[1:-1].strip()
+        for opn in ("!=", "==", "<=", ">=", "<", ">"):
+            depth = 0
+            for i, c in enumerate(text):
+                depth += (c == "(") - (c == ")")
+                if depth == 0 and text[i:i + len(opn) + 2] == " " + opn + " " and not (opn in ("<", ">") and text[i:i + 4] in (" << ", " >> ")):
+                    cname = opn
+                    if opn in ("<", "<=", ">", ">=") and (is_unsigned(text[:i]) or is_unsigned(text[i + len(opn) + 2:])):
+                        cname = "u" + opn
+                    l = expr(text[:i])
+                    r = expr(text[i + len(opn) + 2:])
+                    t = newtmp("s")
+                    ops.append(("ARITH", 13 + CMP[cname], t, l, r))
+                    return (7, t, 0, 0)
+        for level in range(len(PREC)):
+            f = find_binop(text, level)
+            if f:
+                i, opn = f
+                l = expr(text[:i])
+                r = expr(text[i + len(opn) + 2:])
+                lb = base_of(text[:i].strip()) if re.fullmatch(r"\w+", text[:i].strip()) else None
+                if lb and lb[4] and opn in ("+", "-") and lb[5] != 1:
+                    st = newtmp("m")
+                    ops.append(("ARITH", ARITH["*"], st, r, (0, lb[5] if lb[4] == 1 else 4, 0, 0)))
+                    r = (7, st, 0, 0)
+                code = ARITH[opn]
+                if opn == ">>" and is_unsigned(text[:i]):
+                    code = ARITH["u>>"]
+                t = newtmp("a")
+                ops.append(("ARITH", code, t, l, r))
+                return (7, t, 0, 0)
+        m = re.fullmatch(r"\((short|ushort|char|byte|uchar|undefined2|undefined1|bool)\)\s*(.+)", text)
+        if m:
+            inner = expr(m.group(2))
+            code = {"short": "sext16", "ushort": "zext16", "undefined2": "zext16", "char": "sext8", "byte": "zext8", "uchar": "zext8", "undefined1": "zext8", "bool": "zext8"}[m.group(1)]
+            t = newtmp("c")
+            ops.append(("ARITH", ARITH[code], t, inner, (0, 0, 0, 0)))
+            return (7, t, 0, 0)
+        return operand(text)
     def split_args(raw):
         args = []
         raw = raw.strip()
@@ -205,7 +305,7 @@ def build(path, a):
         if len(args) > 6:
             raise Skip("nargs")
         dst = tmp(dst_name) if dst_name else -1
-        return ("V" if vslot is not None else "C", vslot, name, [operand(x) for x in args], dst)
+        return ("V" if vslot is not None else "C", vslot, name, [expr(x) for x in args], dst)
     def close_one():
         i, extra = stack.pop()
         if ops[i][0] == "ELSE":
@@ -230,6 +330,8 @@ def build(path, a):
     unsigned_ctx = any(("u" == v[0] or v.startswith(("undefined", "byte", "size_t"))) for v in decl_types) or any(v[0] == "u" or v.startswith("undefined") for v in param_types)
     def leaf(text):
         text = text.strip()
+        if text in ("true", "1"):
+            return CMP["=="], (0, 0, 0, 0), (0, 0, 0, 0)
         while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
             text = text[1:-1].strip()
         for opn in ("!=", "==", "<=", ">=", "<", ">"):
@@ -239,9 +341,10 @@ def build(path, a):
                 if depth == 0 and text.startswith(opn, i) and not (opn in ("<", ">") and text[i:i + 2] in ("<=", ">=")):
                     if i == 0:
                         continue
-                    if opn in ("<", "<=", ">", ">=") and (unsigned_ctx or re.search(r"\((?:uint|ushort|byte|ulong|uchar)\)", text)):
-                        raise Skip("unsigned order")
-                    return CMP[opn], operand(text[:i]), operand(text[i + len(opn):])
+                    cname = opn
+                    if opn in ("<", "<=", ">", ">=") and (is_unsigned(text[:i]) or is_unsigned(text[i + len(opn):])):
+                        cname = "u" + opn
+                    return CMP[cname], expr(text[:i]), expr(text[i + len(opn):])
         raise Skip("leaf: " + text)
     def emit_cond(text):
         """Appends ops evaluating the condition and returns the (cmp, a, b) the IF must test."""
@@ -267,10 +370,10 @@ def build(path, a):
             ops.append(("IF", 1, c, x, y))
             ops.append(("STORE", (7, t, 0, 0), (0, 1, 0, 0)))
         return 0, (7, t, 0, 0), (0, 0, 0, 0)
-    for l in lines:
+    def stmt(l):
         if l == "return;":
             ops.append(("RET", None))
-            continue
+            return
         m = re.fullmatch(r"return\s+(.+);", l)
         if m:
             cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\)", m.group(1).strip())
@@ -278,9 +381,9 @@ def build(path, a):
                 c = mkcall("_ret", cm.group(1), cm.group(2))
                 ops.append(("CALL",) + c[1:])
                 ops.append(("RET", operand("_ret")))
-                continue
-            ops.append(("RET", operand(m.group(1))))
-            continue
+                return
+            ops.append(("RET", expr(m.group(1))))
+            return
         m = re.fullmatch(r"\}\s*else\s+if\s*\((.+)\)\s*\{", l)
         if m:
             if not stack:
@@ -294,7 +397,7 @@ def build(path, a):
             c, x, y = emit_cond(m.group(1))
             ops.append(("IF", 0, c, x, y))
             stack.append((len(ops) - 1, 1))
-            continue
+            return
         if l == "} else {":
             if not stack:
                 raise Skip("else")
@@ -304,19 +407,59 @@ def build(path, a):
             ops[i] = ("IF", len(ops) - i) + ops[i][2:]
             ops.append(("ELSE", 0))
             stack.append((len(ops) - 1, extra))
-            continue
+            return
         m = re.fullmatch(r"if\s*\((.+)\)\s*\{", l)
         if m:
             c, x, y = emit_cond(m.group(1))
             ops.append(("IF", 0, c, x, y))
             stack.append((len(ops) - 1, 0))
-            continue
+            return
+        if l == "do {":
+            stack.append(("D", len(ops)))
+            return
+        m = re.fullmatch(r"\}\s*while\s*\((.+)\);", l)
+        if m:
+            if not stack or stack[-1][0] != "D":
+                raise Skip("dowhile")
+            _, start = stack.pop()
+            c, x, y = emit_cond(m.group(1))
+            ops.append(("IF", 1, c, x, y))
+            ops.append(("JMP", start - (len(ops) + 1)))
+            return
+        m = re.fullmatch(r"while\s*\((.+)\)\s*\{", l)
+        if m:
+            start = len(ops)
+            c, x, y = emit_cond(m.group(1))
+            ops.append(("IF", 0, c, x, y))
+            stack.append(("W", len(ops) - 1, start, None))
+            return
+        m = re.fullmatch(r"for\s*\((.*);(.*);(.*)\)\s*\{", l)
+        if m:
+            if m.group(1).strip():
+                stmt(m.group(1).strip() + ";")
+            start = len(ops)
+            if m.group(2).strip():
+                c, x, y = emit_cond(m.group(2))
+            else:
+                c, x, y = 1, (0, 0, 0, 0), (0, 0, 0, 0)
+            ops.append(("IF", 0, c, x, y))
+            stack.append(("W", len(ops) - 1, start, m.group(3).strip() or None))
+            return
         if l == "}":
             if not stack:
                 raise Skip("brace")
+            if stack[-1][0] == "W":
+                _, i, start, inc = stack.pop()
+                if inc:
+                    stmt(inc + ";")
+                ops.append(("JMP", start - (len(ops) + 1)))
+                ops[i] = ("IF", len(ops) - 1 - i) + ops[i][2:]
+                return
+            if stack[-1][0] == "D":
+                raise Skip("brace do")
             while close_one():
                 pass
-            continue
+            return
         m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?\(\*\*\(code \*\*\)(?:\(\*+[^()]*(?:\([^()]*\)[^()]*)*?\s*\+\s*(\w+)\)|\*+\w+)\)\((.*)\);", l)
         if m:
             slot = num(m.group(2)) if m.group(2) else 0
@@ -324,12 +467,12 @@ def build(path, a):
                 raise Skip("slot")
             c = mkcall(m.group(1), None, m.group(3), slot)
             ops.append(("CALL",) + c[1:])
-            continue
+            return
         m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\);", l)
         if m and not m.group(2).startswith(("PTR_", "DAT_", "param_")):
             c = mkcall(m.group(1), m.group(2), m.group(3))
             ops.append(("CALL",) + c[1:])
-            continue
+            return
         m = re.fullmatch(r"(.+?)\s*=\s*(.+);", l)
         if m:
             lhs, rhs = m.group(1).strip(), m.group(2).strip()
@@ -339,14 +482,16 @@ def build(path, a):
                 ops.append(("CALL",) + c[1:])
                 rhs = "_t%d" % (len(ops) - 1)
             if re.fullmatch(r"\w+", lhs) and lhs not in ps and not lhs.startswith(("DAT_", "_DAT_")):
-                ops.append(("STORE", (7, tmp(lhs), 0, 0), operand(rhs)))
-                continue
+                ops.append(("STORE", (7, tmp(lhs), 0, 0), expr(rhs)))
+                return
             ld = operand(lhs)
-            if ld[0] not in (2, 3, 9):
+            if ld[0] not in (2, 3, 9, 11):
                 raise Skip("lhs")
-            ops.append(("STORE", ld, operand(rhs)))
-            continue
+            ops.append(("STORE", ld, expr(rhs)))
+            return
         raise Skip("stmt: " + l)
+    for l in lines:
+        stmt(l)
     if stack:
         raise Skip("unclosed")
     return ops, len(ps)
@@ -367,6 +512,10 @@ def row(op):
         slot, name, args, dst = op[1], op[2], op[3], op[4]
         al = ", ".join(fmt(a) for a in args) or NONE
         return '    {%d, %s, %s, {%s}, %d, %d, %s, %d, 0, 0},' % (4 if slot is not None else 3, NONE, NONE, al, len(args), dst, '"%s"' % name.replace("FUN_", "sub_") if name else "NULL", slot or 0)
+    if k == "ARITH":
+        return "    {6, %s, %s, {%s}, 0, %d, NULL, 0, 0, %d}," % (fmt(op[3]), fmt(op[4]), NONE, op[2], op[1])
+    if k == "JMP":
+        return "    {7, %s, %s, {%s}, 0, -1, NULL, 0, %d, 0}," % (NONE, NONE, NONE, op[1])
     if k == "RET":
         return "    {5, %s, %s, {%s}, 0, -1, NULL, 0, 0, 0}," % (fmt(op[1]) if op[1] else NONE, NONE, NONE)
 
