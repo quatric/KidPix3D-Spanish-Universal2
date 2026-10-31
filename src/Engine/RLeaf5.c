@@ -1,4 +1,6 @@
 #include "RLeaf5.h"
+#include <stdlib.h>
+#include <string.h>
 
 void RScanFill(uint32_t *cells, uint16_t w, uint16_t h, int16_t x, int16_t y, uint32_t target, uint32_t fill)
 {
@@ -195,4 +197,78 @@ int16_t RExchangeShort(int16_t *slot, int16_t v)
     int16_t old = *slot;
     *slot = v;
     return old;
+}
+
+void *RLazyZeroed(void **slot, size_t size)
+{
+    if (!*slot) *slot = calloc(1, size);
+    return *slot;
+}
+
+void RInitSettingsRecord(uint8_t *rec, const char *name)
+{
+    int16_t s[8] = {1, 0, 1, 1, 1, 1, 0, 0};
+    memcpy(rec, s, sizeof s);
+    memset(rec + 0x10, 0, 4);
+    memset(rec + 0x416, 0, 2);
+    strcpy((char *)rec + 0x14, name);
+    memset(rec + 0x214, 0, 0x100);
+    memset(rec + 0x314, 0, 0x100);
+    memset(rec + 0x414, 0, 2);
+}
+
+void RInsetWindow(RRect16 *out, const RRect16 *screen, const RRect16 *win)
+{
+    int16_t dv = (int16_t)(win->top + 10 - win->bottom), dh = (int16_t)(win->left + 10 - win->right);
+    *out = *screen;
+    out->top += dv; out->bottom -= dv;
+    out->left += dh; out->right -= dh;
+}
+
+void RInsetWindow10(RRect16 *out, const RRect16 *screen, const RRect16 *win)
+{
+    RInsetWindow(out, screen, win);
+    out->top += 10; out->bottom -= 10; out->left += 10; out->right -= 10;
+}
+
+void RInsetWindowFlip(RRect16 *out, const RRect16 *screen, const RRect16 *win, int16_t flip)
+{
+    RInsetWindow(out, screen, win);
+    if (flip == 0) out->left += 10;
+    else out->left = (int16_t)((win->right + out->left - 10) - win->left);
+    out->right -= 10;
+}
+
+int32_t RClampToolKind(int32_t kind)
+{
+    return (uint32_t)(kind - 3) < 4 ? kind : 7;
+}
+
+void RSetFlagAt(int16_t *flags, size_t n, int16_t i)
+{
+    if (i >= 0 && (size_t)i < n) flags[i] = 1;
+}
+
+int16_t RCountNonZero(const int16_t *flags, int16_t n)
+{
+    int16_t c = 0;
+    for (int16_t i = 0; i < n; i++) c += flags[i] != 0;
+    return c;
+}
+
+const char *RSkipStrings(const char *p, int16_t count)
+{
+    for (; count != 0; count--) p = (const char *)memchr(p, 0, 0xffff) + 1;
+    return p;
+}
+
+uint8_t RColorByte(const uint8_t *color, int index)
+{
+    return color ? color[index] : 0;
+}
+
+int RSpanLimitSigned(int16_t a, int16_t b, int16_t max)
+{
+    unsigned span = (unsigned)((int)a - (int)b);
+    return (unsigned)(int)max < span ? (int)max : (int)span;
 }

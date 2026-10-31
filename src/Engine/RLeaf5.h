@@ -74,4 +74,26 @@ void RVec4Push(RVec4 *v, const uint32_t *value, void (*grow)(RVec4 *v, const uin
 const char *RStringOrEmpty(const char *s);
 /* FUN_0000db36: stores a short in a global and returns the old value. */
 int16_t RExchangeShort(int16_t *slot, int16_t v);
+
+/* FUN_00009f6c (0x20 bytes) and FUN_0000a5c3 (300 bytes): returns the block in *slot, allocating it zeroed on first use. */
+void *RLazyZeroed(void **slot, size_t size);
+/* FUN_00010170: initialises a settings record: shorts at +0, +2 .. +0xe get 1, 0, 1, 1, 1, 1, 0, 0, the long at +0x10 is 0, the name at +0x14 is `name`, the two 0x100 byte tables
+   at +0x214 and +0x314 are cleared and the shorts at +0x414 and +0x416 are 0 (the record is 0x418 bytes). */
+void RInitSettingsRecord(uint8_t *rec, const char *name);
+/* FUN_00062482, FUN_0006b320, FUN_0006b374: a window rect from the screen rect: shrinks `screen` by the margin of `win` (top += top + 10 - bottom, bottom -= the same; left and right alike).
+   RInsetWindow10 (FUN_0006b320) then insets another 10 on every side; RInsetWindowFlip (FUN_0006b374) only on right/bottom, and the left one is moved by `flip` ? (win.right + left - 10 - win.left) : +10. */
+void RInsetWindow(RRect16 *out, const RRect16 *screen, const RRect16 *win);
+void RInsetWindow10(RRect16 *out, const RRect16 *screen, const RRect16 *win);
+void RInsetWindowFlip(RRect16 *out, const RRect16 *screen, const RRect16 *win, int16_t flip);
+/* FUN_00085fc2: a tool kind of 3..6 is kept, anything else becomes 7. */
+int32_t RClampToolKind(int32_t kind);
+/* FUN_0008ce34: sets the flag at index i (0 <= i < n) to 1. FUN_0008d7de counts the non-zero flags among the first n. */
+void RSetFlagAt(int16_t *flags, size_t n, int16_t i);
+int16_t RCountNonZero(const int16_t *flags, int16_t n);
+/* FUN_000928c4: skips `count` NUL terminated strings from p and returns the position after the last one. */
+const char *RSkipStrings(const char *p, int16_t count);
+/* FUN_000936ea, FUN_00093702, FUN_0009371a: the alpha (+3), blue (+2) and green (+1) byte of a colour record, 0 when it is absent. */
+uint8_t RColorByte(const uint8_t *color, int index);
+/* FUN_0008ced6: RSpanLimit with a signed maximum. */
+int RSpanLimitSigned(int16_t a, int16_t b, int16_t max);
 #endif

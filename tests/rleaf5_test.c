@@ -81,6 +81,21 @@ int main(void) {
         CHECK(strcmp(RStringOrEmpty(NULL), "") == 0 && strcmp(RStringOrEmpty("a"), "a") == 0);
         int16_t slot = 3; CHECK(RExchangeShort(&slot, 4) == 3 && slot == 4);
     }
+    {
+        void *slot = NULL; void *a1 = RLazyZeroed(&slot, 32); CHECK(a1 && ((uint8_t *)a1)[31] == 0 && RLazyZeroed(&slot, 32) == a1); free(a1);
+        uint8_t rec[0x418]; memset(rec, 0xaa, sizeof rec); RInitSettingsRecord(rec, "Name");
+        CHECK(((int16_t *)rec)[0] == 1 && ((int16_t *)rec)[1] == 0 && ((int16_t *)rec)[5] == 1 && strcmp((char *)rec + 0x14, "Name") == 0 && rec[0x214] == 0 && rec[0x413] == 0 && rec[0x414] == 0 && rec[0x417] == 0);
+        RRect16 scr = {0, 0, 600, 800}, win = {0, 0, 300, 400}, o;
+        RInsetWindow(&o, &scr, &win); CHECK(o.top == -290 && o.bottom == 890 && o.left == -390 && o.right == 1190);
+        RInsetWindow10(&o, &scr, &win); CHECK(o.top == -280 && o.bottom == 880);
+        RInsetWindowFlip(&o, &scr, &win, 0); CHECK(o.left == -380 && o.right == 1180 && o.top == -290);
+        RInsetWindowFlip(&o, &scr, &win, 1); CHECK(o.left == (400 + -390 - 10) - 0);
+        CHECK(RClampToolKind(3) == 3 && RClampToolKind(6) == 6 && RClampToolKind(7) == 7 && RClampToolKind(2) == 7 && RClampToolKind(9) == 7);
+        int16_t fl[3] = {0, 0, 0}; RSetFlagAt(fl, 3, 1); RSetFlagAt(fl, 3, 3); RSetFlagAt(fl, 3, -1); CHECK(fl[1] == 1 && RCountNonZero(fl, 3) == 1);
+        const char strs[] = "ab\0cd\0ef"; CHECK(RSkipStrings(strs, 2) == strs + 6 && RSkipStrings(strs, 0) == strs);
+        uint8_t col[4] = {1, 2, 3, 4}; CHECK(RColorByte(col, 3) == 4 && RColorByte(col, 1) == 2 && RColorByte(NULL, 3) == 0);
+        CHECK(RSpanLimitSigned(10, 4, 20) == 6 && RSpanLimitSigned(30, 4, 20) == 20 && RSpanLimitSigned(4, 10, 20) == 20);
+    }
     printf("rleaf5 ok\n");
     return 0;
 }
