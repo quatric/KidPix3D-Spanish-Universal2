@@ -44,3 +44,22 @@ void RCrosshairRects(int16_t left, int16_t top, int16_t right, int16_t bottom, R
     v->x = w * 0.5f; v->y = 0; v->w = 0.5f; v->h = w;
     hz->x = 0; hz->y = h * 0.5f; hz->w = h; hz->h = 0.5f;
 }
+
+int RRingCursorGeom(int16_t left, int16_t top, int16_t right, int16_t bottom, RRingCursor *o) {
+    float w = (float)(int)(int16_t)(right - left), h = (float)(int)(int16_t)(bottom - top);
+    float r = w * 0.5f;
+    if (3.0f > r) return 0;
+    o->cx = w * 0.5f + 1.0f; o->cy = h * 0.5f + 1.0f;
+    o->outerR = r; o->innerR = r - 0.7f;
+    return 1;
+}
+
+void RToolCentre(int16_t left, int16_t top, int16_t right, int16_t bottom, int16_t *h, int16_t *v) {
+    *h = (int16_t)(((int)left + (int)right) / 2);
+    *v = (int16_t)(((int)top + (int)bottom) / 2);
+}
+
+int RRepeatGate(uint32_t now, uint32_t *deadline, uint32_t period) {
+    if (*deadline < now) { *deadline += period; return 1; }
+    return 0;
+}

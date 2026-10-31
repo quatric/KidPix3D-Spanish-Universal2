@@ -25,6 +25,11 @@ int main(void) {
     CHECK(fx == 4.0f && ph == 4 && pv == -7);
     RCrossRect cv, ch; RCrosshairRects(10, 20, 30, 60, &cv, &ch);
     CHECK(cv.x == 10 && cv.h == 20 && cv.w == 0.5f && ch.y == 20 && ch.w == 40 && ch.h == 0.5f);
+    RRingCursor rc;
+    CHECK(!RRingCursorGeom(0, 0, 5, 5, &rc) && RRingCursorGeom(0, 0, 20, 10, &rc));
+    CHECK(rc.cx == 11 && rc.cy == 6 && rc.outerR == 10 && rc.innerR > 9.29f && rc.innerR < 9.31f);
+    int16_t ch2, cv2; RToolCentre(-3, 4, 8, 9, &ch2, &cv2); CHECK(ch2 == 2 && cv2 == 6);
+    uint32_t dl = 100; CHECK(!RRepeatGate(100, &dl, 30) && RRepeatGate(101, &dl, 30) && dl == 130 && RTreeRecordSize == 0xdd8);
     printf("rfillgeom ok\n");
     return 0;
 }

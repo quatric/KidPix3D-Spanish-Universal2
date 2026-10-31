@@ -38,4 +38,15 @@ void RParticleSetPosition(uint32_t packed, float *x, float *y, int16_t *h, int16
    {0, h/2, h, 0.5}, where w and h are the (right-left) and (bottom-top) of the tool's rect. */
 typedef struct { float x, y, w, h; } RCrossRect;
 void RCrosshairRects(int16_t left, int16_t top, int16_t right, int16_t bottom, RCrossRect *vertical, RCrossRect *horizontal);
+
+/* Ring cursor of the tool base, FUN_0013c56e: a white ring (radius r - 0.7) inside a black ring
+   (radius r), centre (w/2+1, h/2+1), r = w/2; nothing is drawn when r < 3. Returns 0 then. */
+typedef struct { float cx, cy, outerR, innerR; } RRingCursor;
+int RRingCursorGeom(int16_t left, int16_t top, int16_t right, int16_t bottom, RRingCursor *out);
+/* FUN_0013cfd8: centre of a tool rect, truncating like the original. */
+void RToolCentre(int16_t left, int16_t top, int16_t right, int16_t bottom, int16_t *h, int16_t *v);
+/* FUN_0013aefe: repeat gate; fires when the deadline passed and then moves it by one period. */
+int RRepeatGate(uint32_t now, uint32_t *deadline, uint32_t period);
+/* RTree slot 0x44 (FUN_0013faf6) record size. */
+enum { RTreeRecordSize = 0xdd8 };
 #endif
