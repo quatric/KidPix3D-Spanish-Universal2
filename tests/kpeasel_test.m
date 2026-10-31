@@ -32,6 +32,8 @@ int main(void)
         KPEaselView *ss = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
         CHECK(ss != nil && ss.buttonCount >= 16, "Picker.MHK's buttons load");
         CHECK([[ss buttonMessages] containsObject:@1374] && [[ss buttonMessages] containsObject:@1363], "slide show messages");
+        for (NSNumber *m in @[@1373, @1372, @300, @1530, @1531, @1371, @1521, @1522, @1370, @5567, @1365])
+            CHECK([[ss buttonMessages] containsObject:m] && !NSEqualRects([ss rectForMessage:m.intValue], NSZeroRect), "the slide show console's button table (Save, Print, Export, transitions, soundtrack...)");
         __block int sgot = 0;
         ss.messageHandler = ^(int m) { sgot = m; };
         [ss pressMessage:1374];
@@ -47,7 +49,9 @@ int main(void)
         [v pressTrayMessage:22351];
         CHECK(tray == 22351 && got == 222, "a tray press reaches the tray handler only");
         CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
-        CHECK([v showTrayTable:9384 backdrop:0] == 3 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202])], "MBTN 9384 (the Backgrounds tray) has the BACK, PROJ and MAPS tabs");
+        CHECK([v showTrayTable:9384 backdrop:0] == 6 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202, @218, @216, @217])], "MBTN 9384 (the Backgrounds tray): BACK, PROJ, MAPS tabs, Import from Photos, Remove Background, Trash Can");
+        { NSUInteger sound = [v showTrayTable:678 backdrop:0]; NSArray *m = [v trayMessages];
+          CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads"); CHECK([m containsObject:@309] && [m containsObject:@310], "its REC and FRAME buttons"); }
         CHECK([v showTrayTable:0 backdrop:0] == 0 && v.trayTable == 0 && [[v trayMessages] count] == 0, "the tray clears");
         CHECK(v.buttonCount >= 24, "the console buttons stay");
     }

@@ -121,6 +121,18 @@ int main(void)
             KPSlideShow *three = [[[KPSlideShow alloc] init] autorelease];
             CGImageRef a = Solid(40, 40, 1, 0, 0), b = Solid(40, 40, 0, 0, 1), c = Solid(40, 40, 0, 1, 0);
             [three addPage:a seconds:1]; [three addPage:b seconds:1]; [three addPage:c seconds:1];
+            {   // printing: one page per slide, page n below page n - 1, each slide fitted and centred
+                KPSlideShowPrintView *pr = [[[KPSlideShowPrintView alloc] initWithSlideShow:three pageSize:NSMakeSize(100, 200)] autorelease];
+                NSRange range = NSMakeRange(0, 0);
+                CHECK(pr.pageCount == 3 && [pr knowsPageRange:&range] && range.location == 1 && range.length == 3);
+                CHECK(NSEqualRects([pr rectForPage:2], NSMakeRect(0, 200, 100, 200)) && pr.frame.size.height == 600);
+                NSBitmapImageRep *rep = [pr bitmapImageRepForCachingDisplayInRect:pr.bounds];
+                [pr cacheDisplayInRect:pr.bounds toBitmapImageRep:rep];
+                // a 40 x 40 slide in a 100 x 200 page is scaled to 100 x 100 and centred: red on page 1, blue on page 2, white above it
+                NSColor *p1 = [rep colorAtX:50 y:100], *p2 = [rep colorAtX:50 y:300], *gap = [rep colorAtX:50 y:20];
+                CHECK([p1 redComponent] > 0.9 && [p1 blueComponent] < 0.1 && [p2 blueComponent] > 0.9 && [p2 redComponent] < 0.1);
+                CHECK([gap alphaComponent] < 0.1 || [gap redComponent] > 0.9);
+            }
             KPSlideShowView *pv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 80, 40) slideShow:three] autorelease];
             __block int stopped = 0;
             pv.stopHandler = ^{ stopped++; };

@@ -32,3 +32,10 @@
 - (void)start;                                                 // begins the timer (30 a second)
 - (void)stop;
 @end
+
+// Prints a Slide Show (the console's Print button): one slide to a page, each fitted into the page's imageable area and centred. The view is the
+// size of the paper's imageable area, so NSPrintOperation asks it for one page per slide.
+@interface KPSlideShowPrintView : NSView
+- (id)initWithSlideShow:(KPSlideShow *)show pageSize:(NSSize)size;
+@property (nonatomic, readonly) NSUInteger pageCount;
+@end

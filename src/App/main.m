@@ -45,6 +45,8 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSplash.h"
 #import <objc/runtime.h>
 #import "KPColorPicker.h"
+#import <AVFoundation/AVFoundation.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "KPStampPaintView.h"
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
@@ -185,6 +187,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
+@property (nonatomic, copy) NSString *slideSoundtrackPath;           // the song of the slide show's Import soundtrack button, played while the show plays
+@property (nonatomic, retain) AVAudioPlayer *soundtrackPlayer;
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
 @property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
 @property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
@@ -417,10 +421,17 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 if (mode >= 0 && ![me.canvas reorderSelectedThreeDObject:mode]) NSBeep();
                 return;
             }
-            if (me.easel.trayTable == 9384) {                  // the Backgrounds tray: tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
+            if (me.easel.trayTable == 9384) {                  // the Backgrounds tray (the user guide's picture): tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
                 if (message == 200) [me useStarrySky:nil];     // BACKGROUNDS: the one backdrop archive the shell reads
                 else if (message == 201) [me nextTemplate:nil];   // PROJECTS: the Idea Machine pages
-                else NSBeep();                                 // MAPS: no map art in the install
+                else if (message == 216) me.canvas.backgroundImage = nil;   // the red no-sign: Remove Background
+                else if (message == 218) [me importBackground:nil];         // the camera: Import from Photos, here the Import > Background panel
+                else NSBeep();                                 // MAPS (no map art in the install) and the Trash Can (217: it only deletes from My Backgrounds, which the shell has no collection of)
+                return;
+            }
+            if (me.easel.trayTable == 678) {                   // the Sounds & Movies tray: REC and FRAME by their labels in the art
+                if (message == 309) [me recordVideo:nil];      // REC
+                else if (message == 310) [me chooseFrame:nil]; // FRAME
                 return;
             }
             if (me.easel.trayTable != 9383) return;
@@ -439,7 +450,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
                 case 222: [me showStickerPanel:nil]; break;   // Stickers
                 case 223: [me nextMovieTool:nil]; break;      // Animations
                 case 224: [me.easel showTrayTable:9384 backdrop:0]; [me nextTemplate:nil]; break;       // Backgrounds: its category tabs come up
-                case 225: [me addSound:nil]; break;           // Sounds & Movies
+                case 225: [me.easel showTrayTable:678 backdrop:0]; [me addSound:nil]; break;           // Sounds & Movies: its tray (SOUNDS and MOVIES tabs, REC, FRAME) comes up
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
                 // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
                 case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
@@ -2122,10 +2133,46 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         else if (message == 1365) [me newSlideShow:nil];              // Create New Slide Show (bottom left)
         else if (message == 1363) [me trashSelectedSlide:nil];        // the Trash Can (bottom right of the tray)
         else if (message == 1463) [me showSlideList:nil];             // the slide holders
+        else if (message == 1373) [me saveSlideShow:nil];             // the orange Save button (a disk), as the guide's picture names it
+        else if (message == 1372) [me printSlideShow:nil];            // the green Print button
+        else if (message == 300) [me exportSlideShow:nil];            // the purple glasses: Export to 3D; the movie export is the shell's nearest (it has no anaglyph for slides)
+        else if (message == 1530 || message == 1371) [me showTransitionSettings:nil];   // the Edit Transitions switch (ON, and the switch itself): the transition options
+        else if (message == 1521) [me importSlideSoundtrack:nil];     // the music note left of the title: Import soundtrack
+        else if (message == 1522) [me removeSlideSoundtrack:nil];     // and the one at its right: Remove soundtrack
     };
     self.slideConsole = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
+}
+
+// The slide show's Print button: one slide to a page through the print panel.
+- (void)printSlideShow:(id)sender
+{
+    if (![self.slideShow count]) { NSBeep(); return; }
+    NSPrintInfo *info = [[[NSPrintInfo sharedPrintInfo] copy] autorelease];
+    NSSize paper = info.paperSize;
+    NSSize page = NSMakeSize(paper.width - info.leftMargin - info.rightMargin, paper.height - info.topMargin - info.bottomMargin);
+    KPSlideShowPrintView *view = [[[KPSlideShowPrintView alloc] initWithSlideShow:self.slideShow pageSize:page] autorelease];
+    NSPrintOperation *op = [NSPrintOperation printOperationWithView:view printInfo:info];
+    [op runOperation];
+}
+
+// "Click the Import soundtrack button ... choose your favorite song ... To remove the background music, click the Remove soundtrack button" (user guide).
+// The song plays from the start of the show. (The original read the iTunes library; the shell asks for an audio file.)
+- (void)importSlideSoundtrack:(id)sender
+{
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.title = @"Import soundtrack";
+    panel.allowedContentTypes = @[[UTType typeWithIdentifier:@"public.audio"]];
+    if ([panel runModal] != NSModalResponseOK || !panel.URL) return;
+    self.slideSoundtrackPath = panel.URL.path;
+}
+
+- (void)removeSlideSoundtrack:(id)sender
+{
+    self.slideSoundtrackPath = nil;
+    [self.soundtrackPlayer stop];
+    self.soundtrackPlayer = nil;
 }
 
 - (void)hideSlideShowConsole:(id)sender
@@ -2206,6 +2253,18 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [self.slideView start];
     [controls setCanvasRect:[self.slideWindow frame]];
     [self.slideWindow addChildWindow:controls.panel ordered:NSWindowAbove];
+    [self.soundtrackPlayer stop];
+    self.soundtrackPlayer = nil;
+    if (self.slideSoundtrackPath) {     // the soundtrack runs for the show and stops with its window
+        self.soundtrackPlayer = [[[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:self.slideSoundtrackPath] error:NULL] autorelease];
+        [self.soundtrackPlayer play];
+        __block KPAppDelegate *me = self;
+        __block id token = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:self.slideWindow queue:nil usingBlock:^(NSNotification *n) {
+            [me.soundtrackPlayer stop];
+            me.soundtrackPlayer = nil;
+            [[NSNotificationCenter defaultCenter] removeObserver:token];
+        }];
+    }
 }
 
 - (void)exportSlideShow:(id)sender
@@ -2277,7 +2336,12 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
 
 // File > Import Picture: an Open panel with the import accessory (type filter, preview, how the picture fills the page);
 // the picture is laid out on a page-sized white canvas as the accessory previews it and becomes the painting.
-- (void)importPicture:(id)sender
+- (void)importPicture:(id)sender { [self importPictureAsBackground:NO]; }
+
+// Import > Background (user guide, "Importing Backgrounds"): the same panel and fill options; the picture becomes the page's background, not its paint.
+- (void)importBackground:(id)sender { [self importPictureAsBackground:YES]; }
+
+- (void)importPictureAsBackground:(BOOL)background
 {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     NSDictionary *types = @{@"PNG": @"png", @"JPEG": @"jpg", @"TIFF": @"tiff", @"GIF": @"gif", @"BMP": @"bmp"};
@@ -2288,7 +2352,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if ([panel runModal] == NSModalResponseOK && panel.URL) {
         [accessory openPanelSelectionDidChangeToURL:panel.URL];
         CGImageRef image = [[accessory previewImage] CGImageForProposedRect:NULL context:nil hints:nil];
-        if (!image || ![self.canvas setPaintingFromImage:image]) NSBeep();
+        if (!image) NSBeep();
+        else if (background) self.canvas.backgroundImage = [[[NSImage alloc] initWithCGImage:image size:NSZeroSize] autorelease];
+        else if (![self.canvas setPaintingFromImage:image]) NSBeep();
     }
     [accessory release];
 }
@@ -2441,6 +2507,7 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [[file addItemWithTitle:@"Choose Frame\u2026" action:@selector(chooseFrame:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Idea Machine\u2026" action:@selector(openIdeaMachine:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Import Picture\u2026" action:@selector(importPicture:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:@"Import Background\u2026" action:@selector(importBackground:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Record Video\u2026" action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:@"Remove Last Sound" action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];

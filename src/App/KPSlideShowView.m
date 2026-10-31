@@ -194,3 +194,47 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
 }
 
 @end
+
+@implementation KPSlideShowPrintView {
+    KPSlideShow *_show;
+    NSSize _page;
+}
+
+- (id)initWithSlideShow:(KPSlideShow *)show pageSize:(NSSize)size
+{
+    if (!(self = [super initWithFrame:NSMakeRect(0, 0, size.width, size.height * MAX([show count], 1))])) return nil;   // all the pages stacked
+    _show = [show retain];
+    _page = size;
+    return self;
+}
+
+- (void)dealloc { [_show release]; [super dealloc]; }
+- (BOOL)isFlipped { return YES; }
+- (NSUInteger)pageCount { return [_show count]; }
+- (BOOL)knowsPageRange:(NSRangePointer)range { *range = NSMakeRange(1, MAX([_show count], 1)); return YES; }
+- (NSRect)rectForPage:(NSInteger)page
+{
+    // page n is drawn at the offset the printer will use: the view is as tall as all the pages stacked
+    return NSMakeRect(0, (page - 1) * _page.height, _page.width, _page.height);
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+    CGContextRef g = [[NSGraphicsContext currentContext] CGContext];
+    for (NSUInteger i = 0; i < [_show count]; i++) {
+        NSRect page = [self rectForPage:(NSInteger)i + 1];
+        if (!NSIntersectsRect(page, dirty)) continue;
+        CGImageRef image = [_show pageAtIndex:i];
+        if (!image) continue;
+        double w = (double)CGImageGetWidth(image), h = (double)CGImageGetHeight(image);
+        double scale = MIN(page.size.width / w, page.size.height / h);
+        NSRect to = NSMakeRect(NSMidX(page) - w * scale / 2, NSMidY(page) - h * scale / 2, w * scale, h * scale);
+        CGContextSaveGState(g);
+        CGContextTranslateCTM(g, to.origin.x, to.origin.y + to.size.height);   // the view is flipped: draw the image upright
+        CGContextScaleCTM(g, 1, -1);
+        CGContextDrawImage(g, CGRectMake(0, 0, to.size.width, to.size.height), image);
+        CGContextRestoreGState(g);
+    }
+}
+
+@end
