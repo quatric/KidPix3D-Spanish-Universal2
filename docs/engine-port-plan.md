@@ -406,3 +406,4 @@ The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in
 `RSpanNeighbour` ports FUN_0016baba (neighbouring span before/after a span that overlaps a reference span).
 `RBitReadSigned` (FUN_001d671e) and `RBitReadMatrix` (FUN_001d6c90, scale/rotate transform record from the bit stream) join RCodec.
 `RGlyphWalk` ports FUN_001d5b85 (walk the groups and entries of a big endian font-like table, building a five word record per entry for a callback).
+`RMhwkParse` ports the header validation of FUN_001d5454 (MHWK/RSRC archive); the malloc'd 0x40 byte object it builds is not reproduced.
