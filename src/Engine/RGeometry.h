@@ -124,4 +124,15 @@ int32_t RAffineMapPoint(const RAffine *m, int mode, short x, short y);
 // FUN_00187846: clears (to zero) a width by height block of 32 bit pixels in a bitmap (`step` bytes between pixels, `rowBytes` between rows). The binary first takes
 // width = min(width of the first rectangle, width of the second) and the same for the height, and does nothing when either is 0; that part belongs to the caller here.
 void RClearRect32(uint8_t *base, int step, int rowBytes, short width, short height);
+
+// FUN_002428f4: whether two rectangles (left, top, right, bottom shorts) are the same, two empty ones (right <= left or bottom <= top) counting as the same.
+int RRectsEqual(const short a[4], const short b[4]);
+
+// FUN_00079e9c: which of two rectangles a point is in: 0x3a9 for the first (left, top, right, bottom), 0x3aa for the second, 0xffff for neither (the binary stores
+// this as the host's hit field). The point is packed (x low, y high); the first rectangle wins where they overlap.
+unsigned short RHitTwoRects(const short first[4], const short second[4], int32_t point);
+
+// FUN_0022aaa0: copies rows of 8 bit indexes to 16 bit pixels through a 256 entry palette, skipping index 0 (transparent): `width` pixels by `rows` rows, the
+// destination rows `dstStride` bytes apart and the source rows `srcStride` bytes apart.
+void RCopyRowsPalette16(uint16_t *dst, const uint8_t *src, int dstStride, int srcStride, int width, int rows, const uint16_t palette[256]);
 #endif

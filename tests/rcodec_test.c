@@ -304,6 +304,16 @@ int main(void)
         pf.flags = 1 | 0x20; pf.bytesPerFrame = pf.bytesPerPacket = 4; CHECK(RAudioIsPlainFloat32(&pf, 0));
         pf.flags |= 2; CHECK(!RAudioIsPlainFloat32(&pf, 0));
     }
+    {   // rectangle equality, hit test, palette copy
+        short a[4] = {0, 0, 10, 10}, b[4] = {0, 0, 10, 10}, e1[4] = {5, 5, 5, 9}, e2[4] = {0, 0, 0, 0};
+        CHECK(RRectsEqual(a, b) && RRectsEqual(e1, e2) && !RRectsEqual(a, e2)); b[3] = 11; CHECK(!RRectsEqual(a, b));
+        short f[4] = {0, 0, 10, 10}, s[4] = {20, 20, 30, 30};
+        CHECK(RHitTwoRects(f, s, (5 << 16) | 5) == 0x3a9 && RHitTwoRects(f, s, (25 << 16) | 25) == 0x3aa && RHitTwoRects(f, s, (15 << 16) | 15) == 0xffff && RHitTwoRects(f, f, (5 << 16) | 5) == 0x3a9);
+        uint16_t pal[256]; for (int i = 0; i < 256; i++) pal[i] = (uint16_t)(0x1000 + i);
+        uint16_t dst[8] = {1, 1, 1, 1, 1, 1, 1, 1}; uint8_t src[4] = {0, 5, 7, 0};
+        RCopyRowsPalette16(dst, src, 8, 2, 2, 2, pal);
+        CHECK(dst[0] == 1 && dst[1] == 0x1005 && dst[4] == 0x1007 && dst[5] == 1);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }

@@ -1,4 +1,5 @@
 #include "RGeometry.h"
+#include <string.h>
 
 static int16_t Round16(float v) { return (int16_t)(int)(v + 0.5f); }
 static int16_t Lo(int32_t p) { return (int16_t)p; }
@@ -386,5 +387,29 @@ void RClearRect32(uint8_t *base, int step, int rowBytes, short width, short heig
     for (int y = 0; y < height; y++) {
         uint8_t *p = base + (long)y * rowBytes;
         for (int x = 0; x < width; x++, p += step) *(uint32_t *)p = 0;
+    }
+}
+
+int RRectsEqual(const short a[4], const short b[4])
+{
+    int aOk = a[0] < a[2] && a[1] < a[3], bOk = b[0] < b[2] && b[1] < b[3];
+    if (!aOk && !bOk) return 1;
+    return memcmp(a, b, 8) == 0;
+}
+
+unsigned short RHitTwoRects(const short f[4], const short s[4], int32_t point)
+{
+    short x = (short)point, y = (short)(point >> 16);
+    if (!(x < f[0] || f[2] <= x || y < f[1] || f[3] <= y)) return 0x3a9;
+    if (s[0] <= x && x < s[2] && s[1] <= y && y < s[3]) return 0x3aa;
+    return 0xffff;
+}
+
+void RCopyRowsPalette16(uint16_t *dst, const uint8_t *src, int dstStride, int srcStride, int width, int rows, const uint16_t palette[256])
+{
+    for (int r = 0; r < rows; r++) {
+        uint16_t *d = (uint16_t *)((uint8_t *)dst + (long)r * dstStride);
+        const uint8_t *s = src + (long)r * srcStride;
+        for (int x = 0; x < width; x++) if (s[x]) d[x] = palette[s[x]];
     }
 }
