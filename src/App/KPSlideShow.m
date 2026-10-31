@@ -9,15 +9,32 @@
 #include "../QuickDraw/QDMovie.h"
 #include "../QuickDraw/QDGWorld.h"
 
+@interface KPSlideShow ()
+- (void)forgetEdits;
+@end
+
 @implementation KPSlideShow {
     NSMutableArray *_pages;     // dictionaries: @"image" (a CGImage in an NSValue pointer), @"seconds"
+    NSMutableArray *_undo;      // whole-show snapshots (arrays of the same page dictionaries, each image retained once more), oldest first
+    NSMutableArray *_redo;
+    int _quiet;                 // above 0 while one edit is made of several mutator calls (only the first takes a snapshot)
 }
+
+#define KPSlideShowUndoDepth 20
+
+static NSArray *Snapshot(NSArray *pages)
+{
+    for (NSDictionary *p in pages) CGImageRetain([p[@"image"] pointerValue]);
+    return [[pages copy] autorelease];
+}
+
+static void DropSnapshot(NSArray *pages) { for (NSDictionary *p in pages) CGImageRelease([p[@"image"] pointerValue]); }
 
 static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 
 - (instancetype)init
 {
-    if ((self = [super init])) _pages = [[NSMutableArray alloc] init];
+    if ((self = [super init])) { _pages = [[NSMutableArray alloc] init]; _undo = [[NSMutableArray alloc] init]; _redo = [[NSMutableArray alloc] init]; }
     return self;
 }
 
@@ -25,14 +42,54 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 {
     for (NSDictionary *p in _pages) CGImageRelease([p[@"image"] pointerValue]);
     [_pages release];
+    for (NSArray *a in _undo) DropSnapshot(a);
+    for (NSArray *a in _redo) DropSnapshot(a);
+    [_undo release];
+    [_redo release];
     [super dealloc];
 }
 
 - (NSUInteger)count { return [_pages count]; }
 
+// Undo and redo of slide edits (the console's blue arrows): every edit (add, insert, remove, move, time, sound) first keeps the whole list,
+// a new edit forgets the redo states, and 20 steps are kept. An undo swaps the list with the newest kept one, so images change owner without extra retains.
+- (void)beginEdit
+{
+    if (_quiet) return;
+    [_undo addObject:Snapshot(_pages)];
+    if ([_undo count] > KPSlideShowUndoDepth) { DropSnapshot(_undo[0]); [_undo removeObjectAtIndex:0]; }
+    for (NSArray *a in _redo) DropSnapshot(a);
+    [_redo removeAllObjects];
+}
+
+- (void)forgetEdits
+{
+    for (NSArray *a in _undo) DropSnapshot(a);
+    for (NSArray *a in _redo) DropSnapshot(a);
+    [_undo removeAllObjects];
+    [_redo removeAllObjects];
+}
+
+- (BOOL)canUndo { return [_undo count] > 0; }
+- (BOOL)canRedo { return [_redo count] > 0; }
+
+- (BOOL)swapWith:(NSMutableArray *)from keeping:(NSMutableArray *)to
+{
+    if (![from count]) return NO;
+    [to addObject:Snapshot(_pages)];
+    DropSnapshot(_pages);               // the list's own retains go; the snapshot just taken holds the images now
+    [_pages setArray:[from lastObject]];   // the older snapshot's retains become the list's
+    [from removeLastObject];
+    return YES;
+}
+
+- (BOOL)undo { return [self swapWith:_undo keeping:_redo]; }
+- (BOOL)redo { return [self swapWith:_redo keeping:_undo]; }
+
 - (BOOL)insertPage:(CGImageRef)image seconds:(double)seconds atIndex:(NSUInteger)index
 {
     if (!image || index > [_pages count] || [_pages count] >= 1000) return NO;
+    [self beginEdit];
     [_pages insertObject:@{@"image": [NSValue valueWithPointer:CGImageRetain(image)], @"seconds": @(Clamp(seconds))} atIndex:index];
     return YES;
 }
@@ -42,6 +99,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 - (BOOL)removePageAtIndex:(NSUInteger)index
 {
     if (index >= [_pages count]) return NO;
+    [self beginEdit];
     CGImageRelease([_pages[index][@"image"] pointerValue]);
     [_pages removeObjectAtIndex:index];
     return YES;
@@ -50,6 +108,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 - (BOOL)movePageFromIndex:(NSUInteger)from toIndex:(NSUInteger)to
 {
     if (from >= [_pages count] || to >= [_pages count]) return NO;
+    [self beginEdit];
     id page = [[_pages[from] retain] autorelease];
     [_pages removeObjectAtIndex:from];
     [_pages insertObject:page atIndex:to];
@@ -59,7 +118,10 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 - (BOOL)setSecondsForAllSlides:(double)seconds
 {
     if (![_pages count]) return NO;
+    [self beginEdit];
+    _quiet++;
     for (NSUInteger i = 0; i < [_pages count]; i++) [self setSeconds:seconds atIndex:i];
+    _quiet--;
     return YES;
 }
 
@@ -76,6 +138,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 - (BOOL)setSeconds:(double)seconds atIndex:(NSUInteger)index
 {
     if (index >= [_pages count]) return NO;
+    [self beginEdit];
     NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
     page[@"seconds"] = @(Clamp(seconds));
     _pages[index] = page;
@@ -85,9 +148,10 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 - (BOOL)setSoundSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate atIndex:(NSUInteger)index
 {
     if (index >= [_pages count]) return NO;
+    if (samples && count && (!rate || rate > 0xffff || count > (1u << 26))) return NO;
+    [self beginEdit];
     NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
     if (!samples || !count) [page removeObjectForKey:@"pcm"], [page removeObjectForKey:@"rate"];
-    else if (!rate || rate > 0xffff || count > (1u << 26)) return NO;
     else { page[@"pcm"] = [NSData dataWithBytes:samples length:count * sizeof(int16_t)]; page[@"rate"] = @(rate); }
     _pages[index] = page;
     return YES;
@@ -183,6 +247,7 @@ static NSData *PageResource(CGImageRef image)
         if (show && ![show count]) show = nil;
     }
     MHKArchiveClose(a);
+    [show forgetEdits];     // loading is not an edit
     return show;
 }
 
@@ -380,6 +445,7 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
             *transition = [t count] && [[[t objectAtIndex:0] stringValue] length] ? [[t objectAtIndex:0] stringValue] : nil;
         }
     }
+    [show forgetEdits];
     return [show count] ? show : nil;
 }
 

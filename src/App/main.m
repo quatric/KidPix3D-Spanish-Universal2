@@ -2139,6 +2139,9 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         else if (message == 1530 || message == 1371) [me showTransitionSettings:nil];   // the Edit Transitions switch (ON, and the switch itself): the transition options
         else if (message == 1521) [me importSlideSoundtrack:nil];     // the music note left of the title: Import soundtrack
         else if (message == 1522) [me removeSlideSoundtrack:nil];     // and the one at its right: Remove soundtrack
+        else if (message == 1531) [me turnTransitionsOff:nil];        // the OFF side of the Edit Transitions switch: slides cut to the next
+        else if (message == 302) [me undoSlideEdit:nil];              // the blue pair at the left, as on the Paint Zone: undo and redo of the slide list
+        else if (message == 303) [me redoSlideEdit:nil];
     };
     self.slideConsole = w;
     [w center];
@@ -2195,6 +2198,25 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     if (at < 0 || (NSUInteger)at >= [self.slideShow count] || ![self.slideShow removePageAtIndex:(NSUInteger)at]) { NSBeep(); return; }
     self.slideListView.selectedIndex = MIN(at, (NSInteger)[self.slideShow count] - 1);
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();
+}
+
+- (void)undoSlideEdit:(id)sender { [self stepSlideEdit:[self.slideShow undo]]; }
+- (void)redoSlideEdit:(id)sender { [self stepSlideEdit:[self.slideShow redo]]; }
+
+- (void)stepSlideEdit:(BOOL)changed
+{
+    if (!changed) { NSBeep(); return; }
+    if (self.slideListView) {
+        self.slideListView.selectedIndex = MIN(self.slideListView.selectedIndex, (NSInteger)[self.slideShow count] - 1);
+        if (self.slideListView.changeHandler) self.slideListView.changeHandler();
+    }
+}
+
+// The Edit Transitions switch's OFF side: No Transition (-1), kept in the preference as the transitions dialog keeps it.
+- (void)turnTransitionsOff:(id)sender
+{
+    self.slideTransition = -1;
+    [KPPreferences setValue:@(-1) forTag:KPPrefTransition];
 }
 
 - (void)playSlideShow:(id)sender

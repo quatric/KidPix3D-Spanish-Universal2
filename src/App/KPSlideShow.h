@@ -24,6 +24,11 @@
 - (unsigned)soundRateAtIndex:(NSUInteger)index;
 - (double)startSecondsAtIndex:(NSUInteger)index;              // when the slide comes on in the show
 @property (nonatomic, readonly) double totalSeconds;
+// Undo and redo of edits to the list (add, insert, remove, move, times, sounds), 20 deep; a new edit clears the redo states.
+- (BOOL)undo;
+- (BOOL)redo;
+@property (nonatomic, readonly) BOOL canUndo;
+@property (nonatomic, readonly) BOOL canRedo;
 - (BOOL)saveToPath:(NSString *)path;
 + (KPSlideShow *)slideShowAtPath:(NSString *)path;            // nil when the file is not a slide show
 // The original's registry form of a slide show (decoded from KPSlideShowRegistryParser): an XML <document> with <formatVersion> (low 16 bits the

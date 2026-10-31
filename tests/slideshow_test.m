@@ -121,6 +121,26 @@ int main(void)
             KPSlideShow *three = [[[KPSlideShow alloc] init] autorelease];
             CGImageRef a = Solid(40, 40, 1, 0, 0), b = Solid(40, 40, 0, 0, 1), c = Solid(40, 40, 0, 1, 0);
             [three addPage:a seconds:1]; [three addPage:b seconds:1]; [three addPage:c seconds:1];
+            {   // undo and redo of the list: each edit is a step, a new edit clears redo, loading is not an edit
+                KPSlideShow *u = [[[KPSlideShow alloc] init] autorelease];
+                CGImageRef r = Solid(8, 8, 1, 0, 0), g = Solid(8, 8, 0, 1, 0);
+                CHECK(!u.canUndo && ![u undo] && ![u redo]);
+                [u addPage:r seconds:2]; [u addPage:g seconds:3];
+                [u setSecondsForAllSlides:9];                       // one step for all the slides
+                CHECK([u secondsAtIndex:0] == 9 && [u secondsAtIndex:1] == 9);
+                CHECK([u undo] && [u secondsAtIndex:0] == 2 && [u secondsAtIndex:1] == 3 && u.canRedo);
+                CHECK([u undo] && u.count == 1 && [u undo] && u.count == 0 && !u.canUndo);
+                CHECK([u redo] && [u redo] && u.count == 2 && [u pageAtIndex:1] == g && [u redo] && [u secondsAtIndex:1] == 9 && !u.canRedo);
+                [u undo]; [u movePageFromIndex:0 toIndex:1];        // a new edit forgets redo
+                CHECK(!u.canRedo && [u pageAtIndex:0] == g);
+                CHECK([u undo] && [u pageAtIndex:0] == r);
+                [u removePageAtIndex:0];
+                CHECK([u undo] && u.count == 2 && CGImageGetWidth([u pageAtIndex:0]) == 8);   // the removed image is still alive
+                for (int i = 0; i < 30; i++) [u setSeconds:1 + i atIndex:0];
+                int steps = 0; while ([u undo]) steps++;
+                CHECK(steps == 20);
+                CGImageRelease(r); CGImageRelease(g);
+            }
             {   // printing: one page per slide, page n below page n - 1, each slide fitted and centred
                 KPSlideShowPrintView *pr = [[[KPSlideShowPrintView alloc] initWithSlideShow:three pageSize:NSMakeSize(100, 200)] autorelease];
                 NSRange range = NSMakeRange(0, 0);
