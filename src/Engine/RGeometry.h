@@ -1,0 +1,46 @@
+// Small pure helpers of the engine's geometry and compositing code, ported one for one from the decompiled i386 functions (the original's
+// field offsets are noted so the callers can be matched). Points are packed as the engine packs them: x in the low 16 bits, y in the high 16.
+#ifndef RGEOMETRY_H
+#define RGEOMETRY_H
+#include <stdint.h>
+
+// FUN_0000db6c and FUN_0000dc46 (the same code on two sets of fields): maps both corners of a rectangle (two packed points) by
+// x' = x * sx + tx, y' = y * sy + ty, each rounded by adding 0.5 and truncating to 16 bits. db6c reads (+0x68, +0x6c, +0x78, +0x7c), dc46 (+0x60, +0x64, +0x70, +0x74).
+typedef struct RScaleMap { float sx, sy, tx, ty; } RScaleMap;
+void RScaleMapRect(const RScaleMap *map, const int32_t corners[2], int16_t out[4]);
+
+// FUN_001654ee (forward) and FUN_001655fc (back): maps a rectangle between two frames, x' = (x - ax) * scale + bx + 0.5 (truncated), likewise y.
+// The frame record: a (+4, +6) and b (+0xc, +0xe) origins as shorts, forward scales (+0x14, +0x18), back scales (+0x1c, +0x20).
+typedef struct RRectMap { int16_t ax, ay, bx, by; float fwdX, fwdY, backX, backY; } RRectMap;
+void RRectMapForward(const RRectMap *m, const int32_t corners[2], int16_t out[4]);
+void RRectMapBack(const RRectMap *m, const int32_t corners[2], int16_t out[4]);
+
+// FUN_001279f0: blends one pixel (bytes 1 to 3 of the word; byte 0 is kept) toward a tint by a coverage amount, never brighter than it was
+// (each channel is the smaller of the original and the blend). `coverage` is the stroke byte, `mask` an optional second byte (added in as mask / maskDiv,
+// inverted first when maskInvert is set). mode 1: amount = coverage / (flatDiv * 254); otherwise amount = (coverage + mask part) / (254 if a mask else 0 + limit),
+// 0 when limit is not above 0. The tint is at +0x110 to +0x112, flatDiv +0x196, maskInvert +0x17c, maskDiv +0x18a, limit +0x19c.
+typedef struct RTintBlend { uint8_t tint[3]; int16_t flatDiv, maskInvert, maskDiv; float limit; } RTintBlend;
+void RTintBlendPixel(const RTintBlend *b, uint8_t coverage, uint32_t *pixel, const uint8_t *mask, int mode);
+
+// FUN_0016bcf0: least-squares line y = intercept + slope * x through the points [lo, hi) of an array of (x, y) float pairs. When all the x are equal
+// (zero determinant) the line is the engine's near-vertical stand-in: slope 1048576 and intercept -1048576 times the x of point hi - 1.
+void RLineFit(const float *xy, int lo, int hi, float *intercept, float *slope);
+
+// FUN_0013c954: a w by h box (the two words given in the byte order of the file, so swapped here) placed at the middle of a bw by bh area
+// (x = bw / 2, y = bh / 2 as integer halves), moved back so that it does not run past the area's right and bottom edges. out = x, y, w, h.
+void RCenteredBox(uint16_t wBE, uint16_t hBE, int16_t bw, int16_t bh, float out[4]);
+
+// FUN_001c3557 (an Objective-C method, convertHSB:toRGB:): converts hue, saturation, value (floats in 0 to 1, in place) to red, green, blue.
+// The hue times 6 above 5 wraps by 6, so it runs from -1 to 5 and the branches handle the negative sector too; zero saturation gives grey.
+void RHsbToRgb(float v[3]);
+
+// FUN_002692fe (16 bit), FUN_00269431 and FUN_0021207e (64 bit): scale every element of a strided run by a float, in groups of four elements
+// `stride` apart, the run being [first, end) stepping four strides at a time. 16 bit results truncate, 64 bit ones round to nearest (ROUND).
+void RScaleStrided16(int16_t *first, const int16_t *end, int stride, float scale);
+void RScaleStrided64(int64_t *first, const int64_t *end, int stride, float scale);
+
+// FUN_002072c8: fills `count` floats (pairs of equal values) with a linear ramp: one ramp from a to b, step (b - a) / count per pair of floats
+// advanced by twice the step, or, in the two part mode (mode 2), a to `mid` over the first half and `mid` to b over the rest (mid is the constant at
+// PTR_DAT_003848bc, which holds 0.0 in this build).
+void RRampFill(float *dst, unsigned count, float a, float b, int mode, float mid);
+#endif

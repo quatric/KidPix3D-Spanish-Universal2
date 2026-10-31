@@ -1,0 +1,131 @@
+#include "RGeometry.h"
+
+static int16_t Round16(float v) { return (int16_t)(int)(v + 0.5f); }
+static int16_t Lo(int32_t p) { return (int16_t)p; }
+static int16_t Hi(int32_t p) { return (int16_t)(p >> 16); }
+
+void RScaleMapRect(const RScaleMap *m, const int32_t c[2], int16_t out[4])
+{
+    out[0] = Round16((float)Lo(c[0]) * m->sx + m->tx);
+    out[1] = Round16((float)Hi(c[0]) * m->sy + m->ty);
+    out[2] = Round16((float)Lo(c[1]) * m->sx + m->tx);
+    out[3] = Round16((float)Hi(c[1]) * m->sy + m->ty);
+}
+
+static void MapRect(int16_t fromX, int16_t fromY, int16_t toX, int16_t toY, float sx, float sy, const int32_t c[2], int16_t out[4])
+{
+    out[0] = Round16((float)(Lo(c[0]) - fromX) * sx + (float)toX);
+    out[1] = Round16((float)(Hi(c[0]) - fromY) * sy + (float)toY);
+    out[2] = Round16((float)(Lo(c[1]) - fromX) * sx + (float)toX);
+    out[3] = Round16((float)(Hi(c[1]) - fromY) * sy + (float)toY);
+}
+
+void RRectMapForward(const RRectMap *m, const int32_t c[2], int16_t out[4]) { MapRect(m->ax, m->ay, m->bx, m->by, m->fwdX, m->fwdY, c, out); }
+void RRectMapBack(const RRectMap *m, const int32_t c[2], int16_t out[4]) { MapRect(m->bx, m->by, m->ax, m->ay, m->backX, m->backY, c, out); }
+
+void RTintBlendPixel(const RTintBlend *b, uint8_t coverage, uint32_t *pixel, const uint8_t *mask, int mode)
+{
+    uint32_t cov = coverage, px = *pixel;
+    float c1 = (float)((px & 0xff00) >> 8), c2 = (float)((px >> 16) & 0xff), c3 = (float)(px >> 24);
+    float amount;
+    if (mode == 1) amount = (float)cov / ((float)b->flatDiv * 254.0f);
+    else {
+        float base = 0;
+        if (mask) {
+            uint8_t m8 = b->maskInvert ? (uint8_t)~*mask : *mask;
+            cov += (uint32_t)((int)m8 / (int)b->maskDiv);
+            base = 254.0f;
+        }
+        amount = 0;
+        if (0.0f < b->limit) amount = (float)cov / (base + b->limit);
+    }
+    float keep = 1.0f - amount;
+    float r1 = c1 * keep + (float)b->tint[0] * amount + 0.5f;
+    float r2 = keep * c2 + (float)b->tint[1] * amount + 0.5f;
+    float r3 = keep * c3 + (float)b->tint[2] * amount + 0.5f;
+    if (c3 <= r3) r3 = c3;
+    if (c2 <= r2) r2 = c2;
+    if (c1 <= r1) r1 = c1;
+    *pixel = (uint32_t)(int)r3 << 24 | (px & 0xff) | ((uint32_t)(int)r2 & 0xffu) << 16 | ((uint32_t)(int)r1 & 0xffu) << 8;
+}
+
+void RLineFit(const float *xy, int lo, int hi, float *intercept, float *slope)
+{
+    double sx = 0, sy = 0, sxy = 0, sxx = 0;
+    for (int i = lo; i < hi; i++) sx += (double)xy[2 * i];
+    for (int i = lo; i < hi; i++) sy += (double)xy[2 * i + 1];
+    for (int i = lo; i < hi; i++) sxy += (double)(xy[2 * i] * xy[2 * i + 1]);
+    for (int i = lo; i < hi; i++) sxx += (double)(xy[2 * i] * xy[2 * i]);
+    double n = (double)(hi - lo), den = n * sxx - sx * sx, a, s;
+    if (den != 0.0 || den != den) { a = (sxx * sy - sx * sxy) / den; s = (sxy * n - sx * sy) / den; }
+    else { a = (double)xy[2 * (hi - 1)] * -1048576.0; s = 1048576.0; }
+    *intercept = (float)a;
+    *slope = (float)s;
+}
+
+void RCenteredBox(uint16_t wBE, uint16_t hBE, int16_t bw, int16_t bh, float out[4])
+{
+    float x = (float)(bw / 2), y = (float)(bh / 2);
+    float w = (float)(uint16_t)(wBE << 8 | wBE >> 8), h = (float)(uint16_t)(hBE << 8 | hBE >> 8);
+    out[0] = x;
+    out[1] = y;
+    if ((float)bw < x + w) out[0] = x - ((x + w) - (float)bw);
+    if ((float)bh < y + h) out[1] = y - ((y + h) - (float)bh);
+    out[2] = w;
+    out[3] = h;
+}
+
+#include <math.h>
+
+void RHsbToRgb(float v[3])
+{
+    float s = v[1], r = v[2], g = r, b = r;
+    if (s != 0.0f) {
+        float lo, span = r * s;
+        lo = r - span;
+        float h = v[0] * 6.0f;
+        h = h <= 5.0f ? h : h - 6.0f;
+        if (0.0f <= h) {
+            if (h >= 1.0f || h != h) {
+                if (2.0f <= h) {
+                    if (h >= 3.0f || h != h) {
+                        if (h < 4.0f) { r = lo; g = lo - (h - 4.0f) * span; }
+                        else { b = (h - 4.0f) * span + lo; g = lo; }
+                    } else { r = lo; b = (h - 2.0f) * span + lo; }
+                } else { r = lo - (h - 2.0f) * span; b = lo; }
+            } else { g = span * h + lo; b = lo; }
+        } else { b = lo - span * h; g = lo; }
+    }
+    v[0] = r; v[1] = g; v[2] = b;
+}
+
+void RScaleStrided16(int16_t *first, const int16_t *end, int stride, float scale)
+{
+    while (first != end) {
+        first[0] = (int16_t)(int)((float)first[0] * scale);
+        first[stride] = (int16_t)(int)((float)first[stride] * scale);
+        first[2 * stride] = (int16_t)(int)((float)first[2 * stride] * scale);
+        first[3 * stride] = (int16_t)(int)((float)first[3 * stride] * scale);
+        first += 4 * stride;
+    }
+}
+
+void RScaleStrided64(int64_t *first, const int64_t *end, int stride, float scale)
+{
+    while (first != end) {
+        for (int k = 0; k < 4; k++) first[k * stride] = (int64_t)llroundf((float)first[k * stride] * scale);
+        first += 4 * stride;
+    }
+}
+
+static void Ramp(float *p, unsigned n, float from, float to)
+{
+    float step = (to - from) / (float)n;
+    for (float *e = p + n; p != e; p += 2) { p[0] = from; p[1] = from; from = from + step + step; }
+}
+
+void RRampFill(float *dst, unsigned count, float a, float b, int mode, float mid)
+{
+    if (mode == 2) { unsigned h = count >> 1; Ramp(dst, h, a, mid); Ramp(dst + h, count - h, mid, b); }
+    else Ramp(dst, count, a, b);
+}
