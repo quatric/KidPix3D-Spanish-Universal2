@@ -14,7 +14,7 @@ enum { RVM_ADD = 0, RVM_SUB = 1, RVM_MUL = 2, RVM_AND = 3, RVM_OR = 4, RVM_XOR =
 typedef struct RVmOp {
     int op;
     RVmArg a, b;
-    RVmArg args[10];
+    RVmArg args[16];
     int nargs;
     int dst;           /* temporary receiving a call result, or -1 */
     const char *name;  /* callee of RVM_CALL */

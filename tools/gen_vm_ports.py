@@ -109,10 +109,17 @@ def build(path, a):
     tmps = {}
     def tmp(name):
         if name not in tmps:
-            if len(tmps) >= 30:
+            used = set(tmps.values())
+            idx = 0
+            while idx in used:
+                idx += 1
+            if idx >= 30:
                 raise Skip("tmps")
-            tmps[name] = len(tmps)
+            tmps[name] = idx
         return tmps[name]
+    def free_hidden():
+        for name in [n for n in tmps if re.fullmatch(r"_(?:a|c|s|m|b|d|t|ret)\d*", n)]:
+            del tmps[name]
     def strip_casts(e):
         e = e.strip()
         while True:
@@ -365,6 +372,35 @@ def build(path, a):
                 cur += c
             args.append(cur)
         return args
+    def parse_vcall(text):
+        """(slot, argument text) of (**(code **)(*obj + slot))(args), or None"""
+        text = text.strip()
+        pre = "(**(code **)"
+        if not text.startswith(pre):
+            return None
+        rest = text[len(pre):]
+        if rest.startswith("("):
+            depth = 0
+            for k, ch in enumerate(rest):
+                depth += (ch == "(") - (ch == ")")
+                if depth == 0:
+                    break
+            inner, after = rest[1:k], rest[k + 1:]
+        else:
+            m = re.match(r"(\*+\w+)(.*)", rest)
+            if not m:
+                return None
+            inner, after = m.group(1), m.group(2)
+        if not after.startswith(")(") or not after.endswith(")"):
+            return None
+        argtext = after[2:-1]
+        mm = re.fullmatch(r"(.+) \+ (-?\w+)", inner)
+        slot = 0
+        if mm:
+            slot = num(mm.group(2))
+            if slot is None:
+                raise Skip("slot")
+        return slot, argtext
     def mkcall(dst_name, name, argtext, vslot=None):
         args = split_args(argtext)
         if name == "_objc_msgSend":
@@ -385,7 +421,7 @@ def build(path, a):
             else:
                 name = "objc:-*"
                 args = args
-        if len(args) > 10:
+        if len(args) > 16:
             raise Skip("nargs")
         dst = tmp(dst_name) if dst_name else -1
         return ("V" if vslot is not None else "C", vslot, name, [expr(x) for x in args], dst)
@@ -460,7 +496,7 @@ def build(path, a):
             pofs[pn] = 0x2000 + 4 * pi
             locs[pn] = (4 if pw > 4 else pw, pty, 0)
             ops.append(("STORE", (11, pofs[pn], 0, (4 if pw > 4 else pw) + (16 if pty in SIGNED and pw < 4 else 0)), (1, pi, 0, 0)))
-    def stmt(l):
+    def stmt0(l):
         gm = re.fullmatch(r"goto\s+(\w+);", l)
         if gm:
             gotos.append((len(ops), gm.group(1)))
@@ -629,12 +665,16 @@ def build(path, a):
             while close_one():
                 pass
             return
-        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?\(\*\*\(code \*\*\)(?:\(\*+[^()]*(?:\([^()]*\)[^()]*)*?\s*\+\s*(\w+)\)|\*+\w+)\)\((.*)\);", l)
+        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(\(\*\*\(code \*\*\).*);", l)
         if m:
-            slot = num(m.group(2)) if m.group(2) else 0
-            if slot is None:
-                raise Skip("slot")
-            c = mkcall(m.group(1), None, m.group(3), slot)
+            vc = parse_vcall(m.group(2))
+            if vc:
+                c = mkcall(m.group(1), None, vc[1], vc[0])
+                ops.append(("CALL",) + c[1:])
+                return
+        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?\(\*(\w+)\)\((.*)\);", l)
+        if m and (m.group(2) in tmps or m.group(2) in tinfo):
+            c = mkcall(m.group(1), "<indirect>", m.group(2) + ("," + m.group(3) if m.group(3).strip() else ""))
             ops.append(("CALL",) + c[1:])
             return
         m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\);", l)
@@ -645,6 +685,11 @@ def build(path, a):
         m = re.fullmatch(r"(.+?)\s*=\s*(.+);", l)
         if m:
             lhs, rhs = m.group(1).strip(), m.group(2).strip()
+            vcr = parse_vcall(re.sub(r"^\([\w \*]+\)\s*", "", rhs)) if "(**(code **)" in rhs else None
+            if vcr:
+                c = mkcall("_t%d" % len(ops), None, vcr[1], vcr[0])
+                ops.append(("CALL",) + c[1:])
+                rhs = "_t%d" % (len(ops) - 1)
             cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\)", rhs)
             if cm and not cm.group(1).startswith(("PTR_", "DAT_", "param_")) and cm.group(1) not in tmps:
                 c = mkcall("_t%d" % len(ops), cm.group(1), cm.group(2))
@@ -659,6 +704,9 @@ def build(path, a):
             ops.append(("STORE", ld, expr(rhs)))
             return
         raise Skip("stmt: " + l)
+    def stmt(l):
+        stmt0(l)
+        free_hidden()
     for l in lines:
         stmt(l)
     if stack:

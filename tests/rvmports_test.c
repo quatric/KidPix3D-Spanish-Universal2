@@ -12,14 +12,14 @@ static void w16(uint32_t a, int16_t v) { if (a > MEM - 2) { oob++; return; } mem
 static void w8(uint32_t a, uint8_t v) { if (a > MEM - 1) { oob++; return; } M[a] = v; }
 static const RGuest70 G = {r32, r16, w32, w16, w8};
 
-typedef struct Log { int n; char names[16][40]; uint32_t slot[16]; uint32_t args[16][10]; uint32_t ret; } Log;
+typedef struct Log { int n; char names[16][40]; uint32_t slot[16]; uint32_t args[16][16]; uint32_t ret; } Log;
 static uint32_t cb(void *ctx, const char *name, uint32_t slot, const uint32_t *args, int nargs)
 {
     Log *l = ctx;
     if (l->n < 16) {
         snprintf(l->names[l->n], 40, "%s", name ? name : "<virtual>");
         l->slot[l->n] = slot;
-        for (int k = 0; k < nargs && k < 10; k++) l->args[l->n][k] = args[k];
+        for (int k = 0; k < nargs && k < 16; k++) l->args[l->n][k] = args[k];
     }
     l->n++;
     return l->ret;
