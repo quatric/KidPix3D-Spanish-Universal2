@@ -247,3 +247,61 @@ long RBitmapStartRun(long base, long rowBytes, int height, int y, int x, int wid
     *runPixels = (unsigned short)r;
     return a + (long)y * rowBytes + ((long)x - (long)(r & 0xffff)) * 4;
 }
+
+void RCascadePlace(const short screen[4], short pos[2], short w, short h)
+{
+    short l = screen[0], t = screen[1], r = screen[2], b = screen[3];
+    if (pos[0] == -1 && pos[1] == -1) {
+        int sum = (int)t + (int)b;
+        pos[0] = (short)(((int)l + (int)r) / 2) - (short)(w / 2);
+        pos[1] = (short)((sum - (sum >> 31)) / 2) - (short)(h / 2);
+        return;
+    }
+    short x = (short)(pos[0] + 0x14), y0 = pos[1];
+    pos[0] = x;
+    pos[1] = (short)(y0 + 0x14);
+    if ((int)w < (int)r - (int)x && (int)h < (int)b - (int)(short)(y0 + 0x14)) return;
+    pos[0] = l;
+    pos[1] = t;
+}
+
+int RCopyRectsInvalid(const short bounds[4], int32_t tl1, int32_t br1, int32_t tl2, int32_t br2)
+{
+    short x1 = (short)tl1, y1 = (short)(tl1 >> 16), x2 = (short)br1, y2 = (short)(br1 >> 16);
+    short x3 = (short)tl2, y3 = (short)(tl2 >> 16), x4 = (short)br2, y4 = (short)(br2 >> 16);
+    if (x1 < bounds[0] || x3 < bounds[0] || y1 < bounds[1] || y3 < bounds[1] || bounds[2] < x2 || bounds[2] < x4 || bounds[3] < y2 || bounds[3] < y4) return 1;
+    if ((short)(x2 - x1) != (short)(x4 - x3)) return 1;
+    return (short)(y2 - y1) != (short)(y4 - y3);
+}
+
+void RRectPlace(int32_t tl, int32_t br, int32_t offset, const short *centre, int32_t out[2])
+{
+    short x1 = (short)tl, y1 = (short)(tl >> 16), x2 = (short)br, y2 = (short)(br >> 16);
+    unsigned ox = (unsigned)offset & 0xffff, oy = ((unsigned)offset >> 16) & 0xffff;
+    if (centre) {
+        oy = (unsigned short)((short)oy + centre[1] - (short)(((int)y1 + (int)y2) / 2));
+        ox = (unsigned short)((short)ox + centre[0] - (short)(((int)x1 + (int)x2) / 2));
+    }
+    out[0] = (int32_t)(((ox + (unsigned)(unsigned short)x1) & 0xffff) | (oy + (unsigned)(unsigned short)y1) << 16);
+    out[1] = (int32_t)(((ox + (unsigned)(unsigned short)x2) & 0xffff) | (oy + (unsigned)(unsigned short)y2) << 16);
+}
+
+void RCopyRowsTransparent(uint8_t *dst, const uint8_t *src, int dstStride, int srcStride, unsigned width, int rows)
+{
+    for (; rows > 0; rows--) {
+        for (unsigned i = 0; i < width; i++) if (src[i]) dst[i] = src[i];
+        dst += dstStride;
+        src += srcStride;
+    }
+}
+
+void RModeCounts(int mode, int flag, int out[3])
+{
+    switch (mode) {
+    case 5:  out[0] = 6; if (flag) { out[1] = 2; out[2] = 3; } else { out[1] = 3; out[2] = 2; } break;
+    case 6:  out[0] = 4; out[1] = 2; out[2] = 2; break;
+    case 7:  out[0] = 0x18; out[1] = 6; out[2] = 4; break;
+    case 8:  out[0] = 2; if (flag) { out[1] = 1; out[2] = 2; } else { out[1] = 2; out[2] = 1; } break;
+    default: out[0] = out[1] = out[2] = 1;
+    }
+}

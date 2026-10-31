@@ -4,6 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include "../src/Engine/RCodec.h"
+#include "../src/Engine/RGeometry.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
@@ -173,6 +174,31 @@ int main(void)
         uint32_t two[2] = {0x00000001u, 0x80000000u}; memset(dst, 0, sizeof dst);
         RExpandBits(dst, two, 40, 8, 40, 1, 0, 5);                 // bit 31 and bit 32
         CHECK(dst[31] == 5 && dst[32] == 5 && dst[30] == 0 && dst[33] == 0);
+    }
+    {   // placement helpers
+        short scr[4] = {0, 20, 1000, 720}, pos[2] = {-1, -1};
+        RCascadePlace(scr, pos, 300, 200); CHECK(pos[0] == 350 && pos[1] == 270);
+        RCascadePlace(scr, pos, 300, 200); CHECK(pos[0] == 370 && pos[1] == 290);
+        pos[0] = 690; pos[1] = 100; RCascadePlace(scr, pos, 300, 200); CHECK(pos[0] == 0 && pos[1] == 20);   // no room: starts over
+        short bnd[4] = {0, 0, 100, 100};
+        CHECK(!RCopyRectsInvalid(bnd, 0x000a0005, 0x001e0025, 0x00280028, 0x003c0048));     // (5,10)-(37,30) and (40,40)-(72,60): same size, inside
+        CHECK(RCopyRectsInvalid(bnd, 0x000a0005, 0x001e0025, 0x00280028, 0x003c0058));      // widths differ
+        CHECK(RCopyRectsInvalid(bnd, 0x000a0005, 0x001e0025, 0x00280028, 0x00780048));      // runs past the bottom
+        int32_t out[2];
+        short c[2] = {50, 60};
+        RRectPlace(0x000a0005, 0x001e0025, 0x00020001, 0, out); CHECK(out[0] == 0x000c0006 && out[1] == 0x00200026);
+        RRectPlace(0x000a0005, 0x001e0025, 0x00000000, c, out);   // middle (21, 20): shift by 29, 40
+        CHECK(out[0] == (int32_t)(((10 + 40) << 16) | (5 + 29)) && out[1] == (int32_t)(((30 + 40) << 16) | (37 + 29)));
+        uint8_t d[8] = {1, 1, 1, 1, 1, 1, 1, 1}, s[4] = {0, 9, 0, 8};
+        RCopyRowsTransparent(d, s, 4, 2, 2, 2);       // two rows of 2 bytes, source rows 2 apart
+        CHECK(d[0] == 1 && d[1] == 9 && d[4] == 1 && d[5] == 8);
+        int m[3];
+        RModeCounts(5, 1, m); CHECK(m[0] == 6 && m[1] == 2 && m[2] == 3);
+        RModeCounts(5, 0, m); CHECK(m[1] == 3 && m[2] == 2);
+        RModeCounts(8, 0, m); CHECK(m[0] == 2 && m[1] == 2 && m[2] == 1);
+        RModeCounts(7, 0, m); CHECK(m[0] == 24 && m[1] == 6 && m[2] == 4);
+        RModeCounts(1, 0, m); CHECK(m[0] == 1 && m[1] == 1 && m[2] == 1);
+        RAudioFormat df; RDefaultAudioFormat(&df); CHECK(df.rate == 44100.0 && df.flags == 0x29 && df.channels == 2 && df.bitsPerChannel == 32);
     }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;

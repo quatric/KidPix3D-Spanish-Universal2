@@ -82,4 +82,23 @@ void RInvertOverKey(uint8_t saved[3], uint8_t keyIn, uint8_t keyOut, uint32_t so
 // count of the row run: (rowBytes / 4 - (right - left) ... as the binary computes it, returned through *runPixels (a 16 bit value).
 long RBitmapStart(long base, long rowBytes, int height, int y, int x);
 long RBitmapStartRun(long base, long rowBytes, int height, int y, int x, int width, int bitmapRowBytes, int left, int right, unsigned short *runPixels);
+
+// FUN_00039a96: where the next window opens. `screen` is the usable area (left, top, right, bottom as two packed words at +0x6c and +0x70 of the host). A position of
+// (-1, -1) means the first window: centred in the area (x = (left + right) / 2 - w / 2 and the same for y, C division). Otherwise the previous position steps 20 down and
+// right and is kept while the window still fits (w < right - x and h < bottom - y), else it starts again at the area's top left.
+void RCascadePlace(const short screen[4], short pos[2], short w, short h);
+
+// FUN_0018776c: whether a copy from rectangle (p4, p5) to rectangle (p2, p3) is NOT valid inside `bounds` (left, top, right, bottom): true when any corner lies outside
+// the bounds or the two rectangles differ in width or height. Corners are packed points (x low, y high).
+int RCopyRectsInvalid(const short bounds[4], int32_t tl1, int32_t br1, int32_t tl2, int32_t br2);
+
+// FUN_0018ba6b: the rectangle (tl, br) moved by `offset` (packed point); with `centre` the move is made from the rectangle's centre: the offset is `centre` plus
+// the offset minus the rectangle's middle (C division). Returns the new corners in out[0], out[1].
+void RRectPlace(int32_t tl, int32_t br, int32_t offset, const short *centre, int32_t out[2]);
+
+// FUN_0022ad33: copies rows of bytes, skipping the zero bytes of the source (zero is transparent), `width` bytes by `rows` rows.
+void RCopyRowsTransparent(uint8_t *dst, const uint8_t *src, int dstStride, int srcStride, unsigned width, int rows);
+
+// FUN_000ff9d4: the three counts a mode number selects (5, 6, 7, 8; any other mode is 1, 1, 1) and `flag` (the host's +0x2c word) switching 5 and 8: out = a, b, c.
+void RModeCounts(int mode, int flag, int out[3]);
 #endif

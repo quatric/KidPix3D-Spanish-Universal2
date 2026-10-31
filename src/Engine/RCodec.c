@@ -257,3 +257,8 @@ void RExpandBits(uint8_t *dst, const uint32_t *mask, int dstStride, int maskStri
         }
     }
 }
+
+void RDefaultAudioFormat(RAudioFormat *f)
+{
+    f->rate = 44100.0; f->formatID = 0x6c70636d; f->flags = 0x29; f->bytesPerPacket = 4; f->framesPerPacket = 1; f->bytesPerFrame = 4; f->channels = 2; f->bitsPerChannel = 0x20;
+}

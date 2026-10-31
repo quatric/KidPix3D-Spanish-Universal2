@@ -65,4 +65,8 @@ void RDragBoxFor(RDragBox *box, short ax, short ay, short maxW, short maxH, shor
 // FUN_00234799: paints `value` into a byte bitmap wherever a one bit is set in a 1 bit mask. The mask rows are 32 bit words read most significant bit first, a row
 // `maskStride` bytes after the last, starting `skip` bits into the first word; the bitmap rows are `dstStride` bytes apart; `width` pixels by `rows` rows.
 void RExpandBits(uint8_t *dst, const uint32_t *mask, int dstStride, int maskStride, int width, int rows, int skip, uint8_t value);
+
+// FUN_001f90ae: the default stream description of the engine's output: 44100 Hz linear PCM, flags 0x29, 4 bytes per packet, 1 frame per packet, 4 bytes per frame,
+// 2 channels of 32 bits.
+void RDefaultAudioFormat(RAudioFormat *f);
 #endif
