@@ -38,6 +38,10 @@ int main(void) {
     CHECK(RMoveFilter(0, 3, &lastPt, (1u << 16) | 1) == RMoveSegment);
     int16_t cs[4]; RStoreCorners(0x00020001u, 0x00040003u, cs);
     CHECK(cs[0] == 3 && cs[1] == 4 && cs[2] == 1 && cs[3] == 2);
+    RFillRect tr = {0, 0, 10, 6}, vw = {5, 8, 105, 68}, sc = {0, 0, 640, 480};
+    RFillRect prv = RToolPreviewRect(tr, vw, sc);
+    CHECK(prv.left == -7 && prv.top == 1 - 60 + 3 && prv.right == (105 + 640 - 1 - 5) - 5 && prv.bottom == 480 + 2 + 3);
+    CHECK(RToolFlagSet(1) && !RToolFlagSet(0));
     printf("rfillgeom ok\n");
     return 0;
 }

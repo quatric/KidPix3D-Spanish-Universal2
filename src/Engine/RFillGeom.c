@@ -83,3 +83,16 @@ void RStoreCorners(uint32_t a, uint32_t b, int16_t out[4]) {
     out[0] = (int16_t)b; out[1] = (int16_t)(b >> 16);   /* +0x13c, +0x13e */
     out[2] = (int16_t)a; out[3] = (int16_t)(a >> 16);   /* +0x138, +0x13a */
 }
+
+RFillRect RToolPreviewRect(RFillRect tool, RFillRect view, RFillRect screen) {
+    int16_t halfW = (int16_t)((int16_t)(tool.right - tool.left) / 2);
+    int16_t halfH = (int16_t)((int16_t)(tool.bottom - tool.top) / 2);
+    RFillRect r;
+    r.left = (int16_t)((screen.left - halfW) + -2);
+    r.top = (int16_t)(((screen.top + 1) - (int16_t)(view.bottom - view.top)) + halfH);
+    r.right = (int16_t)(((view.right + screen.right - 1) - view.left) - halfW);
+    r.bottom = (int16_t)(screen.bottom + 2 + halfH);
+    return r;
+}
+
+int RToolFlagSet(uint8_t flagByte) { return flagByte != 0; }

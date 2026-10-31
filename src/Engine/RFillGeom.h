@@ -60,4 +60,11 @@ RMoveAction RMoveFilter(int smoothing, uint16_t threshold, uint32_t *last, uint3
 /* FUN_00128fd6 (11 + classes): splits two packed points into the four shorts at +0x138..+0x13e
    and returns the record size 0x378 (RFillRecordSize). */
 void RStoreCorners(uint32_t a, uint32_t b, int16_t out[4]);
+
+/* FUN_0013c49a (137 tool classes): the window rect of a tool's floating preview. `tool` is the
+   tool rect (+0x64..+0x6a), `view` the canvas rect (+0xa0..+0xa6) and `screen` the global screen
+   rect (FUN_0014e252). Half extents of the tool are subtracted so the preview centres on it. */
+RFillRect RToolPreviewRect(RFillRect tool, RFillRect view, RFillRect screen);
+/* FUN_0013b35a: forwards to the rect setter only when the tool's flag byte (+0x70) is set. */
+int RToolFlagSet(uint8_t flagByte);
 #endif
