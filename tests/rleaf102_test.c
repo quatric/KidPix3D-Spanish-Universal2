@@ -130,10 +130,10 @@ int main(void)
 
     RESET;
     w32(0x100, 3); w32(0x104, 4); w32(0x2000, 8); w32(0x2004, 9); ret = 1;
-    RReleasePair(&G, 0x100, 0x2000, call, call, call, call);
+    RReleasePair102(&G, 0x100, 0x2000, call, call, call, call);
     CHECK(calls == 4 && r32(0x100) == 8 && r32(0x104) == 9);
     RESET; ret = 0;
-    RReleasePair(&G, 0x100, 0x2000, call, call, call, call);
+    RReleasePair102(&G, 0x100, 0x2000, call, call, call, call);
     CHECK(calls == 1);
 
     RESET;

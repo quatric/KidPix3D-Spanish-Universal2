@@ -62,7 +62,7 @@ int16_t RSlot20Member1f4(const RGuest70 *g, uint32_t obj, int16_t s, uint32_t c,
 /* FUN_00054d0a: the command in word q + 4 is enabled when word +0xc4 is 0, else disabled; returns 1. */
 uint32_t RToggleMenuCommand(const RGuest70 *g, uint32_t obj, uint32_t q, RCall8 enable, RCall8 disable);
 /* FUN_0009cf4d: slot 8(p) when p is non-NULL. */
-void RReleaseIfSet(uint32_t p, RVcall75 vc);
+void RReleaseIfSet87(uint32_t p, RVcall75 vc);
 /* FUN_000a0b0c: base(p, a, b, c, d); vptr = vt + 8; when s != 0: h(p). */
 void RCtorThenMaybeInit(const RGuest70 *g, uint32_t p, uint32_t a, uint32_t b, uint32_t c, int16_t s, uint16_t d, uint32_t vt, RCall8 base, RCall8 h);
 /* FUN_000a1c6c: s = short q + 0x10; i = slot 0(word q + 8); f(word +0x268, i + 4, q + 0x14, s); returns 0. */

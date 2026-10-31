@@ -26,7 +26,7 @@ void RInsertItem8(uint32_t *pos, const uint32_t item[8], char (*less)(const uint
     memcpy(pos, tmp, 32);
 }
 
-void RFillWords(RVec55 *v, int n, const uint32_t *val, void (*prepare)(RVec55 *, int))
+void RFillWords65(RVec55 *v, int n, const uint32_t *val, void (*prepare)(RVec55 *, int))
 {
     prepare(v, n);
     uint32_t x = *val;
@@ -35,7 +35,7 @@ void RFillWords(RVec55 *v, int n, const uint32_t *val, void (*prepare)(RVec55 *,
     v->end = v->begin + (size_t)n * 4;
 }
 
-void RMapPointScaled(const uint8_t *obj, int16_t *out, const int16_t *in, int16_t (*scale)(int, uint32_t))
+void RMapPointScaled65(const uint8_t *obj, int16_t *out, const int16_t *in, int16_t (*scale)(int, uint32_t))
 {
     int16_t r;
     if (rd16(obj, 0x56) == 0) r = (int16_t)(in[0] + rd16(obj, 0x24) - rd16(obj, 0x28));

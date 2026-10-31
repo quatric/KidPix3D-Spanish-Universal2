@@ -131,7 +131,7 @@ void RReleaseMember10(const RGuest70 *g, uint32_t p, RVcall75 vc);
 /* FUN_0017f09c: q = f(a, 0); slot 0xc(q) when set. */
 void RSlotCOfLookup(uint32_t a, RCall8 f, RVcall75 vc);
 /* FUN_001894dc: when short +0x30 != s: slot 0x2c(word p, 1, 0) when word p is set; short +0x30 = s. */
-void RSetShortNotify(const RGuest70 *g, uint32_t p, int16_t s, RVcall75 vc);
+void RSetShortNotify91(const RGuest70 *g, uint32_t p, int16_t s, RVcall75 vc);
 /* FUN_001b6054: u = f(p, 0, 0x3ff00000); when word +0x24 == word +0x28: h(p + 0xc) else word +0x24 -= 0x10; returns u. */
 uint32_t RPopBackOrRecycle(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h);
 /* FUN_001ba83e: slot 0x18 of the object at word (word g4 - 4) when the words g0 and g4 differ. */

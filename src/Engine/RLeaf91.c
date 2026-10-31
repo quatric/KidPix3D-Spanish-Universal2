@@ -453,7 +453,7 @@ void RSlotCOfLookup(uint32_t a, RCall8 f, RVcall75 vc)
     uint32_t q = C2(f, a, 0);
     if (q != 0) V0(vc, q, 0xc);
 }
-void RSetShortNotify(const RGuest70 *g, uint32_t p, int16_t s, RVcall75 vc)
+void RSetShortNotify91(const RGuest70 *g, uint32_t p, int16_t s, RVcall75 vc)
 {
     if (g->rd16(p + 0x30) == s) return;
     uint32_t q = g->rd32(p);

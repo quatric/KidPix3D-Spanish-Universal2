@@ -15,9 +15,9 @@ static int tz(const int32_t *p) { (void)p; return 0; }
 static int ra, rb; static void rA(uint8_t *f) { (void)f; ra++; } static void rB(uint32_t a, uint32_t b) { rb = (int)(a + b); }
 int main(void)
 {
-    uint16_t out = 0; feed[0] = 7; fneed = 1; fp = 0; CHECK(RReadVarCount(&out, rd) == 0 && out == 7);
-    feed[0] = 0xff; feed[1] = 0x34; feed[2] = 0x12; fneed = 3; fp = 0; CHECK(RReadVarCount(&out, rd) == 0 && out == 0x1234);
-    fneed = 1; fp = 0; CHECK(RReadVarCount(&out, rd) == 5); fneed = 0; fp = 0; CHECK(RReadVarCount(&out, rd) == 2);
+    uint16_t out = 0; feed[0] = 7; fneed = 1; fp = 0; CHECK(RReadVarCount64(&out, rd) == 0 && out == 7);
+    feed[0] = 0xff; feed[1] = 0x34; feed[2] = 0x12; fneed = 3; fp = 0; CHECK(RReadVarCount64(&out, rd) == 0 && out == 0x1234);
+    fneed = 1; fp = 0; CHECK(RReadVarCount64(&out, rd) == 5); fneed = 0; fp = 0; CHECK(RReadVarCount64(&out, rd) == 2);
     uint8_t rec[16] = {0}; uint32_t ctr = 4; feed[0] = 0x55; feed[1] = 0; fneed = 2; fp = 0;
     CHECK(RReadIdAndName(rec, &ctr, rd, nm) == 0 && ctr == 5 && rec[6] == 'x' && rec[4] == 0x55); uint32_t id; memcpy(&id, rec, 4); CHECK(id == 5);
     fp = 0; CHECK(RReadIdAndName(rec, &ctr, rd, nmbad) == 2 && ctr == 5);

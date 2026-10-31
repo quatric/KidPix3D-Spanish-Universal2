@@ -19,7 +19,7 @@ static uint32_t mk(int v) { return (uint32_t)v + 1; }
 int main(void)
 {
     uint8_t o[0x300]; memset(o, 0, sizeof o); w32(o, 0x1f8, 100); o[0x22e] = 1; RClearTwoAt1f8(o, fn); CHECK(seen[0] == 100 + 0xb8 && seen[1] == 100 && o[0x22e] == 0);
-    int t; CHECK(RWithTemp(&t, ini, use, fin) == 7 && order == 123);
+    int t; CHECK(RWithTemp54(&t, ini, use, fin) == 7 && order == 123);
     CHECK(RTwoCallsReturnOne(c0, c0) == 1 && calls == 2); CHECK(RTwoCallsReturnObj(&t, co, co) == &t && calls == 4);
     RFirstThenSecond(1, 2, f1, f2); CHECK(fa == 1 && fb == 2);
     w32(o, 0x128, 9); RReleaseClearAt128(o, fo, rl); CHECK(rel == 9 && r32(o, 0x128) == 0);

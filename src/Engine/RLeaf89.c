@@ -125,7 +125,7 @@ uint32_t RSignExtendField(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t q,
     if (i == 0 && (((int32_t)g->rd32(q) >> ((b - 1) & 0x1f)) & 1u) != 0) g->wr32(q, (0xffffffffu << (b & 0x1f)) | g->rd32(q));
     return g->rd32(p + 4);
 }
-void RForEachNode(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h)
+void RForEachNode89(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h)
 {
     for (uint32_t n = g->rd32(p + 0x7c); n != 0; n = g->rd32(n + 8)) C1(f, n);
     C0(h);
@@ -220,7 +220,7 @@ void RRefillList(const RGuest70 *g, uint32_t p, uint32_t q, int onList, RCall8 a
     vc(p, 0x6c, 7, 0, 0, 0, 0);
     g->wr16(p + 0x238, 0);
 }
-void RResetPair(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h, RCall8 k)
+void RResetPair89(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h, RCall8 k)
 {
     uint32_t r = g->rd32(p + 0x1f8);
     C3(f, r + 0xb8, 0, (uint32_t)(int32_t)g->rd16(p + 0x226));

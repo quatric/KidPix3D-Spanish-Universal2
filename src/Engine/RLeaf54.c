@@ -13,7 +13,7 @@ void RClearTwoAt1f8(uint8_t *obj, void (*fn)(uint32_t h, int v))
     memset(obj + 0x22e, 0, 2);
 }
 
-int RWithTemp(void *tmp, void (*init)(void *tmp), int (*use)(void *tmp), void (*fini)(void *tmp))
+int RWithTemp54(void *tmp, void (*init)(void *tmp), int (*use)(void *tmp), void (*fini)(void *tmp))
 {
     init(tmp);
     int r = use(tmp);

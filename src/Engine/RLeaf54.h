@@ -8,7 +8,7 @@
 /* FUN_0008d856: the handle at +0x1f8: fn(handle + 0xb8, 0) then fn(handle, 0); the short at +0x22e is cleared. */
 void RClearTwoAt1f8(uint8_t *obj, void (*fn)(uint32_t h, int v));
 /* FUN_000a1bce, FUN_0015161a, FUN_00190432: init(tmp), r = use(tmp), fini(tmp); returns r. */
-int RWithTemp(void *tmp, void (*init)(void *tmp), int (*use)(void *tmp), void (*fini)(void *tmp));
+int RWithTemp54(void *tmp, void (*init)(void *tmp), int (*use)(void *tmp), void (*fini)(void *tmp));
 /* FUN_00136494: first(); second(); returns 1. */
 int RTwoCallsReturnOne(void (*first)(void), void (*second)(void));
 /* FUN_00164f9c: first(obj); second(obj); returns obj. */

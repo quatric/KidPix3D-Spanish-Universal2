@@ -50,8 +50,8 @@ int main(void)
     RESET; ret = 5; RAppCheckThen(o, 3, 0x88, call, call, call); CHECK(calls == 4 && H[0][0] == 0x88 && H[2][0] == 5 && H[2][1] == 3 && H[3][0] == o && H[3][2] == 1);
     RESET; RAppCheckThen(o, 3, 0x88, call, call, call); CHECK(calls == 2);
     /* toggle */
-    w16(o + 0x298, 0); RESET; ret = 1; RToggleFlag(&G, o, 0x88, call, call, call, call); CHECK(H[0][1] == 0x7d1 && r16(o + 0x298) == 1 && calls == 3);
-    RESET; RToggleFlag(&G, o, 0x88, call, call, call, call); CHECK(H[0][1] == 0x7d2 && r16(o + 0x298) == 0);
+    w16(o + 0x298, 0); RESET; ret = 1; RToggleFlag93(&G, o, 0x88, call, call, call, call); CHECK(H[0][1] == 0x7d1 && r16(o + 0x298) == 1 && calls == 3);
+    RESET; RToggleFlag93(&G, o, 0x88, call, call, call, call); CHECK(H[0][1] == 0x7d2 && r16(o + 0x298) == 0);
     /* drain */
     RESET; nrets = 5; rets[0] = 1; rets[1] = 0x1700; rets[2] = 1; rets[3] = 0; rets[4] = 0; RDrainHandleA(9, call, call, call, call, call); CHECK(calls == 6);
     RESET; ret = 0; RDrainHandleA(9, call, call, call, call, call); CHECK(calls == 1);
@@ -69,7 +69,7 @@ int main(void)
     w32(o + 8, 0x2300); w32(0x2300, 0x2310); w32(0x2300 + 16, 1); w32(0x2310 + 16, 5); w32(0x2310, o + 8); RESET; CHECK(RRemoveByKey(&G, o, 5, call) == 0 && H[0][0] == o + 8 && H[0][1] == 0x2310);
     RESET; CHECK(RRemoveByKey(&G, o, 6, call) == 0 && calls == 0);
     /* free chain */
-    w32(o + 0x14, 0x2400); w32(0x2400 + 12, 0x2410); w32(0x2410 + 12, 0); RESET; RFreeChain(&G, o, 3, call, vc); CHECK(calls == 2 && vcalls == 2 && H[1][0] == 0x2410 && H[1][2] == 3 && r32(o + 0x14) == 0);
+    w32(o + 0x14, 0x2400); w32(0x2400 + 12, 0x2410); w32(0x2410 + 12, 0); RESET; RFreeChain93(&G, o, 3, call, vc); CHECK(calls == 2 && vcalls == 2 && H[1][0] == 0x2410 && H[1][2] == 3 && r32(o + 0x14) == 0);
     /* find or create */
     RESET; ret = 0; CHECK(RFindOrCreate(1, 2, call, call, call) == 0 && calls == 1);
     RESET; nrets = 3; rets[0] = 1; rets[1] = 0; rets[2] = 9; CHECK(RFindOrCreate(1, 2, call, call, call) == 9 && H[2][2] == 0);
@@ -173,8 +173,8 @@ int main(void)
     RESET; nrets = 3; rets[0] = 0x5000; rets[1] = 0; rets[2] = 0; CHECK(RNewAndInit(0x560, 1, 2, 5, call, call, call, vc) == 0x5000 && H[0][0] == 0x560 && H[2][1] == 5);
     RESET; nrets = 3; rets[0] = 0x5000; rets[1] = 0; rets[2] = 1; CHECK(RNewAndInit(0x560, 1, 2, 5, call, call, call, vc) == 0 && V[0][1] == 4);
     /* locked call */
-    w32(o + 0x10, 0x5100); w32(0x5100 + 200, 0x5200); w32(0x5200 + 0x40, 0x5300); RESET; nrets = 4; rets[0] = 1; rets[1] = 2; rets[2] = 9; rets[3] = 0; CHECK(RLockedCall(&G, o, 4, call, call, call, call) == 9 && H[2][0] == 4 && H[2][1] == 1 && H[2][2] == 2);
-    RESET; ret = 0; CHECK(RLockedCall(&G, o, 4, call, call, call, call) == 0 && calls == 1);
+    w32(o + 0x10, 0x5100); w32(0x5100 + 200, 0x5200); w32(0x5200 + 0x40, 0x5300); RESET; nrets = 4; rets[0] = 1; rets[1] = 2; rets[2] = 9; rets[3] = 0; CHECK(RLockedCall93(&G, o, 4, call, call, call, call) == 9 && H[2][0] == 4 && H[2][1] == 1 && H[2][2] == 2);
+    RESET; ret = 0; CHECK(RLockedCall93(&G, o, 4, call, call, call, call) == 0 && calls == 1);
     /* key handler */
     w32(o + 0x54, 0x11); w32(o + 0x58, 0x22); RESET; ret = 1; CHECK(RKeyHandler(&G, o, 8, call, call, call, call) == 1 && calls == 4 && H[1][0] == 0x11 && H[1][1] == 0x22 && H[3][0] == o);
     RESET; CHECK(RKeyHandler(&G, o, 'x', call, call, call, call) == 0 && calls == 0);

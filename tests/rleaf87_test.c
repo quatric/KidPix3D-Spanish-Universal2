@@ -56,7 +56,7 @@ int main(void)
     RESET; RSelectUnlessSpecial(&G, o, 0xd3, vc); CHECK(vcalls == 0); RSelectUnlessSpecial(&G, o, 0xdc, vc); CHECK(vcalls == 0);
     w32(o + 500, 0x3300); RESET; ret = 0x10007; CHECK(RSlot20Member1f4(&G, o, 1, 2, -1, 4, vc) == 7 && V[0] == 0x3300 && V[1] == 0x20 && V[4] == 0xffff);
     w32(0x3400 + 4, 0x66); w32(o + 0xc4, 0); RESET; CHECK(RToggleMenuCommand(&G, o, 0x3400, call, call) == 1 && H[0][1] == 0x66); w32(o + 0xc4, 1); CHECK(RToggleMenuCommand(&G, o, 0x3400, call, call) == 1 && calls == 2);
-    RESET; RReleaseIfSet(0, vc); CHECK(vcalls == 0); RReleaseIfSet(5, vc); CHECK(vcalls == 1 && V[1] == 8);
+    RESET; RReleaseIfSet87(0, vc); CHECK(vcalls == 0); RReleaseIfSet87(5, vc); CHECK(vcalls == 1 && V[1] == 8);
     RESET; RCtorThenMaybeInit(&G, o, 1, 2, 3, 1, 4, 0x500, call, call); CHECK(r32(o) == 0x508 && calls == 2 && H[0][4] == 4);
     RESET; RCtorThenMaybeInit(&G, o, 1, 2, 3, 0, 4, 0x500, call, call); CHECK(calls == 1);
     w32(o + 0x268, 0x3500); w16(0x3600 + 0x10, 5); w32(0x3600 + 8, 0x3700); RESET; ret = 0x40; CHECK(RRecordSlot0Then(&G, o, 0x3600, call, vc) == 0 && V[0] == 0x3700 && V[1] == 0 && H[0][0] == 0x3500 && H[0][1] == 0x44 && H[0][2] == 0x3614 && H[0][3] == 5);

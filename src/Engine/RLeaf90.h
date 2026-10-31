@@ -62,7 +62,7 @@ uint32_t RLazyHandle(const RGuest70 *g, uint32_t p, RVcall75 vc);
 /* FUN_0026719b: when f(a, b) is non-zero: h(); then k(). */
 void RUnmapOrReport(uint32_t a, uint32_t b, RCall8 f, RCall8 h, RCall8 k);
 /* FUN_0026b112: when byte +0x118: clear it, f(p); when word +0x110: cb(2, 0, 0x3ff00000, word +0x114). */
-void RFinishWithCallback(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 cb);
+void RFinishWithCallback90(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 cb);
 /* FUN_0026e82c: i = word q; word p = i; word p + (word i - 0xc) = word q + 0x20; word +0x108 = word q + 0x24; f(p, q + 4). */
 void RCopyVbaseCtor2(const RGuest70 *g, uint32_t p, uint32_t q, RCall8 f);
 /* FUN_0000a120: when the word at g1 is 0: gestalt(0x73797331, g1), gestalt(0x73797332, g2), gestalt(0x73797333, g3); copies the three words to p; returns p. */

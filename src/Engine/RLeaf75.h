@@ -52,5 +52,5 @@ void RSlotThenBaseOnVirtual(const RGuest70 *g, uint32_t obj, RVcall75 vc, void (
 uint32_t RSlot0Field28(const RGuest70 *g, uint32_t obj, RVcall75 vc);
 void RSlot0Then28(uint32_t obj, RVcall75 vc);
 /* FUN_001f5962: u = slot 8 of obj; the word at +0x58 takes make(word +0x5c, u, obj + 4). */
-void RStoreMade(const RGuest70 *g, uint32_t obj, RVcall75 vc, uint32_t (*make)(uint32_t a, uint32_t u, uint32_t f));
+void RStoreMade75(const RGuest70 *g, uint32_t obj, RVcall75 vc, uint32_t (*make)(uint32_t a, uint32_t u, uint32_t f));
 #endif

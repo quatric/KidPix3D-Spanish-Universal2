@@ -138,7 +138,7 @@ void RInitNode(const RGuest70 *g, uint32_t p, int16_t b, RCall8 f)
     g->wr32(p + 0x18, 0);
     g->wr16(p + 0x2c, 0);
 }
-void RDtorLists(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 tail)
+void RDtorLists101(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 tail)
 {
     g->wr32(p, 0x355a10);
     C2(f, p + 4, 1);

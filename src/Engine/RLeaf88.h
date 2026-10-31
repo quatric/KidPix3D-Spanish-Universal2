@@ -14,7 +14,7 @@ void RApplyThreeSettings(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 
 /* FUN_00204b38: base(p, b); vptr = vt + 8; word +0x54 = c. */
 void RCtorWithWord54(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, uint32_t vt, RCall8 base);
 /* FUN_0020593a: a(p + 0x2c); b(p + 0x84, argaddr); c(p + 0x2c, word +0x98 != 0). FUN_002061e8: the same with 1. */
-void RResetAndApply(const RGuest70 *g, uint32_t p, uint32_t argaddr, RCall8 a, RCall8 b, RCall8 c);
+void RResetAndApply88(const RGuest70 *g, uint32_t p, uint32_t argaddr, RCall8 a, RCall8 b, RCall8 c);
 void RResetAndApplyOne(uint32_t p, uint32_t argaddr, RCall8 a, RCall8 b, RCall8 c);
 /* FUN_0020f34c: base(p + 4, b, c); vptr = vt + 0xc; word +4 = vt + 0x44. */
 void RCtorEmbeddedBase(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, uint32_t vt, RCall8 base);

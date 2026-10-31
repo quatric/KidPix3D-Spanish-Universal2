@@ -167,7 +167,7 @@ void RUnmapOrReport(uint32_t a, uint32_t b, RCall8 f, RCall8 h, RCall8 k)
     if (C2(f, a, b) != 0) C0(h);
     C0(k);
 }
-void RFinishWithCallback(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 cb)
+void RFinishWithCallback90(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 cb)
 {
     if ((g->rd32(p + 0x118) & 0xff) != 0) {
         g->wr8(p + 0x118, 0);

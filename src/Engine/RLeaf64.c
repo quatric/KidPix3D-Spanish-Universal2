@@ -4,7 +4,7 @@
 static uint32_t rd32(const uint8_t *o, size_t off) { uint32_t v; memcpy(&v, o + off, 4); return v; }
 static void wr32(uint8_t *o, size_t off, uint32_t v) { memcpy(o + off, &v, 4); }
 
-uint32_t RReadVarCount(uint16_t *out, int (*read)(void *, int))
+uint32_t RReadVarCount64(uint16_t *out, int (*read)(void *, int))
 {
     uint8_t b = 0;
     if (read(&b, 1) != 0) return 2;

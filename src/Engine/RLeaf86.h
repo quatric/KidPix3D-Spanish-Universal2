@@ -28,7 +28,7 @@ void RSlot10IfSetThen(const RGuest70 *g, uint32_t obj, RVcall75 vc, RCall8 base)
 /* FUN_0014d23a: vptr = 0x355aa8; f(word +4); word +4 = 0; vptr = 0x355b68. */
 void RDtorTwoVptrs(const RGuest70 *g, uint32_t p, RCall8 f);
 /* FUN_001af1c2: when the word at p is set: f(). */
-void RCallIfSet(const RGuest70 *g, uint32_t p, RCall8 f);
+void RCallIfSet86(const RGuest70 *g, uint32_t p, RCall8 f);
 /* FUN_001afaea: vptr = 0x357e18; a(p); b(p + 0x10, word +0x18); c(). */
 void RDtorMembers(const RGuest70 *g, uint32_t p, RCall8 a, RCall8 b, RCall8 c);
 /* FUN_001c4427 / FUN_001c445d: *scratch (a byte) = 0; f(a, b, c, scratch); the first returns the byte == 0, the second 1. */

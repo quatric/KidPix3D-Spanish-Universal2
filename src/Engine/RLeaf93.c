@@ -47,7 +47,7 @@ void RAppCheckThen(uint32_t p, uint32_t b, uint32_t global, RCall8 get, RCall8 h
     if (C1(get, global) != 0) { uint32_t u = C1(get, global); C3(h, u, b, 0); }
     C3(k, p, b, 1);
 }
-void RToggleFlag(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 a, RCall8 b, RCall8 h)
+void RToggleFlag93(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 a, RCall8 b, RCall8 h)
 {
     if (g->rd16(p + 0x298) == 0) {
         C2(f, global, 0x7d1); C1(a, g->rd32(p + 0x70)); g->wr16(p + 0x298, 1);
@@ -112,7 +112,7 @@ uint32_t RRemoveByKey(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f)
     C2(f, p + 8, q);
     return 0;
 }
-void RFreeChain(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RVcall75 vc)
+void RFreeChain93(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RVcall75 vc)
 {
     uint32_t q = g->rd32(p + 0x14);
     while (q != 0) {
@@ -401,7 +401,7 @@ uint32_t RNewAndInit(uint32_t size, uint32_t a, uint32_t b, int16_t c, RCall8 al
     if (q != 0 && (C3(init, q, sx(c), 0) & 0xffff) != 0) { V0(vc, q, 4); q = 0; }
     return q;
 }
-uint32_t RLockedCall(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k)
+uint32_t RLockedCall93(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k)
 {
     uint32_t i = g->rd32(g->rd32(p + 0x10) + 200), a, c;
     if (i != 0 && (i = g->rd32(i + 0x40)) != 0 && (a = C1(f, i)) != 0 && (c = C1(gg, i)) != 0) {

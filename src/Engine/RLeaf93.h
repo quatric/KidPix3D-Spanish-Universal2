@@ -19,7 +19,7 @@ void RWalkListCallback(const RGuest70 *g, uint32_t p, uint32_t cbAddr, uint32_t 
 /* FUN_0003921a, FUN_000837b8: a = get(global); when a: u = get(global); h(u, b, 0); then k(p, b, 1). */
 void RAppCheckThen(uint32_t p, uint32_t b, uint32_t global, RCall8 get, RCall8 h, RCall8 k);
 /* FUN_0007859c: when short +0x298 is 0: f(global, 0x7d1); a(word +0x70); the short = 1; else f(global, 0x7d2); b(word +0x70); the short = 0; then h(). */
-void RToggleFlag(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 a, RCall8 b, RCall8 h);
+void RToggleFlag93(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 a, RCall8 b, RCall8 h);
 /* FUN_00089008: when (short)f1(b) and i = f2(b): while (short)f3(i): f4(i); then f5(). */
 void RDrainHandleA(uint32_t b, RCall8 f1, RCall8 f2, RCall8 f3, RCall8 f4, RCall8 f5);
 /* FUN_0014e843: as RDrainHandleA with the first test inverted; otherwise f6(). */
@@ -33,7 +33,7 @@ uint32_t RSubmitWhenSet(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h);
 /* FUN_00106936: node with word +0x10 equal to b in the list whose sentinel is p + 8: f(p + 8, node); returns 0. */
 uint32_t RRemoveByKey(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f);
 /* FUN_0014a242: for each node q of the chain at word +0x14 (next at +0xc): f(q, 0, b); slot 4(q); then the word = 0. */
-void RFreeChain(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RVcall75 vc);
+void RFreeChain93(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RVcall75 vc);
 /* FUN_0015b894: when (short)f(a, b): r = h(a, b), or k(a, b, 0) when that is 0; else 0. */
 uint32_t RFindOrCreate(uint32_t a, uint32_t b, RCall8 f, RCall8 h, RCall8 k);
 /* FUN_001851f6, FUN_00185256: i = get(global); when i: i = h(i, (short)(s + 1)); when i and short i + 0x10 > 0: word +0x7c = k(p, id, i). */
@@ -105,7 +105,7 @@ void RReleaseTwo(const RGuest70 *g, uint32_t p, RVcall75 vc);
 /* FUN_00185e84, FUN_00185ef8: q = alloc(size); ctor(q, a, b); when q and (short)init(q, c, 0): slot 4(q), q = 0; returns q. */
 uint32_t RNewAndInit(uint32_t size, uint32_t a, uint32_t b, int16_t c, RCall8 alloc, RCall8 ctor, RCall8 init, RVcall75 vc);
 /* FUN_00187db8: i = word (word (p + 0x10) + 200); when i, i = word i + 0x40, a = f(i), c = g(i): r = h(b, a, c); k(i); returns r; else 0. */
-uint32_t RLockedCall(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
+uint32_t RLockedCall93(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
 /* FUN_0018cd60: when (char)c is 8 or '.': i = f(word +0x54, word +0x58); when i: g(..); h(..); k(p); returns 1; else 0. */
 uint32_t RKeyHandler(const RGuest70 *g, uint32_t p, uint32_t c, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
 /* FUN_001d1688: p or q null: 1; else when ((word p + 4 - word p) >> 2) * -0x55555555 - word global != 0: f(p, q); 0; else 6. */

@@ -40,7 +40,7 @@ uint32_t RUuidFromBytes(const RGuest70 *g, uint32_t p, uint32_t n, uint32_t out,
 /* FUN_00255a80: word p = 0x363a60; word +0x14 = b; word +8 = c; word +0xc = c + 0x3c; word +0x10 = -1; the remaining words +4, +0x18..+0x24, +0x2c..+0x34 and short +0x28 = 0. */
 void RInitCursor(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c);
 /* FUN_0015b71a: s = f(w0, w1) of the pair at p; 0: return; i = gg(w0, w1): h(i, 0) when non-zero; k(w0, w1, 0); the pair = the two words at global. */
-void RReleasePair(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
+void RReleasePair102(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
 /* FUN_000cbab2: n = slot 8(p); word o2 = n; m = malloc(n + 4); word o1 = m; -1 when null; else word m + n - 1 = 0x46454542, returns (short)f(p, m, o2). */
 int RAllocRead(const RGuest70 *g, uint32_t p, uint32_t o1, uint32_t o2, RCall8 mallocf, RCall8 f, RVcall75 vc);
 /* FUN_00150844: i = f(p, b, c, d, e); when 0: i = gg(p, p + 0x28, 4, 0); when 0: slot 8(word +0x28), short e = 1; returns i. */

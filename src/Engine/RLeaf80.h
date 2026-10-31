@@ -12,7 +12,7 @@ void RVptrsDtor(const RGuest70 *g, uint32_t obj, const uint32_t *offs, const uin
 /* FUN_00020d0c: for each of +0x4c, +0x50, +0x54 that is set call(p, 1, 1). */
 void RDisposeThree(const RGuest70 *g, uint32_t obj, RCall8 call);
 /* FUN_00020cec: if short +0x84 is set call(obj); returns 0. */
-uint32_t RCallIfShort84(const RGuest70 *g, uint32_t obj, RCall8 call);
+uint32_t RCallIfShort8480(const RGuest70 *g, uint32_t obj, RCall8 call);
 /* FUN_00024314: if p is set, release the word at p + 4 when set, then free p. */
 void RFreeContextRec(const RGuest70 *g, uint32_t p, RCall8 release, RCall8 freep);
 /* FUN_00020ba2: if slot 0xc of the singleton returns non-zero, call slot 0x10 on a fresh lookup; returns 0. */

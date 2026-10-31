@@ -19,7 +19,7 @@ void RDisposeThree(const RGuest70 *g, uint32_t obj, RCall8 call)
     }
 }
 
-uint32_t RCallIfShort84(const RGuest70 *g, uint32_t obj, RCall8 call)
+uint32_t RCallIfShort8480(const RGuest70 *g, uint32_t obj, RCall8 call)
 {
     if (g->rd16(obj + 0x84) != 0) call(obj, 0, 0, 0, 0, 0, 0, 0);
     return 0;

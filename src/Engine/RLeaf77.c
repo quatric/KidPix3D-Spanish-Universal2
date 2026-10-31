@@ -30,7 +30,7 @@ uint32_t RLazyObject(uint32_t *gl, uint32_t size, uint32_t (*alloc)(uint32_t), v
     return *gl;
 }
 
-uint32_t RLazyZeroed(const RGuest70 *g, uint32_t *gl, uint32_t size, uint32_t (*alloc)(uint32_t))
+uint32_t RLazyZeroed77(const RGuest70 *g, uint32_t *gl, uint32_t size, uint32_t (*alloc)(uint32_t))
 {
     if (*gl == 0) {
         uint32_t p = alloc(size);

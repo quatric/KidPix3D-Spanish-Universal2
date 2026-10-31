@@ -79,7 +79,7 @@ void RRecenterRect(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, uint32
 /* FUN_0013ee66: words p + 0x44.. = the five words at q; f(p, b, c, q); o = word +0x114: when o: slot 0x20(o, b, c, q); slot 0x94(p). */
 void RCopyFiveAndForward(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, uint32_t q, RCall8 f, RVcall75 vc);
 /* FUN_00151d38: for each word in [word +0x14, word +0x18): f(it, 0, 1); gg(p + 0x20); when word +0x10: short (it + 0x16) -= 1; h(p + 0x20); k(p + 0x14); m(). */
-void RDestroyOwned(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 m);
+void RDestroyOwned95(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 m);
 /* FUN_00152424: node with strcasecmp(get(word node + 8), get(b)) == 0 in the ring at p + 0x18: returns word node + 8; else 0. */
 uint32_t RFindNameInRing(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 get, RCall8 cmp);
 /* FUN_0015958e: f(k) for k = 0 .. 15. */
@@ -93,7 +93,7 @@ void RDetachFromParent(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RVcal
 /* FUN_0020fe16: o = vbase p + 0xb8; c = slot 8(o); byte +0xf9 = 0; f(vbase p); when byte +0xfa: gg(word +0x1c); when c: slot 0xc(o). */
 void RResetFlagsThenUnlock(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RVcall75 vc);
 /* FUN_0021450a: n = word +0x5c - 1, stored; when n == -1: slot (word +0x60 & 3 == 3 ? 0x60 : 0x54)(p). */
-void RReleaseRef(const RGuest70 *g, uint32_t p, RVcall75 vc);
+void RReleaseRef95(const RGuest70 *g, uint32_t p, RVcall75 vc);
 /* FUN_002291a8: f(0); i = get(); s = short i + 0x18; tbl from get(): invalid s: f(0x2a73), 0xffff; else gg(entry, a). */
 uint32_t RCurrentTableCall(const RGuest70 *g, uint32_t a, RCall8 f, RCall8 get, RCall8 gg);
 /* FUN_0023e565: when short (get() + 0x54): f(0); while word (get() + 100): gg(it); h(get()). */

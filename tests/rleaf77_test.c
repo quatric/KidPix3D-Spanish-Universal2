@@ -25,7 +25,7 @@ int main(void)
     w32(o + 4, 7); RCallIfHandleAt(&G, o, 4, h1); CHECK(ga == 7 && cn == 1); w32(o + 0x30, 9); RCallIfHandleAt(&G, o, 0x30, h1); CHECK(ga == 9); w32(o + 4, 0); RCallIfHandleAt(&G, o, 4, h1); CHECK(cn == 2);
     CHECK(RCallIfHandleRet(&G, o, hr) == 0); w32(o + 4, 7); CHECK(RCallIfHandleRet(&G, o, hr) == 8); uint32_t pv = 20; CHECK(RTrackIfHandle(&G, o, &pv, 3, tk) == 30); w32(o + 4, 0); CHECK(RTrackIfHandle(&G, o, &pv, 3, tk) == 0);
     uint32_t gl = 0; CHECK(RLazyObject(&gl, 0x48, al, ini) == 0x8000 && ga == 0x48 && gb == 0x8000); ga = 0; CHECK(RLazyObject(&gl, 0x48, al, ini) == 0x8000 && ga == 0);
-    gl = 0; memset(M + 0x8000, 0xff, 0x80); CHECK(RLazyZeroed(&G, &gl, 0x70, al) == 0x8000 && r32(0x8000) == 0 && r32(0x8000 + 0x6c) == 0 && r32(0x8070) == 0xffffffff);
+    gl = 0; memset(M + 0x8000, 0xff, 0x80); CHECK(RLazyZeroed77(&G, &gl, 0x70, al) == 0x8000 && r32(0x8000) == 0 && r32(0x8000 + 0x6c) == 0 && r32(0x8070) == 0xffffffff);
     w32(o + 0x84, 0); w32(0x2000 + 4, 5); CHECK(RLazyMember(&G, o, 0x84, o + 8, 0x2000, al, ini3) == 0x8000 && ga == 0x58 && gc == o + 8 + 5 && r32(o + 0x84) == 0x8000); ga = 0; RLazyMember(&G, o, 0x84, o + 8, 0x2000, al, ini3); CHECK(ga == 0);
     nl = 0; w32(o + 0x5c, 0x3000); CHECK(RReleaseMember5c(&G, o, vc) == 1 && L[0].self == 0x3000 && L[0].slot == 4 && r32(o + 0x5c) == 0); CHECK(RReleaseMember5c(&G, o, vc) == 0 && nl == 1);
     w32(o + 4, 0x44); cn = 0; RCloseThenFree(&G, o, vc, fr); CHECK(L[1].slot == 0xc && ga == 0x44 && r32(o + 4) == 0); nl = 2; RCloseThenFree(&G, o, vc, fr); CHECK(nl == 2);

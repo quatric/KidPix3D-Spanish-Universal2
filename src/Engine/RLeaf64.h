@@ -6,7 +6,7 @@
 /* Sixty-fourth batch: hand-ported stream readers, cached float records and field clears; callees are passed in and guest fields use memcpy at the original offsets. */
 
 /* FUN_001dc28a: reads one byte through read(buf, 1); a value of 0xff is followed by a 16-bit read (*out takes that value, an error there gives 5); a failed first read gives 2; returns 0 on success. */
-uint32_t RReadVarCount(uint16_t *out, int (*read)(void *buf, int n));
+uint32_t RReadVarCount64(uint16_t *out, int (*read)(void *buf, int n));
 /* FUN_001dcd7a: reads a 16-bit word, then readName(rec + 6) must succeed; the short at rec + 4 gets the word and *counter is incremented into the word at rec + 0; returns 0 or 2. */
 uint32_t RReadIdAndName(uint8_t *rec, uint32_t *counter, int (*read)(void *buf, int n), int (*readName)(uint8_t *dst));
 /* FUN_001e76a2: n = *len goes through call(obj, &n); *len gets n back, the word at +0x108 grows by n and the byte at +0x10c becomes (result == -0x27) unless already set; returns 0. */

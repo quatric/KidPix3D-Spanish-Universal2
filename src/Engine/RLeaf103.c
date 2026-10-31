@@ -170,7 +170,7 @@ void RMoveItems(const RGuest70 *g, uint32_t p, uint32_t q, RCall8 f, RCall8 gg, 
     }
 }
 
-void RLookupAndStore(const RGuest70 *g, uint32_t p, int16_t b, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RVcall75 vc)
+void RLookupAndStore103(const RGuest70 *g, uint32_t p, int16_t b, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RVcall75 vc)
 {
     uint32_t i = C1(f, global);
     uint32_t q = g->rd32(p + 0x70);

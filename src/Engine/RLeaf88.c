@@ -21,7 +21,7 @@ void RCtorWithWord54(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, uint
     g->wr32(p, vt + 8);
     g->wr32(p + 0x54, c);
 }
-void RResetAndApply(const RGuest70 *g, uint32_t p, uint32_t argaddr, RCall8 a, RCall8 b, RCall8 c)
+void RResetAndApply88(const RGuest70 *g, uint32_t p, uint32_t argaddr, RCall8 a, RCall8 b, RCall8 c)
 {
     C1(a, p + 0x2c);
     C2(b, p + 0x84, argaddr);

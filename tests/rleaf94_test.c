@@ -64,9 +64,9 @@ int main(void)
     RESET; ret = 0x2800; RBroadcastThree(0x88, 0x1ff, call, vc); CHECK(vcalls == 6 && V[1][0] == 0x2800 && V[1][2] == 0xca0001 && V[1][3] == 0xff && V[5][2] == 0xcc0001);
     w32(o + 500, 0x2900); w32(o + 0x200, 0x2910); w16(o + 0x6a, 3); RESET; nrets = 0; ret = 5; RForEachInRange(&G, o, 1, 2, call, call, call); CHECK(calls == 1 + 3 * 2 && H[1][1] == 5 && H[3][1] == 6 && H[5][1] == 7 && H[2][0] == 5);
     w32(o + 0x7c, 0x2a00); w16(o + 0x86, 9); RESET; ret = 0x2b00; RRebuildPort(&G, o, 4, call, call, call, call); CHECK(H[0][0] == 0x2a00 && r32(o + 0x7c) == 0x2b00 && r16(o + 0x196) == 12 && calls == 7 && H[3][0] == o + 0x96);
-    w32(0x2c00 + 0x60, 2); RESET; RDropRef(&G, 1, 0x2c00, call, vc); CHECK(r32(0x2c60) == 1 && vcalls == 0 && H[0][1] == 0x2c00);
-    RESET; RDropRef(&G, 1, 0x2c00, call, vc); CHECK(r32(0x2c60) == 0 && V[0][1] == 4);
-    RESET; RDropRef(&G, 1, 0, call, vc); CHECK(calls == 0);
+    w32(0x2c00 + 0x60, 2); RESET; RDropRef94(&G, 1, 0x2c00, call, vc); CHECK(r32(0x2c60) == 1 && vcalls == 0 && H[0][1] == 0x2c00);
+    RESET; RDropRef94(&G, 1, 0x2c00, call, vc); CHECK(r32(0x2c60) == 0 && V[0][1] == 4);
+    RESET; RDropRef94(&G, 1, 0, call, vc); CHECK(calls == 0);
     w32(o + 8, 0x2d00); w32(o + 0xc, 0x2d08); w32(o + 4, 0x2e00); w32(0x2d00, 0x2f00); w32(0x2d04, 0x2f10); RESET; RBroadcastToVector(&G, o, 7, vc); CHECK(vcalls == 3 && V[0][0] == 0x2f00 && V[0][2] == 7 && V[1][0] == 0x2f10 && V[2][0] == 0x2e00);
     w32(o + 0xc, 2); w32(o + 8, 0x3000); RESET; RReleaseWhenZero(&G, o, 0x88, call, vc); CHECK(r32(o + 0xc) == 1 && calls == 0);
     RESET; RReleaseWhenZero(&G, o, 0x88, call, vc); CHECK(r32(o + 8) == 0 && V[0][1] == 0xc && H[0][0] == 0x88 && H[0][1] == o);

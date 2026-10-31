@@ -104,7 +104,7 @@ int main(void)
     CHECK(r16(0x104) == 4 && r32(0x100) == 0x363cf8 && H[0][0] == 0x11c && r16(0x12c) == 0);
     RESET;
     w32(0x100 + 8, 0x500); w32(0x100 + 0xc, 0x600);
-    RDtorLists(&G, 0x100, call, call, call, call, call);
+    RDtorLists101(&G, 0x100, call, call, call, call, call);
     CHECK(calls == 6 && H[2][0] == 0x500 && H[3][0] == 0x600 && r32(0x100) == 0x355a10);
 
     RESET;

@@ -43,7 +43,7 @@ int main(void)
     RESET; RSlot40(o, 1, 2, 3, 4, vc); CHECK(L[0].slot == 0x40 && L[0].d == 4); RSlot44(o, 1, 2, vc); CHECK(L[1].slot == 0x44 && L[1].b == 2);
     ret = 77; RESET; RSlotThenBaseOnVirtual(&G, o, vc, b2); CHECK(L[0].self == o + 0x40 && L[0].slot == 0xe4 && ga == o + 0x40 && gb == 77);
     ret = 0x9000; w32(0x9000 + 0x28, 61); RESET; CHECK(RSlot0Field28(&G, o, vc) == 61 && L[0].slot == 0); RESET; RSlot0Then28(o, vc); CHECK(L[1].self == 0x9000 && L[1].slot == 0x28);
-    ret = 5; w32(o + 0x5c, 10); RESET; RStoreMade(&G, o, vc, mk); CHECK(L[0].slot == 8 && r32(o + 0x58) == 10 + 5 + o + 4);
+    ret = 5; w32(o + 0x5c, 10); RESET; RStoreMade75(&G, o, vc, mk); CHECK(L[0].slot == 8 && r32(o + 0x58) == 10 + 5 + o + 4);
     if (!fails) printf("rleaf75 ok\n");
     return fails != 0;
 }

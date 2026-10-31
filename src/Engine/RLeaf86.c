@@ -58,7 +58,7 @@ void RDtorTwoVptrs(const RGuest70 *g, uint32_t p, RCall8 f)
     g->wr32(p + 4, 0);
     g->wr32(p, 0x355b68);
 }
-void RCallIfSet(const RGuest70 *g, uint32_t p, RCall8 f) { if (g->rd32(p) != 0) C0(f); }
+void RCallIfSet86(const RGuest70 *g, uint32_t p, RCall8 f) { if (g->rd32(p) != 0) C0(f); }
 void RDtorMembers(const RGuest70 *g, uint32_t p, RCall8 a, RCall8 b, RCall8 c)
 {
     g->wr32(p, 0x357e18);

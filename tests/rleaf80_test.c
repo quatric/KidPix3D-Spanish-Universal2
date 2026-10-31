@@ -24,7 +24,7 @@ int main(void)
     calls = 0; RVptrsDtor(&G, o, offs, vals, 2, call, NULL, NULL); CHECK(calls == 1);
     calls = 0; RDisposeThree(&G, o, call); CHECK(calls == 0);
     w32(o + 0x50, 0x9); RDisposeThree(&G, o, call); CHECK(calls == 1 && A[0] == 9 && A[1] == 1 && A[2] == 1);
-    RCallIfShort84(&G, o, call); CHECK(calls == 1); w16(o + 0x84, 1); CHECK(RCallIfShort84(&G, o, call) == 0 && calls == 2 && A[0] == o);
+    RCallIfShort8480(&G, o, call); CHECK(calls == 1); w16(o + 0x84, 1); CHECK(RCallIfShort8480(&G, o, call) == 0 && calls == 2 && A[0] == o);
     calls = 0; RFreeContextRec(&G, 0, call, call); CHECK(calls == 0);
     w32(0x3000 + 4, 0); RFreeContextRec(&G, 0x3000, call, call); CHECK(calls == 1 && A[0] == 0x3000);
     calls = 0; w32(0x3004, 7); RFreeContextRec(&G, 0x3000, call, call); CHECK(calls == 2 && A[0] == 0x3000);

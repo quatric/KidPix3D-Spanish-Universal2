@@ -202,7 +202,7 @@ int RSetPendingState(const RGuest70 *g, uint32_t p, uint16_t b, int16_t c, RVcal
     if (c != 0) g->wr16(p + 0x38, 1);
     return (int16_t)V0(vc, p, 0x30);
 }
-void RSwapRetained(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k)
+void RSwapRetained96(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k)
 {
     uint32_t i = g->rd32(p + 0x58);
     if (i == b) return;

@@ -22,8 +22,8 @@ int main(void)
     w32(o + 0x18, 1); w32(o + 0x1c, 7); w32(o, 8); w32(o + 4, 9); RCallStoredCallback(&G, o, call); CHECK(H[0][0] == 7 && H[0][1] == 8 && H[0][2] == 9);
     RESET; w32(o + 8, 3); w32(o + 0x1c, 0x1ff); w32(o + 0xc, 4); w32(0x2000, 5); RApplyThreeSettings(&G, o, 0x2000, call, call, call); CHECK(H[0][1] == 3 && H[0][2] == 0xff && H[1][1] == 4 && H[2][1] == 5);
     RESET; RCtorWithWord54(&G, o, 1, 2, 0x100, call); CHECK(r32(o) == 0x108 && r32(o + 0x54) == 2 && H[0][1] == 1);
-    RESET; w32(o + 0x98, 5); RResetAndApply(&G, o, 0x77, call, call, call); CHECK(H[0][0] == o + 0x2c && H[1][0] == o + 0x84 && H[1][1] == 0x77 && H[2][1] == 1);
-    w32(o + 0x98, 0); RESET; RResetAndApply(&G, o, 0x77, call, call, call); CHECK(H[2][1] == 0);
+    RESET; w32(o + 0x98, 5); RResetAndApply88(&G, o, 0x77, call, call, call); CHECK(H[0][0] == o + 0x2c && H[1][0] == o + 0x84 && H[1][1] == 0x77 && H[2][1] == 1);
+    w32(o + 0x98, 0); RESET; RResetAndApply88(&G, o, 0x77, call, call, call); CHECK(H[2][1] == 0);
     RESET; RResetAndApplyOne(o, 0x77, call, call, call); CHECK(H[2][1] == 1 && calls == 3);
     RESET; RCtorEmbeddedBase(&G, o, 1, 2, 0x200, call); CHECK(H[0][0] == o + 4 && r32(o) == 0x20c && r32(o + 4) == 0x244);
     RCtorChainedVptr(&G, o, 9, 0x300, 0x400); CHECK(r32(o) == 0x408 && r32(o + 4) == 9);

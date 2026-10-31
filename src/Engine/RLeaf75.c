@@ -157,7 +157,7 @@ void RSlot0Then28(uint32_t obj, RVcall75 vc)
     vc(p, 0x28, 0, 0, 0, 0, 0);
 }
 
-void RStoreMade(const RGuest70 *g, uint32_t obj, RVcall75 vc, uint32_t (*make)(uint32_t, uint32_t, uint32_t))
+void RStoreMade75(const RGuest70 *g, uint32_t obj, RVcall75 vc, uint32_t (*make)(uint32_t, uint32_t, uint32_t))
 {
     uint32_t u = vc(obj, 8, 0, 0, 0, 0, 0);
     g->wr32(obj + 0x58, make(g->rd32(obj + 0x5c), u, obj + 4));

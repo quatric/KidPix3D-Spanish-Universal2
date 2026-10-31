@@ -144,7 +144,7 @@ void RRebuildPort(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 g1
     g->wr16(p + 0x196, (int16_t)(g->rd16(p + 0x86) + 3));
     C0(g1);
 }
-void RDropRef(const RGuest70 *g, uint32_t a, uint32_t q, RCall8 f, RVcall75 vc)
+void RDropRef94(const RGuest70 *g, uint32_t a, uint32_t q, RCall8 f, RVcall75 vc)
 {
     if (q == 0) return;
     C2(f, a, q);

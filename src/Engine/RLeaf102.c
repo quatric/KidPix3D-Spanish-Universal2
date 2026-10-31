@@ -183,7 +183,7 @@ void RInitCursor(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c)
     g->wr32(p + 0x30, 0);
 }
 
-void RReleasePair(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RCall8 k)
+void RReleasePair102(const RGuest70 *g, uint32_t p, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RCall8 k)
 {
     if ((int16_t)C2(f, g->rd32(p), g->rd32(p + 4)) == 0) return;
     uint32_t i = C2(gg, g->rd32(p), g->rd32(p + 4));

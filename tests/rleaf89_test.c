@@ -51,7 +51,7 @@ int main(void)
     w16(0x2700, 3); w16(0x2702, 5); w32(o + 0x24, 0x88); RESET; RSelectEach(&G, o, 2, 0x2700, call); CHECK(calls == 2 && H[0][0] == 1 && H[0][1] == 2 && H[1][1] == 4 && H[1][2] == 0x88);
     w32(0x2800, 0x4); RESET; ret = 0; w32(o + 4, 0x55); CHECK(RSignExtendField(&G, o, 3, 0x2800, call) == 0x55 && r32(0x2800) == 0xfffffffcu);
     w32(0x2800, 0x3); RSignExtendField(&G, o, 3, 0x2800, call); CHECK(r32(0x2800) == 3);
-    w32(o + 0x7c, 0x2900); w32(0x2900 + 8, 0x2a00); w32(0x2a00 + 8, 0); RESET; RForEachNode(&G, o, call, call); CHECK(H[0][0] == 0x2900 && H[1][0] == 0x2a00 && calls == 3);
+    w32(o + 0x7c, 0x2900); w32(0x2900 + 8, 0x2a00); w32(0x2a00 + 8, 0); RESET; RForEachNode89(&G, o, call, call); CHECK(H[0][0] == 0x2900 && H[1][0] == 0x2a00 && calls == 3);
     w32(o + 8, 0x2b00); RESET; ret = 0; CHECK(RInitLinkOwner(&G, o, 1, 2, call) == 0 && r32(0x2b00 + 0x48) == o);
     RESET; RDtorWindowC(&G, o, call, call, call); CHECK(r32(o + 0x11c) == 0x364684 && H[0][0] == o + 0x10c && H[1][1] == 0x36449c);
     RESET; RDtorWindowD(&G, o, call, call, call); CHECK(r32(o + 0x150) == 0x364ec4 && H[0][0] == o + 0x12c && H[1][1] == 0x364ce4);
@@ -65,7 +65,7 @@ int main(void)
     w32(o + 0x22c, 0x3300); w32(o + 0x230, 0x3300 + 12); RESET; RRefillList(&G, o, 7, 1, call, call, vc); CHECK(H[1][0] == o + 0x22c && H[1][1] == 7);
     CHECK(r16(o + 0x68) == 3 && r16(o + 0x238) == 0 && V[1][1] == 0x6c && V[1][2] == 7);
     RESET; RRefillList(&G, o, 7, 0, call, call, vc); CHECK(H[1][0] == o);
-    w32(o + 0x1f8, 0x3400); w16(o + 0x226, 5); w16(o + 0x224, 6); RESET; RResetPair(&G, o, call, call, call); CHECK(H[0][0] == 0x3400 + 0xb8 && H[0][2] == 5 && H[1][2] == 6 && calls == 6 && r16(o + 0x22e) == 0);
+    w32(o + 0x1f8, 0x3400); w16(o + 0x226, 5); w16(o + 0x224, 6); RESET; RResetPair89(&G, o, call, call, call); CHECK(H[0][0] == 0x3400 + 0xb8 && H[0][2] == 5 && H[1][2] == 6 && calls == 6 && r16(o + 0x22e) == 0);
     w32(o + 0x98, 0x3500); RESET; RForwardThenSlot20(&G, o, 4, call, vc); CHECK(H[0][0] == o + 0x34 && V[0][0] == 0x3600 && V[0][1] == 0x20); w32(o + 0x98, 0); RESET; RForwardThenSlot20(&G, o, 4, call, vc); CHECK(vcalls == 0);
     w32(o + 0x230, 0x3700); RESET; RSendThreeValues(&G, o, 1, 2, 3, 0x88, call, vc); CHECK(vcalls == 4 && V[0][2] == 0xca0001 && V[1][2] == 0xcb0001 && V[2][3] == 3 && V[3][0] == 0x3700 && V[3][1] == 0x10);
     w32(0x3800 + 8, 1); w32(o + 0x224, 0x11); w32(o + 0x21c, 0x22); RESET; RNotifyOnOne(&G, o, 0x3800, 0x3900, vc); CHECK(r32(0x3900) == 0x11 && V[0][0] == o + 0x14 && V[0][1] == 8 && V[0][2] == 0x22 && V[0][3] == 0x3900 && V[0][4] == o);

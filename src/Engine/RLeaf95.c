@@ -386,7 +386,7 @@ void RCopyFiveAndForward(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, 
     uint32_t o = g->rd32(p + 0x114);
     if (o != 0) { V2(vc, o, 0x20, b, c); V0(vc, p, 0x94); }
 }
-void RDestroyOwned(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 m)
+void RDestroyOwned95(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 m)
 {
     uint32_t end = g->rd32(p + 0x18);
     for (uint32_t it = g->rd32(p + 0x14); it != end; it += 4) C3(f, g->rd32(it), 0, 1);
@@ -445,7 +445,7 @@ void RResetFlagsThenUnlock(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, R
     if (rb(g, p + 0xfa) != 0) C1(gg, g->rd32(p + 0x1c));
     if ((c & 0xff) != 0) V0(vc, w, 0xc);
 }
-void RReleaseRef(const RGuest70 *g, uint32_t p, RVcall75 vc)
+void RReleaseRef95(const RGuest70 *g, uint32_t p, RVcall75 vc)
 {
     uint32_t n = g->rd32(p + 0x5c) - 1;
     g->wr32(p + 0x5c, n);

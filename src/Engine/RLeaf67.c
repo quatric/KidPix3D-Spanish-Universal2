@@ -7,7 +7,7 @@ static void wr32(uint8_t *o, size_t off, uint32_t v) { memcpy(o + off, &v, 4); }
 static int16_t rd16(const uint8_t *o, size_t off) { int16_t v; memcpy(&v, o + off, 2); return v; }
 static void wr16(uint8_t *o, size_t off, int16_t v) { memcpy(o + off, &v, 2); }
 
-void RDropRef(RRef67 *r, void (*release)(uint32_t, uint32_t))
+void RDropRef67(RRef67 *r, void (*release)(uint32_t, uint32_t))
 {
     if (!r) return;
     if (--r->count == 0) release(r->b, r->a);
@@ -75,7 +75,7 @@ uint32_t RCallIfWord40(const uint8_t *obj, uint32_t (*call)(uint32_t))
     return w ? call(w) : 0;
 }
 
-void RGuardedRun(uint8_t *obj, void *arg, void (*enter)(void), void (*leave)(void), void (*run)(void *))
+void RGuardedRun67(uint8_t *obj, void *arg, void (*enter)(void), void (*leave)(void), void (*run)(void *))
 {
     wr16(obj, 0x26, 1);
     if (rd16(obj, 0x24) == 0) enter();

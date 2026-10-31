@@ -30,7 +30,7 @@ void RPickDispatch(uint32_t p, int16_t b, RVcall75 vc);
 /* FUN_001d8e90: when words +0x50 and +0x54 differ: f(q); word +0x5c = 0 when set; gg(q, (end - begin) >> 2); h(q, begin, end); word q = word +4; word +0x54 = word +0x50. */
 void RMoveItems(const RGuest70 *g, uint32_t p, uint32_t q, RCall8 f, RCall8 gg, RCall8 h);
 /* FUN_00185176: i = f(global); q = word +0x70: b == -1: b = (short)slot 0x90(q); j = gg(i, b + 1); when j and short j + 0x10 > 0: word +0x7c = h(p, 0x58a, j). */
-void RLookupAndStore(const RGuest70 *g, uint32_t p, int16_t b, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RVcall75 vc);
+void RLookupAndStore103(const RGuest70 *g, uint32_t p, int16_t b, uint32_t global, RCall8 f, RCall8 gg, RCall8 h, RVcall75 vc);
 /* FUN_002414e2: short +0xc == b: returns p; else the first non-zero slot 0x74(it, b) over the pointers of the vector at word +0x14 (words +4 .. +8); 0 when none. */
 uint32_t RFindInChildren(const RGuest70 *g, uint32_t p, int16_t b, RVcall75 vc);
 /* FUN_00187e20: q = word +0x58: i = slot 8(q, p): d = d or now(); r = f(word +0x4c, i, d); slot 0xc(word +0x58, r == 0); tail(). */

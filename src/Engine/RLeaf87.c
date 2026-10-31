@@ -175,7 +175,7 @@ uint32_t RToggleMenuCommand(const RGuest70 *g, uint32_t obj, uint32_t q, RCall8 
     else C2(disable, 0, g->rd32(q + 4));
     return 1;
 }
-void RReleaseIfSet(uint32_t p, RVcall75 vc) { if (p != 0) vc(p, 8, 0, 0, 0, 0, 0); }
+void RReleaseIfSet87(uint32_t p, RVcall75 vc) { if (p != 0) vc(p, 8, 0, 0, 0, 0, 0); }
 void RCtorThenMaybeInit(const RGuest70 *g, uint32_t p, uint32_t a, uint32_t b, uint32_t c, int16_t s, uint16_t d, uint32_t vt, RCall8 base, RCall8 h)
 {
     base(p, a, b, c, d, 0, 0, 0);

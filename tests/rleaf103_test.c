@@ -107,10 +107,10 @@ int main(void)
 
     RESET;
     w32(0x100 + 0x70, 0x300); ret = 0x900; w16(0x900 + 0x10, 2); vret = 4;
-    RLookupAndStore(&G, 0x100, -1, 0x2000, call, call, call, vc);
+    RLookupAndStore103(&G, 0x100, -1, 0x2000, call, call, call, vc);
     CHECK(H[1][1] == 5 && r32(0x17c) == 0x900 && H[2][1] == 0x58a);
     RESET; w32(0x100 + 0x70, 0x300); ret = 0x900; w16(0x900 + 0x10, 0);
-    RLookupAndStore(&G, 0x100, 3, 0x2000, call, call, call, vc);
+    RLookupAndStore103(&G, 0x100, 3, 0x2000, call, call, call, vc);
     CHECK(r32(0x17c) == 0 && vcalls == 0 && H[1][1] == 4);
 
     RESET;

@@ -44,7 +44,7 @@ void RSelectEach(const RGuest70 *g, uint32_t p, int16_t n, uint32_t arr, RCall8 
 /* FUN_00250872: i = f(p, b, q); when i == 0 and bit b - 1 of *q is set: *q |= -1 << b; returns word p + 4. */
 uint32_t RSignExtendField(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t q, RCall8 f);
 /* FUN_00255f86: f(each node following word +8 from word +0x7c); h(). */
-void RForEachNode(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h);
+void RForEachNode89(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h);
 /* FUN_00259c92: i = f(p, b, c); when i == 0: word at (word +8) + 0x48 = p; returns i. */
 int RInitLinkOwner(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, RCall8 f);
 /* FUN_0026980c: vptrs 0x3644cc (+0), 0x364684 (+0x11c), 0x364578 (+0x10c); a(p + 0x10c); b(p, 0x36449c); c(). */
@@ -67,7 +67,7 @@ void RCallIfSlotSet(const RGuest70 *g, uint32_t p, int16_t s, RCall8 f);
 /* FUN_0002bce8 / FUN_0002bf02: short +0x238 = 1; a(p + 0x22c); f(p + 0x22c or p, q); short +0x68 = (word +0x230 - word +0x22c) >> 2; slot 0x78(p); slot 0x6c(p, 7); short +0x238 = 0. */
 void RRefillList(const RGuest70 *g, uint32_t p, uint32_t q, int onList, RCall8 a, RCall8 f, RVcall75 vc);
 /* FUN_0003269a: r = word +0x1f8; f(r + 0xb8, 0, short +0x226); f(r, 0, short +0x224); h(r + 0xb8, 0); h(r, 0); k(r + 0xb8); k(r); short +0x22e = 0. */
-void RResetPair(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h, RCall8 k);
+void RResetPair89(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 h, RCall8 k);
 /* FUN_0003282a: f(p + 0x34, b); when word +0x98 = w is set: slot 0x20(w + 0x100). */
 void RForwardThenSlot20(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RVcall75 vc);
 /* FUN_000451be: f(app); slot 0x10(s, 0xca0001, b1, 0), slot 0x10(s, 0xcb0001, b2, 0), slot 0x10(s, 0xcc0001, b3, 0), slot 0x10(s); s = word +0x230. */

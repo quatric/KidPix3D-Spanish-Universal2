@@ -30,7 +30,7 @@ int main(void)
     RESET; w32(o + 0xfc, 0); RSlot10IfSetThen(&G, o, vc, call); CHECK(vcalls == 0 && calls == 1);
     w32(o + 0xfc, 1); w32(o + 0x118, 0x3000); RSlot10IfSetThen(&G, o, vc, call); CHECK(V[0] == 0x3000 && V[1] == 0x10);
     RESET; w32(o + 4, 0x44); RDtorTwoVptrs(&G, o, call); CHECK(H[0][0] == 0x44 && r32(o + 4) == 0 && r32(o) == 0x355b68);
-    RESET; w32(0x2400, 0); RCallIfSet(&G, 0x2400, call); CHECK(calls == 0); w32(0x2400, 1); RCallIfSet(&G, 0x2400, call); CHECK(calls == 1);
+    RESET; w32(0x2400, 0); RCallIfSet86(&G, 0x2400, call); CHECK(calls == 0); w32(0x2400, 1); RCallIfSet86(&G, 0x2400, call); CHECK(calls == 1);
     RESET; w32(o + 0x18, 0x66); RDtorMembers(&G, o, call, call, call); CHECK(r32(o) == 0x357e18 && H[1][0] == o + 0x10 && H[1][1] == 0x66 && calls == 3);
     RESET; CHECK(RCallOutByteIsZero(&G, 1, 2, 3, 0x2500, call) == 1 && H[0][3] == 0x2500); M[0x2500] = 1; w8(0x2500, 0);
     CHECK(RCallOutByteIgnored(&G, 1, 2, 3, 0x2500, call) == 1);

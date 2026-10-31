@@ -76,9 +76,9 @@ int main(void)
     w16(o + 0x14, 0); w16(o + 0x12, 7); w16(o + 0x3a, 0); w16(o + 0x38, 5); RESET; CHECK(RSetPendingState(&G, o, 9, 0, vc) == 7 && r16(o + 0x38) == 0 && r16(o + 0x12) == 9);
     RESET; RSetPendingState(&G, o, 9, 1, vc); CHECK(r16(o + 0x38) == 1);
     w16(o + 0x14, 1); RESET; vret = 6; CHECK(RSetPendingState(&G, o, 9, 1, vc) == 6 && V[0][1] == 0x30);
-    w32(o + 0x58, 5); RESET; ret = 0; RSwapRetained(&G, o, 5, call, call, call, call); CHECK(calls == 0);
-    RESET; RSwapRetained(&G, o, 6, call, call, call, call); CHECK(r32(o + 0x58) == 6 && calls == 4 && H[0][0] == 5 && H[2][0] == 5);
-    w32(o + 0x58, 5); RESET; ret = 1; RSwapRetained(&G, o, 0, call, call, call, call); CHECK(calls == 2 && r32(o + 0x58) == 0);
+    w32(o + 0x58, 5); RESET; ret = 0; RSwapRetained96(&G, o, 5, call, call, call, call); CHECK(calls == 0);
+    RESET; RSwapRetained96(&G, o, 6, call, call, call, call); CHECK(r32(o + 0x58) == 6 && calls == 4 && H[0][0] == 5 && H[2][0] == 5);
+    w32(o + 0x58, 5); RESET; ret = 1; RSwapRetained96(&G, o, 0, call, call, call, call); CHECK(calls == 2 && r32(o + 0x58) == 0);
     w32(0x2200 + 4, 1); w32(0x2200 + 8, 2); w16(0x2200 + 0xc, 3); w16(0x2200 + 0x10, 4); w32(0x2200 + 0x40, 0x2300); w32(0x2200 + 0x44, 9); RESET; ret = 0x77; CHECK(RCopyRecordWithHandle(&G, 0x2400, 0x2200, call, call) == 0x2400 && r32(0x2400 + 0x2c) == 0x77 && r16(0x2400 + 0x10) == 5 && H[1][0] == 0x2440 && H[1][1] == 0x2300 && r32(0x2400 + 0x3c) == 0 && r32(0x2444) == 9);
     RESET; RInitGlobalObjects(call); CHECK(calls == 18 && H[0][0] == 0x37a0a0 && H[17][0] == 0x37a520);
     RESET; RReleaseGlobalObjects(vc); CHECK(vcalls == 19 && V[18][0] == 0x37a3a0 && V[0][1] == 0xc);

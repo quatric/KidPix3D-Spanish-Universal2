@@ -14,7 +14,7 @@ uint32_t RTrackIfHandle(const RGuest70 *g, uint32_t obj, const uint32_t *p, uint
 /* FUN_0016fb2b (size 0x48) and FUN_0016fc77 (size 0x10): *gl becomes alloc(size) initialised by init(p) when zero; returns *gl. */
 uint32_t RLazyObject(uint32_t *gl, uint32_t size, uint32_t (*alloc)(uint32_t size), void (*init)(uint32_t p));
 /* FUN_0024379d, FUN_0024777c (4 byte cell zeroed) and FUN_0023e205 (0x70 byte block zeroed): *gl becomes alloc(size) with zeroed memory when zero; returns *gl. */
-uint32_t RLazyZeroed(const RGuest70 *g, uint32_t *gl, uint32_t size, uint32_t (*alloc)(uint32_t size));
+uint32_t RLazyZeroed77(const RGuest70 *g, uint32_t *gl, uint32_t size, uint32_t (*alloc)(uint32_t size));
 /* FUN_000340b4 (word +0x84, base obj + 8), FUN_0007750a (word +0x74, base obj): a zero member becomes alloc(0x58) initialised by init(p, base, word at (link) + 4); returns the member. */
 uint32_t RLazyMember(const RGuest70 *g, uint32_t obj, uint32_t off, uint32_t base, uint32_t link, uint32_t (*alloc)(uint32_t size), void (*init)(uint32_t p, uint32_t base, uint32_t w));
 /* FUN_00076668: a non-zero word at +0x5c gets slot 4 and is cleared; returns whether it was set. */

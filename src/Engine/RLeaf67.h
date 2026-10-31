@@ -7,7 +7,7 @@
 
 /* FUN_000a6b86: a non-null record {a, b, short count at +8} loses one reference; reaching 0 runs release(b, a); the record is freed either way. */
 typedef struct { uint32_t a; uint32_t b; int16_t count; } RRef67;
-void RDropRef(RRef67 *r, void (*release)(uint32_t b, uint32_t a));
+void RDropRef67(RRef67 *r, void (*release)(uint32_t b, uint32_t a));
 /* FUN_000b9ade: runs call(word at +0xc, obj) when that word is set. */
 void RCallWithSelf(uint8_t *obj, void (*call)(uint32_t w, uint8_t *obj));
 /* FUN_000c5f88: zeroes the shorts at +0x100 and +0x102, the colour at +0x104 (alpha bit rule keeps a zero colour zero), the word at +0x108 and the byte at +0. */
@@ -25,5 +25,5 @@ void RStorePairNotify(uint8_t *obj, const uint32_t pt[2], size_t notifyOff, uint
 /* FUN_000c3572: call(word at +0x40) when that word is set, else 0. */
 uint32_t RCallIfWord40(const uint8_t *obj, uint32_t (*call)(uint32_t w));
 /* FUN_00152bc4: sets the short at +0x26, with the short at +0x24 zero enter() runs before and leave() after run(arg); the short at +0x26 is cleared again. */
-void RGuardedRun(uint8_t *obj, void *arg, void (*enter)(void), void (*leave)(void), void (*run)(void *arg));
+void RGuardedRun67(uint8_t *obj, void *arg, void (*enter)(void), void (*leave)(void), void (*run)(void *arg));
 #endif

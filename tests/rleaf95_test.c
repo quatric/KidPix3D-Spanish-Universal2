@@ -100,7 +100,7 @@ int main(void)
     w16(o + 0x66, 10); w16(o + 0x6a, 20); w16(o + 100, 30); w16(o + 0x68, 50); RESET; RRecenterRect(&G, o, (100u << 16) | 60u, 1, 2, call); CHECK(r16(o + 0x20) == 60 && r16(o + 0x22) == 100 && r16(o + 100) == 60 - 40 + 30 && r16(o + 0x68) == 50 + 20 && r16(o + 0x66) == 10 + 85 && r32(o + 0xf4) == 0 && H[0][2] == 1);
     for (uint32_t k = 0; k < 5; k++) w32(0x4700 + k * 4, 40 + k); w32(o + 0x114, 0x4800); RESET; RCopyFiveAndForward(&G, o, 1, 2, 0x4700, call, vc); CHECK(r32(o + 0x44) == 40 && r32(o + 0x54) == 44 && H[0][3] == 0x4700 && V[0][0] == 0x4800 && V[0][1] == 0x20 && V[1][1] == 0x94);
     w32(o + 0x114, 0); RESET; RCopyFiveAndForward(&G, o, 1, 2, 0x4700, call, vc); CHECK(vcalls == 0);
-    w32(o + 0x14, 0x4900); w32(o + 0x18, 0x4908); w32(0x4900, 1); w32(0x4904, 2); w32(o + 0x10, 0x4a00); w16(0x4a16, 3); RESET; RDestroyOwned(&G, o, call, call, call, call, call); CHECK(calls == 6 && H[0][0] == 1 && H[1][0] == 2 && r16(0x4a16) == 2 && H[2][0] == o + 0x20 && H[4][0] == o + 0x14);
+    w32(o + 0x14, 0x4900); w32(o + 0x18, 0x4908); w32(0x4900, 1); w32(0x4904, 2); w32(o + 0x10, 0x4a00); w16(0x4a16, 3); RESET; RDestroyOwned95(&G, o, call, call, call, call, call); CHECK(calls == 6 && H[0][0] == 1 && H[1][0] == 2 && r16(0x4a16) == 2 && H[2][0] == o + 0x20 && H[4][0] == o + 0x14);
     w32(o + 0x18, o + 0x18); RESET; CHECK(RFindNameInRing(&G, o, 7, call, call) == 0 && calls == 0);
     w32(o + 0x18, 0x4b00); w32(0x4b00, o + 0x18); w32(0x4b08, 0x4c00); RESET; ret = 0; CHECK(RFindNameInRing(&G, o, 7, call, call) == 0x4c00 && calls == 3);
     RESET; ret = 5; RFindNameInRing(&G, o, 7, call, call); CHECK(calls >= 3);
@@ -109,9 +109,9 @@ int main(void)
     CHECK(RAddRangeChecked(&G, 0, 0x4d00, 7, 8, 9, 0x4f00, 0x4f04, call) == 1);
     w32(o + 0x1c, 0x1111); M[o + 0xfa] = 1; M[o + 0xf9] = 1; w32(o + 0xb8, 0); RESET; nrets = 0; ret = 0; w32(o, 0x7000); w32(0x7000 - 0xc, 0); w32(o + 0xc, 0x2222); ret = 1; RDetachFromParent(&G, o, call, call, vc); CHECK(V[0][1] == 0x94 && V[1][1] == 0x90 && V[2][1] == 0x88 && H[1][0] == 0x2222 && H[1][1] == o && r32(o + 0xc) == 0 && calls == 2);
     w32(o + 0xb8, 0x7100); RESET; ret = 1; RResetFlagsThenUnlock(&G, o, call, call, vc); CHECK(V[0][0] == o + 0xb8 && V[0][1] == 8 && M[o + 0xf9] == 0 && H[1][0] == 0x1111 && V[1][1] == 0xc && calls == 2);
-    w32(o + 0x5c, 1); w32(o + 0x60, 3); RESET; RReleaseRef(&G, o, vc); CHECK(r32(o + 0x5c) == 0 && vcalls == 0);
-    RESET; RReleaseRef(&G, o, vc); CHECK(r32(o + 0x5c) == 0xffffffffu && V[0][1] == 0x60);
-    w32(o + 0x5c, 1); w32(o + 0x60, 1); RESET; RReleaseRef(&G, o, vc); RReleaseRef(&G, o, vc); CHECK(V[0][1] == 0x54);
+    w32(o + 0x5c, 1); w32(o + 0x60, 3); RESET; RReleaseRef95(&G, o, vc); CHECK(r32(o + 0x5c) == 0 && vcalls == 0);
+    RESET; RReleaseRef95(&G, o, vc); CHECK(r32(o + 0x5c) == 0xffffffffu && V[0][1] == 0x60);
+    w32(o + 0x5c, 1); w32(o + 0x60, 1); RESET; RReleaseRef95(&G, o, vc); RReleaseRef95(&G, o, vc); CHECK(V[0][1] == 0x54);
     w32(o + 0x1c, 0); w32(o + 0x24, 0); w32(o + 0x40, 0); w32(o + 0x50, 0);
     w32(0x5000 + 0x24, 0); w32(0x5000 + 0x48, 0); w32(0x5000 + 0x1c, 0x5100); w32(0x5000 + 0x40, 0); w16(0x5000 + 0x54, 1); w32(0x5000 + 100, 0x5200); w32(0x5200 + 0x44, 0x5300);
     w32(0x5304, 0x5310); w32(0x5310 + 0x14, 0); RESET; ret = 0;

@@ -38,7 +38,7 @@ void RInitRing(const RGuest70 *g, uint32_t p, uint32_t vt);
 /* FUN_00259606: short +4 = b; words +8, +0xc, +0x10 = 0; word p = 0x363cf8; f(p + 0x1c); words +0x14, +0x18 = 0; short +0x2c = 0. */
 void RInitNode(const RGuest70 *g, uint32_t p, int16_t b, RCall8 f);
 /* FUN_0014a8f8: word p = 0x355a10; f(p + 4, 1); gg(p, 0); h(word +8) and h(word +0xc) when non-zero; k(p + 4); tail(). */
-void RDtorLists(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 tail);
+void RDtorLists101(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg, RCall8 h, RCall8 k, RCall8 tail);
 /* FUN_00215390: when word a is 0: gest(0x73797331, a), gest(0x73797332, a + 4), gest(0x73797333, a + 8); words p + 0..8 = words a + 0..8; returns p. */
 uint32_t RSystemVersion(const RGuest70 *g, uint32_t p, uint32_t a, RCall8 gest);
 /* FUN_0023871c: when (char)slot 0x18(p) and q: v = f(p + 4); word q = v, word q + 4 = v >> 31; tail(). */

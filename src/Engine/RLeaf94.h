@@ -41,7 +41,7 @@ void RForEachInRange(const RGuest70 *g, uint32_t p, uint32_t b, uint32_t c, RCal
 /* FUN_0008bcd6: when word +0x7c: f(it); g1(b); g2(p + 0x80); u = h(p + 0x96, 0xc, 0); word +0x7c = u; g1(u); g2(p + 0x80); short +0x196 = short +0x86 + 3; g1(0). */
 void RRebuildPort(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 g1, RCall8 g2, RCall8 h);
 /* FUN_000a634a: when q: f(a, q); n = word q + 0x60 - 1, stored; when 0: slot 4(q). */
-void RDropRef(const RGuest70 *g, uint32_t a, uint32_t q, RCall8 f, RVcall75 vc);
+void RDropRef94(const RGuest70 *g, uint32_t a, uint32_t q, RCall8 f, RVcall75 vc);
 /* FUN_000b7300: slot 8(word it, b) for the pointers in [word +8, word +0xc); then slot 8(word +4, 0) when non-zero. */
 void RBroadcastToVector(const RGuest70 *g, uint32_t p, uint32_t b, RVcall75 vc);
 /* FUN_000b780a: n = word +0xc - 1, stored; when n < 1: slot 0xc(word +8) and clear it when non-zero; f(global, p). */

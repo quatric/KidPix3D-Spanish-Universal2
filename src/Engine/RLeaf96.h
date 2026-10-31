@@ -43,7 +43,7 @@ void RResetTransferState(const RGuest70 *g, uint32_t p, RCall8 f, RCall8 gg);
 /* FUN_000c0b1a: short +0x14 == 0: s = short +0x12; short +0x38 = 0 when s and short +0x3a == 0; = 1 when c; short +0x12 = b; returns s; else short +0x38 = 1 when c; returns slot 0x30(p). */
 int RSetPendingState(const RGuest70 *g, uint32_t p, uint16_t b, int16_t c, RVcall75 vc);
 /* FUN_000c212e: i = word +0x58 != b: when i: f(i); when (short)gg(word +0x58) is 0: h(word +0x58); word +0x58 = b; k() when b. */
-void RSwapRetained(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
+void RSwapRetained96(const RGuest70 *g, uint32_t p, uint32_t b, RCall8 f, RCall8 gg, RCall8 h, RCall8 k);
 /* FUN_000c3804: copies words +4, +8, shorts +0xc, +0x16, +0x10, +0x12, +0x34, +0x36 from q; short +0x10 += 1; when word q + 0x40: word +0x2c = f(it); gg(p + 0x40, it); word +0x3c = 0; word +0x44 = word q + 0x44; returns p. */
 uint32_t RCopyRecordWithHandle(const RGuest70 *g, uint32_t p, uint32_t q, RCall8 f, RCall8 gg);
 /* FUN_000c96ea: f(a) for the 18 global objects. */

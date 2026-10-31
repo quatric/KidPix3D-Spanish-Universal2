@@ -59,7 +59,7 @@ int main(void)
     w32(o + 0x18, 10); w32(o + 8, 1); RESET; RSeekFromStart(&G, o, 4, vc); CHECK(r32(o + 8) == 0 && r32(o + 0x18) == 0 && V[0][3] == 4); w32(o + 0x18, 2); RESET; RSeekFromStart(&G, o, 5, vc); CHECK(V[0][3] == 3);
     w32(o + 0x28, 0x3500); w32(0x3500 + 0x1c, 0x55); RESET; CHECK(RLazyHandle(&G, o, vc) == 0x55 && vcalls == 0); w32(0x3500 + 0x1c, 0); w32(o + 0x28, 0x3500); RESET; RLazyHandle(&G, o, vc); CHECK(V[0][1] == 0x28);
     RESET; ret = 1; RUnmapOrReport(1, 2, call, call, call); CHECK(calls == 3); RESET; ret = 0; RUnmapOrReport(1, 2, call, call, call); CHECK(calls == 2);
-    w8(o + 0x118, 1); w32(o + 0x110, 1); w32(o + 0x114, 9); RESET; RFinishWithCallback(&G, o, call, call); CHECK(M[o + 0x118] == 0 && H[0][0] == o && H[1][0] == 2 && H[1][2] == 0x3ff00000 && H[1][3] == 9);
+    w8(o + 0x118, 1); w32(o + 0x110, 1); w32(o + 0x114, 9); RESET; RFinishWithCallback90(&G, o, call, call); CHECK(M[o + 0x118] == 0 && H[0][0] == o && H[1][0] == 2 && H[1][2] == 0x3ff00000 && H[1][3] == 9);
     w32(0x3600, 0x6010); w32(0x3600 + 0x20, 1); w32(0x3600 + 0x24, 2); RESET; RCopyVbaseCtor2(&G, 0x3700, 0x3600, call); CHECK(r32(0x3700) == 0x6010 && r32(0x3700 + 0x40) == 1 && r32(0x3700 + 0x108) == 2 && H[0][1] == 0x3604);
     w32(0x3800, 0); RESET; ret = 0; CHECK(RSystemVersionWords(&G, 0x3900, 0x3800, 0x3804, 0x3808, call) == 0x3900 && calls == 3 && H[1][0] == 0x73797332); w32(0x3800, 1); RESET; RSystemVersionWords(&G, 0x3900, 0x3800, 0x3804, 0x3808, call); CHECK(calls == 0);
     w32(0x3a00, 0); RESET; ret = 0; RLazyRegisterExit(&G, 0x3a00, 0x77, call, call); CHECK(calls == 1); w32(0x3a00, 1); RESET; RLazyRegisterExit(&G, 0x3a00, 0x77, call, call); CHECK(calls == 0);
