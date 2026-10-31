@@ -18,7 +18,7 @@ int RSpanSearch(const RSpanRow *rows, int rowCount, const int32_t range[2],
 /* FUN_0016baba: in row `row`, pick the span that overlaps the reference span
    rows[refRow].spans[refIdx] and lies wholly before (mode 2, flag byte 1 set,
    largest end) or after (mode -2, flag byte 0 set, smallest start) span
-   `self` of the same row.  Writes *outIndex/*outRow and returns 1 on a hit. */
+   `self` of the same row.  Writes outIndex and outRow, and returns 1 on a hit. */
 int RSpanNeighbour(const RSpanRow *rows, int self, int row, int refIdx, int refRow,
                    int *outIndex, int *outRow, int mode);
 #endif
