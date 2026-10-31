@@ -24,6 +24,12 @@ int main(void) {
         CHECK(RHsvToRgb(h, s, (int16_t)v, &r, &g, &b) == 0);
         CHECK(abs((int)r - ri) <= 8 && abs((int)g - gi) <= 8 && abs((int)b - bi) <= 8);
     }
+    RRainbowPen pen = {255, 0, 0, 5};
+    RRainbowStep(&pen, &r, &g, &b); CHECK(r == 255 && g == 0 && b == 0 && pen.counter == 5);
+    pen.counter = 11; RRainbowStep(&pen, &r, &g, &b);
+    CHECK(pen.counter == 0 && r == 255 && g > 0 && g < 20 && b == 0);
+    pen.r = 255; pen.g = 0; pen.b = 17; pen.counter = 11;    /* hue ~358 wraps around past 360 */
+    RRainbowStep(&pen, &r, &g, &b); CHECK(r == 255 && pen.counter == 0);
     printf("rhsv ok\n");
     return 0;
 }

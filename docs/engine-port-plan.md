@@ -400,3 +400,4 @@ Counting uncited functions with no outgoing calls, no vtable dispatch and no glo
 `RSoundFile` ports the sound file chunk scanner and validators (FUN_001555b3 chunk find, FUN_00155af5 WAV, FUN_00156055 AIFF, FUN_0015618d decoded size). They keep the original's byte order quirks: RIFF sizes and the WAV bit count are read as big-endian bytes although RIFF is little-endian, so the WAV validator's size check and the "not 16 bit" flag behave oddly on real files.
 `RRamp` ports the palette ramp builder (FUN_0025cc28) and the per-channel colour transform it uses (FUN_002732bc).
 `RHsv` ports the integer HSV/RGB conversions FUN_00122adb and FUN_00122c82 (hue 0..359, saturation and value 0..255), keeping their rounding quirks (truncating division of negative hue sums, so magenta comes out at 301 degrees).
+The rainbow pen colour step (FUN_0012677e, 11 tool classes) is `RRainbowStep` in `RHsv`.

@@ -45,3 +45,14 @@ void RRgbToHsv(uint8_t r, uint8_t g, uint8_t b, int16_t *h, int16_t *s, uint16_t
     if (hh < 0) { hh = (int16_t)(hh + 0x168); *h = hh; }
     if (0x167 < hh) *h = (int16_t)(hh - 0x168);
 }
+
+void RRainbowStep(RRainbowPen *pen, uint8_t *r, uint8_t *g, uint8_t *b) {
+    if (10 < pen->counter) {
+        int16_t hue = 0, sat = 0; uint16_t val = 0;
+        RRgbToHsv(pen->r, pen->g, pen->b, &hue, &sat, &val);
+        hue = (int16_t)(hue + 2);
+        RHsvToRgb((int16_t)(hue % 0x168), 0xff, 0xff, &pen->r, &pen->g, &pen->b);
+        pen->counter = 0;
+    }
+    *r = pen->r; *g = pen->g; *b = pen->b;
+}
