@@ -407,7 +407,7 @@ def build(path, a):
         pm = re.fullmatch(r"\*PTR_(?:\w*?_)?([0-9a-f]{8})", text)
         if pm:
             return (13, int(pm.group(1), 16), 0, 4)
-        wc = re.fullmatch(r"\((?:uint3|undefined3|int|uint|long|ulong|undefined4|undefined|size_t|code \*|void \*|int \*|char \*|undefined4 \*|uint \*)\)\s*(.+)", text)
+        wc = re.fullmatch(r"\((?:int3|uint3|undefined3|int|uint|long|ulong|undefined4|undefined|size_t|code \*|void \*|int \*|char \*|undefined4 \*|uint \*)\)\s*(.+)", text)
         if wc:
             return expr(wc.group(1))
         return operand(text)
@@ -765,6 +765,22 @@ def build(path, a):
                 rhs = "_t%d" % (len(ops) - 1)
             if re.fullmatch(r"\w+", lhs) and lhs not in ps and not lhs.startswith(("DAT_", "_DAT_")):
                 ops.append(("STORE", (7, tmp(lhs), 0, 0), expr(rhs)))
+                return
+            sl = re.fullmatch(r"(\w+)\._(\d)_(\d)_", lhs)
+            if sl and sl.group(1) not in ps:
+                off, nb = int(sl.group(2)), int(sl.group(3))
+                msk = ((1 << (8 * nb)) - 1) << (8 * off)
+                old = expr(sl.group(1))
+                keep = newtmp("k")
+                ops.append(("ARITH", ARITH["&"], keep, old, (0, (~msk) & 0xffffffff, 0, 0)))
+                val = expr(rhs)
+                vm_ = newtmp("k")
+                ops.append(("ARITH", ARITH["&"], vm_, val, (0, (1 << (8 * nb)) - 1, 0, 0)))
+                vs = newtmp("k")
+                ops.append(("ARITH", ARITH["<<"], vs, (7, vm_, 0, 0), (0, 8 * off, 0, 0)))
+                nw = newtmp("k")
+                ops.append(("ARITH", ARITH["|"], nw, (7, keep, 0, 0), (7, vs, 0, 0)))
+                ops.append(("STORE", (7, tmp(sl.group(1)), 0, 0), (7, nw, 0, 0)))
                 return
             ld = operand(lhs)
             if ld[0] not in (1, 2, 3, 9, 11, 13):
