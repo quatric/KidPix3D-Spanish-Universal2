@@ -155,3 +155,131 @@ uint32_t *RUpperBoundCmp(uint32_t *first, uint32_t *last, uint32_t key, RLess32 
     }
     return first;
 }
+
+int RKeyClass(uint16_t key, uint16_t ch, uint32_t flags, int honourFlags) {
+    if (honourFlags && (flags & 0x1000)) return 4;
+    if ((key >> 8) == 0) {
+        uint32_t k = key & 0xff;
+        if (k == 8) return 1;
+        if (k - 0x1c < 4) return 2;
+        if (k < 0xd) {
+            if (!(k < 0xb && k != 1) || k == 4) return 3;
+        } else if (k == 0x7f) return 3;
+    }
+    if (ch == 0xd || (ch > 0x1f && ch != 0x7f) || ch == 9) return 0;
+    return 6;
+}
+
+void RLineSlopeIntercept(float x1, float y1, float x2, float y2, float *slope, float *intercept) {
+    float dx = x2 - x1;
+    if (dx != 0.0f || isnan(dx)) {
+        *intercept = (x2 * y1 - y2 * x1) / dx;
+        *slope = (y2 - y1) / dx;
+    } else {
+        *intercept = x2 * -1048576.0f;
+        *slope = 1048576.0f;
+    }
+}
+
+void RRectCenterOn(int16_t r[4], const int16_t pt[2]) {
+    int16_t dv = (int16_t)((pt[1] - (int16_t)((r[3] - r[1]) / 2)) - r[1]);
+    int16_t nl = (int16_t)(pt[0] - (int16_t)((r[2] - r[0]) / 2));
+    int16_t old = r[0];
+    r[0] = nl;
+    r[2] = (int16_t)(r[2] + (nl - old));
+    r[1] = (int16_t)(r[1] + dv);
+    r[3] = (int16_t)(r[3] + dv);
+}
+
+uint32_t RMedian3(uint32_t a, uint32_t b, uint32_t c, RLess32 less) {
+    int t;
+    if (!less(a, b)) {
+        if (less(a, c)) return a;
+        t = less(b, c);
+    } else {
+        if (less(b, c)) return b;
+        t = less(a, c);
+        b = a;
+    }
+    if (t) b = c;
+    return b;
+}
+
+void RScaleShortsStrided(int16_t *p, const int16_t *end, int stride, float f) {
+    for (; p != end; p += stride) {
+        *p = (int16_t)(int)((float)(int)*p * f); p += stride;
+        *p = (int16_t)(int)((float)(int)*p * f); p += stride;
+        *p = (int16_t)(int)((float)(int)*p * f); p += stride;
+        *p = (int16_t)(int)((float)(int)*p * f);
+    }
+}
+
+void RBlitIndexed16(uint8_t *dst, const uint8_t *src, int16_t dstStride, int16_t srcStride, int16_t width, int16_t height, const uint16_t t[256]) {
+    for (int y = 0; y < height; y++) {
+        uint16_t *d = (uint16_t *)dst;
+        const uint8_t *s = src;
+        for (int x = 0; x < width; x++) *d++ = t[*s++];
+        src += srcStride;
+        dst += dstStride;
+    }
+}
+
+void RClockAccumulate(RClockAcc *c, double now) {
+    double d = now - c->last, e = d;
+    if (4294967295.0 <= d) e = 4294967295.0;
+    if (e <= 0.0) e = 0.0;
+    c->accumulated += (uint32_t)e;
+    if (c->limit <= c->accumulated) c->accumulated -= c->limit;
+    c->last = now;
+}
+
+void RUpdateYRange(const float *v, size_t count, float *minY, float *maxY) {
+    for (size_t i = 0; i < count; i++) {
+        float y = v[i * 3 + 1];
+        if (*maxY <= y && y != *maxY) *maxY = y;
+        if (y < *minY) *minY = y;
+    }
+}
+
+int RWalkSoundAtoms(const uint8_t *b, size_t len, uint32_t *frma, uint8_t *enda) {
+    size_t pos = 0;
+    for (;;) {
+        if (pos + 8 > len) return 0;
+        uint32_t size = (uint32_t)b[pos] << 24 | (uint32_t)b[pos + 1] << 16 | (uint32_t)b[pos + 2] << 8 | b[pos + 3];
+        if ((int32_t)size < 8) return 0;
+        uint32_t type = (uint32_t)b[pos + 4] << 24 | (uint32_t)b[pos + 5] << 16 | (uint32_t)b[pos + 6] << 8 | b[pos + 7];
+        int end = 0;
+        if (type == 0x656e6461) { if (enda && pos + 10 <= len) *enda = b[pos + 9]; }
+        else if (type == 0x66726d61) { if (frma && pos + 12 <= len) *frma = (uint32_t)b[pos + 8] << 24 | (uint32_t)b[pos + 9] << 16 | (uint32_t)b[pos + 10] << 8 | b[pos + 11]; }
+        else if (type == 0) end = 1;
+        pos += size;
+        if (end) return 1;
+    }
+}
+
+int RSwapHeader20Checked(const uint8_t *s, uint32_t avail, uint8_t *d) {
+    if (!s || avail < 0x14 || !d) return 0;
+    le32(d, be32(s));
+    for (int i = 1; i < 4; i++) { uint32_t v = be32(s + 4 * i); le32(d + 4 * i, v); if (v == 0) return 0; }
+    uint16_t sh = (uint16_t)(s[16] << 8 | s[17]);
+    d[16] = (uint8_t)sh; d[17] = (uint8_t)(sh >> 8);
+    if (sh == 0) return 0;
+    d[18] = s[19]; d[19] = s[18];
+    return 1;
+}
+
+int64_t RMemSeek(RMemStream *s, int32_t offset, int whence, int *err) {
+    uint32_t pos;
+    if (whence == 1) pos = s->position;
+    else if (whence == 2) pos = s->size + s->base;
+    else if (whence == 0) pos = s->base;
+    else { *err = 22; return -1; }
+    pos += (uint32_t)offset;
+    if (pos != 0 && pos - s->base <= s->size && s->base <= pos) {
+        *err = 0;
+        s->position = pos;
+        return (int64_t)(int32_t)(pos - s->base);
+    }
+    *err = 22;
+    return -1;
+}

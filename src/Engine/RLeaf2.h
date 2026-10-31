@@ -55,4 +55,38 @@ uint32_t *RPartition32(uint32_t *first, uint32_t *last, uint32_t pivot, RLess32 
    FUN_001d1e15 (upper bound, !less(key, elem)). */
 uint32_t *RLowerBoundCmp(uint32_t *first, uint32_t *last, uint32_t key, RLess32 less);
 uint32_t *RUpperBoundCmp(uint32_t *first, uint32_t *last, uint32_t key, RLess32 less);
+
+/* Text-input key classes: FUN_00154b04, FUN_00154b70 and FUN_00153e5a (the last also takes flags
+   and returns 4 when bit 0x1000 is set). `key` is the 16-bit key word (modifier byte high), `ch`
+   the character: backspace is 1, the four cursor keys 0x1c..0x1f are 2, control codes 1, 4, 0xb,
+   0xc and delete (0x7f) are 3, a printable character, return or tab gives 0, anything else 6. */
+int RKeyClass(uint16_t key, uint16_t ch, uint32_t flags, int honourFlags);
+/* FUN_0016be66: slope and intercept of the line through (x1,y1),(x2,y2); a vertical line gives
+   slope 1048576 and intercept -x2 * 1048576. Arguments follow the decompile (p2=x1,p3=y1,p4=x2,p5=y2). */
+void RLineSlopeIntercept(float x1, float y1, float x2, float y2, float *slope, float *intercept);
+/* FUN_0014e262: moves a rect (l,t,r,b) so its centre sits on the point (h,v). */
+void RRectCenterOn(int16_t rect[4], const int16_t pt[2]);
+/* FUN_0020814e, FUN_0018fb66: median of three by comparator (values compared by less). */
+uint32_t RMedian3(uint32_t a, uint32_t b, uint32_t c, RLess32 less);
+/* FUN_00211faa: as RScaleIntsStrided for 16-bit values. */
+void RScaleShortsStrided(int16_t *first, const int16_t *end, int stride, float factor);
+/* FUN_0022a9c0: expands 8-bit indexed pixels to 16-bit through a 256-entry table. Strides are
+   in bytes; rows are `height`, pixels per row `width`. */
+void RBlitIndexed16(uint8_t *dst, const uint8_t *src, int16_t dstStride, int16_t srcStride, int16_t width, int16_t height, const uint16_t table[256]);
+/* FUN_00205320: wrapping tick accumulator. */
+typedef struct { double last; double pad; double pad2; uint32_t limit; uint32_t accumulated; } RClockAcc;
+void RClockAccumulate(RClockAcc *c, double now);
+/* FUN_00189a40: widens (min, max) by the y values (float at +4) of 12-byte vertices. */
+void RUpdateYRange(const float *vertices12, size_t count, float *minY, float *maxY);
+/* FUN_001e583e: walks QuickTime-style atoms (big-endian size and type). 'enda' stores payload[1]
+   in *enda, 'frma' stores the big-endian long in *frma, a zero type ends the walk. Returns 0 when
+   an atom is shorter than 8 bytes or the buffer runs out (the original has no length bound). */
+int RWalkSoundAtoms(const uint8_t *buf, size_t len, uint32_t *frma, uint8_t *enda);
+/* FUN_0027527c: validated 20-byte header swap: the second, third and fourth longs and the first
+   short must be nonzero. */
+int RSwapHeader20Checked(const uint8_t *src, uint32_t avail, uint8_t *dst);
+/* FUN_001d3fa0: seek in an in-memory stream {base, position, size}. whence 0 start, 1 current,
+   2 end. Returns the new offset, or -1 with *err = 22. */
+typedef struct { uint32_t base, position, size; } RMemStream;
+int64_t RMemSeek(RMemStream *s, int32_t offset, int whence, int *err);
 #endif
