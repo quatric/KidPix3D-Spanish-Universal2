@@ -337,7 +337,7 @@ void RPaletteToARGB(const uint8_t *p, uint32_t out[256]) {
             } else if (p[2] == 0x10) {
                 uint32_t u = (uint32_t)(p[4 + i * 2] | p[5 + i * 2] << 8);
                 v = ((((u & 0x7c00) >> 10) * 0xff) / 0x1f & 0xff) << 16 | ((((u & 0x3e0) >> 5) * 0xff) / 0x1f & 0xff) << 8 |
-                    ((u & 0x1f) * 0xff) / 0x1f & 0xff | (uint32_t)((int32_t)(int16_t)u >> 31) << 24;
+                    (((u & 0x1f) * 0xff) / 0x1f & 0xff) | (uint32_t)((int32_t)(int16_t)u >> 31) << 24;
             } else {
                 const uint8_t *q = p + i * 3;
                 v = (uint32_t)q[6] << 16 | (uint32_t)q[5] << 8 | q[4];
@@ -368,4 +368,40 @@ static int jpegFind(const uint8_t *b, size_t len, uint8_t target, size_t *off) {
 
 int RFindJpegMarkers(const uint8_t *buf, size_t len, size_t *dqtOffset, size_t *sofOffset) {
     return jpegFind(buf, len, 0xdb, dqtOffset) && jpegFind(buf, len, 0xc0, sofOffset);
+}
+
+#include <string.h>
+void *RMoveBackWords(const void *first, const void *last, void *dstEnd) {
+    size_t n = ((size_t)((const uint8_t *)last - (const uint8_t *)first)) & ~(size_t)3;
+    uint8_t *d = (uint8_t *)dstEnd - n;
+    memmove(d, first, n);
+    return d;
+}
+
+void *RMoveForward(const void *first, const void *last, void *dst) {
+    size_t n = (size_t)((const uint8_t *)last - (const uint8_t *)first);
+    memmove(dst, first, n);
+    return (uint8_t *)dst + n;
+}
+
+void *RVecErase(RByteVec *v, uint8_t *pos, size_t es) {
+    uint8_t *next = pos + es;
+    if (v->end != next) memmove(pos, next, (size_t)(v->end - next));
+    v->end -= es;
+    return pos;
+}
+
+void *RVecEraseRange4(RByteVec *v, uint8_t *first, uint8_t *last) {
+    uint8_t *end = v->end;
+    if (end != last) {
+        memmove(first, last, (size_t)(end - last));
+        end = v->end;
+    }
+    v->end = first + (((size_t)(end - last)) & ~(size_t)3);
+    return first;
+}
+
+void RCopyCountedList12(uint32_t *dst, const uint32_t *src) {
+    const uint32_t *smaller = src[0] < dst[0] ? src : dst;
+    memmove(dst, src, (size_t)smaller[0] * 12 + 4);
 }

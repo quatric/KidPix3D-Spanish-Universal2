@@ -81,6 +81,18 @@ int main(void) {
     uint8_t jpg[] = {0xff, 0xd8, 0xff, 0xdb, 0, 4, 0, 0, 0xff, 0xc0, 0, 0};
     size_t dq, sfo; CHECK(RFindJpegMarkers(jpg, sizeof jpg, &dq, &sfo) && dq == 2 && sfo == 8);
     uint8_t nojpg[] = {1, 2, 3}; CHECK(!RFindJpegMarkers(nojpg, 3, &dq, &sfo));
+    uint32_t mw[4] = {1, 2, 3, 4}, md[6] = {0};
+    CHECK(RMoveBackWords(mw, mw + 3, md + 6) == md + 3 && md[3] == 1 && md[5] == 3);
+    uint8_t mb[4] = {9, 8, 7, 6}, mbo[8] = {0};
+    CHECK(RMoveForward(mb, mb + 4, mbo + 2) == mbo + 6 && mbo[2] == 9 && mbo[5] == 6);
+    uint32_t ev[4] = {10, 20, 30, 40}; RByteVec bv = {(uint8_t *)ev, (uint8_t *)(ev + 4)};
+    CHECK(RVecErase(&bv, (uint8_t *)(ev + 1), 4) == (uint8_t *)(ev + 1) && ev[1] == 30 && ev[2] == 40 && bv.end == (uint8_t *)(ev + 3));
+    uint16_t ev2[3] = {1, 2, 3}; RByteVec bv2 = {(uint8_t *)ev2, (uint8_t *)(ev2 + 3)};
+    RVecErase(&bv2, (uint8_t *)ev2, 2); CHECK(ev2[0] == 2 && ev2[1] == 3 && bv2.end == (uint8_t *)(ev2 + 2));
+    uint32_t erv[5] = {1, 2, 3, 4, 5}; RByteVec bv3 = {(uint8_t *)erv, (uint8_t *)(erv + 5)};
+    RVecEraseRange4(&bv3, (uint8_t *)(erv + 1), (uint8_t *)(erv + 3)); CHECK(erv[1] == 4 && erv[2] == 5 && bv3.end == (uint8_t *)(erv + 3));
+    uint32_t la[7] = {2, 1, 2, 3, 4, 5, 6}, lb[7] = {1, 9, 9, 9, 0, 0, 0};
+    RCopyCountedList12(lb, la); CHECK(lb[0] == 2 && lb[1] == 1 && lb[3] == 3 && lb[4] == 0);
     printf("rleaf2 ok\n");
     return 0;
 }

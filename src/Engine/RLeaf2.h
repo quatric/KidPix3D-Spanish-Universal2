@@ -114,4 +114,20 @@ void RPaletteToARGB(const uint8_t *pal, uint32_t out[256]);
 /* FUN_0014fc7d: finds the offsets of the first 0xDB and 0xC0 JPEG markers by the original's
    byte scan (0xFF fill skipping and zero-stuffing handling). Returns 1 when both are found. */
 int RFindJpegMarkers(const uint8_t *buf, size_t len, size_t *dqtOffset, size_t *sofOffset);
+
+/* memmove-based std::copy_backward / std::copy / vector::erase instantiations.
+   copy_backward of word ranges: FUN_00005cfb and 51 identical copies (the byte count is the
+   range length rounded down to a multiple of four); returns the new destination start.
+   copy of bytes: FUN_00015505 and 30 copies (FUN_00040940, 0009697c, 0020323e, ...); returns
+   dst + length. */
+void *RMoveBackWords(const void *first, const void *last, void *dstEnd);
+void *RMoveForward(const void *first, const void *last, void *dst);
+/* vector::erase of a single element: FUN_00005e98 and 21 copies for 4-byte elements, FUN_0008f368
+   for 2-byte ones. The vector header is {begin, end}; returns the erased position. */
+typedef struct { uint8_t *begin; uint8_t *end; } RByteVec;
+void *RVecErase(RByteVec *v, uint8_t *pos, size_t elementSize);
+/* FUN_001ab750: erases the range [first, last) of a vector of 4-byte elements; returns first. */
+void *RVecEraseRange4(RByteVec *v, uint8_t *first, uint8_t *last);
+/* FUN_001e4374: copies a counted record list ({count, 12-byte entries}), taking the smaller count. */
+void RCopyCountedList12(uint32_t *dst, const uint32_t *src);
 #endif
