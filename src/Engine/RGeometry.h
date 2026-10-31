@@ -101,4 +101,17 @@ void RCopyRowsTransparent(uint8_t *dst, const uint8_t *src, int dstStride, int s
 
 // FUN_000ff9d4: the three counts a mode number selects (5, 6, 7, 8; any other mode is 1, 1, 1) and `flag` (the host's +0x2c word) switching 5 and 8: out = a, b, c.
 void RModeCounts(int mode, int flag, int out[3]);
+
+// FUN_002429e1: the union of two rectangles (left, top, right, bottom shorts) into the first, treating a rectangle with right <= left or bottom <= top as empty:
+// both empty gives (0, 0, 0, 0), one empty gives the other, otherwise the bounding rectangle.
+void RRectUnion(short a[4], const short b[4]);
+
+// FUN_0022732c (32 bit links) and FUN_0022bc7a (16 bit links): moves node `index1` (1 based) of an array-linked pool from the used list to the free list. Nodes are
+// {next, prev, flag} (12 bytes) in the first form and {next, prev, 0, 0} shorts (8 bytes) in the second. The used list's head and the free list's head are
+// indexes (-1 for none); the node's flag(s) are cleared, the used list is relinked around it (a head node's successor becomes its own predecessor and the head), and
+// the node is pushed on the free list.
+typedef struct RPool32 { int unused0, usedHead, freeHead; int *nodes; } RPool32;
+void RPool32Free(RPool32 *p, int index1);
+typedef struct RPool16 { short unused0, usedHead, freeHead; short pad; short *nodes; } RPool16;
+void RPool16Free(RPool16 *p, short index1);
 #endif

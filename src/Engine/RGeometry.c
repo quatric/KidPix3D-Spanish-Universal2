@@ -305,3 +305,58 @@ void RModeCounts(int mode, int flag, int out[3])
     default: out[0] = out[1] = out[2] = 1;
     }
 }
+
+void RRectUnion(short a[4], const short b[4])
+{
+    int aOk = a[0] < a[2] && a[1] < a[3], bOk = b[0] < b[2] && b[1] < b[3];
+    if (aOk) {
+        if (bOk) {
+            a[0] = b[0] <= a[0] ? b[0] : a[0];
+            a[1] = a[1] < b[1] ? a[1] : b[1];
+            a[2] = b[2] <= a[2] ? a[2] : b[2];
+            a[3] = b[3] <= a[3] ? a[3] : b[3];
+        }
+    } else if (bOk) { a[0] = b[0]; a[1] = b[1]; a[2] = b[2]; a[3] = b[3]; }
+    else a[0] = a[1] = a[2] = a[3] = 0;
+}
+
+void RPool32Free(RPool32 *p, int index1)
+{
+    int i = index1 - 1;
+    int *n = p->nodes + i * 3;
+    n[2] = 0;
+    if (p->usedHead == i) {
+        int next = n[0];
+        if (next < 0) p->usedHead = -1;
+        else { p->nodes[next * 3 + 1] = next; p->usedHead = next; }
+    } else {
+        int prev = n[1];
+        p->nodes[prev * 3] = n[0];
+        if (n[0] >= 0) p->nodes[n[0] * 3 + 1] = prev;
+    }
+    n = p->nodes + i * 3;
+    if (p->freeHead < 0) n[0] = -1;
+    else { p->nodes[p->freeHead * 3 + 1] = i; n[0] = p->freeHead; }
+    n[1] = i;
+    p->freeHead = i;
+}
+
+void RPool16Free(RPool16 *p, short index1)
+{
+    short i = (short)(index1 - 1);
+    short *n = p->nodes + i * 4;
+    n[2] = 0; n[3] = 0;
+    if (p->usedHead == i) {
+        short next = n[0];
+        if (next < 0) { p->usedHead = -1; }
+        else { p->nodes[next * 4 + 1] = next; p->usedHead = next; }
+    } else {
+        p->nodes[n[1] * 4] = n[0];
+        if (n[0] >= 0) p->nodes[n[0] * 4 + 1] = n[1];
+    }
+    n = p->nodes + i * 4;
+    if (p->freeHead < 0) n[0] = -1;
+    else { p->nodes[p->freeHead * 4 + 1] = i; n[0] = p->freeHead; }
+    n[1] = i;
+    p->freeHead = i;
+}

@@ -200,6 +200,29 @@ int main(void)
         RModeCounts(1, 0, m); CHECK(m[0] == 1 && m[1] == 1 && m[2] == 1);
         RAudioFormat df; RDefaultAudioFormat(&df); CHECK(df.rate == 44100.0 && df.flags == 0x29 && df.channels == 2 && df.bitsPerChannel == 32);
     }
+    {   // rectangle union and the pools
+        short a[4] = {10, 10, 20, 20}, b[4] = {5, 15, 30, 25};
+        RRectUnion(a, b); CHECK(a[0] == 5 && a[1] == 10 && a[2] == 30 && a[3] == 25);
+        short e[4] = {0, 0, 0, 0}; short c[4] = {1, 2, 3, 4};
+        RRectUnion(e, c); CHECK(e[0] == 1 && e[1] == 2 && e[2] == 3 && e[3] == 4);
+        RRectUnion(c, (short[4]){7, 7, 7, 9}); CHECK(c[0] == 1 && c[2] == 3);        // an empty second: the first stays
+        short z[4] = {5, 5, 5, 5}; RRectUnion(z, (short[4]){0, 0, 0, 0}); CHECK(z[0] == 0 && z[1] == 0 && z[2] == 0 && z[3] == 0);
+
+        // used list 0 -> 1 -> 2 -> 3, free list empty; free node 2 (1 based 3), then the head (1 based 1)
+        int nodes[12] = {1, -1, 1,  2, 0, 1,  3, 1, 1,  -1, 2, 1};
+        RPool32 p = {0, 0, -1, nodes};
+        RPool32Free(&p, 3);
+        CHECK(nodes[3 + 0] == 3 && nodes[9 + 1] == 1);                   // 1.next = 3, 3.prev = 1
+        CHECK(p.freeHead == 2 && nodes[6] == -1 && nodes[7] == 2 && nodes[8] == 0);
+        RPool32Free(&p, 1);                                               // the head: 1 becomes the head and its own prev
+        CHECK(p.usedHead == 1 && nodes[4] == 1 && p.freeHead == 0 && nodes[0] == 2 && nodes[1] == 0 && nodes[2] == 0 && nodes[7] == 0);       // the old free head now points back to it
+        short sn[16] = {1, -1, 1, 1,  2, 0, 1, 1,  -1, 1, 1, 1,  -1, -1, 0, 0};
+        RPool16 q = {0, 0, -1, 0, sn};
+        RPool16Free(&q, 2);                                               // middle of 0 -> 1 -> 2
+        CHECK(sn[0] == 2 && sn[8 + 1] == 0 && q.freeHead == 1 && sn[4] == -1 && sn[5] == 1 && sn[6] == 0 && sn[7] == 0);
+        RPool16Free(&q, 1);
+        CHECK(q.usedHead == 2 && sn[8 + 1] == 2 && q.freeHead == 0 && sn[0] == 1);
+    }
     printf(fails ? "%d failed\n" : "all passed\n", fails);
     return fails != 0;
 }
