@@ -63,3 +63,23 @@ int RRepeatGate(uint32_t now, uint32_t *deadline, uint32_t period) {
     if (*deadline < now) { *deadline += period; return 1; }
     return 0;
 }
+
+#include <stdlib.h>
+RMoveAction RMoveFilter(int smoothing, uint16_t threshold, uint32_t *last, uint32_t point) {
+    int16_t lh = (int16_t)*last, lv = (int16_t)(*last >> 16);
+    int16_t ph = (int16_t)point, pv = (int16_t)(point >> 16);
+    int same = ph == lh && pv == lv;
+    if (!smoothing) {
+        if (same) return RMoveDot;
+    } else {
+        if (same) return RMoveIgnore;
+        if (abs(ph - lh) < (int)threshold && abs(pv - lv) < (int)threshold) return RMoveIgnore;
+    }
+    *last = point;
+    return RMoveSegment;
+}
+
+void RStoreCorners(uint32_t a, uint32_t b, int16_t out[4]) {
+    out[0] = (int16_t)b; out[1] = (int16_t)(b >> 16);   /* +0x13c, +0x13e */
+    out[2] = (int16_t)a; out[3] = (int16_t)(a >> 16);   /* +0x138, +0x13a */
+}

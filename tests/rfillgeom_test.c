@@ -30,6 +30,14 @@ int main(void) {
     CHECK(rc.cx == 11 && rc.cy == 6 && rc.outerR == 10 && rc.innerR > 9.29f && rc.innerR < 9.31f);
     int16_t ch2, cv2; RToolCentre(-3, 4, 8, 9, &ch2, &cv2); CHECK(ch2 == 2 && cv2 == 6);
     uint32_t dl = 100; CHECK(!RRepeatGate(100, &dl, 30) && RRepeatGate(101, &dl, 30) && dl == 130 && RTreeRecordSize == 0xdd8);
+    uint32_t lastPt = (5u << 16) | 5;
+    CHECK(RMoveFilter(0, 3, &lastPt, (5u << 16) | 5) == RMoveDot);
+    CHECK(RMoveFilter(1, 3, &lastPt, (5u << 16) | 5) == RMoveIgnore);
+    CHECK(RMoveFilter(1, 3, &lastPt, (6u << 16) | 7) == RMoveIgnore && lastPt == ((5u << 16) | 5));
+    CHECK(RMoveFilter(1, 3, &lastPt, (5u << 16) | 9) == RMoveSegment && lastPt == ((5u << 16) | 9));
+    CHECK(RMoveFilter(0, 3, &lastPt, (1u << 16) | 1) == RMoveSegment);
+    int16_t cs[4]; RStoreCorners(0x00020001u, 0x00040003u, cs);
+    CHECK(cs[0] == 3 && cs[1] == 4 && cs[2] == 1 && cs[3] == 2);
     printf("rfillgeom ok\n");
     return 0;
 }

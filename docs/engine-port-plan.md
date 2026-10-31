@@ -387,3 +387,6 @@ RSender (0x34bec8, shared by RPopup 0x34a528): the 0x28-byte event record builde
 
 ### RTimer / RandomPeriodicTimer / RParticle / RButton
 `RTimer` ports the scheduler state machine (FUN_0014dd38 start, 0014e06c tick, 0014e162 stop, 0014dcf4 pause/resume, 0014dc94 shift, 0014dca8 advance) and the random-period variant (FUN_0014dcb6, 0014ddac, using `RRandomRange`). Note the original tick's `(flags&5)==5` branch is unreachable (it sits under `flags&1 == 0`), so it is omitted. RParticle: FUN_00130c6a, 00134ed6, 00135c58 in `RFillGeom`. RButton (0x348808) is destructor/child-forwarding glue; its only logic is setting bit 0x800 on a child's flag word (FUN_00032886).
+
+### Shared tool-base methods (found by counting uncited vtable slots across all classes)
+`tools` classes with 48+ slots share one base. Ported: FUN_0012a508 mouse-move filter (`RMoveFilter`, ~40 classes), FUN_00127654 clamp/wrap move (`RToolMove`, 11 classes), FUN_0013c56e ring cursor, FUN_0013c714 crosshair, FUN_0013cfd8 centre, FUN_0013aefe repeat gate, FUN_00128fd6 corner store (in `RFillGeom`). FUN_0013cbb4 (816 bytes, 135 classes) is CoreGraphics preview drawing and FUN_0013c848 (54 classes) is an event post: both glue.

@@ -49,4 +49,15 @@ void RToolCentre(int16_t left, int16_t top, int16_t right, int16_t bottom, int16
 int RRepeatGate(uint32_t now, uint32_t *deadline, uint32_t period);
 /* RTree slot 0x44 (FUN_0013faf6) record size. */
 enum { RTreeRecordSize = 0xdd8 };
+
+/* Mouse-move filter shared by about 40 tool classes, FUN_0012a508. With smoothing off a repeat of
+   the last point means "dot" (virtual slot 0x4c) and any other point draws a segment (slot 0x50);
+   with smoothing on, repeats and moves smaller than the threshold on both axes are dropped.
+   On RMoveSegment the caller draws from *last to the new point; *last is updated here. */
+typedef enum { RMoveIgnore = 0, RMoveDot = 1, RMoveSegment = 2 } RMoveAction;
+RMoveAction RMoveFilter(int smoothing, uint16_t threshold, uint32_t *last, uint32_t point);
+
+/* FUN_00128fd6 (11 + classes): splits two packed points into the four shorts at +0x138..+0x13e
+   and returns the record size 0x378 (RFillRecordSize). */
+void RStoreCorners(uint32_t a, uint32_t b, int16_t out[4]);
 #endif
