@@ -16,6 +16,8 @@ static void sel(void *c, int16_t a, int16_t b) { (void)c; selA = a; selB = b; }
 static void refr(void *c) { (void)c; refreshes++; }
 static uint16_t fb(void *c, const int16_t p[2]) { (void)c; (void)p; return 0x77; }
 static void visit(void *c, void *ch) { (void)c; (void)ch; visits++; }
+static int picked;
+static void pick(void *c, int col) { (void)c; picked = col; }
 int main(void) {
     RShortRef *r = malloc(sizeof *r); r->count = 2; r->data = malloc(4);
     RShortRef *keep = r;
@@ -87,6 +89,45 @@ int main(void) {
         visits = 0; CHECK(RBroadcast(0, &a, &b, visit, NULL) == 1 && visits == 2);
         visits = 0; CHECK(RBroadcast(1, &a, &b, visit, NULL) == 1 && visits == 1);
         visits = 0; RBroadcast(1, &a, NULL, visit, NULL); CHECK(visits == 0);
+    }
+    {
+        char s1[16] = "  ab c  ", s2[8] = "   ", s3[8] = "x", s4[8] = " y";
+        CHECK(RTrimSpaces(s1) == 1 && strcmp(s1, "ab c") == 0);
+        CHECK(RTrimSpaces(s2) == 0 && strcmp(s2, "   ") == 0);
+        CHECK(RTrimSpaces(s3) == 1 && strcmp(s3, "x") == 0);
+        CHECK(RTrimSpaces(s4) == 1 && strcmp(s4, "y") == 0);
+    }
+    {
+        uint8_t mem[64];
+        RCellIter it = {NULL, mem, 0, 0, 16, 0, 2};
+        CHECK(RCellIterNext(&it, 2) == 0 + 1 && it.cur == mem);       /* start */
+        it.cellsLeft = 1; it.rowsLeft = 1;
+        CHECK(RCellIterNext(&it, 2) == 1 && it.cur == mem + 4 && it.cellsLeft == 0);
+        CHECK(RCellIterNext(&it, 2) == 1 && it.cur == mem + 16 && it.cellsLeft == 1 && it.rowsLeft == 0);   /* row end: next row */
+        CHECK(RCellIterNext(&it, 2) == 1 && it.cur == mem + 20 && it.cellsLeft == 0);
+        CHECK(RCellIterNext(&it, 2) == 0 && it.cur == NULL && it.first == NULL);                           /* no row left */
+        CHECK(RCellIterNext(&it, 2) == 0);
+    }
+    {
+        picked = -1;
+        CHECK(RColumnFromPoint(130, 100, 10, 5, pick, NULL) == 3 && picked == 3);
+        picked = -1;
+        CHECK(RColumnFromPoint(150, 100, 10, 5, pick, NULL) == -1 && picked == -1);
+        CHECK(RColumnFromPoint(95, 100, 10, 5, pick, NULL) == 0);   /* -5 / 10 truncates to 0 */
+        CHECK(RColumnFromPoint(80, 100, 10, 5, pick, NULL) == -1);
+    }
+    {
+        RRect16 obj = {10, 100, 20, 120}, dst, target = {0, 0, 100, 40};
+        RRecenterColumn(&obj, &dst, &target, 50, 20, 2);
+        CHECK(obj.top == 45 && obj.bottom == 55 && obj.left == 10 && obj.right == 30);
+        CHECK(dst.top == 45 && dst.left == 10 && dst.bottom == 55 && dst.right == 30);
+    }
+    {
+        uint32_t rate = 7; uint16_t ch = 0;
+        CHECK(RAudioFormatInfo(2048, 2, &rate, &ch) == 1 && rate == 32000 && ch == 2);
+        CHECK(RAudioFormatInfo(0, 1, &rate, NULL) == 0 && rate == 0);
+        RRect16 r = {1, 2, 3, 4};
+        CHECK(RRectOrZero(&r, 1).bottom == 3 && RRectOrZero(&r, 0).bottom == 0 && RRectOrZero(NULL, 1).left == 0);
     }
     printf("rleaf3 ok\n");
     return 0;

@@ -60,4 +60,31 @@ uint16_t RBoxCtlHit(const RBoxCtl *c, const int16_t pt[2], uint16_t (*fallback)(
    word is 0, else over `alt` (when present). Records without such an object are skipped. All return 1. */
 typedef struct RChildList { void *const *items; int16_t count; } RChildList;
 int RBroadcast(int mode, const RChildList *primary, const RChildList *alt, void (*visit)(void *ctx, void *child), void *ctx);
+
+/* FUN_0008ec91 and FUN_000a481c are copies of FUN_0002aaa8: RMedianOf3. */
+
+/* FUN_000931be: trims the spaces at both ends of a string in place. Returns 1 when it holds anything but spaces, else 0 (and leaves the string alone). */
+int16_t RTrimSpaces(char *s);
+
+/* FUN_00093512: steps a cursor over rows of cells. cur == NULL: starts at `first` when there is one (returns 1). Otherwise moves one cell (4 bytes) on; at the end of
+   a row (cell index below 0) the row count `rows` drops and the next row starts `rowBytes` further on; when no row is left the cursor and `first` are cleared
+   and 0 is returned. `cellsPerRow` is right - left of the cell rect. */
+typedef struct RCellIter { uint8_t *cur, *first; int32_t cellsLeft, rowsLeft; int32_t rowBytes; int16_t left, right; } RCellIter;
+int RCellIterNext(RCellIter *it, int cellsPerRow);
+
+/* FUN_0008c374: the column under a point: (h - left) / width (C division) must be in 0..count-1 (count = bytes / 16 of the list); then `select` runs with it.
+   Returns the column or -1. */
+int RColumnFromPoint(int16_t h, int16_t left, int16_t width, uint32_t count, void (*select)(void *ctx, int col), void *ctx);
+
+/* FUN_0008cd54: recenters `obj` (top, left, bottom, right) on `target`'s vertical middle and on column `col` of a strip that starts at self.left and has columns of
+   `width`, then copies it to `dst` (with dst.right = dst.left + width). */
+void RRecenterColumn(RRect16 *obj, RRect16 *dst, const RRect16 *target, int16_t selfLeft, int16_t width, int16_t col);
+
+/* FUN_000a55f4: from an audio format record, returns whether it has more than 1 channel; `*rate` (when given) gets 0x3e80000 / frames (0 when frames is 0) and
+   `*channels` the channel count. */
+int RAudioFormatInfo(int32_t frames, uint16_t channels, uint32_t *rate, uint16_t *channelsOut);
+
+/* FUN_00070922, FUN_000a557a, FUN_000a5ee0: return a rect of the object's bounds, or all zeros when it is absent (FUN_000a557a and FUN_000a5ee0 also when its
+   +4 short is 0). RRectOrZero is that. */
+RRect16 RRectOrZero(const RRect16 *r, int present);
 #endif

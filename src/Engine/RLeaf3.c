@@ -130,3 +130,67 @@ int RBroadcast(int mode, const RChildList *primary, const RChildList *alt, void 
             if (l->items[i]) visit(ctx, l->items[i]);
     return 1;
 }
+
+int16_t RTrimSpaces(char *s)
+{
+    char *end = s;
+    int16_t any = 0;
+    for (; *end; end++) if (*end != ' ') any = 1;
+    if (!any) return 0;
+    char *start = s;
+    while (*start == ' ') start++;
+    char *last = end;
+    while (*--last == ' ') ;
+    size_t len = (size_t)(int16_t)(((int16_t)strlen(s) - (int16_t)(start - s)) - (int16_t)(end - (last + 1)));
+    strncpy(s, start, len);
+    s[len] = '\0';
+    return 1;
+}
+
+int RCellIterNext(RCellIter *it, int cellsPerRow)
+{
+    if (!it->cur) {
+        if (!it->first) return 0;
+        it->cur = it->first;
+        return 1;
+    }
+    if (--it->cellsLeft >= 0) { it->cur += 4; return 1; }
+    if (--it->rowsLeft < 0) { it->first = NULL; it->cur = NULL; return 0; }
+    it->cellsLeft = (int16_t)cellsPerRow - 1;
+    it->first += it->rowBytes;
+    it->cur = it->first;
+    return 1;
+}
+
+int RColumnFromPoint(int16_t h, int16_t left, int16_t width, uint32_t count, void (*select)(void *, int), void *ctx)
+{
+    int16_t col = (int16_t)(((int)h - (int)left) / (int)width);
+    if (col < 0 || count <= (uint16_t)col) return -1;
+    select(ctx, col);
+    return col;
+}
+
+void RRecenterColumn(RRect16 *obj, RRect16 *dst, const RRect16 *target, int16_t selfLeft, int16_t width, int16_t col)
+{
+    int16_t dx = selfLeft - obj->left;
+    int16_t dy = (int16_t)(((int)target->top + (int)target->bottom) / 2) - (int16_t)(((int)obj->top + (int)obj->bottom) / 2);
+    obj->top += dy; obj->bottom += dy;
+    obj->left += dx; obj->right += dx;
+    int16_t shift = (int16_t)(-width * col);
+    obj->left += shift; obj->right += shift;
+    *dst = *obj;
+    dst->right = dst->left + width;
+}
+
+int RAudioFormatInfo(int32_t frames, uint16_t channels, uint32_t *rate, uint16_t *channelsOut)
+{
+    if (rate) *rate = frames ? (uint32_t)(0x3e80000LL / frames) : 0;
+    if (channelsOut) *channelsOut = channels;
+    return channels > 1;
+}
+
+RRect16 RRectOrZero(const RRect16 *r, int present)
+{
+    RRect16 zero = {0, 0, 0, 0};
+    return present && r ? *r : zero;
+}
