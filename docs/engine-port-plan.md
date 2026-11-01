@@ -640,3 +640,4 @@ RLeaf197 (src/Engine/RLeaf197.c, tests/rleaf197_test.c; vector range insert, two
 RLeaf198 (src/Engine/RLeaf198.c, tests/rleaf198_test.c; background name tables, counted dispatch, range query): FUN_00097aae FUN_00097de2 FUN_0009a26e FUN_0014d812
 RLeaf199 (src/Engine/RLeaf199.c, tests/rleaf199_test.c; frame collection relayout, clipped bounds): FUN_001b1f06 FUN_00066db2
 RLeaf200 (src/Engine/RLeaf200.c, tests/rleaf200_test.c; item selection toggle, frame collection setFrameSize): FUN_001ad388 FUN_001b2027
+RLeaf201 (src/Engine/RLeaf201.c, tests/rleaf201_test.c; progress indicator init, edit key filter install): FUN_001c2006 FUN_001549ea
