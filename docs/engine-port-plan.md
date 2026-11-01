@@ -582,3 +582,4 @@ RLeaf139 (src/Engine/RLeaf139.c, tests/rleaf139_test.c; lookup dispatchers, sele
 RLeaf140 (src/Engine/RLeaf140.c, tests/rleaf140_test.c; stream seek, hit-test toggle, two-entry enable refresh, callback stream open): FUN_002249a6 FUN_000fc4be FUN_00084f22 FUN_001d30d8
 RLeaf141 (src/Engine/RLeaf141.c, tests/rleaf141_test.c; shape-mask hit test, introsort insertion tail, menu localization): FUN_001600ef FUN_00190146 FUN_002409e0
 RLeaf142 (src/Engine/RLeaf142.c, tests/rleaf142_test.c; carriage-return insertion into a text control, indicator window creation): FUN_00154bdc FUN_0002ea0e
+RLeaf143 (src/Engine/RLeaf143.c, tests/rleaf143_test.c; recording-started flag, count-down-ended start): FUN_001a0df8 FUN_001a31ad
