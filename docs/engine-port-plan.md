@@ -556,3 +556,4 @@ RLeaf113 (src/Engine/RLeaf113.c, tests/rleaf113_test.c; Objective-C helpers over
 RLeaf114 (src/Engine/RLeaf114.c, tests/rleaf114_test.c; player dealloc chain, key-modifier loop, tree-key copy, scroll-scale recompute, text forwarders): FUN_001fd4cc FUN_001fd7b0 FUN_0009315c FUN_001f3708 FUN_0023c60c FUN_001d101f FUN_001d0f60
 RLeaf115 (src/Engine/RLeaf115.c, tests/rleaf115_test.c; tree-owned object clear, context rectangle fill): FUN_000c650e FUN_00260e8c
 RLeaf116 (src/Engine/RLeaf116.c, tests/rleaf116_test.c; deque push-back, command dispatch, glyph boxes, equal range, short ordering): FUN_001b695e FUN_001174c2 FUN_00162c4d FUN_001d8342 FUN_001d84d5 FUN_0017f7a0 FUN_0017f80e
+RLeaf117 (src/Engine/RLeaf117.c, tests/rleaf117_test.c; element-run loops, clamped float-to-unsigned apply, scale refresh, scaled entry push, tessellation callback): FUN_0026a44e FUN_0026a4f0 FUN_0026a592 FUN_002107fa FUN_001edc18 FUN_001b5fda FUN_0025e074
