@@ -576,3 +576,4 @@ RLeaf133 (src/Engine/RLeaf133.c, tests/rleaf133_test.c; paired bit-stream record
 RLeaf134 (src/Engine/RLeaf134.c, tests/rleaf134_test.c; row lookup with swapped maximum, resource-list parse): FUN_0016600c FUN_001670c0
 RLeaf135 (src/Engine/RLeaf135.c, tests/rleaf135_test.c; AIFF header builder, sorted-table search with callback, control state switch): FUN_00156972 FUN_00266019 FUN_0010057e
 RLeaf136 (src/Engine/RLeaf136.c, tests/rleaf136_test.c; slot-table append, ranged action dispatcher): FUN_0022bd2c FUN_0007445e
+RLeaf137 (src/Engine/RLeaf137.c, tests/rleaf137_test.c; eight-word record iterators, string reader loop, ten-word copy, string resource fetch): FUN_002088a6 FUN_00208cba FUN_002505fa FUN_0026aa9e FUN_0000a2d2
