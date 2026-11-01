@@ -592,3 +592,4 @@ RLeaf149 (src/Engine/RLeaf149.c, tests/rleaf149_test.c; 3x3 determinant and inve
 RLeaf150 (src/Engine/RLeaf150.c, tests/rleaf150_test.c; Bezier outline stroke): FUN_0016ad38
 RLeaf151 (src/Engine/RLeaf151.c, tests/rleaf151_test.c; sorted list merge, find-or-create tree node): FUN_001076fc FUN_001d7c1a
 RLeaf152 (src/Engine/RLeaf152.c, tests/rleaf152_test.c; counted parameter-object invocation): FUN_00095c30 FUN_00095f92
+RLeaf153 (src/Engine/RLeaf153.c, tests/rleaf153_test.c; typed state-object constructor, file modification time lookup and compare): FUN_0016c36c FUN_00226556 FUN_0022646e
