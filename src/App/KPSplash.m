@@ -200,8 +200,6 @@
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, 1024, 768, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (!_view.sky) { CGContextSetRGBFillColor(c, 0.04, 0.04, 0.16, 1); CGContextFillRect(c, CGRectMake(0, 0, 1024, 768)); }
-    uint32_t mf = MHKPlayerFrameCount(_master);
-    MHKPlayerDrawFrameAt(_master, (uint32_t)MIN(tick, mf - 1), c, 0, 0, 768);
     for (NSArray *stage in _stages)
         for (NSDictionary *d in stage) {
             NSUInteger start = [d[@"start"] unsignedIntegerValue];
@@ -212,6 +210,11 @@
             CGPoint o = MHKPlayerOrigin(p);
             MHKPlayerDrawFrameAt(p, (uint32_t)MIN(tick - start, (NSUInteger)n - 1), c, o.x, o.y, 768);
         }
+    // the master is the props layer (mixer, brush, pencil, scissors, the cans that light up): in front of the monitor and the sprites, at its
+    // rectangle's origin (0, 20), where its tools line up with the still props of 11010
+    uint32_t mf = MHKPlayerFrameCount(_master);
+    CGPoint mo = MHKPlayerOrigin(_master);
+    MHKPlayerDrawFrameAt(_master, (uint32_t)MIN(tick, mf - 1), c, mo.x, mo.y, 768);
     CGImageRef img = CGBitmapContextCreateImage(c);
     CGContextRelease(c); CGColorSpaceRelease(cs);
     return img;
