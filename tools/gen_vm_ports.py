@@ -253,6 +253,18 @@ def build(path, a):
         if m and base_of(m.group(1)) and base_of(m.group(1))[4] and num(m.group(2)) is not None:
             bb = base_of(m.group(1))
             return field(m.group(1), num(m.group(2)) * bb[5], bb[5])
+        m = re.fullmatch(r"(\w+)\[(.+)\]", e)
+        if m and base_of(m.group(1)) and base_of(m.group(1))[4] and num(m.group(2)) is None and not m.group(2).strip().startswith(("0x", "-0x")):
+            bb = base_of(m.group(1))
+            sz = bb[5]
+            ix = expr(m.group(2))
+            if sz != 1:
+                t1 = newtmp("t")
+                ops.append(("ARITH", ARITH["*"], t1, ix, (0, sz, 0, 0)))
+                ix = (7, t1, 0, 0)
+            t2 = newtmp("t")
+            ops.append(("ARITH", ARITH["+"], t2, operand(m.group(1)), ix))
+            return (9, t2, 0, sz + (16 if bb[6] in SIGNED and sz < 4 else 0))
         m = re.fullmatch(r"\*\(\s*(\w+)\s*\*+\)\s*\((.+)\)", e)
         if m and m.group(1) in TW:
             w = TW[m.group(1)]
@@ -265,7 +277,7 @@ def build(path, a):
                 if off is None:
                     if scaled or not re.fullmatch(r"\w+", mm.group(2)):
                         raise Skip("off")
-                    tv = newtmp("o")
+                    tv = newtmp("t")
                     ops.append(("ARITH", ARITH["+"], tv, operand(mm.group(1)), operand(mm.group(2))))
                     return (9, tv, 0, w + (16 if m.group(1) in SIGNED and w < 4 else 0))
                 return field(mm.group(1), off * (bb[5] if scaled else 1), w, m.group(1))
