@@ -563,3 +563,4 @@ RLeaf120 (src/Engine/RLeaf120.c, tests/rleaf120_test.c; record-table byte swaps 
 RLeaf121 (src/Engine/RLeaf121.c, tests/rleaf121_test.c; hit-tested wheel step, listener add and remove, timer restart): FUN_0002a37c FUN_001fcdb8 FUN_001fcc44 FUN_00045052
 RLeaf122 (src/Engine/RLeaf122.c, tests/rleaf122_test.c; strided byte scale, counted record writer, affine matrix multipliers): FUN_00212348 FUN_0024ffde FUN_0025dbb2 FUN_0025dc4e
 RLeaf123 (src/Engine/RLeaf123.c, tests/rleaf123_test.c; window-list hit test, stream-state constructor): FUN_00161997 FUN_001f648c
+RLeaf124 (src/Engine/RLeaf124.c, tests/rleaf124_test.c; byte-swapped header call, enable-state edge, flagged bit-stream record): FUN_00033a82 FUN_0023ca98 FUN_0024f32a
