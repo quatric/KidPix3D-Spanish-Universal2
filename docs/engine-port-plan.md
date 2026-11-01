@@ -620,3 +620,4 @@ RLeaf177 (src/Engine/RLeaf177.c, tests/rleaf177_test.c; styled text draw): FUN_0
 RLeaf178 (src/Engine/RLeaf178.c, tests/rleaf178_test.c; record index, forwarders, debug stream printers): FUN_000968de FUN_001789a3 FUN_000c8ad4 FUN_0026f51e FUN_001d9950 FUN_001dbd78 FUN_00237532 FUN_00238a1c
 RLeaf179 (src/Engine/RLeaf179.c, tests/rleaf179_test.c; debug printers, float property read, time text field): FUN_001dccc8 FUN_001da8aa FUN_001f0694 FUN_001a30d8
 RLeaf180 (src/Engine/RLeaf180.c, tests/rleaf180_test.c; xml writer strings, chunk table walk, background colour printer, three-slot apply): FUN_001df67b FUN_001df75c FUN_0014c9ed FUN_001d9a6e FUN_00063860
+RLeaf181 (src/Engine/RLeaf181.c, tests/rleaf181_test.c; chunk kind dispatch, cached string refresh, frame item draw): FUN_000ed874 FUN_0009a5a4 FUN_001b2997
