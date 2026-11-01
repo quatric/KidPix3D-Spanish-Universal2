@@ -569,3 +569,4 @@ RLeaf126 (src/Engine/RLeaf126.c, tests/rleaf126_test.c; canvas options, audio de
 RLeaf127 (src/Engine/RLeaf127.c, tests/rleaf127_test.c; composite chunk lookup, reading-chunk enumeration, directory container inits, sub parser init, sub parser end): FUN_001c4a57 FUN_001c698f FUN_001c6bd4 FUN_001c6adc FUN_001dda41 FUN_001cb07a
 RLeaf128 (src/Engine/RLeaf128.c, tests/rleaf128_test.c; frame category filter, chunk file lookup, XML writer start): FUN_001b0a38 FUN_001c7751 FUN_001df37f
 RLeaf129 (src/Engine/RLeaf129.c, tests/rleaf129_test.c; rounded rectangle path, upload progress update): FUN_001b2adf FUN_001a73a5
+RLeaf130 (src/Engine/RLeaf130.c, tests/rleaf130_test.c; pair emitter, stride-0x18 equal range, polyline stroke, chunk search, window creation at the pointer): FUN_002628e6 FUN_00169af8 FUN_0016c1de FUN_000bb198 FUN_0013a41c
