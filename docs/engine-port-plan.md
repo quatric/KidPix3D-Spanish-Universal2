@@ -597,3 +597,4 @@ RLeaf154 (src/Engine/RLeaf154.c, tests/rleaf154_test.c; color components string,
 RLeaf155 (src/Engine/RLeaf155.c, tests/rleaf155_test.c; rounded float setter, default font list lookup): FUN_001ee5aa FUN_00169046
 RLeaf156 (src/Engine/RLeaf156.c, tests/rleaf156_test.c; media track envelope builders): FUN_001fdc40 FUN_0026a2fa
 RLeaf157 (src/Engine/RLeaf157.c, tests/rleaf157_test.c; menu entry removal and four counted parameter-object invocations): FUN_0023a6f2 FUN_000966d0 FUN_0009623e FUN_0009a318
+RLeaf158 (src/Engine/RLeaf158.c, tests/rleaf158_test.c; linked list merge sort instantiations): FUN_00105912 FUN_001077e0 FUN_00169dc4
