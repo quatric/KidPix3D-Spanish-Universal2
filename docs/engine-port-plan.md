@@ -658,3 +658,4 @@ RLeaf215 (src/Engine/RLeaf215.c, tests/rleaf215_test.c; backslash string split, 
 RLeaf216 (src/Engine/RLeaf216.c, tests/rleaf216_test.c; slot item layout, media object classification): FUN_0002a0a6 FUN_001b9c66
 RLeaf217 (src/Engine/RLeaf217.c, tests/rleaf217_test.c; key spec parser, fit transform): FUN_00240af8 FUN_0020c48c
 RLeaf218 (src/Engine/RLeaf218.c, tests/rleaf218_test.c; movie controller action filter, two-level range lookup): FUN_0023ddf5 FUN_00265eb8
+RLeaf219 (src/Engine/RLeaf219.c; player virtual query, file system path stores, capture stop): FUN_001fd5b8 FUN_001fd89c FUN_0017a4f4 FUN_0017a41a FUN_001a2fe0
