@@ -18,6 +18,7 @@ for f in tests/*_test.c; do
     for a in arm64 x86_64; do
         if ! KP3D_ORIG="$ORIG/" arch -$a "build/${t}_all" >"build/${t}_$a.out" 2>&1; then note "FAIL $t $a"; fails=$((fails + 1)); fi
     done
+    rm -f "build/${t}_all"
 done
 
 # the Objective-C shim tests (QuickTime movies over AVFoundation) as arm64 and x86_64
@@ -29,6 +30,7 @@ for t in qdmovie qdnav slideshow kppreferences kpvideorecording kphighlightbutto
     for a in arm64 x86_64; do
         if ! KP3D_RESOURCES="$ORIG" arch -$a "build/${t}_all" >"build/${t}_$a.out" 2>&1; then note "FAIL $t $a"; fails=$((fails + 1)); fi
     done
+    rm -f "build/${t}_all"
 done
 
 # the original's Libraries folder (toons, stamps) for the canvas test's real toon: KP3D_LIBRARIES, else the installed app's
