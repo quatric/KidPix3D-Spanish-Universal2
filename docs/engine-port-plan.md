@@ -610,3 +610,4 @@ RLeaf167 (src/Engine/RLeaf167.c, tests/rleaf167_test.c; scan edge insert, frame 
 RLeaf168 (src/Engine/RLeaf168.c, tests/rleaf168_test.c; media item create, sorted chunk group save): FUN_0006f338 FUN_001d002c
 RLeaf169 (src/Engine/RLeaf169.c, tests/rleaf169_test.c; item refresh attach, condition timed wait): FUN_001adbae FUN_001fe3d8
 RLeaf170 (src/Engine/RLeaf170.c, tests/rleaf170_test.c; pop-up cell image draw, stamp categories load): FUN_001bc8fa FUN_000de218
+RLeaf171 (src/Engine/RLeaf171.c, tests/rleaf171_test.c; file read wrapper, resource container chunk append): FUN_00224800 FUN_001c84ba
