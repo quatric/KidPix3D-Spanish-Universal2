@@ -573,3 +573,4 @@ RLeaf130 (src/Engine/RLeaf130.c, tests/rleaf130_test.c; pair emitter, stride-0x1
 RLeaf131 (src/Engine/RLeaf131.c, tests/rleaf131_test.c; object vector resize, insertion sort, audio buffer allocation, chunk scan): FUN_001f3a2c FUN_0018ffb3 FUN_000d6990 FUN_000baf4a
 RLeaf132 (src/Engine/RLeaf132.c, tests/rleaf132_test.c; window state restore, alert-kind strings): FUN_001608f7 FUN_00144e26
 RLeaf133 (src/Engine/RLeaf133.c, tests/rleaf133_test.c; paired bit-stream record, entry accumulator, paged bit-stream record): FUN_0025129e FUN_001897d8 FUN_00253720
+RLeaf134 (src/Engine/RLeaf134.c, tests/rleaf134_test.c; row lookup with swapped maximum, resource-list parse): FUN_0016600c FUN_001670c0
