@@ -574,3 +574,4 @@ RLeaf131 (src/Engine/RLeaf131.c, tests/rleaf131_test.c; object vector resize, in
 RLeaf132 (src/Engine/RLeaf132.c, tests/rleaf132_test.c; window state restore, alert-kind strings): FUN_001608f7 FUN_00144e26
 RLeaf133 (src/Engine/RLeaf133.c, tests/rleaf133_test.c; paired bit-stream record, entry accumulator, paged bit-stream record): FUN_0025129e FUN_001897d8 FUN_00253720
 RLeaf134 (src/Engine/RLeaf134.c, tests/rleaf134_test.c; row lookup with swapped maximum, resource-list parse): FUN_0016600c FUN_001670c0
+RLeaf135 (src/Engine/RLeaf135.c, tests/rleaf135_test.c; AIFF header builder, sorted-table search with callback, control state switch): FUN_00156972 FUN_00266019 FUN_0010057e
