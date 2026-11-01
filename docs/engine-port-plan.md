@@ -627,3 +627,4 @@ RLeaf184 (src/Engine/RLeaf184.c, tests/rleaf184_test.c; composite chunk lookup, 
 RLeaf185 (src/Engine/RLeaf185.c, tests/rleaf185_test.c; folder tree delete, deque range copy, pop-up image rect): FUN_000cfc67 FUN_000ce41d FUN_001b69db FUN_001bc796
 RLeaf186 (src/Engine/RLeaf186.c, tests/rleaf186_test.c; sound import and iMovie export progress procs): FUN_00025383 FUN_0002549b
 RLeaf187 (src/Engine/RLeaf187.c, tests/rleaf187_test.c; window record flip, window state flip): FUN_001b3d6c FUN_001ad232
+RLeaf188 (src/Engine/RLeaf188.c, tests/rleaf188_test.c; fixed point affine matrix builders): FUN_0025cfd8 FUN_0025d0fe
