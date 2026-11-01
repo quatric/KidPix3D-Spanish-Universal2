@@ -613,3 +613,4 @@ RLeaf170 (src/Engine/RLeaf170.c, tests/rleaf170_test.c; pop-up cell image draw, 
 RLeaf171 (src/Engine/RLeaf171.c, tests/rleaf171_test.c; file read wrapper, resource container chunk append): FUN_00224800 FUN_001c84ba
 RLeaf172 (src/Engine/RLeaf172.c, tests/rleaf172_test.c; milestone parser, font control hit): FUN_001dd533 FUN_00118b5e
 RLeaf173 (src/Engine/RLeaf173.c, tests/rleaf173_test.c; directory chunk lookup, 32-byte record insertion sort): FUN_001c7579 FUN_00208960 FUN_002082a4 FUN_002082e2 FUN_00208322 FUN_00208816
+RLeaf174 (src/Engine/RLeaf174.c, tests/rleaf174_test.c; slide show window load, file catalog words): FUN_001b97a7 FUN_00224fe0
