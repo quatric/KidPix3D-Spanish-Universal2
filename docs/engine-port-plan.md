@@ -583,3 +583,4 @@ RLeaf140 (src/Engine/RLeaf140.c, tests/rleaf140_test.c; stream seek, hit-test to
 RLeaf141 (src/Engine/RLeaf141.c, tests/rleaf141_test.c; shape-mask hit test, introsort insertion tail, menu localization): FUN_001600ef FUN_00190146 FUN_002409e0
 RLeaf142 (src/Engine/RLeaf142.c, tests/rleaf142_test.c; carriage-return insertion into a text control, indicator window creation): FUN_00154bdc FUN_0002ea0e
 RLeaf143 (src/Engine/RLeaf143.c, tests/rleaf143_test.c; recording-started flag, count-down-ended start): FUN_001a0df8 FUN_001a31ad
+RLeaf144 (src/Engine/RLeaf144.c, tests/rleaf144_test.c; video device list update, audio and video capture device setters): FUN_001a13ff FUN_001a16fc FUN_001a191c
