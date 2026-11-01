@@ -143,8 +143,20 @@ void MHKPlayerDrawFrame(const MHKPlayer *p, uint32_t index, CGContextRef context
     MHKPlayerDrawFrameAt(p, index, context, 0, 0, MHKPlayerSize(p).height);
 }
 
+static void DrawFrameLimited(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t perCommand);
+
+void MHKPlayerDrawFrameBase(const MHKPlayer *p, uint32_t index, CGContextRef context)
+{
+    DrawFrameLimited(p, index, context, 0, 0, MHKPlayerSize(p).height, 1);
+}
+
 // The same with the script's top left at (dx, dy) from the top left of a context `height` high.
 void MHKPlayerDrawFrameAt(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height)
+{
+    DrawFrameLimited(p, index, context, dx, dy, height, 0xffffffff);
+}
+
+static void DrawFrameLimited(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t perCommand)
 {
     if (index >= p->frameCount)
         return;
@@ -153,7 +165,7 @@ void MHKPlayerDrawFrameAt(const MHKPlayer *p, uint32_t index, CGContextRef conte
         const MHKScriptCommand *command = &p->script->commands[c];
         if (command->op != MHKScriptCommandCels)
             continue;
-        for (uint32_t k = 0; k < command->itemCount; k++) {
+        for (uint32_t k = 0; k < command->itemCount && k < perCommand; k++) {
             const MHKScriptCel *ref = &p->script->cels[command->firstItem + k];
             uint32_t cel = p->sequential ? p->celOrdinals[c] + k + 1 : ref->cel;
             if (cel < 1 || cel > p->celCount || !p->cels[cel - 1])

@@ -64,14 +64,6 @@ static void KeyGreen(CGContextRef c, size_t w, size_t h)
     }
 }
 
-static uint32_t FrameCountOf(MHKArchive *a, uint16_t script)
-{
-    MHKPlayer *p = MHKPlayerCreate(a, script);
-    uint32_t n = p ? MHKPlayerFrameCount(p) : 0;
-    if (p) MHKPlayerFree(p);
-    return n;
-}
-
 static CGImageRef FrameImageN(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg, uint32_t frame, BOOL key)
 {
     MHKPlayer *p = MHKPlayerCreate(a, script);
@@ -122,10 +114,44 @@ static CGImageRef TintedImage(CGImageRef base, NSColor *color)
             double lum = 0.3 * pr + 0.59 * pg + 0.11 * pb;      // the art's mid cyan is about 0.55: darker is shadow, lighter is highlight
             double k = lum / 0.55;
             double shade = MIN(1.0, k);
-            double white = MIN(1.0, MAX(0.0, (k - 1.0) * 1.2));
-            q[0] = (uint8_t)(255 * a * MIN(1.0, r * shade + white));
-            q[1] = (uint8_t)(255 * a * MIN(1.0, g * shade + white));
-            q[2] = (uint8_t)(255 * a * MIN(1.0, b * shade + white));
+            double white = MIN(0.4, MAX(0.0, (k - 1.0) * 0.6));      // highlights are a lighter shade
+            double top = MAX(pr, MAX(pg, pb)), sat = top > 0 ? (top - MIN(pr, MIN(pg, pb))) / top : 0;
+            double t = MIN(1.0, MAX(0.0, (sat - 0.2) / 0.5));         // the whites of the art (the marker's lid) stay white, only the cyan takes the colour
+            double grey = (pr + pg + pb) / 3;
+            q[0] = (uint8_t)(255 * a * (t * MIN(1.0, r * shade + white) + (1 - t) * grey));
+            q[1] = (uint8_t)(255 * a * (t * MIN(1.0, g * shade + white) + (1 - t) * grey));
+            q[2] = (uint8_t)(255 * a * (t * MIN(1.0, b * shade + white) + (1 - t) * grey));
+        }
+    }
+    CGImageRef out = CGBitmapContextCreateImage(c);
+    CGContextRelease(c); CGColorSpaceRelease(cs);
+    return out;
+}
+
+// The brush icons are drawn in red; the red parts take the colour (shading from the red channel, highlights from the others) and the whites,
+// greys, yellows and pinks of the art (the marker's lid, a pencil's wood and eraser) stay as they are.
+static CGImageRef RecolouredImage(CGImageRef base, NSColor *color)
+{
+    size_t w = CGImageGetWidth(base), h = CGImageGetHeight(base);
+    NSColor *rgb = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]] ?: [NSColor blackColor];
+    CGFloat r = rgb.redComponent, g = rgb.greenComponent, b = rgb.blueComponent;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), base);
+    uint8_t *data = CGBitmapContextGetData(c);
+    size_t stride = CGBitmapContextGetBytesPerRow(c);
+    for (size_t y = 0; y < h; y++) {
+        uint8_t *q = data + y * stride;
+        for (size_t x = 0; x < w; x++, q += 4) {
+            if (!q[3]) continue;
+            double a = q[3] / 255.0;
+            double pr = q[0] / 255.0 / a, pg = q[1] / 255.0 / a, pb = q[2] / 255.0 / a;
+            double other = MAX(pg, pb);
+            if (pr < 0.12 || pr < 1.4 * other) continue;                // not a red part
+            double hl = (pg + pb) / 2;
+            q[0] = (uint8_t)(255 * a * MIN(1.0, r * pr + hl));
+            q[1] = (uint8_t)(255 * a * MIN(1.0, g * pr + hl));
+            q[2] = (uint8_t)(255 * a * MIN(1.0, b * pr + hl));
         }
     }
     CGImageRef out = CGBitmapContextCreateImage(c);
@@ -135,23 +161,71 @@ static CGImageRef TintedImage(CGImageRef base, NSColor *color)
 
 static uint32_t RestFrame(uint32_t count);
 static void FreeFrames(CGImageRef *f, uint32_t n) { for (uint32_t i = 0; f && i < n; i++) CGImageRelease(f[i]); free(f); }
-static void LoadFrames(MHKArchive *a, uint16_t script, BOOL key, CGImageRef **out, uint32_t *count)
+// One frame of an open player as an image the size of the script's rectangle.
+static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mode 0 as is, 1 green key cleared, 2 the picture layer of a picture-and-mask script
 {
-    uint32_t n = FrameCountOf(a, script);
+    CGSize s = MHKPlayerSize(p);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, (size_t)s.width, (size_t)s.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    uint32_t n = MHKPlayerFrameCount(p);
+    if (mode == 2) MHKPlayerDrawFrameBase(p, MIN(frame, n ? n - 1 : 0), c);
+    else MHKPlayerDrawFrame(p, MIN(frame, n ? n - 1 : 0), c);
+    if (mode == 1) KeyGreen(c, (size_t)s.width, (size_t)s.height);
+    CGImageRef img = CGBitmapContextCreateImage(c);
+    CGContextRelease(c); CGColorSpaceRelease(cs);
+    return img;
+}
+
+static void RenderAll(MHKPlayer *p, int key, CGImageRef **out, uint32_t *count)
+{
+    uint32_t n = MHKPlayerFrameCount(p);
     *out = calloc(n + 1, sizeof(CGImageRef));
-    for (uint32_t f = 0; f < n; f++) (*out)[f] = FrameImageN(a, script, NULL, NULL, f, key);
+    for (uint32_t f = 0; f < n; f++) (*out)[f] = RenderFrame(p, f, key);
     *count = n;
 }
 
-// Fills the images of a button from its record: the rest frame, the pressed art and, for a long script, every frame to animate.
-static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int *arg0, int *arg1, BOOL key)
+static void LoadFrames(MHKArchive *a, uint16_t script, int key, CGImageRef **out, uint32_t *count)
 {
-    uint32_t nc = FrameCountOf(a, s[0]);
-    b->normal = FrameImageN(a, s[0], &b->rect, arg0, RestFrame(nc), key);
+    MHKPlayer *p = MHKPlayerCreate(a, script);
+    *out = NULL; *count = 0;
+    if (!p) return;
+    RenderAll(p, key, out, count);
+    MHKPlayerFree(p);
+}
+
+// A button's rectangle and sound argument from its script (the last sound op).
+static void ScriptInfo(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg)
+{
+    size_t n = 0;
+    const uint8_t *data = MHKArchiveResourceData(a, MHK_TYPE('t', 'S', 'C', 'R'), script, &n);
+    MHKScript *m = data ? MHKScriptCreate(data, n) : NULL;
+    if (!m) return;
+    if (rect) *rect = NSMakeRect(m->left, m->top, m->right - m->left, m->bottom - m->top);
+    if (soundArg) for (uint32_t i = 0; i < m->commandCount; i++)
+        if (m->commands[i].op == 3 && m->commands[i].itemCount) *soundArg = m->args[m->commands[i].firstItem];
+    MHKScriptFree(m);
+}
+
+// Fills the images of a button from its record: the rest frame, the pressed art and, for a long script, every frame to animate (one player a script).
+static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int *arg0, int *arg1, int key)
+{
+    MHKPlayer *p0 = MHKPlayerCreate(a, s[0]);
+    if (!p0) return;
+    uint32_t nc = MHKPlayerFrameCount(p0);
+    ScriptInfo(a, s[0], &b->rect, arg0);
+    b->normal = RenderFrame(p0, RestFrame(nc), key);
+    BOOL animated = nc >= 4 && key != 2;      // the brushes' long scripts are not animated here (their rest frame is the last)
+    if (animated) RenderAll(p0, key, &b->idleFrames, &b->idleCount);
+    MHKPlayerFree(p0);
     if (!s[1]) return;
-    uint32_t pc = FrameCountOf(a, s[1]);
-    b->pressed = FrameImageN(a, s[1], NULL, arg1, nc >= 4 ? pc - 1 : 0, key);
-    if (nc >= 4 && pc >= 2) { LoadFrames(a, s[0], key, &b->idleFrames, &b->idleCount); LoadFrames(a, s[1], key, &b->pressFrames, &b->pressCount); }
+    MHKPlayer *p1 = MHKPlayerCreate(a, s[1]);
+    if (!p1) return;
+    uint32_t pc = MHKPlayerFrameCount(p1);
+    ScriptInfo(a, s[1], NULL, arg1);
+    b->pressed = RenderFrame(p1, animated ? (pc ? pc - 1 : 0) : 0, key);
+    if (animated && pc >= 2) RenderAll(p1, key, &b->pressFrames, &b->pressCount);
+    else { FreeFrames(b->idleFrames, b->idleCount); b->idleFrames = NULL; b->idleCount = 0; }
+    MHKPlayerFree(p1);
 }
 
 static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : count == 3 ? 1 : 0; }
@@ -319,10 +393,11 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     return [self addTrayTable:mbtn backdrop:script];
 }
 
-- (NSUInteger)showTrayTables:(NSArray *)tables
+- (NSUInteger)showTrayTables:(NSArray *)tables backdrop:(int)script
 {
     NSUInteger made = [self showTrayTable:0 backdrop:0];
-    for (NSNumber *t in tables) made += [self addTrayTable:[t intValue] backdrop:0];
+    BOOL first = YES;
+    for (NSNumber *t in tables) { made += [self addTrayTable:[t intValue] backdrop:first ? script : 0]; first = NO; }
     return made;
 }
 
@@ -348,11 +423,13 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.tray = YES;
         b.table = mbtn;
         b.position = (int)made;
-        MakeButtonArt(_tp, s, &b, &arg0, &arg1, YES);
+        BOOL brush = (mbtn == 18400 && made < 4) || mbtn == 18000;      // each brush's script pairs its red picture with a cyan mask of the part that takes the colour
+        MakeButtonArt(_tp, s, &b, &arg0, &arg1, brush ? 2 : 1);
         if (!b.normal) continue;
-        if (_tint && ((mbtn == 18400 && made < 4) || mbtn == 18000)) {      // the brushes are drawn in the current colour
+        if (brush) {
             b.base = b.normal;
-            b.normal = TintedImage(b.base, _tint);
+            b.normal = RecolouredImage(b.base, _tint ?: [NSColor redColor]);
+            if (b.idleFrames || b.pressFrames) { FreeFrames(b.idleFrames, b.idleCount); FreeFrames(b.pressFrames, b.pressCount); b.idleFrames = b.pressFrames = NULL; b.idleCount = b.pressCount = 0; }
         }
         _buttons[_count++] = b;
         made++;
@@ -489,7 +566,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     for (NSUInteger i = 0; i < _count; i++) {
         if (!_buttons[i].base) continue;
         CGImageRelease(_buttons[i].normal);
-        _buttons[i].normal = TintedImage(_buttons[i].base, color);
+        _buttons[i].normal = RecolouredImage(_buttons[i].base, color);
         [self setNeedsDisplayInRect:_buttons[i].rect];
     }
 }

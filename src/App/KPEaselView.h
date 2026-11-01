@@ -35,7 +35,7 @@
 @property(readonly) int lastTrayTable;                   // the table (MBTN id) of the button just released, and its position in that table below
 @property(readonly) int lastTrayIndex;                   // the position among the tray's buttons of the one just released (several share a message)
 - (void)setMessage:(int)message hidden:(BOOL)hidden;       // a hidden button is neither drawn nor pressed (the stop square until a show plays)
-- (NSUInteger)showTrayTables:(NSArray *)tables;            // several tables at once: the left and right panels of a tool's tray
+- (NSUInteger)showTrayTables:(NSArray *)tables backdrop:(int)script;     // several tables at once (the left and right panels of a tool's tray) over a backdrop script (0 none)
 - (NSUInteger)addTrayTable:(int)mbtn backdrop:(int)script;
 - (void)setSplatColor:(NSColor *)color;                    // the colour well's splat takes the current colour
 - (void)playUndoGuy;                                       // one of the undo guy's animations (Easel.MHK 1095 to 1115), as an undo or redo plays it

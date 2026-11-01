@@ -301,9 +301,13 @@ static BOOL KPDebugUI(void)
 // A black stage that keeps the 1024 x 768 console centred whatever the window (or full screen) size.
 @interface KPStageView : NSView
 @property(assign) NSView *console;
+- (void)showOverlay:(NSView *)view;      // a screen of its own (the login) over the stars in place of the console, at the console's scale
+- (void)dismissOverlay;
 @end
 @implementation KPStageView {
     CGImageRef _sky;
+    NSView *_overlay;
+    NSSize _overlayNative;
 }
 @synthesize console;
 // The stars of Data/StarySky.MHK (tBMP 6000) fill the screen behind the console, as in the original; black when the archive is missing.
@@ -321,11 +325,36 @@ static BOOL KPDebugUI(void)
 // The console is drawn at 1024 x 768 and scaled (through its bounds) to the largest centred size that fits, so full screen fills the screen.
 - (void)resizeSubviewsWithOldSize:(NSSize)old
 {
+    [self layoutOverlay];
     if (!console) return;
     CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
     CGFloat w = floor(1024 * k), h = floor(768 * k);
     [console setFrame:NSMakeRect(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2), w, h)];
     [console setBounds:NSMakeRect(0, 0, 1024, 768)];
+}
+- (void)showOverlay:(NSView *)view
+{
+    [self dismissOverlay];
+    _overlay = view;
+    _overlayNative = view.frame.size;
+    [self addSubview:view];
+    console.hidden = YES;
+    [self layoutOverlay];
+}
+- (void)layoutOverlay
+{
+    if (!_overlay) return;
+    CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
+    CGFloat w = floor(_overlayNative.width * k), h = floor(_overlayNative.height * k);
+    [_overlay setFrame:NSMakeRect(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2), w, h)];
+    [_overlay setBounds:NSMakeRect(0, 0, _overlayNative.width, _overlayNative.height)];
+}
+- (void)dismissOverlay
+{
+    if (!_overlay) return;
+    [_overlay removeFromSuperview];
+    _overlay = nil;
+    console.hidden = NO;
 }
 - (void)drawRect:(NSRect)r
 {
@@ -624,6 +653,7 @@ static NSArray *KPToolTrayTables(NSString *name)
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     BOOL shipped = !KPDebugUI() && self.easel;
+    if (shipped) self.canvas.color = [NSColor colorWithDeviceRed:0.1 green:0.78 blue:0.15 alpha:1];     // the original starts drawing in green
     if (self.easel) [self.canvas addObserver:self forKeyPath:@"color" options:NSKeyValueObservingOptionNew | NSKeyValueObservingOptionInitial context:NULL];   // the colour well's splat follows the colour
     if (shipped) { self.canvas.backgroundImage = nil; [self selectToolNamed:@"Pencil"]; }     // the page starts blank (the stars are the stage behind the console) and the Draw tool's tray is up
     if (shipped) { KPInstallAuxiliaryWindows(self.window); [self.window toggleFullScreen:nil]; }   // the original runs full screen
@@ -634,6 +664,16 @@ static NSArray *KPToolTrayTables(NSString *name)
         if (shipped) splash.fullScreen = YES;                   // the card covers the screen while the window goes full screen behind it
         splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; if (shipped && ![KPPreferences boolForTag:KPPrefLoginless]) [me showLoginDialog:nil]; };    // then the login box, unless the Loginless preference is on
         [splash show];
+    }
+    if (getenv("KP3D_LOGINSHOT")) {      // KP3D_LOGINSHOT=file.png: opens the login screen, saves the window as a PNG a moment later and quits
+        [self showLoginDialog:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSView *cv = [self.window contentView];
+            NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds];
+            [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:rep];
+            [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_LOGINSHOT")] atomically:YES];
+            [NSApp terminate:nil];
+        });
     }
     if (getenv("KP3D_SELFTEST")) {
         [self.canvas strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(100, 20)];
@@ -2781,7 +2821,7 @@ static NSArray *KPToolTrayTables(NSString *name)
     else {
         NSArray *tables = KPToolTrayTables(name);
         if (!tables) { if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0]; }
-        else if ([tables[0] intValue] != self.easel.trayTable) [self.easel showTrayTables:tables];
+        else if ([tables[0] intValue] != self.easel.trayTable) [self.easel showTrayTables:tables backdrop:[tables[0] intValue] == 18400 ? 18044 : 0];      // 18044: the Draw tray's four pods behind the brushes
     }
 }
 
@@ -3079,9 +3119,14 @@ static NSArray *KPToolTrayTables(NSString *name)
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RDlgLogin"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
-    w.title = @"Login";
-    w.releasedWhenClosed = NO;
+    // In the shipped window the login is a screen of the stage (over the stars, the console out of the way); only the debug layout has no stage and opens a panel.
+    KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
+    NSPanel *w = nil;
+    if (!stage) {
+        w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        w.title = @"Login";
+        w.releasedWhenClosed = NO;
+    }
     NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(84, 106, 206, 24)] autorelease];
     field.bordered = NO;
     field.drawsBackground = NO;
@@ -3103,6 +3148,11 @@ static NSArray *KPToolTrayTables(NSString *name)
     [view addSubview:scroll];
     objc_setAssociatedObject(view, "kpUsers", source, OBJC_ASSOCIATION_RETAIN);
     __block NSWindow *win = w;
+    __block KPAppDelegate *me = self;
+    void (^finish)(void) = ^{
+        if (stage) { [stage dismissOverlay]; [me.window makeFirstResponder:me.canvas]; }
+        else [win close];
+    };
     view.messageHandler = ^(int message) {
         NSString *name = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
@@ -3114,12 +3164,17 @@ static NSArray *KPToolTrayTables(NSString *name)
             NSString *chosen = table.selectedRow >= 0 ? source.names[(NSUInteger)table.selectedRow] : name;
             if (chosen.length) [d setObject:chosen forKey:@"KidPixCurrentUser"];
             [d setObject:source.names forKey:@"KidPixUsers"];
-            [win close];
+            finish();
             return;
-        } else if (message == 1502) { [win close]; return; }
+        } else if (message == 1502) { finish(); return; }
         [d setObject:source.names forKey:@"KidPixUsers"];
         [table reloadData];
     };
+    if (stage) {
+        [stage showOverlay:view];
+        [self.window makeFirstResponder:field];
+        return;
+    }
     w.contentView = view;
     self.loginDialog = w;
     [w center];
