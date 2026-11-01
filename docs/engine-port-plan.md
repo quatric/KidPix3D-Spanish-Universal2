@@ -638,3 +638,4 @@ RLeaf195 (src/Engine/RLeaf195.c, tests/rleaf195_test.c; bit writer, channel scal
 RLeaf196 (src/Engine/RLeaf196.c, tests/rleaf196_test.c; event kind dispatch, sample pump): FUN_001531ee FUN_0023d2d2
 RLeaf197 (src/Engine/RLeaf197.c, tests/rleaf197_test.c; vector range insert, two instantiations): FUN_00193842 FUN_001d9740 FUN_00193694 FUN_001936d8 FUN_00193664 FUN_001d91b8 FUN_001d94d8 FUN_001d91da
 RLeaf198 (src/Engine/RLeaf198.c, tests/rleaf198_test.c; background name tables, counted dispatch, range query): FUN_00097aae FUN_00097de2 FUN_0009a26e FUN_0014d812
+RLeaf199 (src/Engine/RLeaf199.c, tests/rleaf199_test.c; frame collection relayout, clipped bounds): FUN_001b1f06 FUN_00066db2
