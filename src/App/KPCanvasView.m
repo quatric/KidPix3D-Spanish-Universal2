@@ -3967,6 +3967,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseDown:(NSEvent *)event
 {
+    if (_customReady && _voiceAmplitudeBias > 0 && (_tool == KPToolCustomBrush || _tool == KPToolTouchless))
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"KPVoiceBrushPressed" object:self];
     if (self.eyeDropper) {
         NSColor *c = [self paintColorAtPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         self.color = (c && [c alphaComponent] > 0.5) ? c : [NSColor colorWithDeviceRed:1 green:1 blue:1 alpha:1];

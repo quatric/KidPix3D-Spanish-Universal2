@@ -109,6 +109,8 @@ static QDPoint KPTabPoint(RLibraryPanel *panel, int tab)
     return p;
 }
 
+static BOOL KPVoiceUserActed;    // the microphone prompt waits for a press with a voice brush, not the start-up tool setup
+
 static void KPVoiceWanted(BOOL wanted)
 {
     if (getenv("KP3D_NOMIC")) { if (!wanted) KPVoiceStop(); return; }   // tests and people who want no microphone
@@ -116,6 +118,7 @@ static void KPVoiceWanted(BOOL wanted)
     switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
     case AVAuthorizationStatusAuthorized: KPVoiceRun(); break;
     case AVAuthorizationStatusNotDetermined:
+        if (!KPVoiceUserActed) break;
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 // still wanted: a voice brush is still the tool in hand
@@ -297,9 +300,20 @@ static BOOL KPDebugUI(void)
 
 // A black stage that keeps the 1024 x 768 console centred whatever the window (or full screen) size.
 @interface KPStageView : NSView
+@property(assign) NSView *console;
 @end
 @implementation KPStageView
+@synthesize console;
 - (BOOL)isFlipped { return NO; }
+// The console is drawn at 1024 x 768 and scaled (through its bounds) to the largest centred size that fits, so full screen fills the screen.
+- (void)resizeSubviewsWithOldSize:(NSSize)old
+{
+    if (!console) return;
+    CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
+    CGFloat w = floor(1024 * k), h = floor(768 * k);
+    [console setFrame:NSMakeRect(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2), w, h)];
+    [console setBounds:NSMakeRect(0, 0, 1024, 768)];
+}
 - (void)drawRect:(NSRect)r { [[NSColor blackColor] setFill]; NSRectFill(r); }
 @end
 
@@ -326,6 +340,7 @@ static BOOL KPDebugUI(void)
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 100, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
     KPVoiceCanvas = self.canvas;
     [self.canvas setVoiceInputHandler:^(BOOL wanted) { KPVoiceWanted(wanted); }];
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"KPVoiceBrushPressed" object:self.canvas queue:nil usingBlock:^(NSNotification *n) { KPVoiceUserActed = YES; KPVoiceWanted(YES); }];
     if (getenv("KP3D_ABC_TEXT")) self.canvas.abcText = [NSString stringWithUTF8String:getenv("KP3D_ABC_TEXT")];
     self.canvas.backgroundImage = logo;
     [content addSubview:self.canvas];
@@ -612,8 +627,8 @@ static BOOL KPDebugUI(void)
             KPStageView *stage = [[[KPStageView alloc] initWithFrame:inner.frame] autorelease];
             [self.window setContentView:stage];
             [inner setFrameOrigin:NSZeroPoint];
-            [inner setAutoresizingMask:NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin];
             [stage addSubview:inner];
+            stage.console = inner;
             [self.window setContentAspectRatio:NSMakeSize(1024, 768)];
         }
         return;

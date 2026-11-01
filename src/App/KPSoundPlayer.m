@@ -3,8 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 
 @implementation KPSoundPlayer {
-    AVAudioEngine *_engine;
-    AVAudioPlayerNode *_node;
+    AVAudioPlayer *_player;
     BOOL _loops;
 }
 
@@ -16,12 +15,9 @@
 
 - (void)stop
 {
-    [_node stop];
-    [_engine stop];
-    [_node release];
-    [_engine release];
-    _node = nil;
-    _engine = nil;
+    [_player stop];
+    [_player release];
+    _player = nil;
 }
 
 - (NSTimeInterval)playSound:(uint16_t)soundID fromArchive:(MHKArchive *)archive
@@ -46,25 +42,27 @@
 - (NSTimeInterval)playSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate
 {
     if (!samples || !count || !rate) return 0;
-    AVAudioFormat *format = [[[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:rate channels:1 interleaved:NO] autorelease];
-    AVAudioPCMBuffer *buffer = [[[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:(AVAudioFrameCount)count] autorelease];
-    buffer.frameLength = (AVAudioFrameCount)count;
-    float *out = buffer.floatChannelData[0];
-    for (size_t i = 0; i < count; i++)
-        out[i] = samples[i] / 32768.0f;
+    // An in-memory 16 bit mono WAV through AVAudioPlayer: output only. (An AVAudioEngine makes macOS ask for the microphone.)
+    uint32_t dataBytes = (uint32_t)(count * 2), byteRate = rate * 2;
+    NSMutableData *wav = [NSMutableData dataWithCapacity:44 + dataBytes];
+    uint32_t riffSize = 36 + dataBytes, fmtSize = 16, rateLE = rate;
+    uint16_t pcm = 1, channels = 1, blockAlign = 2, bits = 16;
+    [wav appendBytes:"RIFF" length:4]; [wav appendBytes:&riffSize length:4];
+    [wav appendBytes:"WAVEfmt " length:8]; [wav appendBytes:&fmtSize length:4];
+    [wav appendBytes:&pcm length:2]; [wav appendBytes:&channels length:2];
+    [wav appendBytes:&rateLE length:4]; [wav appendBytes:&byteRate length:4];
+    [wav appendBytes:&blockAlign length:2]; [wav appendBytes:&bits length:2];
+    [wav appendBytes:"data" length:4]; [wav appendBytes:&dataBytes length:4];
+    [wav appendBytes:samples length:dataBytes];
     [self stop];
-    _engine = [[AVAudioEngine alloc] init];
-    _node = [[AVAudioPlayerNode alloc] init];
-    [_engine attachNode:_node];
-    [_engine connect:_node to:_engine.mainMixerNode format:format];
     NSError *error = nil;
-    if (![_engine startAndReturnError:&error]) {
-        NSLog(@"audio engine did not start: %@", error);
-        [self stop];
+    _player = [[AVAudioPlayer alloc] initWithData:wav error:&error];
+    if (!_player) {
+        NSLog(@"audio player did not start: %@", error);
         return 0;
     }
-    [_node scheduleBuffer:buffer atTime:nil options:_loops ? AVAudioPlayerNodeBufferLoops : 0 completionHandler:nil];
-    [_node play];
+    _player.numberOfLoops = _loops ? -1 : 0;
+    [_player play];
     return (NSTimeInterval)count / rate;
 }
 
