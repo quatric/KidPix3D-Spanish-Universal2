@@ -657,3 +657,4 @@ RLeaf214 (src/Engine/RLeaf214.c, tests/rleaf214_test.c; resource name lookup, de
 RLeaf215 (src/Engine/RLeaf215.c, tests/rleaf215_test.c; backslash string split, object vector range insert): FUN_0023ec7f FUN_001b5432
 RLeaf216 (src/Engine/RLeaf216.c, tests/rleaf216_test.c; slot item layout, media object classification): FUN_0002a0a6 FUN_001b9c66
 RLeaf217 (src/Engine/RLeaf217.c, tests/rleaf217_test.c; key spec parser, fit transform): FUN_00240af8 FUN_0020c48c
+RLeaf218 (src/Engine/RLeaf218.c, tests/rleaf218_test.c; movie controller action filter, two-level range lookup): FUN_0023ddf5 FUN_00265eb8
