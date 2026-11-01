@@ -63,6 +63,9 @@ def build(path, a):
     ps = parse_params(sig)
     param_types = [x.strip().split()[0] for x in sig.split(',') if x.strip()]
     body = t[t.index("{", m.end()) + 1:t.rindex("}")]
+    for sm in sorted(set(re.findall(r"\b[a-z]{1,3}Stack_([0-9a-f]+)\b", body))):
+        if not re.search(r"\blocal_%s\b" % sm, body):
+            body = re.sub(r"\b[a-z]{1,3}Stack_%s\b" % sm, "local_" + sm, body)
     lines = [l.strip() for l in body.split("\n") if l.strip() and not l.strip().startswith("/*")]
     pofs = {}
     tinfo = {}
