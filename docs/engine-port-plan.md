@@ -599,3 +599,4 @@ RLeaf156 (src/Engine/RLeaf156.c, tests/rleaf156_test.c; media track envelope bui
 RLeaf157 (src/Engine/RLeaf157.c, tests/rleaf157_test.c; menu entry removal and four counted parameter-object invocations): FUN_0023a6f2 FUN_000966d0 FUN_0009623e FUN_0009a318
 RLeaf158 (src/Engine/RLeaf158.c, tests/rleaf158_test.c; linked list merge sort instantiations): FUN_00105912 FUN_001077e0 FUN_00169dc4
 RLeaf159 (src/Engine/RLeaf159.c, tests/rleaf159_test.c; clipped region blit): FUN_002304f8 FUN_0023074a
+RLeaf160 (src/Engine/RLeaf160.c, tests/rleaf160_test.c; indexed-source clipped region blits): FUN_0022feb4 FUN_002301d6
