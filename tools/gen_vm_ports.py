@@ -18,7 +18,7 @@ for f in glob.glob("docs/*.md"):
         cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
 
 TW = {"size_t": 4, "id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
-      "float": 4, "longdouble": 4, "pthread_t": 4, "integer_t": 4, "__darwin_ct_rune_t": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1}
+      "float": 4, "longdouble": 4, "pthread_t": 4, "integer_t": 4, "__darwin_ct_rune_t": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1, "dword": 4, "uid_t": 4, "gid_t": 4, "mach_port_t": 4, "time_t": 4, "off_t": 4, "ssize_t": 4, "intptr_t": 4, "uintptr_t": 4, "OSStatus": 4, "kern_return_t": 4, "mode_t": 4, "pid_t": 4}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
 WT = ("undefined8", "ulonglong", "longlong")
@@ -253,6 +253,12 @@ def build(path, a):
         if m and base_of(m.group(1)) and base_of(m.group(1))[4] and num(m.group(2)) is not None:
             bb = base_of(m.group(1))
             return field(m.group(1), num(m.group(2)) * bb[5], bb[5])
+        m = re.fullmatch(r"\(\*\(\s*(\w+)\s*\*\*\)\s*\((.+)\)\)\[(-?\w+)\]", e)
+        if m and m.group(1) in TW and num(m.group(3)) is not None:
+            w = TW[m.group(1)]
+            pt = newtmp("t")
+            ops.append(("STORE", (7, pt, 0, 0), operand("*(undefined4 *)(" + m.group(2) + ")")))
+            return (9, pt, (num(m.group(3)) * w) & 0xffffffff, w + (16 if m.group(1) in SIGNED and w < 4 else 0))
         m = re.fullmatch(r"(\w+)\[(.+)\]", e)
         if m and base_of(m.group(1)) and base_of(m.group(1))[4] and num(m.group(2)) is None and not m.group(2).strip().startswith(("0x", "-0x")):
             bb = base_of(m.group(1))
