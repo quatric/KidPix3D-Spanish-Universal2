@@ -1,0 +1,332 @@
+# Cited but not ported
+
+Functions of the i386 slice that no `src/` file translates yet. Each is listed with its size and what keeps it from a faithful leaf port
+(the notes come from the decompiled body: toolbox, CoreFoundation or Objective-C calls the shell replaces with the platform, libstdc++ instances,
+globals addressed relative to a Mach-O section, x87 arithmetic, or callees that are themselves unported). Listing here is a citation for
+`tools/porting_count.py`, not a port; a function moves out of this file when a `src/Engine/RLeaf*` batch covers it.
+
+- FUN_0000b721 (216 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0000bbc6 (313 bytes): Carbon/Toolbox/CF calls _CFArrayGetCount, _CFArrayGetValueAtIndex, _CFStringGetCString, _CFStringGetLength
+- FUN_0000bcff (1459 bytes): Carbon/Toolbox/CF calls _CFArrayCreate, _CFBundleCopyLocalizedString, _CFBundleGetMainBundle, _CFBundleGetValueForInfoDictionaryKey
+- FUN_0000c671 (2406 bytes): Carbon/Toolbox/CF calls _CFBundleGetMainBundle, _CFBundleGetValueForInfoDictionaryKey, _CFRelease, _CFStringCreateWithFormat; 11 section-relative or data globals
+- FUN_0000d00a (2374 bytes): Carbon/Toolbox/CF calls _BeginAppModalStateForWindow, _CFArrayCreateMutable, _CFArrayGetCount, _CFArrayGetValueAtIndex; 16 section-relative or data globals
+- FUN_0000edf0 (545 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFURLCopyLastPathComponent, _CFURLCreateCopyAppendingPathComponent, _CFURLCreateDataAndPropertiesFromResource; 4 section-relative or data globals
+- FUN_0000fc1c (787 bytes): libstdc++ operator_new; 10 section-relative or data globals
+- FUN_00013f82 (5140 bytes): libstdc++ operator_delete__; 21 section-relative or data globals
+- FUN_0001f096 (1654 bytes): Carbon/Toolbox/CF calls _CGContextDrawImage, _CGContextFlush, _CGContextRestoreGState, _CGContextSaveGState; 2 section-relative or data globals; x87 arithmetic
+- FUN_00022162 (1360 bytes): Carbon/Toolbox/CF calls _CFBundleCopyLocalizedString, _CFBundleGetMainBundle, _CFRelease, _GetControlByID; 18 section-relative or data globals
+- FUN_00027338 (3420 bytes): Carbon/Toolbox/CF calls _CFBundleCopyLocalizedString, _CFBundleCopyResourcesDirectoryURL, _CFBundleGetMainBundle, _CFBundleGetValueForInfoDictionaryKey; 3 section-relative or data globals
+- FUN_0002b602 (557 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0002cfa0 (1174 bytes): 6 section-relative or data globals
+- FUN_0002e774 (666 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0002f3ee (728 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_000341e4 (1993 bytes): Carbon/Toolbox/CF calls _DrawPicture, _GetGWorld, _GetGWorldPixMap, _GetMoviePict
+- FUN_00036a48 (388 bytes): 4 section-relative or data globals
+- FUN_00036f88 (564 bytes): 3 section-relative or data globals
+- FUN_0003a336 (2115 bytes): libstdc++ operator_new; 12 section-relative or data globals
+- FUN_0003ab90 (756 bytes): 3 section-relative or data globals
+- FUN_00047628 (361 bytes): 2 section-relative or data globals
+- FUN_0004b4b6 (4073 bytes): Carbon/Toolbox/CF calls _DisableMenuCommand, _DisposePtr, _EnableMenuCommand, _FrontNonFloatingWindow; 26 section-relative or data globals
+- FUN_0004e990 (1397 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCString, _CFStringGetCString; libstdc++ operator_delete__; 2 section-relative or data globals
+- FUN_0004fc72 (603 bytes): Carbon/Toolbox/CF calls _SysBeep; 2 section-relative or data globals
+- FUN_0004ffae (983 bytes): Carbon/Toolbox/CF calls _ATSUFONDtoFontID, _CFRelease, _CFStringGetCString, _CFStringGetLength; libstdc++ operator_new; 4 section-relative or data globals
+- FUN_000503aa (1021 bytes): Carbon/Toolbox/CF calls _EnableMenuCommand; libstdc++ operator_new; 4 section-relative or data globals
+- FUN_0005114e (2676 bytes): Carbon/Toolbox/CF calls _CFRelease, _SysBeep; 11 section-relative or data globals
+- FUN_00051be4 (738 bytes): Carbon/Toolbox/CF calls _SysBeep; 2 section-relative or data globals
+- FUN_00052900 (894 bytes): x87 arithmetic
+- FUN_000542da (1239 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFRetain, _CFStringCreateWithCString, _CFStringCreateWithFormat
+- FUN_00055b48 (1574 bytes): 20 section-relative or data globals
+- FUN_0005a32a (2028 bytes): Carbon/Toolbox/CF calls _CFRelease, _NavCompleteSave; 3 section-relative or data globals
+- FUN_0005acfa (993 bytes): 1 section-relative or data globals
+- FUN_00066a8c (481 bytes): libstdc++ operator_new; 3 section-relative or data globals
+- FUN_00067f1e (405 bytes): 1 section-relative or data globals
+- FUN_000681b8 (539 bytes): Carbon/Toolbox/CF calls _SetMovieBox; 1 section-relative or data globals
+- FUN_00068ddc (486 bytes): 8 section-relative or data globals
+- FUN_0006af8c (429 bytes): libstdc++ operator_delete; 1 section-relative or data globals
+- FUN_0006b8fa (345 bytes): 2 section-relative or data globals
+- FUN_0006ba54 (494 bytes): 2 section-relative or data globals
+- FUN_0006ca2a (1429 bytes): 2 section-relative or data globals
+- FUN_0006f47a (2698 bytes): 17 section-relative or data globals
+- FUN_00071ba6 (1137 bytes): 5 section-relative or data globals
+- FUN_0007a442 (1873 bytes): libstdc++ operator_new, operator_new__; 1 section-relative or data globals
+- FUN_0007bc12 (8952 bytes): Carbon/Toolbox/CF calls _CFBooleanGetValue, _CFDictionaryGetValue, _CFNumberGetValue, _CFRelease; libstdc++ operator_new; 43 section-relative or data globals
+- FUN_0008403e (462 bytes): 1 section-relative or data globals
+- FUN_00084738 (503 bytes): 2 section-relative or data globals
+- FUN_00086172 (2912 bytes): Carbon/Toolbox/CF calls _CFAbsoluteTimeGetCurrent, _CFRelease, _CFRunLoopAddTimer, _CFRunLoopGetCurrent; libstdc++ operator_new; 15 section-relative or data globals; x87 arithmetic
+- FUN_0008db40 (531 bytes): libstdc++ operator_new; 2 section-relative or data globals
+- FUN_0008dd66 (541 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCString, _CFStringGetCharacters, _CFStringGetLength
+- FUN_0008e530 (553 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0009058e (1039 bytes): Carbon/Toolbox/CF calls _DisposeRgn, _GetPortClipRegion, _NewRgn, _RectRgn; libstdc++ operator_delete, operator_delete__, operator_new; 2 section-relative or data globals
+- FUN_00090a9e (399 bytes): 2 section-relative or data globals
+- FUN_00094752 (70 bytes): Carbon/Toolbox/CF calls _Delay; libstdc++ operator_new; 2 section-relative or data globals
+- FUN_00094798 (1126 bytes): Carbon/Toolbox/CF calls _Delay; libstdc++ operator_new; 2 section-relative or data globals
+- FUN_00094d02 (592 bytes): 1 section-relative or data globals
+- FUN_00094f7e (2980 bytes): Carbon/Toolbox/CF calls _Delay
+- FUN_000988a2 (1075 bytes): 1 section-relative or data globals
+- FUN_00099428 (894 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFURLCopyAbsoluteURL, _CFURLCreateCopyDeletingLastPathComponent, _CFURLCreateFromFileSystemRepresentation; 1 section-relative or data globals
+- FUN_00099802 (604 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0009a0f2 (318 bytes): libstdc++ operator_new; 5 section-relative or data globals
+- FUN_0009a444 (293 bytes): libstdc++ operator_new; 5 section-relative or data globals
+- FUN_0009adb2 (474 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithFormat, _CFStringGetBytes, _CFStringGetLength
+- FUN_000a729e (1832 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFURLCopyLastPathComponent, _CFURLCreateCopyAppendingPathComponent, _CFURLCreateCopyDeletingLastPathComponent; 11 section-relative or data globals; x87 arithmetic
+- FUN_000a820a (2495 bytes): Carbon/Toolbox/CF calls _FSGetCatalogInfo; 6 section-relative or data globals
+- FUN_000a95b8 (1489 bytes): Carbon/Toolbox/CF calls _CFRelease, _DisposeHandle, _DisposeMovie, _GetMovieBox; 6 section-relative or data globals
+- FUN_000ad436 (5346 bytes): Carbon/Toolbox/CF calls _CFArrayCreateMutable, _CFArrayInsertValueAtIndex, _CFBundleGetMainBundle, _CFBundleGetPackageInfoInDirectory; 4 section-relative or data globals
+- FUN_000b2816 (2002 bytes): Carbon/Toolbox/CF calls _CFNumberCreate, _CFRelease, _CGAffineTransformScale, _CGAffineTransformTranslate
+- FUN_000b3b9c (3071 bytes): Carbon/Toolbox/CF calls _AddTrackReference, _BeginMediaEdits, _CFArrayAppendValue, _CFArrayCreateMutable
+- FUN_000ba012 (656 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_000ba668 (1066 bytes): 11 section-relative or data globals
+- FUN_000baaac (987 bytes): 9 section-relative or data globals
+- FUN_000bce42 (596 bytes): libstdc++ operator_new; 2 section-relative or data globals
+- FUN_000bed72 (1570 bytes): libstdc++ operator_delete, operator_new; 11 section-relative or data globals
+- FUN_000bf3d4 (1533 bytes): libstdc++ operator_new; 11 section-relative or data globals
+- FUN_000bfa08 (703 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringAppendCharacters, _CFStringAppendFormat, _CFStringCreateMutable; libstdc++ operator_new
+- FUN_000c0799 (389 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_000c3964 (972 bytes): Carbon/Toolbox/CF calls _CFDictionaryCreateMutable, _CFDictionaryGetValueIfPresent, _CFDictionarySetValue, _CFRelease; 1 section-relative or data globals
+- FUN_000c9f31 (3384 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFRetain, _CFStringCompare, _CFStringCreateWithCString; libstdc++ operator_new; 13 section-relative or data globals
+- FUN_000cc35e (1084 bytes): Carbon/Toolbox/CF calls _DisposeRgn, _GetPortClipRegion, _NewRgn, _RectRgn; libstdc++ operator_delete, operator_delete__, operator_new; 1 section-relative or data globals
+- FUN_000ce6bb (708 bytes): Carbon/Toolbox/CF calls _FSAllocateFork, _FSCloseFork, _FSCreateFork, _FSOpenFork
+- FUN_000cf131 (1254 bytes): Carbon/Toolbox/CF calls _FSCloseIterator, _FSGetCatalogInfo, _FSGetCatalogInfoBulk, _FSOpenIterator
+- FUN_000cf617 (1616 bytes): Carbon/Toolbox/CF calls _ConvertLocalTimeToUTC, _DisposePtr, _FSCompareFSRefs, _FSGetCatalogInfo
+- FUN_000d1342 (369 bytes): 1 section-relative or data globals
+- FUN_000d1504 (2013 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringGetCString; 1 section-relative or data globals
+- FUN_000d45ac (6993 bytes): libstdc++ operator_delete, operator_new; 12 section-relative or data globals
+- FUN_000d8d22 (1284 bytes): 7 section-relative or data globals
+- FUN_000e2390 (1286 bytes): Objective-C messages alloc, autorelease, bytes
+- FUN_000e3346 (1213 bytes): 17 section-relative or data globals
+- FUN_000e5254 (2611 bytes): 52 section-relative or data globals
+- FUN_000e5ef0 (1568 bytes): 22 section-relative or data globals
+- FUN_000e8a66 (7526 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCString, _CFStringCreateWithCharacters, _CFStringGetBytes; libstdc++ operator_new; 134 section-relative or data globals
+- FUN_000edc10 (640 bytes): 3 section-relative or data globals
+- FUN_000eeb2c (597 bytes): libstdc++ operator_new; 1 section-relative or data globals
+- FUN_000f0cbc (1459 bytes): libstdc++ operator_new; 6 section-relative or data globals
+- FUN_000f13aa (753 bytes): libstdc++ operator_delete; 2 section-relative or data globals
+- FUN_000f3486 (794 bytes): 7 section-relative or data globals
+- FUN_000f5a64 (877 bytes): libstdc++ operator_new; 5 section-relative or data globals
+- FUN_000f85e8 (756 bytes): libstdc++ operator_new; 1 section-relative or data globals
+- FUN_000fb520 (626 bytes): 3 section-relative or data globals
+- FUN_000fc670 (1521 bytes): Carbon/Toolbox/CF calls _ClosePicture, _CopyBits, _DisposeGWorld, _DisposeRgn; 1 section-relative or data globals
+- FUN_000fcf66 (505 bytes): Carbon/Toolbox/CF calls _PMGetAdjustedPageRect, _PMGetAdjustedPaperRect, _PMSessionGetCurrentPrinter
+- FUN_000fd266 (546 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_000ff4e4 (510 bytes): Carbon/Toolbox/CF calls _PMCreateSession, _PMGetScale, _PMRelease, _PMSessionPageSetupDialog; 2 section-relative or data globals
+- FUN_00104dd4 (512 bytes): Carbon/Toolbox/CF calls _ATSUCreateAndCopyStyle; libstdc++ operator_new
+- FUN_001057ca (295 bytes): Carbon/Toolbox/CF calls _ATSUCreateAndCopyStyle; libstdc++ std::_List_node_base::transfer
+- FUN_00106488 (997 bytes): Carbon/Toolbox/CF calls _CFArrayGetCount, _CFArrayGetValueAtIndex, _CFRelease, _CFStringCreateWithCharacters; 2 section-relative or data globals
+- FUN_00109290 (503 bytes): 1 section-relative or data globals
+- FUN_00109ad4 (2230 bytes): Carbon/Toolbox/CF calls _Long2Fix; 10 section-relative or data globals
+- FUN_0010a3b8 (3478 bytes): Carbon/Toolbox/CF calls _DisposeRgn, _GetMainDevice, _GetRegionBounds, _GetThemeBrushAsColor; libstdc++ operator_delete, operator_new; 17 section-relative or data globals
+- FUN_0010c570 (701 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCharacters, _CFStringGetDoubleValue; x87 arithmetic
+- FUN_0010d94c (3509 bytes): Carbon/Toolbox/CF calls _GetCurrentKeyModifiers; 14 section-relative or data globals
+- FUN_00110cda (1132 bytes): Carbon/Toolbox/CF calls _DisposePtr, _NewPtr; 1 section-relative or data globals
+- FUN_001117fa (913 bytes): Carbon/Toolbox/CF calls _SysBeep; 4 section-relative or data globals
+- FUN_00112186 (429 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00113e02 (3284 bytes): Carbon/Toolbox/CF calls _GetCurrentKeyModifiers; 14 section-relative or data globals
+- FUN_00115900 (750 bytes): Carbon/Toolbox/CF calls _GetCurrentKeyModifiers; libstdc++ operator_new
+- FUN_00115c10 (1916 bytes): Carbon/Toolbox/CF calls _GetCurrentEventLoop; 11 section-relative or data globals
+- FUN_00119c42 (383 bytes): Carbon/Toolbox/CF calls _CFBundleCopyBuiltInPlugInsURL, _CFBundleCreate, _CFBundleGetFunctionPointerForName, _CFBundleGetMainBundle; 11 section-relative or data globals
+- FUN_0011b430 (781 bytes): Carbon/Toolbox/CF calls _CGColorSpaceCreateDeviceRGB, _CGColorSpaceRelease, _CGContextBeginPath, _CGContextDrawPath; x87 arithmetic
+- FUN_0011e9ac (736 bytes): x87 arithmetic
+- FUN_0011ec8c (1121 bytes): 7 section-relative or data globals; x87 arithmetic
+- FUN_0012103c (2817 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00122ec2 (1327 bytes): 3 section-relative or data globals
+- FUN_0012fbce (622 bytes): libstdc++ operator_delete
+- FUN_001366ee (281 bytes): 2 section-relative or data globals
+- FUN_00141742 (568 bytes): libstdc++ operator_delete, std::__throw_length_error
+- FUN_00142b49 (266 bytes): Carbon/Toolbox/CF calls _GetGWorldDevice, _GetGWorldPixMap, _GetPixBaseAddr, _LockPixels
+- FUN_00143941 (1225 bytes): Carbon/Toolbox/CF calls _CFEqual, _CFRelease, _CFStringGetCharacters, _CFStringGetLength
+- FUN_001442d2 (1327 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCString, _CFStringCreateWithCharacters, _CFStringGetCString
+- FUN_0014481d (817 bytes): 1 section-relative or data globals
+- FUN_001453f1 (628 bytes): Carbon/Toolbox/CF calls _CGBitmapContextCreate, _CGColorSpaceCreateDeviceRGB, _CGColorSpaceRelease, _CGContextConcatCTM
+- FUN_00145e6b (732 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00148b48 (2112 bytes): Carbon/Toolbox/CF calls _GetWindowPortBounds
+- FUN_0014ba04 (805 bytes): Carbon/Toolbox/CF calls _AEGetDescData, _CFRelease, _CFStringFind, _FSGetCatalogInfo
+- FUN_0014e3c1 (756 bytes): Carbon/Toolbox/CF calls _DisposeHandle, _MemError, _NewHandleClear, _QTCopyAtomDataToPtr; libstdc++ operator_delete, operator_new
+- FUN_0014ec7d (1547 bytes): x87 arithmetic
+- FUN_0014f30b (461 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001501d9 (338 bytes): Carbon/Toolbox/CF calls _SetRect
+- FUN_001525f4 (349 bytes): libstdc++ operator_new; 1 section-relative or data globals
+- FUN_001541f4 (688 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateCopy, _CFStringCreateMutableCopy, _CFStringCreateWithCharacters
+- FUN_001545b2 (1045 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateMutableCopy, _CFStringCreateWithCString, _CFStringCreateWithCharacters
+- FUN_00154e38 (1824 bytes): Carbon/Toolbox/CF calls _CFRelease, _DisableMenuCommand, _DisposePtr, _GetControlData
+- FUN_001564b2 (1216 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00156ffe (725 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0015768f (514 bytes): 16 section-relative or data globals
+- FUN_00157891 (1486 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00157e5f (3983 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00159656 (1141 bytes): libstdc++ operator_delete; 6 section-relative or data globals
+- FUN_0015a3cc (1805 bytes): libstdc++ operator_delete; 17 section-relative or data globals
+- FUN_0015ad8d (978 bytes): 8 section-relative or data globals
+- FUN_0015b2b4 (413 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0015c275 (2702 bytes): 151 section-relative or data globals
+- FUN_0015cde7 (7341 bytes): Carbon/Toolbox/CF calls _CGContextClipToRect, _CGContextDrawImage, _CGContextFlush, _CGContextSetInterpolationQuality; 80 section-relative or data globals
+- FUN_0015f5cb (1348 bytes): Carbon/Toolbox/CF calls _CGContextAddRect, _CGContextBeginPath, _CGContextClip, _CGContextDrawImage; 35 section-relative or data globals
+- FUN_0016043c (637 bytes): 2 section-relative or data globals
+- FUN_00161700 (610 bytes): libstdc++ operator_new; 1 section-relative or data globals
+- FUN_001627d1 (453 bytes): 4 section-relative or data globals
+- FUN_00162fa5 (310 bytes): 5 section-relative or data globals
+- FUN_001630e4 (145 bytes): 5 section-relative or data globals
+- FUN_001633ca (1198 bytes): libstdc++ operator_delete__, operator_new__; 3 section-relative or data globals
+- FUN_00163a0f (493 bytes): 3 section-relative or data globals
+- FUN_00164aa0 (1192 bytes): Carbon/Toolbox/CF calls _CGAffineTransformScale, _CGAffineTransformTranslate
+- FUN_00166c52 (464 bytes): 1 section-relative or data globals
+- FUN_00167f68 (642 bytes): Carbon/Toolbox/CF calls _CFDataCreateMutable, _CFDataGetBytePtr, _CFDataGetLength, _CFDataGetMutableBytePtr
+- FUN_0016af1c (817 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0016c4f4 (444 bytes): libstdc++ operator_new
+- FUN_0016c766 (763 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001720a6 (369 bytes): 1 section-relative or data globals
+- FUN_00175786 (369 bytes): 1 section-relative or data globals
+- FUN_00179608 (2649 bytes): Objective-C messages addFontDescription_, archivedDataWithRootObject_, autorelease; 4 section-relative or data globals
+- FUN_0017a170 (512 bytes): libstdc++ operator_delete, operator_new__, std::string::_Rep; 2 section-relative or data globals
+- FUN_0017ac1a (379 bytes): libstdc++ _Rb_tree_node_base, std::_Rb_tree_decrement, std::_Rb_tree_increment
+- FUN_0017d008 (2064 bytes): Carbon/Toolbox/CF calls _CFStringGetLength; 82 section-relative or data globals
+- FUN_001817fe (1815 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithBytes, _CFStringGetBytes, _CFStringGetLength; libstdc++ operator_delete__, operator_new__
+- FUN_00185922 (705 bytes): libstdc++ operator_delete__, operator_new__; 3 section-relative or data globals
+- FUN_00185bf8 (411 bytes): libstdc++ operator_new__; 1 section-relative or data globals; x87 arithmetic
+- FUN_00188b8e (803 bytes): Carbon/Toolbox/CF calls _CFUCheckForUpdates; Objective-C messages appendFormat_, canonicalLanguageIdentifierFromString_, copy
+- FUN_00189cba (540 bytes): Carbon/Toolbox/CF calls _CFRelease; libstdc++ operator_new
+- FUN_0018cdc8 (1786 bytes): libstdc++ operator_delete; 1 section-relative or data globals
+- FUN_0018f818 (577 bytes): libstdc++ operator_new
+- FUN_00192976 (721 bytes): 4 section-relative or data globals
+- FUN_00193ec9 (1216 bytes): Carbon/Toolbox/CF calls _CFRelease, _GetControlOwner, _GetControlValue, _GetDialogFromWindow; 7 section-relative or data globals
+- FUN_001944f3 (2067 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringGetCharacters, _CFStringGetLength, _CFURLCopyLastPathComponent
+- FUN_001956b2 (1590 bytes): Carbon/Toolbox/CF calls _GetHandleSize, _QTDisposeAtomContainer; libstdc++ operator_delete, operator_new
+- FUN_00195cfe (542 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFURLCopyFileSystemPath; x87 arithmetic
+- FUN_00195ff2 (885 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFURLCreateCopyAppendingPathExtension, _DisposeHandle, _DisposeMovie; 2 section-relative or data globals
+- FUN_00196390 (1247 bytes): Carbon/Toolbox/CF calls _GetMovieDuration, _GetMovieTimeScale, _GetMoviesError; 1 section-relative or data globals
+- FUN_00196b06 (1121 bytes): Carbon/Toolbox/CF calls _CFBundleCreate, _CFBundleGetValueForInfoDictionaryKey, _CFRelease, _CFRetain; 12 section-relative or data globals
+- FUN_001975e4 (1006 bytes): Carbon/Toolbox/CF calls _CFRelease, _GetControlOwner, _GetControlValue, _GetDialogFromWindow; 1 section-relative or data globals
+- FUN_00198224 (871 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringFind; libstdc++ operator_new; 3 section-relative or data globals
+- FUN_0019a26a (997 bytes): Carbon/Toolbox/CF calls _CFNumberGetValue, _CFRelease; 7 section-relative or data globals
+- FUN_0019d31c (1136 bytes): Carbon/Toolbox/CF calls _CFAllocatorAllocate, _CFDictionaryCreateMutable, _CFDictionaryGetValue, _CFDictionarySetValue; Objective-C messages currentHandler, handleFailureInFunction_file_lineNumber_description_, stringWithUTF8String_; 2 section-relative or data globals
+- FUN_0019da4f (1220 bytes): Carbon/Toolbox/CF calls _CGContextConcatCTM, _CGContextDrawImage, _CGContextRestoreGState, _CGContextSaveGState; x87 arithmetic
+- FUN_0019df13 (656 bytes): 2 section-relative or data globals
+- FUN_0019e1a3 (1632 bytes): Carbon/Toolbox/CF calls _CloseRgn, _CopyBits, _DisposeRgn, _FrameOval
+- FUN_0019f596 (856 bytes): libstdc++ operator_new
+- FUN_001a26c7 (397 bytes): Objective-C messages RVideoRecordingWindowController_removeMovieFile, RVideoRecordingWindowController_setTimeInterval_forTextField_, RVideoRecordingWindowController_stopPreview
+- FUN_001a3ad2 (957 bytes): Objective-C messages RVideoRecordingWindowController_removeMovieFile, RVideoRecordingWindowController_stopPreview, RVideoRecordingWindowController_stopRecord
+- FUN_001a3e8f (968 bytes): Carbon/Toolbox/CF calls _NSTemporaryDirectory; Objective-C messages RVideoRecordingWindowController_finishPlaybackAndStartPreview_, RVideoRecordingWindowController_finishRecord, RVideoRecordingWindowController_setupAudioDeviceInputAttributes_
+- FUN_001a600b (1626 bytes): Carbon/Toolbox/CF calls _CFDictionaryAddValue, _CFDictionaryCreateMutable, _CFDictionaryGetCountOfKey, _CFDictionaryRemoveValue; Objective-C messages QTECaptureDeviceList_canRefreshInputVideoDevices, QTECaptureDeviceList_refreshInputVideoDevices, addObject_; 12 section-relative or data globals
+- FUN_001a7c78 (1313 bytes): Objective-C messages RYouTubePublishWindowController_categoryFetchingFailedWithError_, RYouTubePublishWindowController_validateNextButton, addItemWithTitle_action_keyEquivalent_
+- FUN_001a8a3e (1133 bytes): Objective-C messages code, dictionaryWithObjectsAndKeys_, domain
+- FUN_001b23eb (326 bytes): Carbon/Toolbox/CF calls _NSPointInRect; Objective-C messages clickCount, convertPoint_fromView_, doubleClickedItemAtIndex_
+- FUN_001b2cca (678 bytes): Carbon/Toolbox/CF calls _NSInsetRect; Objective-C messages R_bezierPathWithRoundedRect_radius_, alternateSelectedControlColor, boundingRectWithSize_options_attributes_; x87 arithmetic
+- FUN_001b2f70 (961 bytes): Carbon/Toolbox/CF calls _CFRelease, _CGBitmapContextCreate, _CGBitmapContextCreateImage, _CGColorSpaceCreateDeviceRGB; Objective-C messages frame; x87 arithmetic
+- FUN_001b447c (868 bytes): libstdc++ operator_delete__, operator_new__
+- FUN_001b49f6 (1673 bytes): Carbon/Toolbox/CF calls _CFDictionaryGetTypeID, _CFDictionaryGetValue, _CFGetTypeID, _CFNumberGetTypeID; 8 section-relative or data globals
+- FUN_001b57b8 (595 bytes): libstdc++ operator_new
+- FUN_001b6d30 (1477 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001b7447 (3997 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001b8637 (531 bytes): Objective-C messages bytes, dataWithLength_, length
+- FUN_001b884a (517 bytes): Objective-C messages bytes, dataWithLength_, length
+- FUN_001b8c86 (1579 bytes): Objective-C messages autorelease, bytes, dataWithLength_; 4 section-relative or data globals
+- FUN_001b9e90 (120 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001baa26 (382 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001c061f (1988 bytes): Carbon/Toolbox/CF calls _GetVoiceDescription; Objective-C messages alloc, class, count; 2 section-relative or data globals
+- FUN_001c0f60 (1047 bytes): Objective-C messages addItemWithTitle_action_keyEquivalent_, alloc, count
+- FUN_001c2435 (862 bytes): Carbon/Toolbox/CF calls _NSBeep; Objective-C messages characterSetWithCharactersInString_, invertedSet, isPartialStringValid_newEditingString_errorDescription_
+- FUN_001c3d42 (698 bytes): Carbon/Toolbox/CF calls _CGBitmapContextCreate, _CGColorGetColorSpace, _CGColorGetComponents, _CGColorSpaceCreateDeviceRGB; Objective-C messages alpha, blue, colorWithRed_green_blue_alpha_
+- FUN_001c55da (550 bytes): Objective-C messages bytes, currentHandler, handleFailureInMethod_object_file_lineNumber_description_
+- FUN_001c59a8 (1286 bytes): Objective-C messages alloc, appendChunk_withType_identifier_, autorelease; 3 section-relative or data globals
+- FUN_001c6070 (667 bytes): Objective-C messages KPArchiveResourceContainer_appendDataChunk_type_identifier_, UTF8String, autorelease; 4 section-relative or data globals
+- FUN_001c6483 (1001 bytes): Objective-C messages UTF8String, bytes, currentHandler
+- FUN_001c6df7 (601 bytes): Objective-C messages KPDirectoryResourceContainer_storeChunk_type_identifier_baseURL_, URLByAppendingPathComponent_isDirectory_, class; 10 section-relative or data globals
+- FUN_001c7097 (1250 bytes): Objective-C messages alloc, count, currentHandler
+- FUN_001c7da4 (768 bytes): Objective-C messages alloc, class, compatibilityRegistry
+- FUN_001cb2ac (986 bytes): Objective-C messages KPRegistryParserDelegate_isSupportedObjectElementName_, addToElementNameStack_, alloc
+- FUN_001cbbed (1263 bytes): Objective-C messages UTF8String, boolValue, count
+- FUN_001cc0dc (2965 bytes): Carbon/Toolbox/CF calls _CGAffineTransformMakeScale, _CGRectIsEmpty, _NSRectFromString; Objective-C messages UTF8String, alpha, blue
+- FUN_001ccc71 (2739 bytes): Objective-C messages KPRegistryParserDelegate_isSupportedObjectElementName_, UTF8String, alpha; 2 section-relative or data globals
+- FUN_001ceac4 (524 bytes): Carbon/Toolbox/CF calls _CFDictionaryGetCount, _CFDictionaryGetKeysAndValues; Objective-C messages appendChunk_type_identifier_, saveToContainer_; 6 section-relative or data globals
+- FUN_001cf2de (547 bytes): Carbon/Toolbox/CF calls _CFDictionaryRemoveAllValues; Objective-C messages chunkOfType_identifier_, enumerateChunks_, isComposite; 9 section-relative or data globals
+- FUN_001cfc79 (947 bytes): Carbon/Toolbox/CF calls _CFDictionaryGetValue, _CFDictionarySetValue; Objective-C messages alloc, chunkForIdentifier_, chunkOfType_identifier_
+- FUN_001d01a9 (870 bytes): Objective-C messages alloc, autorelease, currentHandler; 3 section-relative or data globals
+- FUN_001d050f (1047 bytes): Objective-C messages alloc, autorelease, currentHandler
+- FUN_001d10cc (352 bytes): Objective-C messages UTF8String; libstdc++ std::string::_Rep, std::string::string
+- FUN_001d2fb8 (205 bytes): libstdc++ std::string::_Rep
+- FUN_001d3634 (511 bytes): libstdc++ operator_delete__, operator_new__, std::string::_Rep
+- FUN_001d384e (665 bytes): libstdc++ operator_delete__, operator_new__, std::string::_Rep
+- FUN_001d4896 (3006 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001d58a2 (661 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001da0be (926 bytes): libstdc++ std::char_traits, std::endl, std::operator
+- FUN_001db232 (805 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001db5fc (1046 bytes): libstdc++ std::char_traits, std::endl, std::operator
+- FUN_001dba12 (454 bytes): libstdc++ std::char_traits, std::endl, std::operator
+- FUN_001dcf02 (934 bytes): Carbon/Toolbox/CF calls _NSPointFromString, _NSSizeFromString; Objective-C messages UTF8String, boolValue, currentStringValue
+- FUN_001e015a (831 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringGetCString, _CFURLCopyPath, _CFURLCreateCopyAppendingPathComponent; Objective-C messages UTF8String, getCString_maxLength_encoding_, isEqual_; libstdc++ operator_new__
+- FUN_001e0be5 (1874 bytes): Objective-C messages addItemWithTitle_, addItem_, addItemsWithTitles_
+- FUN_001e216d (1213 bytes): Objective-C messages alloc, autorelease, colorWithPatternImage_
+- FUN_001e4846 (726 bytes): x87 arithmetic
+- FUN_001e6ef0 (753 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001e9efc (1009 bytes): 1 section-relative or data globals
+- FUN_001eedf2 (407 bytes): 2 section-relative or data globals; x87 arithmetic
+- FUN_001f0022 (447 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_001f06f0 (1908 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFRetain
+- FUN_001f9c0e (377 bytes): libstdc++ _Rb_tree_node_base, std::_Rb_tree_increment
+- FUN_001fc196 (304 bytes): x87 arithmetic
+- FUN_001fc70a (492 bytes): x87 arithmetic
+- FUN_001fef66 (186 bytes): libstdc++ _Rb_tree_node_base, std::_Rb_tree_increment
+- FUN_0020344e (740 bytes): libstdc++ operator_delete, std::__throw_length_error
+- FUN_0020467a (594 bytes): x87 arithmetic
+- FUN_00207156 (370 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00207526 (375 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00210b30 (1088 bytes): x87 arithmetic
+- FUN_00217dfc (377 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00219b62 (435 bytes): libstdc++ operator_delete__; 30 section-relative or data globals
+- FUN_0021afed (496 bytes): 1 section-relative or data globals; x87 arithmetic
+- FUN_0021d712 (490 bytes): 2 section-relative or data globals
+- FUN_0021fd9c (1105 bytes): 6 section-relative or data globals
+- FUN_00220644 (408 bytes): Carbon/Toolbox/CF calls _GetPortBounds, _GetWindowPort, _SizeWindow; 4 section-relative or data globals
+- FUN_00220d5a (790 bytes): Carbon/Toolbox/CF calls _Get1Resource, _GetHandleSize, _LMGetCurApRefNum, _StringToNum
+- FUN_00221c68 (508 bytes): Carbon/Toolbox/CF calls _GetBackColor, _GetForeColor, _GetWindowPort, _HNoPurge
+- FUN_00222548 (809 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringGetCString, _FSCloseIterator, _FSGetCatalogInfoBulk
+- FUN_00222889 (1049 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCharactersNoCopy, _CFStringGetCString, _FSCloseIterator
+- FUN_002233d7 (560 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00225114 (572 bytes): 6 section-relative or data globals
+- FUN_00225350 (372 bytes): 1 section-relative or data globals
+- FUN_00225b3c (633 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithBytes, _CFStringGetBytes, _CFStringGetLength
+- FUN_0022689a (316 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_002278c5 (1632 bytes): 4 section-relative or data globals
+- FUN_0022ae01 (441 bytes): Carbon/Toolbox/CF calls _GetPixBaseAddr
+- FUN_0022afba (451 bytes): Carbon/Toolbox/CF calls _GetPixBaseAddr
+- FUN_0022b983 (757 bytes): Carbon/Toolbox/CF calls _CGContextClearRect; 13 section-relative or data globals
+- FUN_0022f2f3 (384 bytes): Carbon/Toolbox/CF calls _GetMainDevice, _SetDepth
+- FUN_0022fb50 (867 bytes): 2 section-relative or data globals
+- FUN_0023099c (661 bytes): Carbon/Toolbox/CF calls _GetPixBaseAddr, _GetPortPixMap
+- FUN_00232f23 (911 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateMutableCopy, _CGContextSetFontSize, _CGContextSetTextDrawingMode
+- FUN_00233bbc (727 bytes): Carbon/Toolbox/CF calls _BitTst
+- FUN_002340cd (1716 bytes): Carbon/Toolbox/CF calls _CloseComponent, _CurResFile, _FMGetFontFamilyName, _FSGetResourceForkName; libstdc++ operator_new
+- FUN_00235f94 (2848 bytes): Carbon/Toolbox/CF calls _GetPixBaseAddr
+- FUN_00236bb9 (2119 bytes): Carbon/Toolbox/CF calls _GetPixBaseAddr
+- FUN_00238c90 (456 bytes): libstdc++ std::ostream::write
+- FUN_00239828 (583 bytes): Carbon/Toolbox/CF calls _ChangeMenuAttributes, _CountMenuItems, _DeleteMenuItem, _GetMenu; libstdc++ operator_new; 8 section-relative or data globals
+- FUN_0023a132 (427 bytes): Carbon/Toolbox/CF calls _DeleteMenuItem, _InsertMenuItem; 4 section-relative or data globals
+- FUN_0024395a (724 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0024403c (1042 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0024911a (543 bytes): Carbon/Toolbox/CF calls _DisposeRgn, _DrawThemeEditTextFrame, _EraseRect, _FrameRect; 2 section-relative or data globals
+- FUN_0024966c (1868 bytes): Carbon/Toolbox/CF calls _CFRelease, _CFStringCreateWithCharacters, _CFStringGetCharacterAtIndex, _CFStringReplace; 15 section-relative or data globals
+- FUN_0024f510 (868 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_002509c2 (499 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00250bb6 (1768 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00251552 (594 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_002517a4 (711 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_002531f6 (1322 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00255170 (497 bytes): 1 section-relative or data globals
+- FUN_0025d47c (684 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0025d728 (712 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0025e170 (3600 bytes): libstdc++ operator_delete__, operator_new__; 11 section-relative or data globals
+- FUN_0025f3fa (1923 bytes): libstdc++ operator_delete
+- FUN_0026053c (548 bytes): Carbon/Toolbox/CF calls _CGContextAddLineToPoint, _CGContextBeginPath, _CGContextDrawPath, _CGContextIsPathEmpty
+- FUN_00261086 (1768 bytes): Carbon/Toolbox/CF calls _CGAffineTransformConcat, _CGContextBeginPath, _CGContextConcatCTM, _CGContextDrawImage
+- FUN_0026176e (2008 bytes): Carbon/Toolbox/CF calls _CGContextAddLineToPoint, _CGContextBeginPath, _CGContextDrawPath, _CGContextIsPathEmpty
+- FUN_00262bd4 (655 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_00262e63 (1292 bytes): guest-pointer logic whose callees are not yet ported
+- FUN_0026336f (809 bytes): 5 section-relative or data globals
+- FUN_0026388c (502 bytes): 2 section-relative or data globals
+- FUN_00263b32 (1102 bytes): 2 section-relative or data globals
+- FUN_00264379 (531 bytes): 4 section-relative or data globals
+- FUN_00265ab2 (568 bytes): 5 section-relative or data globals
+- FUN_00265d02 (435 bytes): 1 section-relative or data globals
+- FUN_0026629f (830 bytes): 1 section-relative or data globals
+- FUN_00266d55 (459 bytes): 2 section-relative or data globals
+- FUN_00266f28 (490 bytes): 2 section-relative or data globals
+- FUN_0026ab6e (451 bytes): x87 arithmetic
