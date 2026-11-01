@@ -67,7 +67,7 @@ int main(void)
     memset(M, 0, sizeof M);
     w32(0x4000 + 0x238, 0x55); w32(0x4000 + 0x2c, 0x77);
     nL = 0;
-    RRestartTimer(&G, 0x4000, 9, 4, 0x4800, cb, cb, cb, nowv, mk, cur, cb);
+    RRestartTimer121(&G, 0x4000, 9, 4, 0x4800, cb, cb, cb, nowv, mk, cur, cb);
     CHECK(tf == 10.5 && tcb == 0x44d04 && tinfo == 0x4800 && r32(0x4800 + 4) == 0x77 && r32(0x4000 + 0x238) == 0x66);
     CHECK(nL == 4 && L[0] == 0x4000 && L[1] == 0x55 && L[2] == 0x55 && L[3] == 0x1234);
     printf(fails ? "FAILED %d\n" : "OK\n", fails);

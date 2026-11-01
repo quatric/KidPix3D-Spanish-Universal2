@@ -15,5 +15,5 @@ void RListenerAdd(const RGuest70 *g, uint32_t p, uint32_t a, uint32_t b, uint32_
 /* FUN_001fcc44: the pair (a, b) found in the vector is erased with erase(p + 4, entry); then a set byte p + 0x10 with empty(p + 4) non-zero runs vcall(p, 0x14, 0x1fcc0c, p) and clears the byte. */
 void RListenerRemove(const RGuest70 *g, uint32_t p, uint32_t a, uint32_t b, RCall8 erase, RCall8 empty, RVcall75 vcall);
 /* FUN_00045052: reset(p); a held timer (word p + 0x238) is invalidated and released; a new one is create(alloc, now + 0.5, 0, 0, 0, 0x44d04, scratch) with five words at scratch (0, word p + 0x2c, 0, 0, 0), stored at p + 0x238 and, when made, added to the current loop with mode. */
-void RRestartTimer(const RGuest70 *g, uint32_t p, uint32_t alloc, uint32_t mode, uint32_t scratch, RCall8 reset, RCall8 invalidate, RCall8 release, double (*now)(void), RTimerCreate118 create, uint32_t (*current)(void), RCall8 add);
+void RRestartTimer121(const RGuest70 *g, uint32_t p, uint32_t alloc, uint32_t mode, uint32_t scratch, RCall8 reset, RCall8 invalidate, RCall8 release, double (*now)(void), RTimerCreate118 create, uint32_t (*current)(void), RCall8 add);
 #endif

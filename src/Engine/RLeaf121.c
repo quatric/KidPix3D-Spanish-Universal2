@@ -59,7 +59,7 @@ void RListenerRemove(const RGuest70 *g, uint32_t p, uint32_t a, uint32_t b, RCal
     }
 }
 
-void RRestartTimer(const RGuest70 *g, uint32_t p, uint32_t alloc, uint32_t mode, uint32_t scratch, RCall8 reset, RCall8 invalidate, RCall8 release, double (*now)(void), RTimerCreate118 create, uint32_t (*current)(void), RCall8 add)
+void RRestartTimer121(const RGuest70 *g, uint32_t p, uint32_t alloc, uint32_t mode, uint32_t scratch, RCall8 reset, RCall8 invalidate, RCall8 release, double (*now)(void), RTimerCreate118 create, uint32_t (*current)(void), RCall8 add)
 {
     reset(p, 0, 0, 0, 0, 0, 0, 0);
     if (g->rd32(p + 0x238) != 0) {
