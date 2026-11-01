@@ -614,3 +614,4 @@ RLeaf171 (src/Engine/RLeaf171.c, tests/rleaf171_test.c; file read wrapper, resou
 RLeaf172 (src/Engine/RLeaf172.c, tests/rleaf172_test.c; milestone parser, font control hit): FUN_001dd533 FUN_00118b5e
 RLeaf173 (src/Engine/RLeaf173.c, tests/rleaf173_test.c; directory chunk lookup, 32-byte record insertion sort): FUN_001c7579 FUN_00208960 FUN_002082a4 FUN_002082e2 FUN_00208322 FUN_00208816
 RLeaf174 (src/Engine/RLeaf174.c, tests/rleaf174_test.c; slide show window load, file catalog words): FUN_001b97a7 FUN_00224fe0
+RLeaf175 (src/Engine/RLeaf175.c, tests/rleaf175_test.c; packed table writer, registry parser init): FUN_002513d6 FUN_001dfeb2
