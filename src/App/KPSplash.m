@@ -40,6 +40,12 @@
     KPSoundPlayer *_sound;
     BOOL _closed;
     BOOL _fullScreen;
+    MHKArchive *_movieArchive;      // Data/StartupMovie.MHK, played after the card
+    NSArray *_stages;               // per stage: an array of {player, animated, start tick}
+    MHKPlayer *_master;
+    NSUInteger _tick, _movieTicks;
+    BOOL _movieRunning;
+    NSString *_resources;
 }
 @synthesize completion, currentFrame = _index, fullScreen = _fullScreen;
 
@@ -50,6 +56,7 @@
     MHKPlayer *p = MHKPlayerCreate(a, 1001);
     if (!p) { MHKArchiveClose(a); return nil; }
     KPSplash *s = [[[self alloc] init] autorelease];
+    s->_resources = [resources copy];
     s->_archive = a;
     s->_player = p;
     CGSize size = MHKPlayerSize(p);
@@ -119,10 +126,100 @@
 - (void)stepFrame
 {
     if (_closed) return;
-    if (_index + 1 >= self.frameCount) { [self close]; return; }
+    if (_index + 1 >= self.frameCount) { if (![self beginStartupMovie]) [self close]; return; }
     _index++;
     [self drawCurrentFrame];
     [self playSoundIfCued];
+}
+
+// The start-up movie (Data/StartupMovie.MHK): tSCR 11000 is the 267 frame master of tool props and the sprites 11001 to 11012 are
+// chained by the original's page object (FUN_00087134, 11 steps, each sprite's completion starting the next): 11002, 11005, 11004
+// (the logo), then 11007 and 11011 with the still props and the small sprites, 11008 and 11009, and 11012. The animated chain adds up
+// to 264 frames, the master's length, so the master is the clock; tempo 100 is played at 10 frames a second, which puts the end near
+// the 30.6 second tWAV 11000 (the original's rate is not in any code read). Each sprite holds its last frame.
+- (BOOL)beginStartupMovie
+{
+    if (getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) return NO;
+    NSString *path = [_resources stringByAppendingPathComponent:@"en.lproj/Data/StartupMovie.MHK"];
+    _movieArchive = MHKArchiveOpen([path fileSystemRepresentation]);
+    if (!_movieArchive) return NO;
+    _master = MHKPlayerCreate(_movieArchive, 11000);
+    if (!_master) { MHKArchiveClose(_movieArchive); _movieArchive = NULL; return NO; }
+    // ids of each stage; a negative id is a sprite that does not hold the chain up (still props or a small sprite beside it)
+    int plan[][8] = { {11002}, {11005}, {11004}, {11007, 11011, -11006, -11010, -11003, -11001}, {11008, 11009}, {11012} };
+    NSMutableArray *stages = [NSMutableArray array];
+    NSUInteger start = 0;
+    for (size_t i = 0; i < sizeof(plan) / sizeof(plan[0]); i++) {
+        NSMutableArray *stage = [NSMutableArray array];
+        NSUInteger longest = 0;
+        for (int k = 0; k < 8 && plan[i][k]; k++) {
+            BOOL chain = plan[i][k] > 0;
+            MHKPlayer *p = MHKPlayerCreate(_movieArchive, (uint16_t)abs(plan[i][k]));
+            if (!p) continue;
+            if (chain && MHKPlayerFrameCount(p) > longest) longest = MHKPlayerFrameCount(p);
+            [stage addObject:@{@"p": [NSValue valueWithPointer:p], @"start": @(start)}];
+        }
+        [stages addObject:stage];
+        start += longest;
+    }
+    _stages = [stages retain];
+    _movieTicks = start;
+    [_timer invalidate]; [_timer release]; _timer = nil;
+    if (!getenv("KP3D_NOSOUND")) {
+        if (!_sound) _sound = [[KPSoundPlayer alloc] init];
+        [_sound playSound:11000 fromArchive:_movieArchive];
+    }
+    _tick = 0;
+    _movieRunning = YES;
+    double fps = getenv("KP3D_STARTUP_FPS") && atof(getenv("KP3D_STARTUP_FPS")) > 0 ? atof(getenv("KP3D_STARTUP_FPS")) : 10.0;
+    NSSize stage = NSMakeSize(1024, 768);
+    if (!_fullScreen) { NSRect f = [_window frameRectForContentRect:NSMakeRect(0, 0, stage.width, stage.height)]; f.origin = _window.frame.origin; [_window setFrame:f display:YES]; [_view setFrame:NSMakeRect(0, 0, stage.width, stage.height)]; }
+    _view.letterbox = YES;
+    _window.backgroundColor = [NSColor blackColor];
+    [self drawMovieTick:0];
+    _timer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / fps target:self selector:@selector(stepMovie) userInfo:nil repeats:YES] retain];
+    return YES;
+}
+
+// The stage at tick: the master's frame, then every sprite of a started stage at its frame (the last one held), over the dark blue of the sky.
+- (CGImageRef)copyMovieImageAtTick:(NSUInteger)tick
+{
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, 1024, 768, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    CGContextSetRGBFillColor(c, 0.04, 0.04, 0.16, 1);
+    CGContextFillRect(c, CGRectMake(0, 0, 1024, 768));
+    uint32_t mf = MHKPlayerFrameCount(_master);
+    MHKPlayerDrawFrameAt(_master, (uint32_t)MIN(tick, mf - 1), c, 0, 0, 768);
+    for (NSArray *stage in _stages)
+        for (NSDictionary *d in stage) {
+            NSUInteger start = [d[@"start"] unsignedIntegerValue];
+            if (tick < start) continue;
+            MHKPlayer *p = [d[@"p"] pointerValue];
+            uint32_t n = MHKPlayerFrameCount(p);
+            if (!n) continue;
+            CGPoint o = MHKPlayerOrigin(p);
+            MHKPlayerDrawFrameAt(p, (uint32_t)MIN(tick - start, (NSUInteger)n - 1), c, o.x, o.y, 768);
+        }
+    CGImageRef img = CGBitmapContextCreateImage(c);
+    CGContextRelease(c); CGColorSpaceRelease(cs);
+    return img;
+}
+
+- (void)drawMovieTick:(NSUInteger)tick
+{
+    CGImageRelease(_view.picture);
+    _view.picture = [self copyMovieImageAtTick:tick];
+    [_view setNeedsDisplay:YES];
+}
+
+- (NSUInteger)startupMovieTicks { return _movieTicks; }
+
+- (void)stepMovie
+{
+    if (_closed) return;
+    _tick++;
+    if (_tick > _movieTicks + 10) { [self close]; return; }     // a second on the last frame
+    [self drawMovieTick:_tick];
 }
 
 - (void)close
@@ -141,6 +238,11 @@
     [_timer invalidate]; [_timer release];
     CGImageRelease(_view.picture);
     [_view release]; [_window release]; [_sound release];
+    for (NSArray *stage in _stages) for (NSDictionary *d in stage) MHKPlayerFree([d[@"p"] pointerValue]);
+    [_stages release];
+    if (_master) MHKPlayerFree(_master);
+    if (_movieArchive) MHKArchiveClose(_movieArchive);
+    [_resources release];
     if (_player) MHKPlayerFree(_player);
     if (_archive) MHKArchiveClose(_archive);
     [completion release];

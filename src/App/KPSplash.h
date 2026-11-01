@@ -12,5 +12,8 @@
 @property(copy) void (^completion)(void);         // once, when the card closes
 - (void)show;                                     // opens the window, starts the sound and the frames
 - (void)stepFrame;                                // one frame forward (the timer calls it; tests too); closes after the last
+- (BOOL)beginStartupMovie;                        // after the card: the start-up movie in the same window (NO when it is skipped or missing)
+- (CGImageRef)copyMovieImageAtTick:(NSUInteger)tick;   // the movie's stage at a tick (10 a second); the caller releases it
+- (NSUInteger)startupMovieTicks;
 - (void)close;
 @end

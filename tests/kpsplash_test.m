@@ -9,6 +9,7 @@ int main(void)
         const char *res = getenv("KP3D_RESOURCES");
         if (!res) { puts("kpsplash: skipped (no KP3D_RESOURCES)"); return 0; }
         setenv("KP3D_NOSOUND", "1", 1);
+        setenv("KP3D_NOSTARTUP", "1", 1);
         KPSplash *s = [KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:res]];
         CHECK(s != nil, "the card loads");
         CHECK(s.frameCount == 72, "72 frames");
@@ -23,6 +24,22 @@ int main(void)
         [s close];
         CHECK(closed == 1, "closing twice calls back once");
         CHECK([KPSplash splashWithResourcesPath:@"/nonexistent"] == nil, "no archive, no card");
+        // the start-up movie after the card: the chain of sprites adds up to the master's 264 frames, then the window closes a second later
+        unsetenv("KP3D_NOSTARTUP");
+        KPSplash *m = [KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:res]];
+        __block int mclosed = 0;
+        m.completion = ^{ mclosed++; };
+        [m show];
+        for (int i = 0; i < 71; i++) [m stepFrame];
+        [m stepFrame];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Data/StartupMovie.MHK"]]) {
+            CHECK(mclosed == 0 && m.startupMovieTicks == 264, "the card hands over to the movie (264 ticks)");
+            CGImageRef a = [m copyMovieImageAtTick:0], b = [m copyMovieImageAtTick:200];
+            CHECK(a && b && CGImageGetWidth(b) == 1024 && CGImageGetHeight(b) == 768, "the stage is 1024 x 768");
+            CGImageRelease(a); CGImageRelease(b);
+            for (int i = 0; i < 275; i++) [m performSelector:@selector(stepMovie)];
+            CHECK(mclosed == 1, "the movie closes after its last frame");
+        }
     }
     puts(fails ? "kpsplash FAILED" : "kpsplash: all passed");
     return fails != 0;

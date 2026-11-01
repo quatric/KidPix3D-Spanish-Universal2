@@ -15,6 +15,8 @@ MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID);
 void MHKPlayerFree(MHKPlayer *player);
 // Size of the script's rectangle, the canvas every frame is drawn into.
 CGSize MHKPlayerSize(const MHKPlayer *player);
+// Where the script's rectangle sits on the stage (its left and top), from the stage's top left.
+CGPoint MHKPlayerOrigin(const MHKPlayer *player);
 uint32_t MHKPlayerFrameCount(const MHKPlayer *player);
 // Ticks per second the script asks for (from its tempo op), or 0 when it has none.
 uint32_t MHKPlayerTempo(const MHKPlayer *player);

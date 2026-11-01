@@ -113,6 +113,11 @@ CGSize MHKPlayerSize(const MHKPlayer *p)
     return CGSizeMake(p->script->right - p->script->left, p->script->bottom - p->script->top);
 }
 
+CGPoint MHKPlayerOrigin(const MHKPlayer *p)
+{
+    return CGPointMake(p->script->left, p->script->top);
+}
+
 uint32_t MHKPlayerFrameCount(const MHKPlayer *p)
 {
     return p->frameCount;
