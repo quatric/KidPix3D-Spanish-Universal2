@@ -641,3 +641,4 @@ RLeaf198 (src/Engine/RLeaf198.c, tests/rleaf198_test.c; background name tables, 
 RLeaf199 (src/Engine/RLeaf199.c, tests/rleaf199_test.c; frame collection relayout, clipped bounds): FUN_001b1f06 FUN_00066db2
 RLeaf200 (src/Engine/RLeaf200.c, tests/rleaf200_test.c; item selection toggle, frame collection setFrameSize): FUN_001ad388 FUN_001b2027
 RLeaf201 (src/Engine/RLeaf201.c, tests/rleaf201_test.c; progress indicator init, edit key filter install): FUN_001c2006 FUN_001549ea
+RLeaf202 (src/Engine/RLeaf202.c, tests/rleaf202_test.c; path animation end element, stroke polyline): FUN_001dd318 FUN_00134580
