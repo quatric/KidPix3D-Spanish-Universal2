@@ -630,3 +630,4 @@ RLeaf187 (src/Engine/RLeaf187.c, tests/rleaf187_test.c; window record flip, wind
 RLeaf188 (src/Engine/RLeaf188.c, tests/rleaf188_test.c; fixed point affine matrix builders): FUN_0025cfd8 FUN_0025d0fe
 RLeaf189 (src/Engine/RLeaf189.c, tests/rleaf189_test.c; glyph rect lookup and placers, resource chunk append): FUN_0015f439 FUN_0003004c FUN_0002ff32 FUN_001cfa5d
 RLeaf190 (src/Engine/RLeaf190.c, tests/rleaf190_test.c; archive chunk lookup, six slot placement, slot box measure, glyph triple adjust): FUN_001c63b6 FUN_00066ec2 FUN_000624f4 FUN_001601e8
+RLeaf191 (src/Engine/RLeaf191.c, tests/rleaf191_test.c; display depth check, measured text draw, window record release): FUN_0022effe FUN_00107102 FUN_000afc34
