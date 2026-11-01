@@ -616,3 +616,4 @@ RLeaf173 (src/Engine/RLeaf173.c, tests/rleaf173_test.c; directory chunk lookup, 
 RLeaf174 (src/Engine/RLeaf174.c, tests/rleaf174_test.c; slide show window load, file catalog words): FUN_001b97a7 FUN_00224fe0
 RLeaf175 (src/Engine/RLeaf175.c, tests/rleaf175_test.c; packed table writer, registry parser init): FUN_002513d6 FUN_001dfeb2
 RLeaf176 (src/Engine/RLeaf176.c, tests/rleaf176_test.c; main display size report): FUN_0021993c
+RLeaf177 (src/Engine/RLeaf177.c, tests/rleaf177_test.c; styled text draw): FUN_0022cc20
