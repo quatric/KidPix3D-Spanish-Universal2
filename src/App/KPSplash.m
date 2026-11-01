@@ -98,12 +98,22 @@
 - (void)show
 {
     [_window makeKeyAndOrderFront:nil];
-    if (!getenv("KP3D_NOSOUND")) {
-        _sound = [[KPSoundPlayer alloc] init];
-        [_sound playSound:1000 fromArchive:_archive];
-    }
+    [self playSoundIfCued];
+    // The script's tempo is 90 and says nothing about the time a frame stays; at 30 frames a second the card went by too fast, so it
+    // runs at tempo / 6 (15 frames a second, the 72 frames in 4.8 seconds). KP3D_SPLASH_FPS sets another rate.
     uint32_t tempo = MHKPlayerTempo(_player);
-    _timer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / MAX(1.0, (tempo ? tempo : 90) / 3.0) target:self selector:@selector(stepFrame) userInfo:nil repeats:YES] retain];
+    double fps = (tempo ? tempo : 90) / 6.0;
+    if (getenv("KP3D_SPLASH_FPS") && atof(getenv("KP3D_SPLASH_FPS")) > 0) fps = atof(getenv("KP3D_SPLASH_FPS"));
+    _timer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / fps target:self selector:@selector(stepFrame) userInfo:nil repeats:YES] retain];
+}
+
+// The script's sound op sits in a frame of its own (frame 26 in Splash.MHK), so the sound starts there, not with the card.
+- (void)playSoundIfCued
+{
+    uint32_t frame = 0, arg = 0;
+    if (getenv("KP3D_NOSOUND") || !MHKPlayerSoundCue(_player, &frame, &arg) || frame != _index) return;
+    if (!_sound) _sound = [[KPSoundPlayer alloc] init];
+    [_sound playSound:(uint16_t)(1000 + arg) fromArchive:_archive];
 }
 
 - (void)stepFrame
@@ -112,6 +122,7 @@
     if (_index + 1 >= self.frameCount) { [self close]; return; }
     _index++;
     [self drawCurrentFrame];
+    [self playSoundIfCued];
 }
 
 - (void)close

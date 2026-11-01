@@ -181,6 +181,8 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
 }
 
 - (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }     // the press that activates the window must still press the button
+- (BOOL)hasButtonAtPoint:(NSPoint)p { return [self buttonAtPoint:p] >= 0; }
 
 - (NSUInteger)showTrayTable:(int)mbtn backdrop:(int)script
 {

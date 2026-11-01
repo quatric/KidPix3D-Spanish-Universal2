@@ -10,6 +10,8 @@ struct MHKPlayer {
     uint32_t *frameStarts; // index into script->commands of each frame's first command
     uint32_t frameCount;
     uint32_t tempo;
+    uint32_t soundFrame, soundArg;   // the first sound op (3): the frame it sits in and its argument
+    int hasSound;
     BOOL sequential;       // cel references name the library, not a cel: the n-th reference is cel n
     uint32_t *celOrdinals; // per command, how many cel references come before it
 };
@@ -81,6 +83,11 @@ MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID)
             start = i + 1;
         } else if (script->commands[i].op == 4 && script->commands[i].itemCount)
             p->tempo = script->args[script->commands[i].firstItem];
+        else if (script->commands[i].op == 3 && script->commands[i].itemCount && !p->hasSound) {
+            p->hasSound = 1;
+            p->soundFrame = p->frameCount;
+            p->soundArg = script->args[script->commands[i].firstItem];
+        }
     }
     p->frameStarts[p->frameCount] = script->commandCount;
     return p;
@@ -109,6 +116,14 @@ CGSize MHKPlayerSize(const MHKPlayer *p)
 uint32_t MHKPlayerFrameCount(const MHKPlayer *p)
 {
     return p->frameCount;
+}
+
+int MHKPlayerSoundCue(const MHKPlayer *p, uint32_t *frame, uint32_t *arg)
+{
+    if (!p->hasSound) return 0;
+    if (frame) *frame = p->soundFrame;
+    if (arg) *arg = p->soundArg;
+    return 1;
 }
 
 uint32_t MHKPlayerTempo(const MHKPlayer *p)

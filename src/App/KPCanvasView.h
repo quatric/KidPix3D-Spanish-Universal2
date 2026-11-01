@@ -116,6 +116,7 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // The brush colour a voice stamp is painted with (the hue turned by the pitch); `rgb` goes in as the brush colour and comes back turned.
 - (void)voiceTurnColor:(uint8_t *)rgb;
 @property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
+@property (nonatomic, assign) NSView *underlay;     // a view behind the canvas whose buttons reach under its edge (the console's firehose); it takes presses on them
 // Undo and redo (the Undo Guy): the painting's state before each press (mouseDown calls beginUndoStep; clear and the picture and document
 // opens do too), 20 steps deep. Undo puts the last state back and keeps the one it replaced for redo; a new step forgets the redo states.
 - (void)beginUndoStep;

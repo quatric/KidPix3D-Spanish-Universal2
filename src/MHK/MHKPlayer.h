@@ -18,6 +18,8 @@ CGSize MHKPlayerSize(const MHKPlayer *player);
 uint32_t MHKPlayerFrameCount(const MHKPlayer *player);
 // Ticks per second the script asks for (from its tempo op), or 0 when it has none.
 uint32_t MHKPlayerTempo(const MHKPlayer *player);
+// The script's first sound op (3): 1 and the frame it starts in and its argument (the sound's id is the argument + 1000 in Splash.MHK), else 0.
+int MHKPlayerSoundCue(const MHKPlayer *player, uint32_t *frame, uint32_t *arg);
 // Draws frame index (0 based) with its cels placed by their hot spots.
 void MHKPlayerDrawFrameAt(const MHKPlayer *player, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height);
 CGRect MHKPlayerContentBounds(const MHKPlayer *player, uint32_t index);

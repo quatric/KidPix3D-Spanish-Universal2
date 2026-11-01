@@ -21,6 +21,7 @@
 @property(readonly) NSRect drawingRect;                  // the white area of the picture, view coordinates (flipped: origin at the top)
 @property(readonly) NSUInteger buttonCount;
 - (NSArray *)buttonMessages;
+- (BOOL)hasButtonAtPoint:(NSPoint)p;                     // an opaque spot of a button's art, in this view's coordinates
 - (NSRect)rectForMessage:(int)message;                   // NSZeroRect when there is none
 - (void)pressMessage:(int)message;                       // a click on that button (for tests): sound, pressed art, then the handler
 - (NSString *)lastSoundName;                             // the tWAV id the last press played, for tests

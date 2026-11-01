@@ -7,6 +7,11 @@
 // nil when BigPicker.MHK is missing.
 + (instancetype)pickerWithResourcesPath:(NSString *)resources;
 @property(copy) void (^pickHandler)(NSColor *color);
+// The picker as the original shows it: the paint splat of BigPicker.MHK (tSCR 1502, 372 x 398, the real swatch colours and the eye dropper), drawn at
+// scale and with a transparent surround. A press on a swatch picks its colour; one on the dropper calls dropperHandler. The swatch area (an ellipse)
+// and the dropper's spot were measured from the picture, not read from the archive. nil when BigPicker.MHK is missing.
++ (instancetype)splatPickerWithResourcesPath:(NSString *)resources scale:(CGFloat)scale;
+@property(copy) void (^dropperHandler)(void);
 // The swatch colour at a point of the view (bottom-left origin), nil between swatches.
 - (NSColor *)colorAtPoint:(NSPoint)point;
 @end

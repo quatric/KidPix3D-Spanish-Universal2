@@ -3965,6 +3965,19 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     return scaled;
 }
 
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+
+- (NSView *)hitTest:(NSPoint)point
+{
+    NSView *hit = [super hitTest:point];
+    NSView *under = self.underlay;
+    if (hit && under && [under respondsToSelector:@selector(hasButtonAtPoint:)]) {
+        NSPoint q = [under convertPoint:point fromView:[self superview]];
+        if ([(id)under hasButtonAtPoint:q]) return under;
+    }
+    return hit;
+}
+
 - (void)mouseDown:(NSEvent *)event
 {
     if (_customReady && _voiceAmplitudeBias > 0 && (_tool == KPToolCustomBrush || _tool == KPToolTouchless))

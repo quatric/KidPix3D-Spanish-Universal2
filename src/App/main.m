@@ -317,6 +317,40 @@ static BOOL KPDebugUI(void)
 - (void)drawRect:(NSRect)r { [[NSColor blackColor] setFill]; NSRectFill(r); }
 @end
 
+// While the console is in its own full screen Space, any other window the app opens (toons, movies, preferences, the slide show console, dialogs)
+// would be put on another desktop. Marking them full screen auxiliary before they are ordered front keeps them over the console.
+static NSWindow *KPMainWindow;
+static void (*KPOrigOrderFront)(id, SEL, id);
+static void (*KPOrigMakeKeyAndOrderFront)(id, SEL, id);
+static void KPMakeAuxiliary(NSWindow *w)
+{
+    if (w != KPMainWindow && w.level < NSScreenSaverWindowLevel && !(w.collectionBehavior & NSWindowCollectionBehaviorFullScreenPrimary))
+        w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
+}
+static void KPOrderFront(id self, SEL _cmd, id sender) { KPMakeAuxiliary(self); KPOrigOrderFront(self, _cmd, sender); }
+static void KPMakeKeyAndOrderFront(id self, SEL _cmd, id sender) { KPMakeAuxiliary(self); KPOrigMakeKeyAndOrderFront(self, _cmd, sender); }
+static void KPInstallAuxiliaryWindows(NSWindow *main)
+{
+    KPMainWindow = main;
+    static BOOL done;
+    if (done) return;
+    done = YES;
+    Method a = class_getInstanceMethod([NSWindow class], @selector(orderFront:));
+    KPOrigOrderFront = (void (*)(id, SEL, id))method_getImplementation(a);
+    method_setImplementation(a, (IMP)KPOrderFront);
+    Method b = class_getInstanceMethod([NSWindow class], @selector(makeKeyAndOrderFront:));
+    KPOrigMakeKeyAndOrderFront = (void (*)(id, SEL, id))method_getImplementation(b);
+    method_setImplementation(b, (IMP)KPMakeKeyAndOrderFront);
+}
+
+@interface KPSplatPanel : NSPanel
+@end
+@implementation KPSplatPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (void)resignKeyWindow { [super resignKeyWindow]; [self orderOut:nil]; }       // clicking away puts the splat away
+- (void)cancelOperation:(id)sender { [self orderOut:nil]; }
+@end
+
 @implementation KPAppDelegate
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
@@ -531,13 +565,14 @@ static BOOL KPDebugUI(void)
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     BOOL shipped = !KPDebugUI() && self.easel;
-    if (shipped) [self.window toggleFullScreen:nil];            // the original runs full screen
+    if (shipped) [self useStarrySky:nil];                       // the page starts as the galaxy backdrop
+    if (shipped) { KPInstallAuxiliaryWindows(self.window); [self.window toggleFullScreen:nil]; }   // the original runs full screen
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_SELFTEST") && !getenv("KP3D_DEMO") && !getenv("KP3D_CLICKTEST") && !getenv("KP3D_NOSPLASH")) {
         static KPSplash *splash;      // the start-up card of Splash.MHK over the window, until it ends or is clicked
         splash = [[KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]] retain];
         __block KPAppDelegate *me = self;
         if (shipped) splash.fullScreen = YES;                   // the card covers the screen while the window goes full screen behind it
-        splash.completion = ^{ [me.window makeKeyAndOrderFront:nil]; };
+        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; };
         [splash show];
     }
     if (getenv("KP3D_SELFTEST")) {
@@ -574,6 +609,7 @@ static BOOL KPDebugUI(void)
         [[shot representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[[NSString stringWithUTF8String:getenv("KP3D_DEMO")] stringByAppendingString:@".window.png"] atomically:YES];
         [NSApp terminate:nil];
     }
+    if (getenv("KP3D_UITEST")) [self performSelector:@selector(uiHitTest) withObject:nil afterDelay:6.0];
     if (getenv("KP3D_CLICKTEST")) {
         KPCanvasSetModifierFlagsOverride(YES, 0);   // a key held on this machine must not change what the tools paint
         [self performSelector:@selector(clickTest) withObject:nil afterDelay:0.5];
@@ -617,6 +653,7 @@ static BOOL KPDebugUI(void)
         // the original's console: the picture area of Easel.MHK is where the canvas sits, the rest of the art is its frame and buttons
         [easel setFrame:NSMakeRect((W - 1024) / 2, bottom, 1024, 768)];
         [content addSubview:easel positioned:NSWindowBelow relativeTo:canvas];
+        self.canvas.underlay = easel;
         NSRect dr = easel.drawingRect;
         NSSize cs = canvas.frame.size;
         [canvas setFrameOrigin:NSMakePoint(easel.frame.origin.x + dr.origin.x + (dr.size.width - cs.width) / 2, bottom + 768 - dr.origin.y - dr.size.height + (dr.size.height - cs.height) / 2)];
@@ -635,6 +672,52 @@ static BOOL KPDebugUI(void)
     }
     [canvas setFrameOrigin:NSMakePoint(canvas.frame.origin.x, bottom)];
     [self.window setContentSize:NSMakeSize(W, bottom + pictureHeight)];
+}
+
+// KP3D_UITEST=1: with the shipped layout up, sends a real mouse press and release (straight to the window, not the screen) at the centre of
+// every console button and prints which view took the press and whether the button's handler ran. Quits afterwards.
+- (void)uiHitTest
+{
+    __block int fired = -1;
+    self.easel.messageHandler = ^(int m) { fired = m; };       // only recorded: Save, Print and the rest would open panels
+    NSLog(@"uitest: window %@ fullscreen=%d content=%@ easel frame=%@ bounds=%@", NSStringFromRect(self.window.frame), (self.window.styleMask & NSWindowStyleMaskFullScreen) != 0,
+          NSStringFromRect([[self.window contentView] frame]), NSStringFromRect(self.easel.frame), NSStringFromRect(self.easel.superview.bounds));
+    NSLog(@"uitest: before: key=%d appActive=%d visible=%d firstResponder=%@", [self.window isKeyWindow], [NSApp isActive], [self.window isVisible], NSStringFromClass([[self.window firstResponder] class]));
+    if (getenv("KP3D_UITEST_KEY")) { [NSApp activateIgnoringOtherApps:YES]; [self.window makeKeyAndOrderFront:nil]; [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
+        NSLog(@"uitest: after: key=%d appActive=%d", [self.window isKeyWindow], [NSApp isActive]); }
+    int bad = 0;
+    for (NSNumber *n in [self.easel buttonMessages]) {
+        int m = [n intValue];
+        NSRect r = [self.easel rectForMessage:m];
+        NSPoint spot = NSMakePoint(NSMidX(r), NSMidY(r));       // the opaque spot of the art nearest the centre (the centre can be see-through)
+        CGFloat best = 1e9;
+        for (CGFloat y = r.origin.y; y < NSMaxY(r); y += 3)
+            for (CGFloat x = r.origin.x; x < NSMaxX(r); x += 3) {
+                CGFloat d = hypot(x - NSMidX(r), y - NSMidY(r));
+                if (d < best && [self.easel hasButtonAtPoint:NSMakePoint(x, y)]) { best = d; spot = NSMakePoint(x, y); }
+            }
+        NSPoint centre = [self.easel convertPoint:spot toView:nil];
+        NSView *hit = [[self.window contentView] hitTest:[[[self.window contentView] superview] ?: [self.window contentView] convertPoint:centre fromView:nil]];
+        fired = -1;
+        for (NSEventType t = NSEventTypeLeftMouseDown; ; t = NSEventTypeLeftMouseUp) {
+            NSEvent *e = [NSEvent mouseEventWithType:t location:centre modifierFlags:0 timestamp:[NSProcessInfo processInfo].systemUptime windowNumber:[self.window windowNumber] context:nil eventNumber:0 clickCount:1 pressure:1];
+            if (getenv("KP3D_UITEST_DIRECT")) { if (t == NSEventTypeLeftMouseDown) [hit mouseDown:e]; else [hit mouseUp:e]; }
+            else [NSApp sendEvent:e];
+            if (t == NSEventTypeLeftMouseUp) break;
+        }
+        BOOL ok = fired >= 0 && [[self.easel buttonMessages] containsObject:@(fired)];
+        if (ok && fired != m) NSLog(@"uitest: message %d: its art is under button %d there", m, fired);
+        if (!ok) { bad++; NSLog(@"uitest: message %d at %@ not delivered (hit view %@, fired %d)", m, NSStringFromPoint(centre), NSStringFromClass([hit class]), fired); }
+    }
+    [self showColorPicker:nil];
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.5]];
+    { NSView *pv = [self.colorPickerWindow contentView]; NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:pv.bounds]; [pv cacheDisplayInRect:pv.bounds toBitmapImageRep:rep];
+      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"/Volumes/SSD/larsen/claude-tmp/picker.png" atomically:YES];
+      NSView *cv = [self.window contentView]; NSBitmapImageRep *r2 = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds]; [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:r2];
+      [[r2 representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"/Volumes/SSD/larsen/claude-tmp/main.png" atomically:YES]; }
+    NSLog(@"uitest: colour picker visible=%d onActiveSpace=%d level=%ld behavior=%lu", [self.colorPickerWindow isVisible], [self.colorPickerWindow isOnActiveSpace], (long)[self.colorPickerWindow level], (unsigned long)[self.colorPickerWindow collectionBehavior]);
+    NSLog(@"uitest: %lu buttons, %d not delivered", (unsigned long)[[self.easel buttonMessages] count], bad);
+    [NSApp terminate:nil];
 }
 
 // KP3D_CLICKTEST=1: presses every button and every tool of the window, draws with each tool and
@@ -3020,17 +3103,35 @@ static BOOL KPDebugUI(void)
 - (void)showColorPicker:(id)sender
 {
     const char *res = getenv("KP3D_RESOURCES");
-    KPColorPicker *picker = res ? [KPColorPicker pickerWithResourcesPath:[NSString stringWithUTF8String:res]] : nil;
+    if (!res) { [[NSColorPanel sharedColorPanel] orderFront:nil]; return; }
+    if (self.colorPickerWindow && [self.colorPickerWindow isVisible]) { [self.colorPickerWindow orderOut:nil]; return; }
+    // the splat pops out of the console's colour wheel, at the console's scale
+    CGFloat k = self.easel ? self.easel.superview.bounds.size.width ? self.easel.frame.size.width / self.easel.bounds.size.width : 1 : 1;
+    NSView *stageInner = self.easel.superview;
+    if (stageInner && stageInner.bounds.size.width > 0) k = stageInner.frame.size.width / stageInner.bounds.size.width;
+    KPColorPicker *picker = [KPColorPicker splatPickerWithResourcesPath:[NSString stringWithUTF8String:res] scale:k];
     if (!picker) { [[NSColorPanel sharedColorPanel] orderFront:nil]; return; }
-    if (self.colorPickerWindow) { [self.colorPickerWindow makeKeyAndOrderFront:nil]; return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:picker.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskUtilityWindow backing:NSBackingStoreBuffered defer:NO] autorelease];
-    w.title = @"Colors";
+    NSRect wheel = NSMakeRect(36, 640, 114, 122);                                 // the wheel, in the console's own (top left origin) coordinates
+    NSPoint wheelCentre = [self.easel convertPoint:NSMakePoint(NSMidX(wheel), NSMidY(wheel)) toView:nil];
+    NSPoint onScreen = [self.window convertPointToScreen:wheelCentre];
+    NSSize size = picker.frame.size;
+    NSRect frame = NSMakeRect(onScreen.x - size.width * 0.3, onScreen.y - size.height * 0.45, size.width, size.height);
+    NSRect visible = [[self.window screen] ?: [NSScreen mainScreen] frame];
+    frame.origin.x = MAX(NSMinX(visible), MIN(frame.origin.x, NSMaxX(visible) - size.width));
+    frame.origin.y = MAX(NSMinY(visible), MIN(frame.origin.y, NSMaxY(visible) - size.height));
+    NSPanel *w = [[[KPSplatPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.releasedWhenClosed = NO;
+    w.opaque = NO;
+    w.backgroundColor = [NSColor clearColor];
+    w.hasShadow = NO;
+    w.level = NSFloatingWindowLevel;
+    w.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
     w.contentView = picker;
     __block KPAppDelegate *me = self;
-    picker.pickHandler = ^(NSColor *c) { me.canvas.color = c; };
+    __block NSPanel *panel = w;
+    picker.pickHandler = ^(NSColor *c) { me.canvas.color = c; [panel orderOut:nil]; };
+    picker.dropperHandler = ^{ [panel orderOut:nil]; [me armEyeDropper:nil]; };
     self.colorPickerWindow = w;
-    [w center];
     [w makeKeyAndOrderFront:nil];
 }
 
