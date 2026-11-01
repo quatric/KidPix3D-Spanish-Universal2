@@ -27,7 +27,7 @@ void RTextSetAndRefresh(const RGuest70 *g, uint32_t self, uint32_t text, uint32_
     uint32_t length = ops->recLength(rec, 0, 0, 0, 0, 0, 0, 0);
     uint32_t txt = ops->recText(rec, 0, 0, 0, 0, 0, 0, 0);
     ops->teSetText(txt, length, g->rd32(self + 0x18), 0, 0, 0, 0, 0);
-    g->wr32(g->rd32(g->rd32(self + 0x18)) + 0x52, old);
+    g->wr32(te + 0x52, old);
     ops->getRect(self, rectScratch, 0, 0, 0, 0, 0, 0);
     ops->setWindowRect(g->rd32(self + 4), rectScratch, 0, 0, 0, 0, 0, 0);
     ops->getRect(self, rectScratch, 0, 0, 0, 0, 0, 0);
