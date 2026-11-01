@@ -635,3 +635,4 @@ RLeaf192 (src/Engine/RLeaf192.c, tests/rleaf192_test.c; start sounds load, range
 RLeaf193 (src/Engine/RLeaf193.c, tests/rleaf193_test.c; scroll mouse move / up, page count label): FUN_0004050e FUN_000403ee FUN_0005746a
 RLeaf194 (src/Engine/RLeaf194.c, tests/rleaf194_test.c; progress indicator draw, track record init): FUN_001c2174 FUN_0021bde2
 RLeaf195 (src/Engine/RLeaf195.c, tests/rleaf195_test.c; bit writer, channel scale, gradient printer, indexed bitmap decode): FUN_0024f9b4 FUN_0026a633 FUN_001dc6cc FUN_0025b92e
+RLeaf196 (src/Engine/RLeaf196.c, tests/rleaf196_test.c; event kind dispatch, sample pump): FUN_001531ee FUN_0023d2d2
