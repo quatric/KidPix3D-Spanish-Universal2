@@ -617,3 +617,4 @@ RLeaf174 (src/Engine/RLeaf174.c, tests/rleaf174_test.c; slide show window load, 
 RLeaf175 (src/Engine/RLeaf175.c, tests/rleaf175_test.c; packed table writer, registry parser init): FUN_002513d6 FUN_001dfeb2
 RLeaf176 (src/Engine/RLeaf176.c, tests/rleaf176_test.c; main display size report): FUN_0021993c
 RLeaf177 (src/Engine/RLeaf177.c, tests/rleaf177_test.c; styled text draw): FUN_0022cc20
+RLeaf178 (src/Engine/RLeaf178.c, tests/rleaf178_test.c; record index, forwarders, debug stream printers): FUN_000968de FUN_001789a3 FUN_000c8ad4 FUN_0026f51e FUN_001d9950 FUN_001dbd78 FUN_00237532 FUN_00238a1c
