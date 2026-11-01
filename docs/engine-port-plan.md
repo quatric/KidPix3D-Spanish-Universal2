@@ -624,3 +624,4 @@ RLeaf181 (src/Engine/RLeaf181.c, tests/rleaf181_test.c; chunk kind dispatch, cac
 RLeaf182 (src/Engine/RLeaf182.c, tests/rleaf182_test.c; map entry lookup, zoom labels, timer toggle, stream setup): FUN_001d171a FUN_000789c4 FUN_00078ad4 FUN_001f7c20 FUN_0021cbbc
 RLeaf183 (src/Engine/RLeaf183.c, tests/rleaf183_test.c; animation element start, guarded record read, six slot update): FUN_001dd47b FUN_0023850c FUN_00066fa6
 RLeaf184 (src/Engine/RLeaf184.c, tests/rleaf184_test.c; composite chunk lookup, window state swap, clamped position, audio format fill): FUN_001cde8e FUN_001ac134 FUN_001ea6c0 FUN_0021aee4
+RLeaf185 (src/Engine/RLeaf185.c, tests/rleaf185_test.c; folder tree delete, deque range copy, pop-up image rect): FUN_000cfc67 FUN_000ce41d FUN_001b69db FUN_001bc796
