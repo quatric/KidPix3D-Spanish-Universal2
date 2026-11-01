@@ -579,3 +579,4 @@ RLeaf136 (src/Engine/RLeaf136.c, tests/rleaf136_test.c; slot-table append, range
 RLeaf137 (src/Engine/RLeaf137.c, tests/rleaf137_test.c; eight-word record iterators, string reader loop, ten-word copy, string resource fetch): FUN_002088a6 FUN_00208cba FUN_002505fa FUN_0026aa9e FUN_0000a2d2
 RLeaf138 (src/Engine/RLeaf138.c, tests/rleaf138_test.c; first-nonzero scan, relink by kind, ordered-tree find-or-insert, id record append): FUN_001d6b76 FUN_00162a34 FUN_0018b6da FUN_0018f70a
 RLeaf139 (src/Engine/RLeaf139.c, tests/rleaf139_test.c; lookup dispatchers, selection range check, registered object creation, keyed table search): FUN_001810f8 FUN_0018143c FUN_001544a4 FUN_000afeb4 FUN_00274ede
+RLeaf140 (src/Engine/RLeaf140.c, tests/rleaf140_test.c; stream seek, hit-test toggle, two-entry enable refresh, callback stream open): FUN_002249a6 FUN_000fc4be FUN_00084f22 FUN_001d30d8
