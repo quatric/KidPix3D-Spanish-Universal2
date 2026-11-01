@@ -603,3 +603,4 @@ RLeaf160 (src/Engine/RLeaf160.c, tests/rleaf160_test.c; indexed-source clipped r
 RLeaf161 (src/Engine/RLeaf161.c, tests/rleaf161_test.c; audio chunk read step, track advance): FUN_001ecd86 FUN_0019c762
 RLeaf162 (src/Engine/RLeaf162.c, tests/rleaf162_test.c; cached path bounds, owner destructor): FUN_0018d92e FUN_0013d102
 RLeaf163 (src/Engine/RLeaf163.c, tests/rleaf163_test.c; bounds edge move with union redraw): FUN_00069134
+RLeaf164 (src/Engine/RLeaf164.c, tests/rleaf164_test.c; custom window destructor, label extra width, counted stream read): FUN_00023db0 FUN_0001e858 FUN_001e6100
