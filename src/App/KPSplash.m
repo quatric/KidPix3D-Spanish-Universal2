@@ -1,6 +1,7 @@
 #import "KPSplash.h"
 #import "../MHK/MHK.h"
 #import "../MHK/MHKPlayer.h"
+#import <AVFoundation/AVFoundation.h>
 #import "KPSoundPlayer.h"
 #import "../MHK/MHKImage.h"
 
@@ -33,8 +34,11 @@
     CGFloat k = MIN(scaleUp ? 1e9 : 1.0, MIN(self.bounds.size.width / iw, self.bounds.size.height / ih));
     CGContextDrawImage(c, NSMakeRect((self.bounds.size.width - iw * k) / 2, (self.bounds.size.height - ih * k) / 2, iw * k, ih * k), _frame);
 }
-- (void)mouseDown:(NSEvent *)e { [owner close]; }
-- (void)keyDown:(NSEvent *)e { [owner close]; }
+- (void)mouseDown:(NSEvent *)e { [owner skip]; }
+- (void)keyDown:(NSEvent *)e { [owner skip]; }
+@end
+
+@interface KPSplash () <AVSpeechSynthesizerDelegate>
 @end
 
 @implementation KPSplash {
@@ -53,6 +57,9 @@
     NSUInteger _tick, _movieTicks;
     BOOL _movieRunning;
     NSString *_resources;
+    AVSpeechSynthesizer *_speech;
+    NSTimer *_speechWatchdog;
+    int _phase;                     // 0 the card, 1 the spoken countdown, 2 the movie
 }
 @synthesize completion, currentFrame = _index, fullScreen = _fullScreen;
 
@@ -133,10 +140,53 @@
 - (void)stepFrame
 {
     if (_closed) return;
-    if (_index + 1 >= self.frameCount) { if (![self beginStartupMovie]) [self close]; return; }
+    if (_index + 1 >= self.frameCount) { if (![self beginCountdown]) [self close]; return; }
     _index++;
     [self drawCurrentFrame];
     [self playSoundIfCued];
+}
+
+// After the card the original speaks a countdown, with the card still up: "Sequence start. 10 9 8 7 6 5 4 3 2 1 0. Ignition." (text to speech, a
+// second a number); then the start-up movie plays and the window closes for the login. A click or key moves on to the next of the three.
+- (BOOL)beginCountdown
+{
+    if (getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) return NO;
+    if (getenv("KP3D_NOSOUND") || getenv("KP3D_NOSPEECH")) return [self beginStartupMovie];
+    [_timer invalidate]; [_timer release]; _timer = nil;
+    _phase = 1;
+    _speech = [[AVSpeechSynthesizer alloc] init];
+    _speech.delegate = self;
+    AVSpeechSynthesisVoice *voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"en-US"];
+    NSMutableArray *lines = [NSMutableArray arrayWithObject:@"Sequence start."];
+    for (int n = 10; n >= 0; n--) [lines addObject:[NSString stringWithFormat:@"%d", n]];
+    [lines addObject:@"Ignition."];
+    for (NSString *line in lines) {
+        AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:line];
+        u.voice = voice;
+        u.rate = 0.42;
+        u.postUtteranceDelay = [line hasPrefix:@"Seq"] ? 0.5 : 0.35;
+        [_speech speakUtterance:u];
+    }
+    _speechWatchdog = [[NSTimer scheduledTimerWithTimeInterval:30 target:self selector:@selector(speechFinished) userInfo:nil repeats:NO] retain];   // no voice, no countdown
+    return YES;
+}
+
+- (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer didFinishSpeechUtterance:(AVSpeechUtterance *)utterance
+{
+    if ([utterance.speechString isEqualToString:@"Ignition."]) [self speechFinished];
+}
+
+- (void)speechFinished
+{
+    if (_phase != 1 || _closed) return;
+    if (![self beginStartupMovie]) [self close];
+}
+
+// A click or key: the card and the countdown give way to the movie, the movie to what follows.
+- (void)skip
+{
+    if (_phase >= 2 || getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) { [self close]; return; }
+    if (![self beginStartupMovie]) [self close];
 }
 
 // The start-up movie (Data/StartupMovie.MHK): tSCR 11000 is the 267 frame master of tool props and the sprites 11001 to 11012 are
@@ -171,6 +221,11 @@
     }
     _stages = [stages retain];
     _movieTicks = start;
+    _phase = 2;
+    [_speechWatchdog invalidate]; [_speechWatchdog release]; _speechWatchdog = nil;
+    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    _speech.delegate = nil;
+    if (_sound) [_sound stop];       // the card's sound
     [_timer invalidate]; [_timer release]; _timer = nil;
     if (!getenv("KP3D_NOSOUND")) {
         if (!_sound) _sound = [[KPSoundPlayer alloc] init];
@@ -241,6 +296,9 @@
 {
     if (_closed) return;
     _closed = YES;
+    [_speechWatchdog invalidate]; [_speechWatchdog release]; _speechWatchdog = nil;
+    _speech.delegate = nil;
+    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     [_timer invalidate];
     [_timer release]; _timer = nil;
     [_window orderOut:nil];
@@ -259,6 +317,7 @@
     if (_master) MHKPlayerFree(_master);
     if (_movieArchive) MHKArchiveClose(_movieArchive);
     [_resources release];
+    [_speech release];
     if (_player) MHKPlayerFree(_player);
     if (_archive) MHKArchiveClose(_archive);
     [completion release];

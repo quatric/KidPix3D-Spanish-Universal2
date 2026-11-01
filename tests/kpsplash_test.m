@@ -10,6 +10,7 @@ int main(void)
         if (!res) { puts("kpsplash: skipped (no KP3D_RESOURCES)"); return 0; }
         setenv("KP3D_NOSOUND", "1", 1);
         setenv("KP3D_NOSTARTUP", "1", 1);
+        setenv("KP3D_NOSPEECH", "1", 1);
         KPSplash *s = [KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:res]];
         CHECK(s != nil, "the card loads");
         CHECK(s.frameCount == 72, "72 frames");
@@ -39,6 +40,15 @@ int main(void)
             CGImageRelease(a); CGImageRelease(b);
             for (int i = 0; i < 275; i++) [m performSelector:@selector(stepMovie)];
             CHECK(mclosed == 1, "the movie closes after its last frame");
+            // a click on the card goes to the movie, a second one on the movie closes
+            KPSplash *k = [KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:res]];
+            __block int kclosed = 0;
+            k.completion = ^{ kclosed++; };
+            [k show];
+            [k skip];
+            CHECK(kclosed == 0 && k.startupMovieTicks == 264, "a click on the card starts the movie");
+            [k skip];
+            CHECK(kclosed == 1, "a click on the movie closes it");
         }
     }
     puts(fails ? "kpsplash FAILED" : "kpsplash: all passed");
