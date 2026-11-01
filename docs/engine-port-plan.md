@@ -644,3 +644,4 @@ RLeaf201 (src/Engine/RLeaf201.c, tests/rleaf201_test.c; progress indicator init,
 RLeaf202 (src/Engine/RLeaf202.c, tests/rleaf202_test.c; path animation end element, stroke polyline): FUN_001dd318 FUN_00134580
 RLeaf203 (src/Engine/RLeaf203.c, tests/rleaf203_test.c; centred item placement, palette window teardown): FUN_0003e905 FUN_00073792
 RLeaf204 (src/Engine/RLeaf204.c, tests/rleaf204_test.c; indexed pixel expansion): FUN_0025bb70
+RLeaf205 (src/Engine/RLeaf205.c, tests/rleaf205_test.c; named entry removal, overlay control setup): FUN_0008e376 FUN_00138e6e
