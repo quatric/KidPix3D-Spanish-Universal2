@@ -6,14 +6,25 @@
 @interface KPSplashView : NSView
 @property(assign) CGImageRef picture;
 @property(assign) KPSplash *owner;
+@property(assign) BOOL letterbox;
 @end
 @implementation KPSplashView
-@synthesize picture = _frame, owner;
+@synthesize picture = _frame, owner, letterbox;
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)isFlipped { return NO; }
 - (void)drawRect:(NSRect)r
 {
-    if (_frame) CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], self.bounds, _frame);
+    CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
+    if (!letterbox) {
+        if (_frame) CGContextDrawImage(c, self.bounds, _frame);
+        return;
+    }
+    [[NSColor blackColor] setFill];
+    NSRectFill(self.bounds);
+    if (!_frame) return;
+    CGFloat iw = CGImageGetWidth(_frame), ih = CGImageGetHeight(_frame);
+    CGFloat k = MIN(1.0, MIN(self.bounds.size.width / iw, self.bounds.size.height / ih));
+    CGContextDrawImage(c, NSMakeRect((self.bounds.size.width - iw * k) / 2, (self.bounds.size.height - ih * k) / 2, iw * k, ih * k), _frame);
 }
 - (void)mouseDown:(NSEvent *)e { [owner close]; }
 - (void)keyDown:(NSEvent *)e { [owner close]; }
@@ -28,8 +39,9 @@
     NSUInteger _index;
     KPSoundPlayer *_sound;
     BOOL _closed;
+    BOOL _fullScreen;
 }
-@synthesize completion, currentFrame = _index;
+@synthesize completion, currentFrame = _index, fullScreen = _fullScreen;
 
 + (instancetype)splashWithResourcesPath:(NSString *)resources
 {
@@ -66,6 +78,20 @@
     CGContextRelease(c); CGColorSpaceRelease(cs);
     CGImageRelease(_view.picture);
     _view.picture = img;
+    [_view setNeedsDisplay:YES];
+}
+
+- (void)setFullScreen:(BOOL)on
+{
+    _fullScreen = on;
+    _view.letterbox = on;
+    if (on) {
+        NSScreen *screen = [NSScreen mainScreen];
+        [_window setFrame:screen.frame display:NO];
+        [_view setFrame:NSMakeRect(0, 0, screen.frame.size.width, screen.frame.size.height)];
+        _window.backgroundColor = [NSColor blackColor];
+        _window.level = NSScreenSaverWindowLevel;
+    }
     [_view setNeedsDisplay:YES];
 }
 

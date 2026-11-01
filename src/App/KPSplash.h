@@ -8,6 +8,7 @@
 @property(readonly) NSUInteger frameCount;
 @property(readonly) NSUInteger currentFrame;
 @property(readonly) NSWindow *window;
+@property(assign) BOOL fullScreen;                // cover the whole main screen in black with the card centred at its own size (scaled down to fit)
 @property(copy) void (^completion)(void);         // once, when the card closes
 - (void)show;                                     // opens the window, starts the sound and the frames
 - (void)stepFrame;                                // one frame forward (the timer calls it; tests too); closes after the last

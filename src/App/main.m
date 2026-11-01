@@ -288,6 +288,21 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     {"Wipe Up", KPTransitionWipeUp}, {"Zoom", KPTransitionZoom}, {"No Transition", -1}, {"Random", -2},
     {"Vanish", KPTransitionVanish}, {"Marching Ants", KPTransitionMarchingAnts}, {"Firecracker", KPTransitionFirecracker}};
 
+// The window's controls (button rows, the 81 tool strip, colour well, status label) are the port's test harness. The shipped look is the
+// original's console alone; KP3D_DEBUGUI=1 brings the controls back, and the self test, demo and click test modes need them.
+static BOOL KPDebugUI(void)
+{
+    return getenv("KP3D_DEBUGUI") || getenv("KP3D_SELFTEST") || getenv("KP3D_DEMO") || getenv("KP3D_CLICKTEST");
+}
+
+// A black stage that keeps the 1024 x 768 console centred whatever the window (or full screen) size.
+@interface KPStageView : NSView
+@end
+@implementation KPStageView
+- (BOOL)isFlipped { return NO; }
+- (void)drawRect:(NSRect)r { [[NSColor blackColor] setFill]; NSRectFill(r); }
+@end
+
 @implementation KPAppDelegate
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
@@ -299,8 +314,14 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         logo = [[[NSImage alloc] initWithContentsOfFile:[bundle pathForResource:@"About_logo" ofType:@"tiff"]] autorelease];
     NSSize size = logo ? [logo size] : NSMakeSize(400, 200);
     NSRect frame = NSMakeRect(0, 0, MAX(size.width, 1070), size.height + 100);
-    self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
+    if (!KPDebugUI()) style |= NSWindowStyleMaskResizable;      // the full screen button needs a resizable window
+    self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:style backing:NSBackingStoreBuffered defer:NO] autorelease];
     [self.window setTitle:@"Kid Pix 3D"];
+    if (!KPDebugUI()) {
+        [self.window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
+        [self.window setBackgroundColor:[NSColor blackColor]];
+    }
     NSView *content = [self.window contentView];
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 100, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
     KPVoiceCanvas = self.canvas;
@@ -494,10 +515,13 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+    BOOL shipped = !KPDebugUI() && self.easel;
+    if (shipped) [self.window toggleFullScreen:nil];            // the original runs full screen
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_SELFTEST") && !getenv("KP3D_DEMO") && !getenv("KP3D_CLICKTEST") && !getenv("KP3D_NOSPLASH")) {
         static KPSplash *splash;      // the start-up card of Splash.MHK over the window, until it ends or is clicked
         splash = [[KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]] retain];
         __block KPAppDelegate *me = self;
+        if (shipped) splash.fullScreen = YES;                   // the card covers the screen while the window goes full screen behind it
         splash.completion = ^{ [me.window makeKeyAndOrderFront:nil]; };
         [splash show];
     }
@@ -567,6 +591,13 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     CGFloat bottom = toolsY + 42;
     [label setFrame:NSMakeRect(10, 6, W - 20, 20)];
     KPEaselView *easel = self.easel;
+    if (easel && !KPDebugUI()) {
+        for (NSView *v in flow) [v setHidden:YES];
+        [strip setHidden:YES];
+        [label setHidden:YES];
+        bottom = 0;
+        W = 1024;
+    }
     if (easel) {
         // the original's console: the picture area of Easel.MHK is where the canvas sits, the rest of the art is its frame and buttons
         [easel setFrame:NSMakeRect((W - 1024) / 2, bottom, 1024, 768)];
@@ -575,6 +606,16 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
         NSSize cs = canvas.frame.size;
         [canvas setFrameOrigin:NSMakePoint(easel.frame.origin.x + dr.origin.x + (dr.size.width - cs.width) / 2, bottom + 768 - dr.origin.y - dr.size.height + (dr.size.height - cs.height) / 2)];
         [self.window setContentSize:NSMakeSize(W, bottom + 768)];
+        if (!KPDebugUI()) {
+            // the console goes on a black stage that keeps it centred in a larger window or in full screen
+            NSView *inner = [[[self.window contentView] retain] autorelease];
+            KPStageView *stage = [[[KPStageView alloc] initWithFrame:inner.frame] autorelease];
+            [self.window setContentView:stage];
+            [inner setFrameOrigin:NSZeroPoint];
+            [inner setAutoresizingMask:NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin];
+            [stage addSubview:inner];
+            [self.window setContentAspectRatio:NSMakeSize(1024, 768)];
+        }
         return;
     }
     [canvas setFrameOrigin:NSMakePoint(canvas.frame.origin.x, bottom)];
