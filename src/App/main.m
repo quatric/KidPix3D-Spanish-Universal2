@@ -566,8 +566,8 @@ static NSArray *KPToolTrayTables(NSString *name)
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
-                if (me.easel.lastTrayTable == 18400 && index < 4) {      // each Draw brush has its own texture map (TextureMaps.MHK, tBMP 12300 + n: 3 is nearly solid, the others are paper, wax and chalk grain), and the marker is the fat one
-                    static const int textures[4] = {0, 2, 1, 3};
+                if (me.easel.lastTrayTable == 18400 && index < 5) {      // each Draw brush has its own texture map (TextureMaps.MHK, tBMP 12300 + n: 3 is nearly solid, the others are paper, wax and chalk grain; the pencil's lead takes the paper's), and the marker is the fat one
+                    static const int textures[5] = {5, 2, 1, 3, 5};
                     const char *root = getenv("KP3D_RESOURCES");
                     me.texture = textures[index];
                     if (root) [me.canvas selectTexture:me.texture resourcesPath:[NSString stringWithUTF8String:root]];
@@ -2825,6 +2825,7 @@ static NSArray *KPToolTrayTables(NSString *name)
         [self loadStampAtIndex:self.stampIndex];
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
+    if ([name isEqualToString:@"Pencil"] && getenv("KP3D_RESOURCES")) [self.canvas selectTexture:(self.texture = 5) resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the lead's paper grain
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     if (getenv("KP3D_RESOURCES")) self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the original's cursor for the tool
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
