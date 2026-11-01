@@ -145,9 +145,9 @@ void MHKPlayerDrawFrame(const MHKPlayer *p, uint32_t index, CGContextRef context
 
 static void DrawFrameLimited(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t perCommand);
 
-void MHKPlayerDrawFrameBase(const MHKPlayer *p, uint32_t index, CGContextRef context)
+void MHKPlayerDrawFrameBase(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat height)
 {
-    DrawFrameLimited(p, index, context, 0, 0, MHKPlayerSize(p).height, 1);
+    DrawFrameLimited(p, index, context, 0, 0, height, 1);
 }
 
 // The same with the script's top left at (dx, dy) from the top left of a context `height` high.

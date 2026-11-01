@@ -64,26 +64,17 @@ static void KeyGreen(CGContextRef c, size_t w, size_t h)
     }
 }
 
+static void ScriptInfo(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg);
+static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode);
+
 static CGImageRef FrameImageN(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg, uint32_t frame, BOOL key)
 {
     MHKPlayer *p = MHKPlayerCreate(a, script);
     if (!p) return NULL;
-    CGSize s = MHKPlayerSize(p);
-    size_t n = 0;
-    const uint8_t *data = MHKArchiveResourceData(a, MHK_TYPE('t', 'S', 'C', 'R'), script, &n);
-    MHKScript *m = data ? MHKScriptCreate(data, n) : NULL;
-    if (m) {
-        if (rect) *rect = NSMakeRect(m->left, m->top, s.width, s.height);
-        if (soundArg) for (uint32_t i = 0; i < m->commandCount; i++)
-            if (m->commands[i].op == 3 && m->commands[i].itemCount) *soundArg = m->args[m->commands[i].firstItem];
-        MHKScriptFree(m);
-    }
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGContextRef c = CGBitmapContextCreate(NULL, (size_t)s.width, (size_t)s.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
-    MHKPlayerDrawFrame(p, MIN(frame, MHKPlayerFrameCount(p) ? MHKPlayerFrameCount(p) - 1 : 0), c);
-    if (key) KeyGreen(c, (size_t)s.width, (size_t)s.height);
-    CGImageRef img = CGBitmapContextCreateImage(c);
-    CGContextRelease(c); CGColorSpaceRelease(cs); MHKPlayerFree(p);
+    ScriptInfo(a, script, rect, soundArg);
+    CGImageRef img = RenderFrame(p, frame, key ? 1 : 0);
+    if (rect && img) rect->size = NSMakeSize(CGImageGetWidth(img), CGImageGetHeight(img));
+    MHKPlayerFree(p);
     return img;
 }
 
@@ -164,13 +155,18 @@ static void FreeFrames(CGImageRef *f, uint32_t n) { for (uint32_t i = 0; f && i 
 // One frame of an open player as an image the size of the script's rectangle.
 static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mode 0 as is, 1 green key cleared, 2 the picture layer of a picture-and-mask script
 {
+    // the art of a script reaches past its rectangle (a button 83 x 29 has cels 108 x 44): the image is as big as the art, from the rectangle's top left
     CGSize s = MHKPlayerSize(p);
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGContextRef c = CGBitmapContextCreate(NULL, (size_t)s.width, (size_t)s.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     uint32_t n = MHKPlayerFrameCount(p);
-    if (mode == 2) MHKPlayerDrawFrameBase(p, MIN(frame, n ? n - 1 : 0), c);
-    else MHKPlayerDrawFrame(p, MIN(frame, n ? n - 1 : 0), c);
-    if (mode == 1) KeyGreen(c, (size_t)s.width, (size_t)s.height);
+    uint32_t f = MIN(frame, n ? n - 1 : 0);
+    CGRect cb = MHKPlayerContentBounds(p, f);
+    size_t w = (size_t)s.width, h = (size_t)s.height;
+    if (!CGRectIsNull(cb)) { w = MAX(w, (size_t)ceil(CGRectGetMaxX(cb))); h = MAX(h, (size_t)ceil(CGRectGetMaxY(cb))); }
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (mode == 2) MHKPlayerDrawFrameBase(p, f, c, (CGFloat)h);
+    else MHKPlayerDrawFrameAt(p, f, c, 0, 0, (CGFloat)h);
+    if (mode == 1) KeyGreen(c, w, h);
     CGImageRef img = CGBitmapContextCreateImage(c);
     CGContextRelease(c); CGColorSpaceRelease(cs);
     return img;
@@ -214,6 +210,7 @@ static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int 
     uint32_t nc = MHKPlayerFrameCount(p0);
     ScriptInfo(a, s[0], &b->rect, arg0);
     b->normal = RenderFrame(p0, RestFrame(nc), key);
+    b->rect.size = NSMakeSize(CGImageGetWidth(b->normal), CGImageGetHeight(b->normal));
     BOOL animated = nc >= 4 && key != 2;      // the brushes' long scripts are not animated here (their rest frame is the last)
     if (animated) RenderAll(p0, key, &b->idleFrames, &b->idleCount);
     MHKPlayerFree(p0);
@@ -242,6 +239,11 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 
 + (instancetype)dialogViewWithResourcesPath:(NSString *)resources name:(NSString *)name
 {
+    return [self dialogViewWithResourcesPath:resources name:name table:0];
+}
+
++ (instancetype)dialogViewWithResourcesPath:(NSString *)resources name:(NSString *)name table:(int)chosen
+{
     NSString *file = [NSString stringWithFormat:@"en.lproj/Data/%@.MHK", name];
     MHKArchive *a = MHKArchiveOpen([[resources stringByAppendingPathComponent:file] fileSystemRepresentation]);
     if (!a) return nil;
@@ -251,16 +253,22 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     for (uint32_t i = 0; i < ns && i < 256; i++) if (scr[i] < first) first = scr[i];
     MHKArchiveClose(a);
     if (first == 0xffff) return nil;
-    KPEaselView *v = [self consoleViewWithResourcesPath:resources file:file background:first table:nb ? btn[0] : 0];
+    int tableID = chosen ?: (nb ? btn[0] : 0);
+    KPEaselView *v = [self consoleViewWithResourcesPath:resources file:file background:first table:tableID];
     if (!v) return nil;
     // The picture is every script of the archive that no button uses (the panel, the labels, the fields' backdrops) drawn where its rectangle puts it;
     // the panel reaches past the first script's own rectangle.
     NSMutableSet *used = [NSMutableSet set];
     size_t blen = 0;
-    const uint8_t *table = nb ? MHKArchiveResourceData(v->_archive, MHK_TYPE('M', 'B', 'T', 'N'), btn[0], &blen) : NULL;
-    for (size_t o = 0; table && o + 32 <= blen; o += 32) {
-        for (int k = 0; k < 16; k++) { int id = (table[o + 2 * k] << 8) | table[o + 2 * k + 1]; if ((k < 4 || k == 10) && id) [used addObject:@(id)]; }
+    for (uint32_t ti = 0; ti < nb; ti++) {
+        if (!chosen && btn[ti] != tableID) continue;      // by default only the first table's scripts are the buttons'; a chosen table keeps every table's out of the picture
+        const uint8_t *table = MHKArchiveResourceData(v->_archive, MHK_TYPE('M', 'B', 'T', 'N'), btn[ti], &blen);
+        for (size_t o = 0; table && o + 32 <= blen; o += 32) {
+            for (int k = 0; k < 16; k++) { int id = (table[o + 2 * k] << 8) | table[o + 2 * k + 1]; if ((k < 4 || k == 10) && id) [used addObject:@(id)]; }
+        }
     }
+    NSSize buttonSize = NSZeroSize;      // the size of the chosen table's first button
+    if (chosen && v->_count) buttonSize = v->_buttons[0].rect.size;
     NSMutableArray *players = [NSMutableArray array];
     NSRect all = NSZeroRect;
     BOOL have = NO;
@@ -270,14 +278,17 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         CGImageRef probe = FrameImage(v->_archive, scr[i], &sr, NULL);
         if (!probe) continue;
         CGImageRelease(probe);
+        if (chosen && buttonSize.width && fabs(sr.size.width - buttonSize.width) < 1 && fabs(sr.size.height - buttonSize.height) < 1 && sr.origin.x > 400) continue;   // the unused spares of the buttons' own scripts (a fifth button no table has) are not picture
         MHKPlayer *pl = MHKPlayerCreate(v->_archive, scr[i]);
         if (!pl) continue;
         CGRect cb = MHKPlayerContentBounds(pl, 0);
         if (CGRectIsNull(cb)) { MHKPlayerFree(pl); continue; }
+        if (chosen && sr.size.width < 100 && cb.size.width > sr.size.width * 1.5) { MHKPlayerFree(pl); continue; }     // a part the list moves (the scroll bar's slider, a pill-sized cel far outside its own rectangle)
         NSRect stage = NSMakeRect(sr.origin.x + cb.origin.x, sr.origin.y + cb.origin.y, cb.size.width, cb.size.height);
         if (have && !NSIntersectsRect(NSInsetRect(all, -20, -20), stage)) { MHKPlayerFree(pl); continue; }     // scripts off the panel keep another frame of reference
         all = have ? NSUnionRect(all, stage) : stage;
         have = YES;
+        if (getenv("KP3D_DIALOGDEBUG")) NSLog(@"dialog picture: script %d at %@ content %@", scr[i], NSStringFromRect(sr), NSStringFromRect(stage));
         [players addObject:@[[NSValue valueWithPointer:pl], @(sr.origin.x), @(sr.origin.y), @(scr[i])]];
     }
     if (!have) return nil;
@@ -472,9 +483,10 @@ static void DrawImage(CGImageRef img, NSRect r)
     if (!img) return;
     CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
     CGContextSaveGState(c);
-    CGContextTranslateCTM(c, r.origin.x, r.origin.y + r.size.height);      // the view is flipped: draw the image right way up
+    CGFloat iw = (CGFloat)CGImageGetWidth(img), ih = (CGFloat)CGImageGetHeight(img);      // an image is as big as its art, which can pass its script's rectangle
+    CGContextTranslateCTM(c, r.origin.x, r.origin.y + ih);      // the view is flipped: draw the image right way up
     CGContextScaleCTM(c, 1, -1);
-    CGContextDrawImage(c, CGRectMake(0, 0, r.size.width, r.size.height), img);
+    CGContextDrawImage(c, CGRectMake(0, 0, iw, ih), img);
     CGContextRestoreGState(c);
 }
 

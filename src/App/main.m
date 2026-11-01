@@ -3117,7 +3117,7 @@ static NSArray *KPToolTrayTables(NSString *name)
 - (void)showLoginDialog:(id)sender
 {
     const char *res = getenv("KP3D_RESOURCES");
-    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RDlgLogin"] : nil;
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RDlgLogin" table:778] : nil;
     if (!view) { NSBeep(); return; }
     // In the shipped window the login is a screen of the stage (over the stars, the console out of the way); only the debug layout has no stage and opens a panel.
     KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
@@ -3145,6 +3145,8 @@ static NSArray *KPToolTrayTables(NSString *name)
     scroll.documentView = table;
     scroll.drawsBackground = NO;
     scroll.hasVerticalScroller = NO;
+    scroll.borderType = NSNoBorder;
+    table.focusRingType = NSFocusRingTypeNone;
     [view addSubview:scroll];
     objc_setAssociatedObject(view, "kpUsers", source, OBJC_ASSOCIATION_RETAIN);
     __block NSWindow *win = w;
