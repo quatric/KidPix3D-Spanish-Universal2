@@ -11,6 +11,12 @@ typedef struct {
     int pressSound;       // tWAV id, 0 none
     BOOL toggle;
     BOOL tray;
+    CGImageRef *idleFrames, *pressFrames;     // an animated button (more than three frames: the firehose): every frame of its two scripts
+    uint32_t idleCount, pressCount, idx;
+    CGImageRef base;                          // a brush of a tray: its art before it takes the current colour
+    int table;                                // the tray's MBTN id, and the position among that table's buttons
+    int position;
+    int seq;                                  // 0 at rest, 1 playing the pressed script, 2 playing the rest script back
 } EaselButton;
 
 @implementation KPEaselView {
@@ -28,11 +34,45 @@ typedef struct {
     NSRect _trayBackdropRect;
     int _trayTable;
     NSSize _dialogSize;      // non-zero for a dialog: the size of its picture
+    NSMutableSet *_hidden;   // messages whose buttons are neither drawn nor pressed (the stop square under the play triangle)
+    NSTimer *_animTimer;
+    CGImageRef _guyIdle;     // the undo guy's face (script 1094) over the pod, and the animation that replaces it while it plays
+    NSRect _guyRect;
+    CGImageRef *_guyFrames;
+    uint32_t _guyCount, _guyIndex, _guyCue, _guySound;
+    BOOL _guyPlaying;
+    int _lastTrayIndex;
+    uint8_t *_splatPixels;   // tBMP 7000, the colour well's splat, 64 x 62 RGBA with its green key cleared
+    CGImageRef _splat;       // the same tinted with the current colour
+    NSColor *_tint;          // the current colour: the splat and the tray's brushes are drawn in it
+    int _lastTrayTable;
 }
 @synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect;
 @synthesize trayTable = _trayTable;
+@synthesize lastTrayIndex = _lastTrayIndex;
+@synthesize lastTrayTable = _lastTrayTable;
 
-static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg)
+// Pure green is the colour key of the tray art in Tp.MHK: it is made transparent.
+static void KeyGreen(CGContextRef c, size_t w, size_t h)
+{
+    uint8_t *base = CGBitmapContextGetData(c);
+    size_t stride = CGBitmapContextGetBytesPerRow(c);
+    for (size_t y = 0; y < h; y++) {
+        uint8_t *px = base + y * stride;
+        for (size_t x = 0; x < w; x++, px += 4)
+            if (px[1] > 160 && px[1] > px[0] + 90 && px[1] > px[2] + 90) px[0] = px[1] = px[2] = px[3] = 0;     // also the blended edge pixels
+    }
+}
+
+static uint32_t FrameCountOf(MHKArchive *a, uint16_t script)
+{
+    MHKPlayer *p = MHKPlayerCreate(a, script);
+    uint32_t n = p ? MHKPlayerFrameCount(p) : 0;
+    if (p) MHKPlayerFree(p);
+    return n;
+}
+
+static CGImageRef FrameImageN(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg, uint32_t frame, BOOL key)
 {
     MHKPlayer *p = MHKPlayerCreate(a, script);
     if (!p) return NULL;
@@ -48,11 +88,73 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
     }
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, (size_t)s.width, (size_t)s.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
-    MHKPlayerDrawFrame(p, 0, c);
+    MHKPlayerDrawFrame(p, MIN(frame, MHKPlayerFrameCount(p) ? MHKPlayerFrameCount(p) - 1 : 0), c);
+    if (key) KeyGreen(c, (size_t)s.width, (size_t)s.height);
     CGImageRef img = CGBitmapContextCreateImage(c);
     CGContextRelease(c); CGColorSpaceRelease(cs); MHKPlayerFree(p);
     return img;
 }
+
+static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg)
+{
+    return FrameImageN(a, script, rect, soundArg, 0, NO);
+}
+
+// The three frames of a button's script are its states, the middle one the raised button at rest (the outer two have the inset bevel of a
+// pressed one, checked against the original's screenshot); the long ones (the firehose) end at rest.
+// The art's cyan becomes the colour: its shading (luminance against the cyan's own) and its highlights carry over.
+static CGImageRef TintedImage(CGImageRef base, NSColor *color)
+{
+    size_t w = CGImageGetWidth(base), h = CGImageGetHeight(base);
+    NSColor *rgb = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]] ?: [NSColor blackColor];
+    CGFloat r = rgb.redComponent, g = rgb.greenComponent, b = rgb.blueComponent;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), base);
+    uint8_t *data = CGBitmapContextGetData(c);
+    size_t stride = CGBitmapContextGetBytesPerRow(c);
+    for (size_t y = 0; y < h; y++) {
+        uint8_t *q = data + y * stride;
+        for (size_t x = 0; x < w; x++, q += 4) {
+            if (!q[3]) continue;
+            double a = q[3] / 255.0;
+            double pr = q[0] / 255.0 / a, pg = q[1] / 255.0 / a, pb = q[2] / 255.0 / a;
+            double lum = 0.3 * pr + 0.59 * pg + 0.11 * pb;      // the art's mid cyan is about 0.55: darker is shadow, lighter is highlight
+            double k = lum / 0.55;
+            double shade = MIN(1.0, k);
+            double white = MIN(1.0, MAX(0.0, (k - 1.0) * 1.2));
+            q[0] = (uint8_t)(255 * a * MIN(1.0, r * shade + white));
+            q[1] = (uint8_t)(255 * a * MIN(1.0, g * shade + white));
+            q[2] = (uint8_t)(255 * a * MIN(1.0, b * shade + white));
+        }
+    }
+    CGImageRef out = CGBitmapContextCreateImage(c);
+    CGContextRelease(c); CGColorSpaceRelease(cs);
+    return out;
+}
+
+static uint32_t RestFrame(uint32_t count);
+static void FreeFrames(CGImageRef *f, uint32_t n) { for (uint32_t i = 0; f && i < n; i++) CGImageRelease(f[i]); free(f); }
+static void LoadFrames(MHKArchive *a, uint16_t script, BOOL key, CGImageRef **out, uint32_t *count)
+{
+    uint32_t n = FrameCountOf(a, script);
+    *out = calloc(n + 1, sizeof(CGImageRef));
+    for (uint32_t f = 0; f < n; f++) (*out)[f] = FrameImageN(a, script, NULL, NULL, f, key);
+    *count = n;
+}
+
+// Fills the images of a button from its record: the rest frame, the pressed art and, for a long script, every frame to animate.
+static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int *arg0, int *arg1, BOOL key)
+{
+    uint32_t nc = FrameCountOf(a, s[0]);
+    b->normal = FrameImageN(a, s[0], &b->rect, arg0, RestFrame(nc), key);
+    if (!s[1]) return;
+    uint32_t pc = FrameCountOf(a, s[1]);
+    b->pressed = FrameImageN(a, s[1], NULL, arg1, nc >= 4 ? pc - 1 : 0, key);
+    if (nc >= 4 && pc >= 2) { LoadFrames(a, s[0], key, &b->idleFrames, &b->idleCount); LoadFrames(a, s[1], key, &b->pressFrames, &b->pressCount); }
+}
+
+static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : count == 3 ? 1 : 0; }
 
 + (instancetype)easelViewWithResourcesPath:(NSString *)resources
 {
@@ -171,11 +273,27 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
         int arg0 = -1, arg1 = -1;
         b.message = s[6];
         b.toggle = s[4] == 2;
-        b.normal = FrameImage(a, s[0], &b.rect, &arg0);
-        if (s[1]) b.pressed = FrameImage(a, s[1], NULL, &arg1);
+        MakeButtonArt(a, s, &b, &arg0, &arg1, NO);
         if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(backgroundID + arg1), &n) ? backgroundID + arg1 : 0;   // the sounds are numbered from the picture's id
         if (!b.normal) continue;
         v->_buttons[v->_count++] = b;
+    }
+    v->_hidden = [[NSMutableSet alloc] init];
+    if (backgroundID == 1000 && tableID == 75) {
+        [v->_hidden addObject:@244];      // the stop square sits under the play triangle until a show runs
+        v->_guyIdle = FrameImage(a, 1094, &v->_guyRect, NULL);      // the undo guy over the pod's ball
+        size_t sl = 0;
+        const uint8_t *sd = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), 7000, &sl);
+        CGImageRef base = sd ? MHKImageCreate(sd, sl, NULL) : NULL;
+        if (base) {
+            v->_splatPixels = calloc(64 * 62, 4);
+            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+            CGContextRef c = CGBitmapContextCreate(v->_splatPixels, 64, 62, 8, 64 * 4, cs, kCGImageAlphaPremultipliedLast);
+            CGContextDrawImage(c, CGRectMake(0, 0, 64, 62), base);
+            KeyGreen(c, 64, 62);
+            CGContextRelease(c); CGColorSpaceRelease(cs); CGImageRelease(base);
+            [v setSplatColor:[NSColor redColor]];
+        }
     }
     return v;
 }
@@ -189,7 +307,7 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
     // drop the old tray
     NSUInteger keep = 0;
     for (NSUInteger i = 0; i < _count; i++) {
-        if (_buttons[i].tray) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); }
+        if (_buttons[i].tray) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); }
         else _buttons[keep++] = _buttons[i];
     }
     _count = keep;
@@ -198,6 +316,19 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
     _trayTable = 0;
     _down = -1;
     if (!mbtn) { [self setNeedsDisplay:YES]; return 0; }
+    return [self addTrayTable:mbtn backdrop:script];
+}
+
+- (NSUInteger)showTrayTables:(NSArray *)tables
+{
+    NSUInteger made = [self showTrayTable:0 backdrop:0];
+    for (NSNumber *t in tables) made += [self addTrayTable:[t intValue] backdrop:0];
+    return made;
+}
+
+// Adds one table's buttons to the tray (the left panel's and the right panel's tables are separate in Tp.MHK). The first table added names the tray.
+- (NSUInteger)addTrayTable:(int)mbtn backdrop:(int)script
+{
     if (!_tp) _tp = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"] fileSystemRepresentation]);
     if (!_tp) return 0;
     size_t len = 0;
@@ -215,13 +346,18 @@ static CGImageRef FrameImage(MHKArchive *a, uint16_t script, NSRect *rect, int *
         b.message = s[6];
         b.toggle = s[4] == 2;
         b.tray = YES;
-        b.normal = FrameImage(_tp, s[0], &b.rect, &arg0);
-        if (s[1]) b.pressed = FrameImage(_tp, s[1], NULL, &arg1);
+        b.table = mbtn;
+        b.position = (int)made;
+        MakeButtonArt(_tp, s, &b, &arg0, &arg1, YES);
         if (!b.normal) continue;
+        if (_tint && ((mbtn == 18400 && made < 4) || mbtn == 18000)) {      // the brushes are drawn in the current colour
+            b.base = b.normal;
+            b.normal = TintedImage(b.base, _tint);
+        }
         _buttons[_count++] = b;
         made++;
     }
-    _trayTable = mbtn;
+    if (!_trayTable) _trayTable = mbtn;
     [self setNeedsDisplay:YES];
     return made;
 }
@@ -269,15 +405,106 @@ static void DrawImage(CGImageRef img, NSRect r)
 {
     DrawImage(_background, _dialogSize.width ? NSMakeRect(0, 0, _dialogSize.width, _dialogSize.height) : NSMakeRect(0, 0, 1024, 768));
     DrawImage(_trayBackdrop, _trayBackdropRect);
-    for (NSUInteger i = 0; i < _count; i++)
-        DrawImage((NSInteger)i == _down && _buttons[i].pressed ? _buttons[i].pressed : _buttons[i].normal, _buttons[i].rect);
+    DrawImage(_splat, NSMakeRect(43, 683, 64, 62));
+    if (_guyPlaying && _guyIndex < _guyCount) DrawImage(_guyFrames[_guyIndex], _guyRect);
+    else DrawImage(_guyIdle, _guyRect);
+    for (NSUInteger i = 0; i < _count; i++) {
+        if ([_hidden containsObject:@(_buttons[i].message)]) continue;
+        EaselButton *b = &_buttons[i];
+        CGImageRef img = (NSInteger)i == _down && b->pressed ? b->pressed : b->normal;
+        if (b->idleFrames) {
+            if (b->seq == 1 && b->idx < b->pressCount) img = b->pressFrames[b->idx];
+            else if (b->seq == 2 && b->idx < b->idleCount) img = b->idleFrames[b->idx];
+            else if ((NSInteger)i == _down) img = b->pressFrames[b->pressCount - 1];
+        }
+        DrawImage(img, b->rect);
+    }
+}
+
+// The firehose: pressing plays its extend script, releasing plays the retract script back to rest (about ten frames a second).
+- (void)startAnimTimer
+{
+    if (!_animTimer) _animTimer = [[NSTimer scheduledTimerWithTimeInterval:0.09 target:self selector:@selector(animTick) userInfo:nil repeats:YES] retain];
+}
+
+- (void)animTick
+{
+    BOOL busy = _guyPlaying;
+    if (_guyPlaying) {
+        _guyIndex++;
+        if (_guyIndex == _guyCue && _guySound && _sound && !getenv("KP3D_NOSOUND")) {
+            if (!_player) _player = [[KPSoundPlayer alloc] init];
+            [_player playSound:(uint16_t)_guySound fromArchive:_archive];
+        }
+        if (_guyIndex >= _guyCount) _guyPlaying = NO;
+        [self setNeedsDisplayInRect:_guyRect];
+    }
+    for (NSUInteger i = 0; i < _count; i++) {
+        EaselButton *b = &_buttons[i];
+        if (!b->idleFrames || !b->seq) continue;
+        busy = YES;
+        b->idx++;
+        if (b->seq == 1 && b->idx >= b->pressCount) {
+            if ((NSInteger)i == _down) b->idx = b->pressCount;       // held out until the release
+            else { b->seq = 2; b->idx = 0; }
+        } else if (b->seq == 2 && b->idx >= b->idleCount) { b->seq = 0; b->idx = 0; }
+        [self setNeedsDisplayInRect:b->rect];
+    }
+    if (!busy) { [_animTimer invalidate]; [_animTimer release]; _animTimer = nil; }
+}
+
+// One of the undo guy's moves (scripts 1095 to 1115 of Easel.MHK, each with a sound op), the way the original's guy reacts to an undo or redo.
+- (void)playUndoGuy
+{
+    if (!_guyIdle || _guyPlaying) return;
+    uint16_t script = (uint16_t)(1095 + arc4random_uniform(21));
+    MHKPlayer *p = MHKPlayerCreate(_archive, script);
+    if (!p) return;
+    if (_guyFrames) { for (uint32_t i = 0; i < _guyCount; i++) CGImageRelease(_guyFrames[i]); free(_guyFrames); _guyFrames = NULL; }
+    LoadFrames(_archive, script, NO, &_guyFrames, &_guyCount);
+    uint32_t frame = 0, arg = 0;
+    _guySound = MHKPlayerSoundCue(p, &frame, &arg) && MHKArchiveResourceData(_archive, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(1000 + arg), NULL) ? 1000 + arg : 0;
+    _guyCue = frame;
+    MHKPlayerFree(p);
+    _guyIndex = 0;
+    _guyPlaying = _guyCount > 0;
+    [self startAnimTimer];
+}
+
+// The colour well's splat and the tray's brushes in the current colour.
+- (void)setSplatColor:(NSColor *)color
+{
+    [_tint release];
+    _tint = [color retain];
+    if (_splatPixels) {
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef c = CGBitmapContextCreate(_splatPixels, 64, 62, 8, 64 * 4, cs, kCGImageAlphaPremultipliedLast);
+        CGImageRef base = CGBitmapContextCreateImage(c);
+        CGContextRelease(c); CGColorSpaceRelease(cs);
+        CGImageRelease(_splat);
+        _splat = TintedImage(base, color);
+        CGImageRelease(base);
+        [self setNeedsDisplayInRect:NSMakeRect(43, 683, 64, 62)];
+    }
+    for (NSUInteger i = 0; i < _count; i++) {
+        if (!_buttons[i].base) continue;
+        CGImageRelease(_buttons[i].normal);
+        _buttons[i].normal = TintedImage(_buttons[i].base, color);
+        [self setNeedsDisplayInRect:_buttons[i].rect];
+    }
+}
+
+- (void)setMessage:(int)message hidden:(BOOL)hidden
+{
+    if (hidden) [_hidden addObject:@(message)]; else [_hidden removeObject:@(message)];
+    [self setNeedsDisplay:YES];
 }
 
 - (NSInteger)buttonAtPoint:(NSPoint)p
 {
     for (NSInteger i = (NSInteger)_count - 1; i >= 0; i--) {
         NSRect r = _buttons[i].rect;
-        if (!NSPointInRect(p, r)) continue;
+        if (!NSPointInRect(p, r) || [_hidden containsObject:@(_buttons[i].message)]) continue;
         // only where the art is not transparent
         CGImageRef img = _buttons[i].normal;
         size_t x = (size_t)(p.x - r.origin.x), y = (size_t)(p.y - r.origin.y);
@@ -303,7 +530,11 @@ static void DrawImage(CGImageRef img, NSRect r)
 - (void)mouseDown:(NSEvent *)e
 {
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
-    if (_down >= 0) { [self playSoundForButton:(NSUInteger)_down]; [self setNeedsDisplayInRect:_buttons[_down].rect]; }
+    if (_down >= 0) {
+        [self playSoundForButton:(NSUInteger)_down];
+        if (_buttons[_down].idleFrames) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }
+        [self setNeedsDisplayInRect:_buttons[_down].rect];
+    }
     else if (pictureHandler) pictureHandler([self convertPoint:e.locationInWindow fromView:nil]);
 }
 
@@ -313,9 +544,17 @@ static void DrawImage(CGImageRef img, NSRect r)
     _down = -1;
     if (was < 0) return;
     [self setNeedsDisplayInRect:_buttons[was].rect];
+    if (_buttons[was].idleFrames && _buttons[was].seq == 1 && _buttons[was].idx >= _buttons[was].pressCount) { _buttons[was].seq = 2; _buttons[was].idx = 0; }
     if ([self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]] == was ) {
-        if (_buttons[was].tray) { if (trayHandler) trayHandler(_buttons[was].message); }
-        else if (messageHandler) messageHandler(_buttons[was].message);
+        if (_buttons[was].tray) {
+            _lastTrayIndex = _buttons[was].position;
+            _lastTrayTable = _buttons[was].table;
+            if (trayHandler) trayHandler(_buttons[was].message);
+        } else {
+            int m = _buttons[was].message;
+            if (m == 302 || m == 303) [self playUndoGuy];
+            if (messageHandler) messageHandler(m);
+        }
     }
 }
 
@@ -330,7 +569,9 @@ static void DrawImage(CGImageRef img, NSRect r)
 
 - (void)dealloc
 {
-    for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); }
+    [_animTimer invalidate]; [_animTimer release];
+    for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); }
+    FreeFrames(_guyFrames, _guyCount); CGImageRelease(_guyIdle); CGImageRelease(_splat); free(_splatPixels); [_tint release]; [_hidden release];
     free(_buttons);
     CGImageRelease(_background);
     CGImageRelease(_trayBackdrop);

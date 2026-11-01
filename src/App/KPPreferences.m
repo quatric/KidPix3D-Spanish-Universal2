@@ -36,7 +36,7 @@
     switch (tag) {
     case KPPrefDefaultFontName: return @"Chalkboard";
     case KPPrefDefaultFontSize: return @24;
-    case KPPrefToolSounds: case KPPrefPlayAddedSounds: case KPPrefSlideShowSounds: case KPPrefLoginless: case KPPrefCoachingHints:
+    case KPPrefToolSounds: case KPPrefPlayAddedSounds: case KPPrefSlideShowSounds: case KPPrefCoachingHints:
     case KPPrefAutoHelpHints: return @YES;
     case KPPrefTransition: return @0;                       // Fade: the Slide Show Transition menu's tag for it (KPTransitionFade)
     case KPPrefTransitionSound: return @-1;                 // the transition's own

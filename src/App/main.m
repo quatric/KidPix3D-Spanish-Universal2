@@ -371,6 +371,24 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
 - (void)cancelOperation:(id)sender { [self orderOut:nil]; }
 @end
 
+// The tables of the options tray each tool of the console brings up (Tp.MHK; the left panel's, then the right panel's), by the pictures on them: 18400 is
+// the Draw tool's brushes with the line and shape grid, 18000 and the round sizes of 18200 the Paint tool's, 18600 Mix's mixer, 18500 and the square
+// sizes of 18201 the eraser's, 18300 Fill's buckets. nil for the tools without one.
+static NSArray *KPToolTrayTables(NSString *name)
+{
+    static NSDictionary *tables;
+    if (!tables) {
+        NSMutableDictionary *d = [NSMutableDictionary dictionary];
+        for (NSString *n in @[@"Pencil", @"Crayon", @"Marker", @"Chalk", @"Line", @"Curve", @"Box", @"Oval", @"Poly", @"Poly line", @"Poly fill", @"Square", @"Circle"]) d[n] = @[@18400];
+        for (NSString *n in @[@"Brush", @"Drippy", @"Bristle", @"Airbrush"]) d[n] = @[@18000, @18200];
+        for (NSString *n in @[@"Smear", @"Blur"]) d[n] = @[@18600];
+        d[@"Eraser"] = @[@18500, @18201];
+        for (NSString *n in @[@"Fill", @"Gradient", @"Pattern"]) d[n] = @[@18300];
+        tables = [d copy];
+    }
+    return tables[name];
+}
+
 @implementation KPAppDelegate
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
@@ -505,7 +523,18 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
         self.easel.pictureHandler = ^(NSPoint p) {            // the colour wheel at the bottom left of the console has no button record
             if (NSPointInRect(p, NSMakeRect(36, 640, 114, 122))) [me showColorPicker:nil];
         };
-        self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383): the three small buttons at its left are bold and italic, the arrows the size
+        self.easel.trayHandler = ^(int message) {              // the Text tray (MBTN 9383)
+            int index = me.easel.lastTrayIndex;
+            NSArray *options = nil;                            // the buttons of the tool trays in order, named by their pictures
+            switch (me.easel.lastTrayTable) {
+                case 18400: options = @[@"Pencil", @"Chalk", @"Crayon", @"Marker", @"Pencil", @"Line", @"Box", @"Oval", @"Poly line", @"Curve", @"Square", @"Circle", @"Poly fill"]; break;
+                case 18000: options = @[@"Drippy", @"Bristle", @"Airbrush"]; break;
+                case 18200: case 18201: if (index < 3) me.canvas.brushSize = (double[]){8, 18, 32}[index]; return;      // the three sizes, small to large
+                case 18600: options = @[@"Smear", @"Blur"]; break;
+                case 18500: options = @[@"Eraser", @"Eraser"]; break;
+                case 18300: options = @[@"Fill", @"Gradient", @"Pattern"]; break;
+            }
+            if (options) { if (index < (int)[options count]) [me selectToolNamed:options[index]]; return; }
             if (me.easel.trayTable == 926) {                   // the Cut tool's tray, its labels in the art: Bring to Front, Bring Forward, Send Backward, Send to Back
                 int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
                 if (message == 22361) { if (![me.canvas makeStampFromCut]) NSBeep(); return; }     // the Make Sticker slot at the tray's left
@@ -555,8 +584,18 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
                     me.canvas.brushSize = round(40 - f * 36);
                     break;
                 }
-                case 243: [me playSlideShow:nil]; break;      // the round button at the top right: play (the blue triangle of its art)
-                case 244: if (me.slideView.stopHandler) me.slideView.stopHandler(); break;   // and its stop state (the blue square)
+                case 243: {                                   // the round button at the top right: play (the blue triangle of its art), the blue square under it while a show runs
+                    BOOL hasSlides = [me.slideShow count] > 0;
+                    [me playSlideShow:nil];
+                    if (!hasSlides || !me.slideView) break;
+                    [me.easel setMessage:243 hidden:YES];
+                    [me.easel setMessage:244 hidden:NO];
+                    void (^stop)(void) = [me.slideView.stopHandler copy];
+                    me.slideView.stopHandler = ^{ if (stop) stop(); [me.easel setMessage:244 hidden:YES]; [me.easel setMessage:243 hidden:NO]; };
+                    [stop release];
+                    break;
+                }
+                case 244: if (me.slideView.stopHandler) me.slideView.stopHandler(); break;   // and its stop state
                 case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Mix, Eraser, Stamp, Text, Grab, Fill
@@ -585,14 +624,15 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     BOOL shipped = !KPDebugUI() && self.easel;
-    if (shipped) self.canvas.backgroundImage = nil;             // the page starts blank; the stars are the stage behind the console
+    if (self.easel) [self.canvas addObserver:self forKeyPath:@"color" options:NSKeyValueObservingOptionNew | NSKeyValueObservingOptionInitial context:NULL];   // the colour well's splat follows the colour
+    if (shipped) { self.canvas.backgroundImage = nil; [self selectToolNamed:@"Pencil"]; }     // the page starts blank (the stars are the stage behind the console) and the Draw tool's tray is up
     if (shipped) { KPInstallAuxiliaryWindows(self.window); [self.window toggleFullScreen:nil]; }   // the original runs full screen
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_SELFTEST") && !getenv("KP3D_DEMO") && !getenv("KP3D_CLICKTEST") && !getenv("KP3D_NOSPLASH")) {
         static KPSplash *splash;      // the start-up card of Splash.MHK over the window, until it ends or is clicked
         splash = [[KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]] retain];
         __block KPAppDelegate *me = self;
         if (shipped) splash.fullScreen = YES;                   // the card covers the screen while the window goes full screen behind it
-        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; };
+        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; if (shipped && ![KPPreferences boolForTag:KPPrefLoginless]) [me showLoginDialog:nil]; };    // then the login box, unless the Loginless preference is on
         [splash show];
     }
     if (getenv("KP3D_SELFTEST")) {
@@ -700,6 +740,7 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
 {
     __block int fired = -1;
     self.easel.messageHandler = ^(int m) { fired = m; };       // only recorded: Save, Print and the rest would open panels
+    self.easel.trayHandler = ^(int m) { fired = m; };          // and the tray's buttons
     NSLog(@"uitest: window %@ fullscreen=%d content=%@ easel frame=%@ bounds=%@", NSStringFromRect(self.window.frame), (self.window.styleMask & NSWindowStyleMaskFullScreen) != 0,
           NSStringFromRect([[self.window contentView] frame]), NSStringFromRect(self.easel.frame), NSStringFromRect(self.easel.superview.bounds));
     NSLog(@"uitest: before: key=%d appActive=%d visible=%d firstResponder=%@", [self.window isKeyWindow], [NSApp isActive], [self.window isVisible], NSStringFromClass([[self.window firstResponder] class]));
@@ -2720,6 +2761,12 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
         if ([[self.toolControl labelForSegment:i] isEqualToString:name]) { [self.toolControl setSelectedSegment:i]; [self toolChanged:self.toolControl]; return; }
 }
 
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context
+{
+    if ([keyPath isEqualToString:@"color"] && object == self.canvas) [self.easel setSplatColor:self.canvas.color];
+    else [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
 - (void)toolChanged:(NSSegmentedControl *)sender
 {
     self.canvas.tool = (KPTool)[sender selectedSegment];
@@ -2731,7 +2778,11 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
     if (getenv("KP3D_RESOURCES")) self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the original's cursor for the tool
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
-    else if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0];
+    else {
+        NSArray *tables = KPToolTrayTables(name);
+        if (!tables) { if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0]; }
+        else if ([tables[0] intValue] != self.easel.trayTable) [self.easel showTrayTables:tables];
+    }
 }
 
 // The Letters brush's text (RABCTextDlg of the original: OK 1395, Cancel 1396); the entry field sits over the dialog's white box.
