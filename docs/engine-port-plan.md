@@ -655,3 +655,4 @@ RLeaf212 (src/Engine/RLeaf212.c, tests/rleaf212_test.c; curve flattener feed ste
 RLeaf213 (src/Engine/RLeaf213.c, tests/rleaf213_test.c; gain ramp over buffer list, region transform): FUN_001e4660 FUN_00165148
 RLeaf214 (src/Engine/RLeaf214.c, tests/rleaf214_test.c; resource name lookup, descriptor walk): FUN_00264066 FUN_002733c4
 RLeaf215 (src/Engine/RLeaf215.c, tests/rleaf215_test.c; backslash string split, object vector range insert): FUN_0023ec7f FUN_001b5432
+RLeaf216 (src/Engine/RLeaf216.c, tests/rleaf216_test.c; slot item layout, media object classification): FUN_0002a0a6 FUN_001b9c66
