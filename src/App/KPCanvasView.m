@@ -3680,7 +3680,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self strokeEffect:effects[_tool - KPToolGreyscale] from:a to:b];
         return;
     }
-    if (_tool == KPToolPencil && _texture) {     // the pencil's lead takes the paper's grain: a 2 pixel line whose cover follows the texture map's byte at each pixel
+    if (_tool == KPToolPencil && _texture) {     // the pencil's lead takes the paper's grain: a 3 pixel line, grainy like the pencil's icon, whose cover follows the texture map's byte at each pixel
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
         uint8_t *data = CGBitmapContextGetData(_paint);
@@ -3690,11 +3690,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         int steps = (int)(MAX(fabs(dx), fabs(dy)) * 2) + 1;
         for (int i = 0; i <= steps; i++) {
             long cx = lround(a.x + dx * i / steps), cy = lround(a.y + dy * i / steps);
-            for (long y = cy; y < cy + 2; y++)
-                for (long x = cx; x < cx + 2; x++) {
+            for (long y = cy - 1; y < cy + 2; y++)
+                for (long x = cx - 1; x < cx + 2; x++) {
                     if (x < 0 || y < 0 || x >= w || y >= h) continue;
                     int t = _texture[(size_t)(y % _textureHeight) * _textureWidth + (x % _textureWidth)];
-                    float f = 0.3f + 0.7f * (t / 255.0f);
+                    float f = MIN(1.0f, 0.12f + t / 190.0f);
                     uint8_t *px = data + (size_t)(h - 1 - y) * rowBytes + (size_t)x * 4;
                     for (int k = 0; k < 3; k++) px[k] = KPBlendBrushChannel(c[k], px[k], f);
                     px[3] = KPBlendBrushChannel(255, px[3], f);
