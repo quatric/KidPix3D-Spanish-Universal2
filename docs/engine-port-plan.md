@@ -601,3 +601,4 @@ RLeaf158 (src/Engine/RLeaf158.c, tests/rleaf158_test.c; linked list merge sort i
 RLeaf159 (src/Engine/RLeaf159.c, tests/rleaf159_test.c; clipped region blit): FUN_002304f8 FUN_0023074a
 RLeaf160 (src/Engine/RLeaf160.c, tests/rleaf160_test.c; indexed-source clipped region blits): FUN_0022feb4 FUN_002301d6
 RLeaf161 (src/Engine/RLeaf161.c, tests/rleaf161_test.c; audio chunk read step, track advance): FUN_001ecd86 FUN_0019c762
+RLeaf162 (src/Engine/RLeaf162.c, tests/rleaf162_test.c; cached path bounds, owner destructor): FUN_0018d92e FUN_0013d102
