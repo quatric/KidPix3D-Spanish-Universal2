@@ -646,3 +646,4 @@ RLeaf203 (src/Engine/RLeaf203.c, tests/rleaf203_test.c; centred item placement, 
 RLeaf204 (src/Engine/RLeaf204.c, tests/rleaf204_test.c; indexed pixel expansion): FUN_0025bb70
 RLeaf205 (src/Engine/RLeaf205.c, tests/rleaf205_test.c; named entry removal, overlay control setup): FUN_0008e376 FUN_00138e6e
 RLeaf206 (src/Engine/RLeaf206.c, tests/rleaf206_test.c; packed pixmap expansion): FUN_001b72f5
+RLeaf207 (src/Engine/RLeaf207.c, tests/rleaf207_test.c; scaled line to): FUN_0022dea2
