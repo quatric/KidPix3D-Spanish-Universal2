@@ -18,10 +18,10 @@ for f in glob.glob("docs/*.md"):
         cited |= set(re.findall(r"FUN_([0-9a-f]{8})", open(f).read()))
 
 TW = {"size_t": 4, "id": 4, "SEL": 4, "BOOL": 1, "undefined4": 4, "int": 4, "uint": 4, "long": 4, "ulong": 4, "undefined2": 2, "short": 2, "ushort": 2,
-      "float": 4, "longdouble": 4, "pthread_t": 4, "integer_t": 4, "__darwin_ct_rune_t": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1, "dword": 4, "uid_t": 4, "gid_t": 4, "mach_port_t": 4, "time_t": 4, "off_t": 4, "ssize_t": 4, "intptr_t": 4, "uintptr_t": 4, "OSStatus": 4, "kern_return_t": 4, "mode_t": 4, "pid_t": 4}
+      "float": 4, "longdouble": 4, "pthread_t": 4, "integer_t": 4, "__darwin_ct_rune_t": 4, "undefined1": 1, "char": 1, "byte": 1, "uchar": 1, "bool": 1, "void": 4, "code": 4, "undefined": 1, "double": 4, "dword": 4, "uid_t": 4, "gid_t": 4, "mach_port_t": 4, "time_t": 4, "off_t": 4, "ssize_t": 4, "intptr_t": 4, "uintptr_t": 4, "OSStatus": 4, "kern_return_t": 4, "mode_t": 4, "pid_t": 4}
 DECL = re.compile(r"^(undefined\d?|int|uint|short|ushort|char|bool|void|code|byte|size_t|undefined\s*\*)\s*\**\s*\w+;$")
 
-WT = ("undefined8", "ulonglong", "longlong")
+WT = ("undefined8", "ulonglong", "longlong", "double")
 
 class Skip(Exception):
     pass
@@ -53,6 +53,10 @@ def build(path, a):
     m = re.search(r"^(?:[\w ]+?)\s*\**\s*FUN_%s\(([^)]*)\)" % a, t, re.M | re.S)
     if not m:
         raise Skip("sig")
+    if re.search(r"^double\s+\**FUN_%s\(" % a, t, re.M):
+        raise Skip("dret")
+    if re.search(r"\((?:longdouble|double)\)\s*_?[A-Za-z]\w*\(", t):
+        raise Skip("double-returning call")
     sig = m.group(1).replace("\n", " ")
     if sig.strip() == "void":
         sig = ""
@@ -67,10 +71,16 @@ def build(path, a):
     locs = {}
     decl_types = []
     wide = set()
+    dvars = set()
     for l in lines:
-        wm = re.fullmatch(r"(?:undefined8|ulonglong|longlong)\s+(\w+);", l)
+        wm = re.fullmatch(r"(?:undefined8|ulonglong|longlong|double)\s+(\w+);", l)
         if wm:
-            if ("&" + wm.group(1)) in body:
+            if l.startswith("double"):
+                if ("&" + wm.group(1)) in body:
+                    raise Skip("daddr")
+                dvars.add(wm.group(1))
+                wide.add(wm.group(1))
+            elif ("&" + wm.group(1)) in body:
                 locs[wm.group(1)] = (4, "int", 1)
             else:
                 wide.add(wm.group(1))
@@ -127,7 +137,7 @@ def build(path, a):
         else:
             joined.append(l)
     lines = [re.sub(r"\s+;$", ";", l) for l in joined]
-    if re.search(r"\b(?:double|UNRECOVERED|unaff_\w+|extraout_\w+)\b|(?<!&)\bstack0x", " ".join(lines)):
+    if re.search(r"\b(?:UNRECOVERED|unaff_\w+|extraout_\w+)\b|(?<!&)\bstack0x", " ".join(lines)):
         raise Skip("construct")
     tmps = {}
     def tmp(name):
@@ -192,7 +202,7 @@ def build(path, a):
     def base_of(name):
         """(operand kind for the plain value, field kind, address kind, index, stars, width) of a param or temporary"""
         if name in ps:
-            return (1, 2, 6, ps[name][0], ps[name][1], ps[name][2], ps[name][3])
+            return (1, 2, 6, ps[name][0], ps[name][1], 8 if ps[name][3] == "double" and ps[name][1] == 1 else ps[name][2], ps[name][3])
         if name in tmps and name in tinfo:
             st, w, ty = tinfo[name]
             return (7, 9, 10, tmps[name], st, w, ty)
@@ -448,8 +458,134 @@ def build(path, a):
                 if text[i:i + len(opn) + 2] == " " + opn + " ":
                     best = (i, opn)
         return best
+    DLIT = r"-?\d+\.\d*(?:[eE][-+]?\d+)?|-?\d+[eE][-+]?\d+"
+    def dvar_name(n):
+        return n in dvars or (n in ps and ps[n][3] == "double" and ps[n][1] == 0)
+    def dptr_name(n):
+        return (n in ps and ps[n][3] == "double" and ps[n][1] == 1) or (n in tinfo and tinfo[n][2] == "double" and tinfo[n][0] == 1)
+    def bump4(op):
+        k, x, y, w = op
+        if k in (2, 9, 13):
+            return (k, x, (y + 4) & 0xffffffff, w)
+        if k == 3:
+            return (3, x + 4, y, w)
+        if k == 11:
+            return (11, (x - 4) & 0xffffffff, y, w)
+        raise Skip("dbump %d" % k)
+    def dload_ops(text):
+        """(low, high) operands of a double in memory, or None"""
+        text = text.strip()
+        m = re.fullmatch(r"\*\(\s*double\s*\*\)\s*(.+)", text)
+        if m:
+            inner = m.group(1).strip()
+            lo = operand("*(undefined4 *)(" + inner + ")") if not re.fullmatch(r"\w+", inner) or inner.startswith("PTR_") is False else operand("*(undefined4 *)" + inner)
+            return lo, bump4(lo)
+        m = re.fullmatch(r"\*(\w+)", text)
+        if m and dptr_name(m.group(1)):
+            lo = operand("*(undefined4 *)" + m.group(1))
+            return lo, bump4(lo)
+        m = re.fullmatch(r"(\w+)\[(\w+)\]", text)
+        if m and dptr_name(m.group(1)) and num(m.group(2)) is not None:
+            lo = operand("*(undefined4 *)((int)%s + %d)" % (m.group(1), num(m.group(2)) * 8))
+            return lo, bump4(lo)
+        return None
+    def isd(text):
+        text = text.strip()
+        while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+            text = text[1:-1].strip()
+        if re.match(r"\(double\)", text) or re.match(r"ABS\(", text) and isd(text[4:-1]):
+            return True
+        if re.match(r"\*\(\s*double\s*\*\)", text):
+            return True
+        if re.fullmatch(r"\*(\w+)", text) and dptr_name(text[1:]):
+            return True
+        mm = re.fullmatch(r"(\w+)\[(\w+)\]", text)
+        if mm and dptr_name(mm.group(1)):
+            return True
+        best = None
+        for opn in ("+", "-", "*", "/"):
+            f = find_binop_any(text, opn)
+            if f is not None and (best is None or (opn in "+-" and (best[1] in "*/" or f > best[0])) or (opn in "*/" and best[1] in "*/" and f > best[0])):
+                best = (f, opn)
+        if best is not None:
+            return isd(text[:best[0]]) or isd(text[best[0] + 3:])
+        if text.startswith("-") and not re.fullmatch(DLIT, text):
+            return isd(text[1:])
+        return bool(re.fullmatch(r"\w+", text)) and dvar_name(text)
+    def dtmp():
+        return newtmp("d"), newtmp("t")
+    def dimm(v):
+        import struct
+        bits = struct.unpack("<Q", struct.pack("<d", v))[0]
+        lo = newtmp("d")
+        ops.append(("STORE", (7, lo, 0, 0), (0, bits & 0xffffffff, 0, 0)))
+        hi = newtmp("t")
+        ops.append(("STORE", (7, hi, 0, 0), (0, bits >> 32, 0, 0)))
+        return (7, lo, hi, 0)
+    def dcopy(parts):
+        lo_op, hi_op = parts
+        if lo_op[0] == 7 and hi_op[0] == 7:
+            return (7, lo_op[1], hi_op[1], 0)
+        lo = newtmp("d")
+        ops.append(("STORE", (7, lo, 0, 0), lo_op))
+        hi = newtmp("t")
+        ops.append(("STORE", (7, hi, 0, 0), hi_op))
+        return (7, lo, hi, 0)
+    def dop(code, a, b):
+        lo, hi = dtmp()
+        ops.append(("DARITH", code, lo, hi, a, b))
+        return (7, lo, hi, 0)
+    def dexpr(text):
+        text = text.strip()
+        while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
+            text = text[1:-1].strip()
+        if re.fullmatch(DLIT, text):
+            return dimm(float(text))
+        if re.fullmatch(r"\w+", text) and dvar_name(text):
+            return dcopy(wide_parts(text))
+        dm = dload_ops(text)
+        if dm:
+            return dcopy(dm)
+        cm = re.fullmatch(r"\(double\)\s*(.+)", text)
+        if cm:
+            inner = cm.group(1).strip()
+            if isd(inner):
+                return dexpr(inner)
+            if isf(inner):
+                return dop(67, expr(inner), (0, 0, 0, 0))
+            code = 66 if (is_unsigned(inner) or re.match(r"\((?:uint|ulong|undefined4)\)", inner)) else 65
+            return dop(code, expr(inner), (0, 0, 0, 0))
+        am = re.fullmatch(r"ABS\((.+)\)", text)
+        if am:
+            return dop(64, dexpr(am.group(1)), (0, 0, 0, 0))
+        best = None
+        for opn in ("+", "-", "*", "/"):
+            f = find_binop_any(text, opn)
+            if f is not None and (best is None or (opn in "+-" and (best[1] in "*/" or f > best[0])) or (opn in "*/" and best[1] in "*/" and f > best[0])):
+                best = (f, opn)
+        if best is not None:
+            f, opn = best
+            l = dexpr(text[:f])
+            r = dexpr(text[f + 3:])
+            return dop({"+": 60, "-": 61, "*": 62, "/": 63}[opn], l, r)
+        if text.startswith("-") and not re.fullmatch(DLIT, text):
+            return dop(61, dimm(0.0), dexpr(text[1:]))
+        raise Skip("dexpr: " + text)
+    def dstore(lhs, rhs):
+        if re.fullmatch(r"\w+", lhs) and dvar_name(lhs):
+            parts = wide_parts(lhs)
+        else:
+            parts = dload_ops(lhs)
+        P = dexpr(rhs)
+        ops.append(("STORE", parts[0], (7, P[1], 0, 0)))
+        ops.append(("STORE", parts[1], (7, P[2], 0, 0)))
     def expr(text):
         text = text.strip()
+        um_ = re.fullmatch(r"\(int\)\(\s*(\w+)\s*-\s*\(double\)\(-\(ulonglong\).+? & 0x41e0000000000000\)\)\s*\^\s*\(uint\).+? \* -0x80000000", text)
+        if um_ and dvar_name(um_.group(1)):
+            sd_ = newtmp("s")
+            ops.append(("DARITH", 70, sd_, -1, dexpr(um_.group(1)), (0, 0, 0, 0)))
+            return (7, sd_, 0, 0)
         if text.startswith('"') and text.endswith('"') and text.count('"') == 2:
             return operand(text)
         while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
@@ -497,6 +633,11 @@ def build(path, a):
                     cname = opn
                     if opn in ("<", "<=", ">", ">=") and (is_unsigned(text[:i]) or is_unsigned(text[i + len(opn) + 2:])):
                         cname = "u" + opn
+                    if isd(text[:i]) or isd(text[i + len(opn) + 2:]):
+                        dl_, dr_ = dexpr(text[:i]), dexpr(text[i + len(opn) + 2:])
+                        t = newtmp("s")
+                        ops.append(("DARITH", 80 + CMP[opn], t, -1, dl_, dr_))
+                        return (7, t, 0, 0)
                     l = expr(text[:i])
                     r = expr(text[i + len(opn) + 2:])
                     t = newtmp("s")
@@ -531,12 +672,20 @@ def build(path, a):
         fm = re.fullmatch(r"\((?:float|longdouble)\)\s*(.+)", text)
         if fm:
             inner = fm.group(1).strip()
+            if isd(inner):
+                sd_ = newtmp("f")
+                ops.append(("DARITH", 69, sd_, -1, dexpr(inner), (0, 0, 0, 0)))
+                return (7, sd_, 0, 0)
             if isf(inner) or re.match(r"\*|\w+\[", inner):
                 return expr(inner)
             t = newtmp("f")
             ops.append(("ARITH", 34, t, expr(inner), (0, 0, 0, 0)))
             return (7, t, 0, 0)
         im = re.fullmatch(r"\((?:int|uint|long|ulong|short|ushort|undefined4)\)\s*(.+)", text)
+        if im and isd(im.group(1)) and not re.fullmatch(r"\w+", im.group(1).strip()) or (im and re.fullmatch(r"\w+", im.group(1).strip()) and dvar_name(im.group(1).strip())):
+            sd_ = newtmp("f")
+            ops.append(("DARITH", 68, sd_, -1, dexpr(im.group(1)), (0, 0, 0, 0)))
+            return (7, sd_, 0, 0)
         if im and isf(im.group(1)) and not re.fullmatch(r"\w+", im.group(1).strip()):
             t = newtmp("f")
             ops.append(("ARITH", 35, t, expr(im.group(1)), (0, 0, 0, 0)))
@@ -689,7 +838,13 @@ def build(path, a):
         eargs = []
         for x in args:
             wp = wide_parts(x)
-            eargs.extend(wp if wp else [expr(x)])
+            if wp:
+                eargs.extend(wp)
+            elif isd(x):
+                dx = dexpr(x)
+                eargs.extend([(7, dx[1], 0, 0), (7, dx[2], 0, 0)])
+            else:
+                eargs.append(expr(x))
         if len(eargs) > 16:
             raise Skip("nargs")
         return ("V" if vslot is not None else "C", vslot, name, eargs, dst)
@@ -731,6 +886,11 @@ def build(path, a):
                     cname = opn
                     if opn in ("<", "<=", ">", ">=") and (is_unsigned(text[:i]) or is_unsigned(text[i + len(opn):])):
                         cname = "u" + opn
+                    if isd(text[:i]) or isd(text[i + len(opn):]):
+                        dl_, dr_ = dexpr(text[:i]), dexpr(text[i + len(opn):])
+                        ft = newtmp("s")
+                        ops.append(("DARITH", 80 + CMP[opn], ft, -1, dl_, dr_))
+                        return CMP["!="], (7, ft, 0, 0), (0, 0, 0, 0)
                     if isf(text[:i]) or isf(text[i + len(opn):]):
                         fl_, fr_ = expr(text[:i]), expr(text[i + len(opn):])
                         ft = newtmp("s")
@@ -742,6 +902,13 @@ def build(path, a):
             neg, text = True, text[1:].strip()
             while text.startswith("(") and text.endswith(")") and balanced(text[1:-1]):
                 text = text[1:-1].strip()
+        nanm = re.fullmatch(r"NAN\((.+)\)", text)
+        if nanm:
+            ni_ = nanm.group(1).strip()
+            dd_ = dexpr(ni_) if isd(ni_) else dop(67, expr(ni_), (0, 0, 0, 0))
+            ft = newtmp("s")
+            ops.append(("DARITH", 71, ft, -1, dd_, (0, 0, 0, 0)))
+            return (CMP["=="] if neg else CMP["!="]), (7, ft, 0, 0), (0, 0, 0, 0)
         if re.fullmatch(r"(?:\(bool\))?\(?[\w.]+\)?|\(bool\)\*?\w+|\*?\w+(?:\[-?\w+\])?", text):
             return (CMP["=="] if neg else CMP["!="]), expr(text.replace("(bool)", "")), (0, 0, 0, 0)
         raise Skip("leaf: " + text)
@@ -994,6 +1161,9 @@ def build(path, a):
         m = re.fullmatch(r"(.+?)\s*=\s*(.+);", l)
         if m:
             lhs, rhs = m.group(1).strip(), m.group(2).strip()
+            if isd(lhs) and (dvar_name(lhs) or dload_ops(lhs)):
+                dstore(lhs, rhs)
+                return
             lwm = re.fullmatch(r"\*\(\s*(?:undefined8|ulonglong|longlong)\s*\*\)\s*(.+)", lhs)
             if lhs in wide or lwm:
                 rp = wide_parts(rhs)
@@ -1080,6 +1250,8 @@ def row(op):
         return '    {%d, %s, %s, {%s}, %d, %d, %s, %d, 0, 0},' % (4 if slot is not None else 3, NONE, NONE, al, len(args), dst, '"%s"' % name.replace("FUN_", "sub_") if name else "NULL", slot or 0)
     if k == "ARITH":
         return "    {6, %s, %s, {%s}, 0, %d, NULL, 0, 0, %d}," % (fmt(op[3]), fmt(op[4]), NONE, op[2], op[1])
+    if k == "DARITH":
+        return "    {8, %s, %s, {%s}, 0, %d, NULL, 0, %d, %d}," % (fmt(op[4]), fmt(op[5]), NONE, op[2], op[3], op[1])
     if k == "JMP":
         return "    {7, %s, %s, {%s}, 0, -1, NULL, 0, %d, 0}," % (NONE, NONE, NONE, op[1])
     if k == "RET":
@@ -1088,7 +1260,9 @@ def row(op):
 rows = []
 for p in sorted(glob.glob(D + "/*.c")):
     a = os.path.basename(p)[4:12]
-    if a in cited:
+    if os.environ.get("VMONLY") and a not in os.environ["VMONLY"].split():
+        continue
+    if a in cited and not os.environ.get("VMONLY"):
         continue
     try:
         ops, np_ = build(p, a)

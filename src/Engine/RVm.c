@@ -1,6 +1,7 @@
 #include "RVm.h"
 #include <string.h>
 #include <stdint.h>
+#include <math.h>
 
 static uint32_t readw(const RGuest70 *g, uint32_t a, int w)
 {
@@ -68,6 +69,62 @@ static int test(int cmp, uint32_t a, uint32_t b)
     }
 }
 
+
+static double getd(const RVmArg *a, const uint32_t *tmp)
+{
+    uint64_t v = (uint64_t)tmp[a->x] | (uint64_t)tmp[a->y] << 32;
+    double d;
+    memcpy(&d, &v, 8);
+    return d;
+}
+static void putd(uint32_t *tmp, int lo, int hi, double d)
+{
+    uint64_t v;
+    memcpy(&v, &d, 8);
+    tmp[lo] = (uint32_t)v;
+    tmp[hi] = (uint32_t)(v >> 32);
+}
+static uint32_t d2i(double x)
+{
+    if (!(x > -2147483649.0) || !(x < 2147483648.0)) return 0x80000000u;
+    return (uint32_t)(int32_t)x;
+}
+static void darith(const RVmOp *o, const RVmArg *a, const RVmArg *b, uint32_t *tmp, uint32_t av)
+{
+    int c = o->cmp;
+    switch (c) {
+    case RVM_DADD: putd(tmp, o->dst, o->skip, getd(a, tmp) + getd(b, tmp)); return;
+    case RVM_DSUB: putd(tmp, o->dst, o->skip, getd(a, tmp) - getd(b, tmp)); return;
+    case RVM_DMUL: putd(tmp, o->dst, o->skip, getd(a, tmp) * getd(b, tmp)); return;
+    case RVM_DDIV: putd(tmp, o->dst, o->skip, getd(a, tmp) / getd(b, tmp)); return;
+    case RVM_DABS: putd(tmp, o->dst, o->skip, fabs(getd(a, tmp))); return;
+    case RVM_I2D: putd(tmp, o->dst, o->skip, (double)(int32_t)av); return;
+    case RVM_U2D: putd(tmp, o->dst, o->skip, (double)av); return;
+    case RVM_F2D: { float f; memcpy(&f, &av, 4); putd(tmp, o->dst, o->skip, (double)f); return; }
+    case RVM_D2I: tmp[o->dst] = d2i(getd(a, tmp)); return;
+    case RVM_D2F: { float f = (float)getd(a, tmp); memcpy(&tmp[o->dst], &f, 4); return; }
+    case RVM_D2U: {
+        double x = getd(a, tmp);
+        int flag = 2147483648.0 <= x;
+        tmp[o->dst] = d2i(x - (flag ? 2147483648.0 : 0.0)) ^ (flag ? 0x80000000u : 0u);
+        return;
+    }
+    case RVM_DNAN: tmp[o->dst] = isnan(getd(a, tmp)) ? 1 : 0; return;
+    default: {
+        double x = getd(a, tmp), y = getd(b, tmp);
+        int r = 0;
+        switch (c - RVM_DSET) {
+        case RVM_NE: r = x != y; break;
+        case RVM_EQ: r = x == y; break;
+        case RVM_LT: r = x < y; break;
+        case RVM_LE: r = x <= y; break;
+        case RVM_GT: r = x > y; break;
+        default: r = x >= y; break;
+        }
+        tmp[o->dst] = (uint32_t)r;
+    }
+    }
+}
 static int test(int cmp, uint32_t a, uint32_t b);
 static uint32_t arith(int code, uint32_t a, uint32_t b)
 {
@@ -163,6 +220,12 @@ uint32_t RVmRun(const RGuest70 *g, const RVmPort *port, const uint32_t *callerPa
             tmp[o->dst] = arith(o->cmp, eval(g, &o->a, params, tmp, frame), eval(g, &o->b, params, tmp, frame));
             pc++;
             break;
+        case RVM_DARITH: {
+            uint32_t av = (o->cmp == RVM_I2D || o->cmp == RVM_U2D || o->cmp == RVM_F2D) ? eval(g, &o->a, params, tmp, frame) : 0;
+            darith(o, &o->a, &o->b, tmp, av);
+            pc++;
+            break;
+        }
         case RVM_CALL:
         case RVM_VCALL: {
             uint32_t args[16];
