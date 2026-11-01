@@ -636,3 +636,4 @@ RLeaf193 (src/Engine/RLeaf193.c, tests/rleaf193_test.c; scroll mouse move / up, 
 RLeaf194 (src/Engine/RLeaf194.c, tests/rleaf194_test.c; progress indicator draw, track record init): FUN_001c2174 FUN_0021bde2
 RLeaf195 (src/Engine/RLeaf195.c, tests/rleaf195_test.c; bit writer, channel scale, gradient printer, indexed bitmap decode): FUN_0024f9b4 FUN_0026a633 FUN_001dc6cc FUN_0025b92e
 RLeaf196 (src/Engine/RLeaf196.c, tests/rleaf196_test.c; event kind dispatch, sample pump): FUN_001531ee FUN_0023d2d2
+RLeaf197 (src/Engine/RLeaf197.c, tests/rleaf197_test.c; vector range insert, two instantiations): FUN_00193842 FUN_001d9740 FUN_00193694 FUN_001936d8 FUN_00193664 FUN_001d91b8 FUN_001d94d8 FUN_001d91da
