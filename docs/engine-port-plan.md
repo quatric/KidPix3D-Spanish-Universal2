@@ -567,3 +567,4 @@ RLeaf124 (src/Engine/RLeaf124.c, tests/rleaf124_test.c; byte-swapped header call
 RLeaf125 (src/Engine/RLeaf125.c, tests/rleaf125_test.c; composite-chunk constructor end, chunk group init, XML document end, channel volume): FUN_001c49cd FUN_001cdcd3 FUN_001df4c1 FUN_00200da0
 RLeaf126 (src/Engine/RLeaf126.c, tests/rleaf126_test.c; canvas options, audio device list change, sign-in sheet end, composite chunk enumeration): FUN_001b9511 FUN_001a12cf FUN_001a7981 FUN_001c5205
 RLeaf127 (src/Engine/RLeaf127.c, tests/rleaf127_test.c; composite chunk lookup, reading-chunk enumeration, directory container inits, sub parser init, sub parser end): FUN_001c4a57 FUN_001c698f FUN_001c6bd4 FUN_001c6adc FUN_001dda41 FUN_001cb07a
+RLeaf128 (src/Engine/RLeaf128.c, tests/rleaf128_test.c; frame category filter, chunk file lookup, XML writer start): FUN_001b0a38 FUN_001c7751 FUN_001df37f
