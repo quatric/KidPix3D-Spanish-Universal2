@@ -126,7 +126,7 @@ def build(path, a):
             joined[-1] += " " + l
         else:
             joined.append(l)
-    lines = joined
+    lines = [re.sub(r"\s+;$", ";", l) for l in joined]
     if re.search(r"\b(?:double|UNRECOVERED|unaff_\w+|extraout_\w+)\b|(?<!&)\bstack0x", " ".join(lines)):
         raise Skip("construct")
     tmps = {}
@@ -804,7 +804,7 @@ def build(path, a):
             return
         m = re.fullmatch(r"return\s+(.+);", l)
         if m:
-            cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\)", m.group(1).strip())
+            cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\s*\((.*)\)", m.group(1).strip())
             if cm and not cm.group(1).startswith(("PTR_", "DAT_", "param_")) and "FUN_" in cm.group(1) + "FUN_" and not re.fullmatch(r"\w+", m.group(1)):
                 c = mkcall("_ret", cm.group(1), cm.group(2))
                 ops.append(("CALL",) + c[1:])
@@ -950,7 +950,7 @@ def build(path, a):
             c = mkcall(m.group(1), "<indirect>", m.group(2) + ("," + m.group(3) if m.group(3).strip() else ""))
             ops.append(("CALL",) + c[1:])
             return
-        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\);", l)
+        m = re.fullmatch(r"(?:(\w+)\s*=\s*)?(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\s*\((.*)\);", l)
         if m and not m.group(2).startswith(("PTR_", "DAT_", "param_")):
             c = mkcall(m.group(1), m.group(2), m.group(3))
             ops.append(("CALL",) + c[1:])
@@ -978,7 +978,7 @@ def build(path, a):
                 c = mkcall("_t%d" % len(ops), None, vcr[1], vcr[0])
                 ops.append(("CALL",) + c[1:])
                 rhs = "_t%d" % (len(ops) - 1)
-            cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\((.*)\)", rhs)
+            cm = re.fullmatch(r"(?:\([\w \*]+\)\s*)?(_?[A-Za-z_][\w:]*)\s*\((.*)\)", rhs)
             if cm and not cm.group(1).startswith(("PTR_", "DAT_", "param_")) and cm.group(1) not in tmps:
                 c = mkcall("_t%d" % len(ops), cm.group(1), cm.group(2))
                 ops.append(("CALL",) + c[1:])
