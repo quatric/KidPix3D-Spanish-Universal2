@@ -263,7 +263,11 @@ def build(path, a):
                 scaled = bb[4] and "(int)" not in m.group(2)
                 off = num(mm.group(2))
                 if off is None:
-                    raise Skip("off")
+                    if scaled or not re.fullmatch(r"\w+", mm.group(2)):
+                        raise Skip("off")
+                    tv = newtmp("o")
+                    ops.append(("ARITH", ARITH["+"], tv, operand(mm.group(1)), operand(mm.group(2))))
+                    return (9, tv, 0, w + (16 if m.group(1) in SIGNED and w < 4 else 0))
                 return field(mm.group(1), off * (bb[5] if scaled else 1), w, m.group(1))
         m = re.fullmatch(r"\(?\(int\)(\w+)\)?\s*\+\s*(\w+)", e)
         if m and base_of(m.group(1)) and num(m.group(2)) is not None:
@@ -581,6 +585,20 @@ def build(path, a):
         if not text.startswith(pre):
             return None
         rest = text[len(pre):]
+        dpre = "**(undefined4 **)("
+        if rest.startswith(dpre):
+            depth = 1
+            for k in range(len(dpre), len(rest)):
+                depth += (rest[k] == "(") - (rest[k] == ")")
+                if depth == 0:
+                    break
+            zt = rest[len(dpre):k]
+            after = rest[k + 1:]
+            if depth != 0 or not after.startswith(")(") or not after.endswith(")"):
+                return None
+            recv = "*(undefined4 **)(" + zt + ")"
+            argtext = after[2:-1]
+            return 0, (argtext if argtext.strip() else recv)
         if rest.startswith("("):
             depth = 0
             for k, ch in enumerate(rest):
