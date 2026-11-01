@@ -642,3 +642,4 @@ RLeaf199 (src/Engine/RLeaf199.c, tests/rleaf199_test.c; frame collection relayou
 RLeaf200 (src/Engine/RLeaf200.c, tests/rleaf200_test.c; item selection toggle, frame collection setFrameSize): FUN_001ad388 FUN_001b2027
 RLeaf201 (src/Engine/RLeaf201.c, tests/rleaf201_test.c; progress indicator init, edit key filter install): FUN_001c2006 FUN_001549ea
 RLeaf202 (src/Engine/RLeaf202.c, tests/rleaf202_test.c; path animation end element, stroke polyline): FUN_001dd318 FUN_00134580
+RLeaf203 (src/Engine/RLeaf203.c, tests/rleaf203_test.c; centred item placement, palette window teardown): FUN_0003e905 FUN_00073792
