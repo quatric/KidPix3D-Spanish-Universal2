@@ -652,3 +652,4 @@ RLeaf209 (src/Engine/RLeaf209.c, tests/rleaf209_test.c; publish form validation,
 RLeaf210 (src/Engine/RLeaf210.c, tests/rleaf210_test.c; list window key switch): FUN_00052d18
 RLeaf211 (src/Engine/RLeaf211.c, tests/rleaf211_test.c; layer property getter, motion path step): FUN_001e973a FUN_0018988c
 RLeaf212 (src/Engine/RLeaf212.c, tests/rleaf212_test.c; curve flattener feed steps): FUN_0016de0c FUN_0016ebc6
+RLeaf213 (src/Engine/RLeaf213.c, tests/rleaf213_test.c; gain ramp over buffer list, region transform): FUN_001e4660 FUN_00165148
