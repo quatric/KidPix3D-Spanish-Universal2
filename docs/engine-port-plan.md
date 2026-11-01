@@ -560,3 +560,4 @@ RLeaf117 (src/Engine/RLeaf117.c, tests/rleaf117_test.c; element-run loops, clamp
 RLeaf118 (src/Engine/RLeaf118.c, tests/rleaf118_test.c; playback step, repeating timer setup, string-vector reserve, movie chunk walk): FUN_00085118 FUN_001fedc4 FUN_001d334e FUN_000b7c66
 RLeaf119 (src/Engine/RLeaf119.c, tests/rleaf119_test.c; comparator equal range, radial palette fill, find-or-add node, quadword fan-out, reference-counted entry removal): FUN_001d1e69 FUN_0025d262 FUN_001d9370 FUN_00062b56 FUN_001af9a6
 RLeaf120 (src/Engine/RLeaf120.c, tests/rleaf120_test.c; record-table byte swaps in both directions, two bit-stream record writers): FUN_0027236a FUN_0027507a FUN_002508c6 FUN_0024f8d4
+RLeaf121 (src/Engine/RLeaf121.c, tests/rleaf121_test.c; hit-tested wheel step, listener add and remove, timer restart): FUN_0002a37c FUN_001fcdb8 FUN_001fcc44 FUN_00045052
