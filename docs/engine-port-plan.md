@@ -580,3 +580,4 @@ RLeaf137 (src/Engine/RLeaf137.c, tests/rleaf137_test.c; eight-word record iterat
 RLeaf138 (src/Engine/RLeaf138.c, tests/rleaf138_test.c; first-nonzero scan, relink by kind, ordered-tree find-or-insert, id record append): FUN_001d6b76 FUN_00162a34 FUN_0018b6da FUN_0018f70a
 RLeaf139 (src/Engine/RLeaf139.c, tests/rleaf139_test.c; lookup dispatchers, selection range check, registered object creation, keyed table search): FUN_001810f8 FUN_0018143c FUN_001544a4 FUN_000afeb4 FUN_00274ede
 RLeaf140 (src/Engine/RLeaf140.c, tests/rleaf140_test.c; stream seek, hit-test toggle, two-entry enable refresh, callback stream open): FUN_002249a6 FUN_000fc4be FUN_00084f22 FUN_001d30d8
+RLeaf141 (src/Engine/RLeaf141.c, tests/rleaf141_test.c; shape-mask hit test, introsort insertion tail, menu localization): FUN_001600ef FUN_00190146 FUN_002409e0
