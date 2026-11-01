@@ -587,3 +587,4 @@ RLeaf144 (src/Engine/RLeaf144.c, tests/rleaf144_test.c; video device list update
 RLeaf145 (src/Engine/RLeaf145.c, tests/rleaf145_test.c; generic movie player float getters): FUN_001fd616 FUN_001fd642 FUN_001fd69a FUN_001fd8fa FUN_001fd926 FUN_001fd97e
 RLeaf146 (src/Engine/RLeaf146.c, tests/rleaf146_test.c; float forwarders and getters, first-use start, record scaling, delay and frame timers): FUN_001fc2f4 FUN_0026b430 FUN_001fa2ae FUN_001fb54c FUN_0021213a FUN_0017e620 FUN_0023e980
 RLeaf147 (src/Engine/RLeaf147.c, tests/rleaf147_test.c; narrower record scaling walks): FUN_002121ea FUN_0021229a
+RLeaf148 (src/Engine/RLeaf148.c, tests/rleaf148_test.c; strided float scaling, clamped transformed point): FUN_00211edc FUN_0020c194
