@@ -600,3 +600,4 @@ RLeaf157 (src/Engine/RLeaf157.c, tests/rleaf157_test.c; menu entry removal and f
 RLeaf158 (src/Engine/RLeaf158.c, tests/rleaf158_test.c; linked list merge sort instantiations): FUN_00105912 FUN_001077e0 FUN_00169dc4
 RLeaf159 (src/Engine/RLeaf159.c, tests/rleaf159_test.c; clipped region blit): FUN_002304f8 FUN_0023074a
 RLeaf160 (src/Engine/RLeaf160.c, tests/rleaf160_test.c; indexed-source clipped region blits): FUN_0022feb4 FUN_002301d6
+RLeaf161 (src/Engine/RLeaf161.c, tests/rleaf161_test.c; audio chunk read step, track advance): FUN_001ecd86 FUN_0019c762
