@@ -654,3 +654,4 @@ RLeaf211 (src/Engine/RLeaf211.c, tests/rleaf211_test.c; layer property getter, m
 RLeaf212 (src/Engine/RLeaf212.c, tests/rleaf212_test.c; curve flattener feed steps): FUN_0016de0c FUN_0016ebc6
 RLeaf213 (src/Engine/RLeaf213.c, tests/rleaf213_test.c; gain ramp over buffer list, region transform): FUN_001e4660 FUN_00165148
 RLeaf214 (src/Engine/RLeaf214.c, tests/rleaf214_test.c; resource name lookup, descriptor walk): FUN_00264066 FUN_002733c4
+RLeaf215 (src/Engine/RLeaf215.c, tests/rleaf215_test.c; backslash string split, object vector range insert): FUN_0023ec7f FUN_001b5432
