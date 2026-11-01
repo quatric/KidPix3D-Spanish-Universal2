@@ -633,3 +633,4 @@ RLeaf190 (src/Engine/RLeaf190.c, tests/rleaf190_test.c; archive chunk lookup, si
 RLeaf191 (src/Engine/RLeaf191.c, tests/rleaf191_test.c; display depth check, measured text draw, window record release): FUN_0022effe FUN_00107102 FUN_000afc34
 RLeaf192 (src/Engine/RLeaf192.c, tests/rleaf192_test.c; start sounds load, ranged float setter, process finder): FUN_000ee2fa FUN_001faf5a FUN_00268d7c
 RLeaf193 (src/Engine/RLeaf193.c, tests/rleaf193_test.c; scroll mouse move / up, page count label): FUN_0004050e FUN_000403ee FUN_0005746a
+RLeaf194 (src/Engine/RLeaf194.c, tests/rleaf194_test.c; progress indicator draw, track record init): FUN_001c2174 FUN_0021bde2
