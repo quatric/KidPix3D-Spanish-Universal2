@@ -604,3 +604,4 @@ RLeaf161 (src/Engine/RLeaf161.c, tests/rleaf161_test.c; audio chunk read step, t
 RLeaf162 (src/Engine/RLeaf162.c, tests/rleaf162_test.c; cached path bounds, owner destructor): FUN_0018d92e FUN_0013d102
 RLeaf163 (src/Engine/RLeaf163.c, tests/rleaf163_test.c; bounds edge move with union redraw): FUN_00069134
 RLeaf164 (src/Engine/RLeaf164.c, tests/rleaf164_test.c; custom window destructor, label extra width, counted stream read): FUN_00023db0 FUN_0001e858 FUN_001e6100
+RLeaf165 (src/Engine/RLeaf165.c, tests/rleaf165_test.c; sample range clamp, string tree lookup-or-insert, sample chunk append): FUN_0021bb40 FUN_0017ae0c FUN_002008be
