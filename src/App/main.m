@@ -563,7 +563,18 @@ static NSArray *KPToolTrayTables(NSString *name)
                 case 18500: options = @[@"Eraser", @"Eraser"]; break;
                 case 18300: options = @[@"Fill", @"Gradient", @"Pattern"]; break;
             }
-            if (options) { if (index < (int)[options count]) [me selectToolNamed:options[index]]; return; }
+            if (options) {
+                if (index >= (int)[options count]) return;
+                [me selectToolNamed:options[index]];
+                if (me.easel.lastTrayTable == 18400 && index < 4) {      // each Draw brush has its own texture map (TextureMaps.MHK, tBMP 12300 + n: 3 is nearly solid, the others are paper, wax and chalk grain), and the marker is the fat one
+                    static const int textures[4] = {0, 2, 1, 3};
+                    const char *root = getenv("KP3D_RESOURCES");
+                    me.texture = textures[index];
+                    if (root) [me.canvas selectTexture:me.texture resourcesPath:[NSString stringWithUTF8String:root]];
+                    if (index == 3 && me.canvas.brushSize < 18) me.canvas.brushSize = 18;
+                }
+                return;
+            }
             if (me.easel.trayTable == 926) {                   // the Cut tool's tray, its labels in the art: Bring to Front, Bring Forward, Send Backward, Send to Back
                 int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
                 if (message == 22361) { if (![me.canvas makeStampFromCut]) NSBeep(); return; }     // the Make Sticker slot at the tray's left
