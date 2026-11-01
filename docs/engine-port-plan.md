@@ -608,3 +608,4 @@ RLeaf165 (src/Engine/RLeaf165.c, tests/rleaf165_test.c; sample range clamp, stri
 RLeaf166 (src/Engine/RLeaf166.c, tests/rleaf166_test.c; polyline point append, style table lookup, sample render steps): FUN_0016edda FUN_0019b32d FUN_001ea476
 RLeaf167 (src/Engine/RLeaf167.c, tests/rleaf167_test.c; scan edge insert, frame grid layout): FUN_0012fa44 FUN_001b219a
 RLeaf168 (src/Engine/RLeaf168.c, tests/rleaf168_test.c; media item create, sorted chunk group save): FUN_0006f338 FUN_001d002c
+RLeaf169 (src/Engine/RLeaf169.c, tests/rleaf169_test.c; item refresh attach, condition timed wait): FUN_001adbae FUN_001fe3d8
