@@ -2,14 +2,17 @@
 #import "../MHK/MHK.h"
 #import "../MHK/MHKPlayer.h"
 #import "KPSoundPlayer.h"
+#import "../MHK/MHKImage.h"
 
 @interface KPSplashView : NSView
 @property(assign) CGImageRef picture;
 @property(assign) KPSplash *owner;
 @property(assign) BOOL letterbox;
+@property(assign) BOOL scaleUp;                  // the start-up movie fills the screen; the card stays at its own size
+@property(assign) CGImageRef sky;                 // behind the picture, filling the view (the movie's stars)
 @end
 @implementation KPSplashView
-@synthesize picture = _frame, owner, letterbox;
+@synthesize picture = _frame, owner, letterbox, scaleUp, sky;
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)isFlipped { return NO; }
 - (void)drawRect:(NSRect)r
@@ -21,9 +24,13 @@
     }
     [[NSColor blackColor] setFill];
     NSRectFill(self.bounds);
+    if (sky) {
+        CGFloat sw = CGImageGetWidth(sky), sh = CGImageGetHeight(sky), sk = MAX(self.bounds.size.width / sw, self.bounds.size.height / sh);
+        CGContextDrawImage(c, CGRectMake((self.bounds.size.width - sw * sk) / 2, (self.bounds.size.height - sh * sk) / 2, sw * sk, sh * sk), sky);
+    }
     if (!_frame) return;
     CGFloat iw = CGImageGetWidth(_frame), ih = CGImageGetHeight(_frame);
-    CGFloat k = MIN(1.0, MIN(self.bounds.size.width / iw, self.bounds.size.height / ih));
+    CGFloat k = MIN(scaleUp ? 1e9 : 1.0, MIN(self.bounds.size.width / iw, self.bounds.size.height / ih));
     CGContextDrawImage(c, NSMakeRect((self.bounds.size.width - iw * k) / 2, (self.bounds.size.height - ih * k) / 2, iw * k, ih * k), _frame);
 }
 - (void)mouseDown:(NSEvent *)e { [owner close]; }
@@ -175,7 +182,13 @@
     NSSize stage = NSMakeSize(1024, 768);
     if (!_fullScreen) { NSRect f = [_window frameRectForContentRect:NSMakeRect(0, 0, stage.width, stage.height)]; f.origin = _window.frame.origin; [_window setFrame:f display:YES]; [_view setFrame:NSMakeRect(0, 0, stage.width, stage.height)]; }
     _view.letterbox = YES;
+    _view.scaleUp = YES;
     _window.backgroundColor = [NSColor blackColor];
+    MHKArchive *stars = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"Data/StarySky.MHK"] fileSystemRepresentation]);   // the page object draws the movie over StarySky
+    size_t skyLength = 0;
+    const uint8_t *skyData = stars ? MHKArchiveResourceData(stars, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &skyLength) : NULL;
+    if (skyData) _view.sky = MHKImageCreate(skyData, skyLength, NULL);
+    if (stars) MHKArchiveClose(stars);
     [self drawMovieTick:0];
     _timer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / fps target:self selector:@selector(stepMovie) userInfo:nil repeats:YES] retain];
     return YES;
@@ -186,8 +199,7 @@
 {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, 1024, 768, 8, 0, cs, kCGImageAlphaPremultipliedLast);
-    CGContextSetRGBFillColor(c, 0.04, 0.04, 0.16, 1);
-    CGContextFillRect(c, CGRectMake(0, 0, 1024, 768));
+    if (!_view.sky) { CGContextSetRGBFillColor(c, 0.04, 0.04, 0.16, 1); CGContextFillRect(c, CGRectMake(0, 0, 1024, 768)); }
     uint32_t mf = MHKPlayerFrameCount(_master);
     MHKPlayerDrawFrameAt(_master, (uint32_t)MIN(tick, mf - 1), c, 0, 0, 768);
     for (NSArray *stage in _stages)
@@ -237,6 +249,7 @@
 {
     [_timer invalidate]; [_timer release];
     CGImageRelease(_view.picture);
+    CGImageRelease(_view.sky);
     [_view release]; [_window release]; [_sound release];
     for (NSArray *stage in _stages) for (NSDictionary *d in stage) MHKPlayerFree([d[@"p"] pointerValue]);
     [_stages release];

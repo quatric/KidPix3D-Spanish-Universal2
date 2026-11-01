@@ -302,8 +302,21 @@ static BOOL KPDebugUI(void)
 @interface KPStageView : NSView
 @property(assign) NSView *console;
 @end
-@implementation KPStageView
+@implementation KPStageView {
+    CGImageRef _sky;
+}
 @synthesize console;
+// The stars of Data/StarySky.MHK (tBMP 6000) fill the screen behind the console, as in the original; black when the archive is missing.
+- (void)viewDidMoveToWindow
+{
+    if (_sky || !getenv("KP3D_RESOURCES")) return;
+    MHKArchive *archive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/StarySky.MHK"] fileSystemRepresentation]);
+    size_t length = 0;
+    const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &length) : NULL;
+    if (data) _sky = MHKImageCreate(data, length, NULL);
+    if (archive) MHKArchiveClose(archive);
+}
+- (void)dealloc { CGImageRelease(_sky); [super dealloc]; }
 - (BOOL)isFlipped { return NO; }
 // The console is drawn at 1024 x 768 and scaled (through its bounds) to the largest centred size that fits, so full screen fills the screen.
 - (void)resizeSubviewsWithOldSize:(NSSize)old
@@ -314,7 +327,14 @@ static BOOL KPDebugUI(void)
     [console setFrame:NSMakeRect(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2), w, h)];
     [console setBounds:NSMakeRect(0, 0, 1024, 768)];
 }
-- (void)drawRect:(NSRect)r { [[NSColor blackColor] setFill]; NSRectFill(r); }
+- (void)drawRect:(NSRect)r
+{
+    [[NSColor blackColor] setFill];
+    NSRectFill(r);
+    if (!_sky) return;
+    CGFloat iw = CGImageGetWidth(_sky), ih = CGImageGetHeight(_sky), k = MAX(self.bounds.size.width / iw, self.bounds.size.height / ih);   // fill, cropping the overflow
+    CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], CGRectMake((self.bounds.size.width - iw * k) / 2, (self.bounds.size.height - ih * k) / 2, iw * k, ih * k), _sky);
+}
 @end
 
 // While the console is in its own full screen Space, any other window the app opens (toons, movies, preferences, the slide show console, dialogs)
@@ -565,7 +585,7 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     BOOL shipped = !KPDebugUI() && self.easel;
-    if (shipped) [self useStarrySky:nil];                       // the page starts as the galaxy backdrop
+    if (shipped) self.canvas.backgroundImage = nil;             // the page starts blank; the stars are the stage behind the console
     if (shipped) { KPInstallAuxiliaryWindows(self.window); [self.window toggleFullScreen:nil]; }   // the original runs full screen
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_SELFTEST") && !getenv("KP3D_DEMO") && !getenv("KP3D_CLICKTEST") && !getenv("KP3D_NOSPLASH")) {
         static KPSplash *splash;      // the start-up card of Splash.MHK over the window, until it ends or is clicked
