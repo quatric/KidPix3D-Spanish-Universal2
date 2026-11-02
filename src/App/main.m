@@ -222,6 +222,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened (the debug layout's panel)
 @property (nonatomic, retain) NSView *colorPickerView;           // and the picker itself, inside the window on the stage
 @property (nonatomic, copy) NSString *slideSoundtrackPath;           // the song of the slide show's Import soundtrack button, played while the show plays
+@property (nonatomic, copy) NSString *slideShowTitle;                // the show's name (its file's), on the console's title plate
 @property (nonatomic, retain) AVAudioPlayer *soundtrackPlayer;
 @property (nonatomic, assign) BOOL slideManualAdvance;      // Slide Show Timer… "Click to Advance": slides change on a click or key, not by their times
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK) in the debug layout, once opened
@@ -3016,7 +3017,28 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
 - (void)saveSlideShow:(id)sender
 {
     NSString *path = [self slideShowPathFor:YES title:"Save Slide Show" name:"My Slide Show.ksd" extension:NULL];
-    if (path && ![self.slideShow saveToPath:path]) NSBeep();
+    if (!path) return;
+    if (![self.slideShow saveToPath:path]) { NSBeep(); return; }
+    self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension];
+    [self showSlideTitles];
+}
+
+// The console's two fields, as the user guide's picture fills them: the show's name on the title plate (1463, its dark face 286, 70, 205 x 53)
+// and the soundtrack's name, or No Sound, in the field between the music notes (323, 153, 146 x 32; drawn with the Import soundtrack button).
+- (void)showSlideTitles
+{
+    KPEaselView *console = self.slideConsoleView;
+    if (!console) return;
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSColor *ink = [NSColor colorWithCalibratedRed:0.45 green:0.8 blue:1 alpha:1];
+    NSString *title = self.slideShowTitle;
+    [console setLabel:title.length ? [[[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:17], NSForegroundColorAttributeName: ink, NSParagraphStyleAttributeName: centred}] autorelease] : nil
+               inRect:NSMakeRect(292, 74, 193, 45) forMessage:1463];
+    NSString *song = self.slideSoundtrackPath ? [[self.slideSoundtrackPath lastPathComponent] stringByDeletingPathExtension] : @"No Sound";
+    [console setLabel:[[[NSAttributedString alloc] initWithString:song attributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:12], NSForegroundColorAttributeName: ink, NSParagraphStyleAttributeName: centred}] autorelease]
+               inRect:NSMakeRect(325, 155, 142, 28) forMessage:1521];
 }
 
 - (void)openSlideShow:(id)sender
@@ -3024,7 +3046,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     NSString *path = [self slideShowPathFor:NO title:"Open Slide Show" name:"" extension:"ksd"];
     if (!path) return;
     KPSlideShow *show = [KPSlideShow slideShowAtPath:path];
-    if (show) { [self.slideListWindow close]; self.slideListView = nil; self.slideShow = show; } else NSBeep();     // a list of the old show goes
+    if (show) { [self.slideListWindow close]; self.slideListView = nil; self.slideShow = show; self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension]; [self showSlideTitles]; } else NSBeep();     // a list of the old show goes
 }
 
 // File > Play Slide Show: a window that plays the show (Space and the arrows move, P pauses, Escape or the end closes it).
@@ -3061,6 +3083,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [self.slideListWindow close];
     self.slideListView = nil;
     self.slideShow = show;
+    self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension];
+    [self showSlideTitles];
     for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:transition]) self.slideTransition = k;
 }
 
@@ -3289,6 +3313,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     board.loadHandler = ^(NSUInteger index) { [me loadPictureIntoSlide:index]; };
     [view addSubview:board];
     self.lightboard = board;
+    [self showSlideTitles];
     if (stage) { [stage showOverlay:view]; [self.window makeFirstResponder:board]; return; }
     NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Kid Pix 3D - Slide Show";
@@ -3363,11 +3388,13 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     panel.allowedContentTypes = @[[UTType typeWithIdentifier:@"public.audio"]];
     if (KPRunSavePanel(panel) != NSModalResponseOK || !panel.URL) return;
     self.slideSoundtrackPath = panel.URL.path;
+    [self showSlideTitles];
 }
 
 - (void)removeSlideSoundtrack:(id)sender
 {
     self.slideSoundtrackPath = nil;
+    [self showSlideTitles];
     [self.soundtrackPlayer stop];
     self.soundtrackPlayer = nil;
 }
@@ -3387,6 +3414,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     if (self.slideListWindow) [self.slideListWindow close];
     self.slideListView = nil;
     self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+    self.slideShowTitle = nil;
+    [self showSlideTitles];
 }
 
 - (void)trashSelectedSlide:(id)sender
