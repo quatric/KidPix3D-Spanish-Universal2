@@ -46,6 +46,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import <objc/runtime.h>
 #import "KPColorPicker.h"
 #import "KPTrayBrowser.h"
+#import "KPAlert.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -3598,15 +3599,20 @@ static id KPThumbnail(CGImageRef image)
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
     if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT")) return NSTerminateNow;
-    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
-    alert.messageText = @"Do you want to save your picture before you quit?";
-    alert.informativeText = @"If you don't save it, your picture will be lost.";
-    [alert addButtonWithTitle:@"Save"];
-    [alert addButtonWithTitle:@"Don't Save"];
-    [alert addButtonWithTitle:@"Cancel"];
-    NSModalResponse r = [alert runModal];
-    if (r == NSAlertSecondButtonReturn) return NSTerminateNow;
-    if (r == NSAlertThirdButtonReturn) return NSTerminateCancel;
+    NSString *message = @"Do you want to save your picture before you quit?", *information = @"If you don't save it, your picture will be lost.";
+    NSInteger r = [KPAlert runWithMessage:message information:information buttons:@[@"Save", @"Don't Save", @"Cancel"]
+                                resources:[[NSBundle mainBundle] resourcePath] overWindow:self.window];
+    if (r < 0) {      // the original's alert art is missing: a standard alert
+        NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+        alert.messageText = message;
+        alert.informativeText = information;
+        [alert addButtonWithTitle:@"Save"];
+        [alert addButtonWithTitle:@"Don't Save"];
+        [alert addButtonWithTitle:@"Cancel"];
+        r = [alert runModal] - NSAlertFirstButtonReturn;
+    }
+    if (r == 1) return NSTerminateNow;
+    if (r == 2) return NSTerminateCancel;
     __block KPAppDelegate *me = self;
     [self askPageName:^(NSString *name) {      // as the Save button does: the page's name, then the save panel; quits once it is saved
         if (!name) return;
