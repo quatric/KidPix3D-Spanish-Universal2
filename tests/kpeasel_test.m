@@ -51,7 +51,14 @@ int main(void)
         CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
         CHECK([v showTrayTable:9384 backdrop:0] == 6 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202, @218, @216, @217])], "MBTN 9384 (the Backgrounds tray): BACK, PROJ, MAPS tabs, Import from Photos, Remove Background, Trash Can");
         { NSUInteger sound = [v showTrayTable:678 backdrop:0]; NSArray *m = [v trayMessages];
-          CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads"); CHECK([m containsObject:@309] && [m containsObject:@310], "its REC and FRAME buttons"); }
+          CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads");
+          CHECK(v.trayGroup == 1 && [m isEqualToArray:(@[@200, @208, @211, @213, @304, @305])], "it opens on the SOUNDS panel: the recorder's open button, Delete, Remove, Import and the two tabs");
+          v.trayGroup = 2; m = [v trayMessages];
+          CHECK([m isEqualToArray:(@[@201, @202, @203, @200, @207, @304, @305])], "the open recorder: Record, Stop, Play, Close, Save");
+          v.trayGroup = 3; m = [v trayMessages];
+          CHECK([m containsObject:@309] && [m containsObject:@310] && ![m containsObject:@201] && NSEqualRects([v rectForMessage:200], NSZeroRect), "the MOVIES panel: REC and FRAME, none of the sound buttons");
+          [v showTrayTable:9384 backdrop:0];
+          CHECK(v.trayGroup == 0 && [[v trayMessages] count] == 6, "another tray shows all its buttons"); }
         CHECK([v showTrayTable:0 backdrop:0] == 0 && v.trayTable == 0 && [[v trayMessages] count] == 0, "the tray clears");
         CHECK(v.buttonCount >= 24, "the console buttons stay");
     }

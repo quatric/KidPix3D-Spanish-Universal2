@@ -67,7 +67,7 @@ static MHKArchive *Archive(NSString *resources)
         own = [@{@"Chalk": @10000, @"Crayon": @10001, @"Marker": @10002, @"Pencil": @10003, @"Eraser": @10004, @"Stamp": @10029, @"Fill": @10007,      // 10005 is the pencil end eraser of the Eraser tray, not a stamp: no tCUR is a stamp, so the stamp is placed with the crosshair
                  @"Spray": @10017, @"Airbrush": @10017, @"Text": @10019, @"ABC": @10019, @"Cut box": @10013, @"Cut oval": @10013, @"Cut free": @10013, @"Dropper": @10006, @"Grab": @10009, @"Hand": @10008, @"Help": @10023, @"Microphone": @10021} retain];
         mixers = [[NSSet setWithObjects:@"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Mosaic", @"Smear", @"X-ray", @"Blur", @"Sepia",
-                   @"Lighten", @"Darken", @"Strip", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", nil] retain];
+                   @"Lighten", @"Darken", @"Strip", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", @"Kaleido", @"Wavelet", @"Burlap", @"Bubbles", @"ColorCycle", nil] retain];
         shapes = [[NSSet setWithObjects:@"Line", @"Curve", @"Square", @"Circle", @"Oval", @"Box", @"Poly", @"Poly line", @"Poly fill", @"Dot2Dot", nil] retain];
     }
     NSNumber *n = own[name];

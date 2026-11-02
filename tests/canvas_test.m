@@ -45,6 +45,18 @@ int main(void)
         [v strokeFrom:NSMakePoint(90, 100) to:NSMakePoint(110, 100)];
         CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);
         CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.8);
+        {   // the eraser's shape: a press erases a square dot, or a round one whose corners stay painted
+            double size = v.brushSize;
+            for (int round = 0; round < 2; round++) {
+                v.tool = KPToolBrush; v.brushSize = 40;
+                [v strokeFrom:NSMakePoint(120, 150) to:NSMakePoint(200, 150)];
+                v.tool = KPToolEraser; v.brushSize = 8; v.roundEraser = round;
+                [v strokeFrom:NSMakePoint(160, 150) to:NSMakePoint(160, 150)];
+                CHECK([[v paintColorAtPoint:NSMakePoint(160, 150)] alphaComponent] == 0);
+                CHECK(([[v paintColorAtPoint:NSMakePoint(163, 153)] alphaComponent] == 0) == !round);
+            }
+            v.roundEraser = NO; v.brushSize = size;
+        }
         // An effect brush changes painted colours: blue becomes grey with the same value.
         v.tool = KPToolBrush; v.color = [NSColor colorWithDeviceRed:0.2 green:0.4 blue:0.8 alpha:1];
         [v strokeFrom:NSMakePoint(10, 40) to:NSMakePoint(200, 40)];
@@ -1289,6 +1301,31 @@ int main(void)
                 CHECK([v reorderSelectedThreeDObject:0] && v.selectedThreeDObject == 2 && fabs([v threeDObjectScaleAtIndex:2] - 3) < 1e-9);
                 CHECK([v reorderSelectedThreeDObject:2] && v.selectedThreeDObject == 1);
                 CHECK([v undo] && fabs([v threeDObjectScaleAtIndex:2] - 3) < 1e-9);                // undo puts the stack back
+                v.selectedThreeDObject = 2;                                                        // Select next and previous wrap round the placed objects
+                CHECK([v selectThreeDObjectStep:1] && v.selectedThreeDObject == 0 && [v selectThreeDObjectStep:-1] && v.selectedThreeDObject == 2);
+                {   // the grab hand drags a toon without Command, and a press off any toon paints nothing
+                    v.grabHand = YES;
+                    NSPoint at = [v threeDObjectPointAtIndex:0];
+                    NSUInteger changes = v.changeCount;
+                    [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:NSMakePoint(10, 10) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:90 clickCount:1 pressure:1]];
+                    [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:[v convertPoint:NSMakePoint(10, 10) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:91 clickCount:1 pressure:1]];
+                    CHECK(v.changeCount == changes && NSEqualPoints([v threeDObjectPointAtIndex:0], at));
+                    v.tool = KPToolPencil;
+                    CHECK(!v.grabHand);                                                            // choosing a tool puts the hand away
+                }
+                v.bigEraser = YES;                                                                 // the Big Eraser: one press empties the page
+                [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:NSMakePoint(10, 10) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:92 clickCount:1 pressure:1]];
+                CHECK(v.threeDObjectCount == 0 && [v undo] && v.threeDObjectCount == 3);
+                v.bigEraser = NO;
+            }
+            {   // the Grab tray's Cut, Copy and Paste, on a private pasteboard
+                v.pasteboard = [NSPasteboard pasteboardWithUniqueName];
+                CHECK(![v copyCutPiece:NO] && ![v pasteCutPiece]);                                 // nothing lifted, nothing to paste
+                NSImage *red = [[[NSImage alloc] initWithSize:NSMakeSize(8, 8)] autorelease];
+                [red lockFocus]; [[NSColor redColor] set]; NSRectFill(NSMakeRect(0, 0, 8, 8)); [red unlockFocus];
+                [v.pasteboard clearContents]; [v.pasteboard writeObjects:@[red]];
+                CHECK([v pasteCutPiece] && v.tool == KPToolCutSquare && [v copyCutPiece:YES] && ![v copyCutPiece:NO]);   // pasted, it is held; cut lets it go
+                CHECK([v makeStampFromCut] == NO && [v pasteCutPiece] && [v makeStampFromCut] && v.tool == KPToolStamp);
             }
             {   // drawn over the painting: green where the toon sits, nothing elsewhere; one frame, so stepping keeps it
                 [v clear];
@@ -1616,6 +1653,15 @@ int main(void)
                 CHECK([v.editingStyleBlob isEqualToData:plain]);   // a second press takes it off
                 [v setTextJustification:1];
                 CHECK([v.editingText isEqualToString:@"ab"]);
+            }
+            {   // the Text tray's cut, copy and paste, on a private pasteboard
+                v.pasteboard = [NSPasteboard pasteboardWithUniqueName];
+                [v.pasteboard clearContents];
+                CHECK(![v pasteText] && [[v textToReadAloud] isEqualToString:@"ab"]);
+                [v keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand timestamp:0 windowNumber:0 context:nil characters:@"a" charactersIgnoringModifiers:@"a" isARepeat:NO keyCode:0]];
+                CHECK([v copyText:NO] && [[v.pasteboard stringForType:NSPasteboardTypeString] isEqualToString:@"ab"] && [v.editingText isEqualToString:@"ab"]);
+                CHECK([v copyText:YES] && [v.editingText isEqualToString:@""] && ![v copyText:NO]);    // cut takes it out; nothing is selected after
+                CHECK([v pasteText] && [v pasteText] && [v.editingText isEqualToString:@"abab"]);
             }
             press('\r');
             CHECK(v.editingText == nil);

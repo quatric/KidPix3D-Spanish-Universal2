@@ -20,8 +20,9 @@ typedef struct {
     int seq;                                  // 0 at rest, 1 playing the pressed script, 2 playing the rest script back
     CGImageRef *spinFrames;                   // a brush of a tray: every frame of its script (the tool turning over), before it takes the colour
     uint32_t spinCount, spinIdx;              // spinIdx < spinCount while it turns
-    CGImageRef mask, *spinMasks;
-    int row, helpTable;                       // its row of its MBTN table and that table's id: the keys of its spoken help (ExtendedHelp.plist)              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
+    CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
+    int row, helpTable;                       // its row of its MBTN table and that table's id: the keys of its spoken help (ExtendedHelp.plist)
+    int group;                                // the Sounds & Movies tray (678): its panel (s[14]: 1 the sound buttons, 2 the open recorder, 3 the movie buttons, 0 the tabs)
 } EaselButton;
 
 // The water over the page: a view above the canvas, the console's size, showing one frame at a time.
@@ -45,6 +46,7 @@ typedef struct {
     NSRect _trayBackdropRect;
     int _trayTable;
     NSSize _dialogSize;      // non-zero for a dialog: the size of its picture
+    int _trayGroup;          // the Sounds & Movies tray's panel shown: its buttons of other groups are neither drawn nor pressed
     NSMutableSet *_hidden;   // messages whose buttons are neither drawn nor pressed (the stop square under the play triangle)
     NSTimer *_animTimer;
     CGImageRef _guyIdle;     // the undo guy's face (script 1094) over the pod, and the animation that replaces it while it plays
@@ -62,7 +64,7 @@ typedef struct {
     BOOL _helpMode;          // the "?" button's Help: resting on a button speaks what it does
     NSInteger _helpButton;   // the button the pointer rests on, -1 none
     NSTimer *_helpTimer;
-    MHKArchive *_helpSounds; // en.lproj/Data/EaselHelp.MHK
+    MHKArchive *_helpSounds; // en.lproj/Data/EaselHelp.MHK (PickerHelp.MHK for the slide show console)
     int _lastTrayIndex;
     uint8_t *_splatPixels;   // tBMP 7000, the colour well's splat, 64 x 62 RGBA with its green key cleared
     CGImageRef _splat;       // the same tinted with the current colour
@@ -521,7 +523,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     NSRect page = _drawingRect;      // the canvas lies over this: its own cursor must win there (the firehose's rectangle covers much of it)
     for (NSUInteger i = 0; i < _count; i++) {
         NSRect r = NSIntersectionRect(_buttons[i].rect, self.bounds);
-        if (NSIsEmptyRect(r)) continue;
+        if (NSIsEmptyRect(r) || [self hidesButton:i]) continue;
         if (NSIsEmptyRect(page) || !NSIntersectsRect(r, page)) { [self addCursorRect:r cursor:glove]; continue; }
         NSRect parts[4] = {      // the rectangle less the page: the strips above, below, left and right of it
             NSMakeRect(NSMinX(r), NSMinY(r), r.size.width, MAX(0, NSMinY(page) - NSMinY(r))),
@@ -547,6 +549,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     CGImageRelease(_trayBackdrop);
     _trayBackdrop = NULL;
     _trayTable = 0;
+    _trayGroup = 0;
     _down = -1;
     if (!mbtn) { [self setNeedsDisplay:YES]; [self.window invalidateCursorRectsForView:self]; return 0; }
     return [self addTrayTable:mbtn backdrop:script];
@@ -584,6 +587,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.position = (int)made;
         b.row = (int)(r / 32);
         b.helpTable = mbtn;
+        if (mbtn == 678) { b.group = s[14]; if (!_trayGroup) _trayGroup = 1; }
         // each brush's script pairs its picture with a cyan mask of the part that takes the colour: the Draw brushes' pictures are red there, the
         // Paint tray's brush and microphone and the Fill tray's bucket are not, so their mask is tinted over them (the spray can is a plain picture)
         BOOL masked = (mbtn == 18000 && made < 2) || (mbtn == 18300 && made == 0);
@@ -616,13 +620,13 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 - (NSArray *)trayMessages
 {
     NSMutableArray *m = [NSMutableArray array];
-    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray) [m addObject:@(_buttons[i].message)];
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && ![self hidesButton:i]) [m addObject:@(_buttons[i].message)];
     return m;
 }
 
 - (void)pressTrayMessage:(int)message
 {
-    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && _buttons[i].message == message) { if (trayHandler) trayHandler(message); return; }
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && _buttons[i].message == message && ![self hidesButton:i]) { if (trayHandler) trayHandler(message); return; }
 }
 - (NSUInteger)buttonCount { return _count; }
 - (NSString *)lastSoundName { return _lastSound; }
@@ -637,7 +641,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 
 - (NSRect)rectForMessage:(int)message
 {
-    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message) return _buttons[i].rect;
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message && ![self hidesButton:i]) return _buttons[i].rect;
     return NSZeroRect;
 }
 
@@ -662,7 +666,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     else DrawImage(_guyIdle, _guyRect);
     for (int k = 0; k < 2; k++) if (_kidCount[k] && _kidIndex[k] < _kidCount[k]) DrawImage(_kidFrames[k][_kidIndex[k]], _kidRect[k]);
     for (NSUInteger i = 0; i < _count; i++) {
-        if ([_hidden containsObject:@(_buttons[i].message)]) continue;
+        if ([self hidesButton:i]) continue;
         EaselButton *b = &_buttons[i];
         CGImageRef img = (NSInteger)i == _down && b->pressed ? b->pressed : b->normal;
         if (b->idleFrames) {
@@ -787,7 +791,8 @@ static void DrawImage(CGImageRef img, NSRect r)
 {
     uint16_t sound = i >= 0 && i < (NSInteger)_count ? [self helpSoundForButton:i] : 0;
     if (!sound || getenv("KP3D_NOSOUND")) return sound != 0;
-    if (!_helpSounds && _resources) _helpSounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/EaselHelp.MHK"] fileSystemRepresentation]);
+    NSString *archive = _buttons[i].helpTable == 888 ? @"en.lproj/Data/PickerHelp.MHK" : @"en.lproj/Data/EaselHelp.MHK";     // the slide show console's help is in its own archive
+    if (!_helpSounds && _resources) _helpSounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:archive] fileSystemRepresentation]);
     if (!_helpSounds || !MHKArchiveResourceData(_helpSounds, MHK_TYPE('t', 'W', 'A', 'V'), sound, NULL)) return NO;
     if (!_player) _player = [[KPSoundPlayer alloc] init];
     [_player playSound:sound fromArchive:_helpSounds];
@@ -880,6 +885,20 @@ static void DrawImage(CGImageRef img, NSRect r)
     }
 }
 
+- (BOOL)hidesButton:(NSUInteger)i
+{
+    return [_hidden containsObject:@(_buttons[i].message)] || (_buttons[i].group && _buttons[i].group != _trayGroup);
+}
+
+- (int)trayGroup { return _trayGroup; }
+- (void)setTrayGroup:(int)group
+{
+    _trayGroup = group;
+    _down = -1;
+    [self setNeedsDisplay:YES];
+    [self.window invalidateCursorRectsForView:self];
+}
+
 - (void)setMessage:(int)message hidden:(BOOL)hidden
 {
     if (hidden) [_hidden addObject:@(message)]; else [_hidden removeObject:@(message)];
@@ -890,7 +909,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 {
     for (NSInteger i = (NSInteger)_count - 1; i >= 0; i--) {
         NSRect r = _buttons[i].rect;
-        if (!NSPointInRect(p, r) || [_hidden containsObject:@(_buttons[i].message)]) continue;
+        if (!NSPointInRect(p, r) || [self hidesButton:(NSUInteger)i]) continue;
         // only where the art is not transparent
         CGImageRef img = _buttons[i].normal;
         size_t x = (size_t)(p.x - r.origin.x), y = (size_t)(p.y - r.origin.y);

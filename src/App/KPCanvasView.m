@@ -263,6 +263,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 
 - (void)dealloc
 {
+    [_pasteboard release];
     [self endEffectStroke];
     [self endEngineStroke];
     [self endTextEdit];
@@ -787,6 +788,64 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [self setStampImage:_cutImage];
     self.tool = KPToolStamp;
     return YES;
+}
+
+- (BOOL)copyCutPiece:(BOOL)drop
+{
+    if (!_cutImage) return NO;
+    NSImage *image = [[[NSImage alloc] initWithCGImage:_cutImage size:NSZeroSize] autorelease];
+    [(self.pasteboard ?: [NSPasteboard generalPasteboard]) clearContents];
+    [(self.pasteboard ?: [NSPasteboard generalPasteboard]) writeObjects:@[image]];
+    if (drop) { CGImageRelease(_cutImage); _cutImage = NULL; }     // already out of the picture: cut is copy and let go
+    return YES;
+}
+
+- (BOOL)pasteCutPiece
+{
+    NSImage *image = [[[NSImage alloc] initWithPasteboard:(self.pasteboard ?: [NSPasteboard generalPasteboard])] autorelease];
+    CGImageRef cg = [image CGImageForProposedRect:NULL context:nil hints:nil];
+    if (!cg) return NO;
+    if (_tool != KPToolCutSquare && _tool != KPToolCutCircle && _tool != KPToolCutFree) self.tool = KPToolCutSquare;
+    if (_cutImage) CGImageRelease(_cutImage);
+    _cutImage = CGImageRetain(cg);     // held like a lifted piece: the next click lays it down
+    return YES;
+}
+
+- (BOOL)selectThreeDObjectStep:(int)step
+{
+    NSInteger n = (NSInteger)[_threeDObjects count];
+    if (!n) return NO;
+    _selectedThreeDObject = _selectedThreeDObject < 0 ? (step > 0 ? 0 : n - 1) : ((_selectedThreeDObject + step) % n + n) % n;
+    [self setNeedsDisplay:YES];
+    return YES;
+}
+
+- (BOOL)copyText:(BOOL)cut
+{
+    if (!_te || _te->selEnd <= _te->selStart) return NO;
+    NSString *part = [[[NSString alloc] initWithBytes:_te->text + _te->selStart length:(NSUInteger)(_te->selEnd - _te->selStart) encoding:NSMacOSRomanStringEncoding] autorelease];
+    [(self.pasteboard ?: [NSPasteboard generalPasteboard]) clearContents];
+    [(self.pasteboard ?: [NSPasteboard generalPasteboard]) setString:part forType:NSPasteboardTypeString];
+    if (cut) { QDTEDelete(_te); [self drawTextBuffer]; }
+    return YES;
+}
+
+- (BOOL)pasteText
+{
+    NSString *text = [(self.pasteboard ?: [NSPasteboard generalPasteboard]) stringForType:NSPasteboardTypeString];
+    if (!_te || !text.length) return NO;
+    NSData *data = [text dataUsingEncoding:NSMacOSRomanStringEncoding allowLossyConversion:YES];
+    QDTEInsert(_te, (const char *)[data bytes], (int)[data length]);
+    [self drawTextBuffer];
+    return YES;
+}
+
+- (NSString *)textToReadAloud
+{
+    if (_te && _te->length) return [self editingText];
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.textObjectCount; i++) [all addObject:[self textObjectTextAtIndex:i]];
+    return [all count] ? [all componentsJoinedByString:@"\n"] : nil;
 }
 
 - (BOOL)reorderSelectedThreeDObject:(int)mode
@@ -2117,6 +2176,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 - (void)setTool:(KPTool)tool
 {
     _movieToolIndex = 0;   // choosing a tool turns a movie tool off
+    _grabHand = _bigEraser = NO;   // and the trays' grab hand and Big Eraser: the shell sets them again after choosing their tool
     if (tool != _tool) [self endTextEdit];
     if (tool != _tool) [self endEngineStroke];   // a stroke on the engine path belongs to the tool that began it
     _tool = tool;
@@ -3724,6 +3784,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolEraser) {
         CGContextSetBlendMode(_paint, kCGBlendModeClear);
         width = _brushSize * 2;
+        CGContextSetLineCap(_paint, _roundEraser ? kCGLineCapRound : kCGLineCapButt);      // the square one's ends are squares laid square to the page (below)
     } else {
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGFloat alpha = _tool == KPToolPencil ? 1.0 : 0.85;
@@ -3738,6 +3799,10 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGContextMoveToPoint(_paint, a.x, a.y);
     CGContextAddLineToPoint(_paint, b.x, b.y);
     CGContextStrokePath(_paint);
+    if (_tool == KPToolEraser && !_roundEraser) {      // a square cap would turn with the line, and a press without a drag has no direction at all
+        CGContextFillRect(_paint, CGRectMake(a.x - width / 2, a.y - width / 2, width, width));
+        CGContextFillRect(_paint, CGRectMake(b.x - width / 2, b.y - width / 2, width, width));
+    }
     CGContextRestoreGState(_paint);
     [self setNeedsDisplay:YES];
 }
@@ -4037,7 +4102,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     [self postQDEvent:event];
     _toonDragging = NO;
-    if ((KPModifierFlags() & NSEventModifierFlagCommand) && [_threeDObjects count]) {   // Command on a placed toon: drag it (with Option: remove it)
+    if (_bigEraser) { [self clear]; return; }     // the Big Eraser: one click and the page is empty
+    if ((_grabHand || (KPModifierFlags() & NSEventModifierFlagCommand)) && [_threeDObjects count]) {   // Command (or the grab hand) on a placed toon: drag it (with Option: remove it)
         NSPoint view = [self convertPoint:[event locationInWindow] fromView:nil];
         CGPoint b = [self bitmapPoint:view];
         NSPoint top = NSMakePoint(b.x, _pixelSize.height - b.y);   // the toons' points have the origin at the top left
@@ -4057,6 +4123,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             return;
         }
     }
+    if (_grabHand) return;     // the hand only moves objects: it never paints
     // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it and starts an undo step
     if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]])) {
         [self beginUndoStep];

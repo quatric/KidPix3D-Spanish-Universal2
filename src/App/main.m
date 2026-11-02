@@ -11,6 +11,7 @@
 #import "../MHK/MHKMovie.h"
 #import "../MHK/MHK3DA.h"
 #import "../MHK/MHKSWF.h"
+#include "../MHK/MHKScript.h"
 #import "KPToolSound.h"
 #import "../Effects/KPVoice.h"
 #import "KPCanvasView.h"
@@ -42,6 +43,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPChooseFileDialog.h"
 #import "KPEaselView.h"
 #import "KPCursors.h"
+#import "KPMediaKit.h"
 #import "KPSplash.h"
 #import <objc/runtime.h>
 #import "KPColorPicker.h"
@@ -157,6 +159,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) RStampSets *stampSets;   // one set per Stamps/*.klb, a remembered stamp each (RStampPanel slot 24)
 @property (nonatomic, assign) int customBrush;
+@property (nonatomic, copy) NSArray *shownTrayTables;           // the tool tray's tables as toolChanged last put them up
 @property (nonatomic, assign) int textFamily;           // the Text tray font button: 0 Helvetica, 1 Times, 2 Courier
 @property (nonatomic, assign) int voiceBrush;
 @property (nonatomic, assign) int touchless;
@@ -165,6 +168,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) int texture;
 @property (nonatomic, retain) KPSoundPlayer *pagePlayer;    // Play picture's player, and the count of its runs (a stop or a new play ends the last one)
 @property (nonatomic, assign) NSInteger pagePlayRun;
+@property (nonatomic, retain) KPInputDeviceFile *soundTake;    // the Sounds tray's recording (Record, Stop, Play, Delete, Save) and its player
+@property (nonatomic, retain) NSSound *soundTakePlayer;
 @property (nonatomic, assign) int transition;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
@@ -180,7 +185,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) KPLibraryPanelView *panelView;
 @property (nonatomic, retain) KPTrayBrowser *trayBrowser;      // the Backgrounds or Stickers tray's library browser, over the console
 @property (nonatomic, retain) NSArray *trayEntries;            // the browser's items: {library path, id} or {template path}
-@property (nonatomic) int trayBrowserKind;                     // 0 backgrounds, 1 projects, 2 stickers, 3 flags
+@property (nonatomic) int trayBrowserKind;                     // 0 backgrounds, 1 projects, 2 stickers, 3 flags, 4 stamps, 5 sounds, 6 movies, 7 3D toons, 8 regular toons
 @property (nonatomic, assign) RLibraryList *panelList;
 @property (nonatomic, assign) int panelKind;
 @property (nonatomic, retain) NSMutableDictionary *panelEntries;
@@ -445,6 +450,23 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
 - (void)cancelOperation:(id)sender { [self orderOut:nil]; }
 @end
 
+// What the trays' buttons that stand for a family of tools offer, by the tool strip's names: the Paint Brush (the plain brushes, then the
+// wacky ones), the Mega Mixer (the effects that transform the whole picture around the click) and the Mixer Wand (the ones that mix where it is dragged).
+static NSArray *KPPaintBrushTools(void)
+{
+    return @[@"Brush", @"Drippy", @"Bristle", @"Rainbow", @"Leaky", @"Loops", @"Loops 2", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"8-Way",
+             @"ColorTile", @"Bricks", @"Log", @"Door", @"Door 2", @"Window", @"Roof", @"Tree", @"Dot2Dot", @"ABC", @"Madona", @"Particle", @"Splat"];
+}
+static NSArray *KPMegaMixerTools(void)
+{
+    return @[@"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Kaleido", @"Wavelet", @"Burlap", @"Bubbles", @"ColorCycle"];
+}
+static NSArray *KPMixerWandTools(void)
+{
+    return @[@"Smear", @"Blur", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Mosaic", @"X-ray", @"Sepia", @"Lighten", @"Darken", @"Strip",
+             @"Pointilize", @"Colorize"];
+}
+
 // The tables of the options tray each tool of the console brings up (Tp.MHK; the left panel's, then the right panel's), by the pictures on them: 18400 is
 // the Draw tool's brushes with the line and shape grid, 18000 and the round sizes of 18200 the Paint tool's, 18600 Mix's mixer, 18500 and the square
 // sizes of 18201 the eraser's, 18300 Fill's buckets. nil for the tools without one.
@@ -454,10 +476,12 @@ static NSArray *KPToolTrayTables(NSString *name)
     if (!tables) {
         NSMutableDictionary *d = [NSMutableDictionary dictionary];
         for (NSString *n in @[@"Pencil", @"Crayon", @"Marker", @"Chalk", @"Line", @"Curve", @"Box", @"Oval", @"Poly", @"Poly line", @"Poly fill", @"Square", @"Circle"]) d[n] = @[@18400];
-        for (NSString *n in @[@"Brush", @"Drippy", @"Bristle", @"Airbrush"]) d[n] = @[@18000, @18200];
-        for (NSString *n in @[@"Smear", @"Blur"]) d[n] = @[@18600];
-        d[@"Eraser"] = @[@18500, @18201];
+        for (NSString *n in KPPaintBrushTools()) d[n] = @[@18000, @18001, @18200];      // the brush's Realistic and Wacky Paint options beside it
+        d[@"Airbrush"] = @[@18000, @18200];      // its Paint Shapes and Moving Paints options (18003) are not known
+        for (NSString *n in [KPMegaMixerTools() arrayByAddingObjectsFromArray:KPMixerWandTools()]) d[n] = @[@18600];
+        d[@"Eraser"] = @[@18500, @18201, @18203];      // Big and Mini Eraser, the square sizes (18202 the round ones), the eraser shape
         for (NSString *n in @[@"Fill", @"Gradient", @"Pattern"]) d[n] = @[@18300];
+        d[@"Stamp"] = @[@18700, @18202];      // the stamp libraries' list, its arrows and the Stamp Editor, then the three stamp sizes
         tables = [d copy];
     }
     return tables[name];
@@ -611,22 +635,45 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             NSArray *options = nil;                            // the buttons of the tool trays in order, named by their pictures
             switch (me.easel.lastTrayTable) {
                 case 18400: options = @[@"Pencil", @"Chalk", @"Crayon", @"Marker", @"Line", @"Curve", @"Box", @"Square", @"Oval", @"Circle", @"Poly line", @"Poly fill", @"Pencil"]; break;      // the grid is two rows in columns: line over curve, box over filled box, oval over filled oval, polygon over filled polygon, and the squiggle (a pencil line) tall at its left
-                case 18000: options = @[@"Drippy", @"Bristle", @"Airbrush"]; break;
-                case 18200: case 18201: if (index < 3) me.canvas.brushSize = (double[]){8, 18, 32}[index]; return;      // the three sizes, small to large
-                case 18600: options = @[@"Smear", @"Blur"]; break;
+                case 18000:                                    // Paint Brush, Sound Art tool, Spray Can
+                    if (index == 0) [me selectToolNamed:@"Brush"];
+                    else if (index == 1) { [me chooseSoundArt:nil]; [me showToolTrayTables:@[@18000, @18002, @18200]]; }      // the voice brushes take the tool without a segment of their own
+                    else if (index == 2) [me selectToolNamed:@"Airbrush"];
+                    return;
+                case 18001: if (index == 0) [me popUpRealisticPaintMenu]; else [me popUpToolMenu:KPPaintBrushTools()]; return;     // Show Realistic Paint options, Show Wacky Paint options
+                case 18002: [me popUpSoundArtMenuOfKind:index]; return;      // Paint with voice and mouse, Paint only with voice (without mouse)
+                case 18200: case 18201: case 18202: if (index < 3) me.canvas.brushSize = (double[]){8, 18, 32}[index]; return;      // the three sizes, small to large (a stamp is three brush sizes wide)
+                case 18600: [me popUpToolMenu:index == 0 ? KPMegaMixerTools() : KPMixerWandTools()]; return;     // Mega Mixer, Mixer Wand
                 case 18500: options = @[@"Eraser", @"Eraser"]; break;
+                case 18203:                                    // Eraser shape: square, round, with that shape's sizes
+                    me.canvas.roundEraser = index == 1;
+                    if (me.canvas.tool != KPToolEraser) [me selectToolNamed:@"Eraser"];
+                    else [me showToolTrayTables:@[@18500, index == 1 ? @18202 : @18201, @18203]];
+                    return;
                 case 18300: options = @[@"Fill", @"Gradient", @"Pattern"]; break;
             }
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
                 if (me.easel.lastTrayTable == 18400 && index == 3 && me.canvas.brushSize < 18) me.canvas.brushSize = 18;      // the marker is the fat one (Chalk, Crayon and Marker draw through the canister's paper texture; the pencil is a plain line)
+                if (me.easel.lastTrayTable == 18500) me.canvas.bigEraser = index == 0;      // the Big Eraser erases everything with one click, the Mini Eraser where it is dragged
                 return;
             }
-            if (me.easel.trayTable == 926) {                   // the Cut tool's tray, its labels in the art: Bring to Front, Bring Forward, Send Backward, Send to Back
+            if (me.easel.trayTable == 926) {                   // the Grab tray, by its help names: the scissors, the grab hand, Cut, Copy, Paste, Select next and previous, the four order buttons, Make Sticker
                 int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
-                if (message == 22361) { if (![me.canvas makeStampFromCut]) NSBeep(); return; }     // the Make Sticker slot at the tray's left
-                if (mode >= 0 && ![me.canvas reorderSelectedThreeDObject:mode]) NSBeep();
+                BOOL ok = YES;
+                if (message == 22300) [me selectToolNamed:@"Cut box"];
+                else if (message == 22301) {
+                    me.canvas.grabHand = YES;
+                    const char *res = getenv("KP3D_RESOURCES");
+                    if (res) me.canvas.toolCursor = [KPCursors cursorForToolNamed:@"Hand" resourcesPath:[NSString stringWithUTF8String:res]];
+                }
+                else if (message == 22352 || message == 22350) ok = [me.canvas copyCutPiece:message == 22352];
+                else if (message == 22351) ok = [me.canvas pasteCutPiece];
+                else if (message == 22355 || message == 22360) ok = [me.canvas selectThreeDObjectStep:message == 22355 ? 1 : -1];
+                else if (message == 22361) ok = [me.canvas makeStampFromCut];
+                else if (mode >= 0) ok = [me.canvas reorderSelectedThreeDObject:mode];
+                if (!ok) NSBeep();
                 return;
             }
             if (me.easel.trayTable == 9384) {                  // the Backgrounds tray (the user guide's picture): tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
@@ -637,13 +684,37 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else NSBeep();                                 // MAPS (no map art in the install) and the Trash Can (217: it only deletes from My Backgrounds, which the shell has no collection of)
                 return;
             }
+            if (me.easel.trayTable == 18700) {                 // the Rubber Stamp tray: the arrows beside the list of stamp libraries, and the Stamp Editor
+                if (message == 18703 || message == 18704) [me stepTrayLibrary:message == 18703 ? -1 : 1];
+                else if (message == 18701) [me showStampEditor:nil];
+                return;
+            }
+            if (me.easel.trayTable == 18902) {                 // the Animations tray: its 3D and Regular tabs, and the arrows beside the list of libraries
+                if (message == 302 || message == 303) [me showAnimationsTab:message == 302];
+                else if (message == 18802 || message == 18803) [me stepTrayLibrary:message == 18802 ? -1 : 1];
+                return;
+            }
             if (me.easel.trayTable == 9385) {                  // the Stickers tray's tabs: STICKERS and FLAGS
                 if (message == 205 || message == 206) [me showTrayBrowserKind:message == 205 ? 2 : 3];
                 return;
             }
-            if (me.easel.trayTable == 678) {                   // the Sounds & Movies tray: REC and FRAME by their labels in the art
-                if (message == 309) [me recordVideo:nil];      // REC
+            if (me.easel.trayTable == 678) {                   // the Sounds & Movies tray, by its help names
+                if (message == 304 || message == 305) {        // the SOUNDS and MOVIES tabs: that panel's buttons and libraries
+                    me.easel.trayGroup = message == 304 ? 1 : 3;
+                    [me showTrayBrowserKind:message == 304 ? 5 : 6];
+                }
+                else if (message == 200) {                     // Open and Close Sound Recording tray: the recorder covers the libraries' grid while it is out
+                    BOOL open = me.easel.trayGroup != 2;
+                    me.easel.trayGroup = open ? 2 : 1;
+                    if (open) [me dropTrayBrowser]; else [me showTrayBrowserKind:5];
+                }
+                else if (message == 308) [me importMovieFile];  // Import movie file
+                else if (message == 307) NSBeep();             // Make video background: the shell has no movie objects or video backgrounds
+                else if (message == 309) [me recordVideo:nil];      // REC (video recording)
                 else if (message == 310) [me chooseFrame:nil]; // FRAME
+                else if (message >= 201 && message <= 208) [me soundTakeMessage:message];
+                else if (message == 211) [me removeLastSound:nil];     // Remove sound from page
+                else if (message == 213) [me addSound:nil];            // Import from iTunes: a sound file
                 return;
             }
             if (me.easel.trayTable != 9383) return;
@@ -667,15 +738,22 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             else if (message == 206) [me.canvas setTextJustification:2];
             else if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];
             else if (message == 208) [me.canvas changeTextStyleBold:0 italic:1 sizeStep:0];
-            else if (message == 200 || message == 202) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:2];
-            else if (message == 201 || message == 203) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:-2];
+            else if (message == 200 || message == 201) [me stepTextFont:message == 200 ? -1 : 1];   // the arrows beside the font name (up, down)
+            else if (message == 202) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:2];          // and beside the size
+            else if (message == 203) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:-2];
+            else if (message == 211) [me showTextSizeMenu];
+            else if (message == 240 || message == 241) { if (![me.canvas copyText:message == 240]) NSBeep(); }     // Cut and Copy selected text
+            else if (message == 242) { if (![me.canvas pasteText]) NSBeep(); }
+            else if (message == 232) [me readTextAloud];                                             // Read out loud
+            else if (message == 231) [me showReadVoiceMenu];                                         // the list of voices and its arrows
+            else if (message == 236 || message == 237) [me stepReadVoice:message == 236 ? -1 : 1];
         };
         self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
             switch (message) {
                 case 222: [me.easel showTrayTable:9385 backdrop:0]; [me showTrayBrowserKind:2]; break;   // Stickers: its tray with the libraries (STICKERS and FLAGS tabs)
-                case 223: [me nextMovieTool:nil]; break;      // Animations
+                case 223: [me showAnimationsTab:YES]; break;  // Animations: its tray on the 3D tab with the 3D toon libraries
                 case 224: [me.easel showTrayTable:9384 backdrop:0]; [me showTrayBrowserKind:0]; break;  // Backgrounds: its tray with the libraries (BACKGROUNDS, PROJECTS, MAPS tabs)
-                case 225: [me dropTrayBrowser]; [me.easel showTrayTable:678 backdrop:0]; [me addSound:nil]; break;           // Sounds & Movies: its tray (SOUNDS and MOVIES tabs, REC, FRAME) comes up
+                case 225: [me dropTrayBrowser]; [me.easel showTrayTable:678 backdrop:0]; [me showTrayBrowserKind:5]; break;  // Sounds & Movies: its tray on the SOUNDS tab with the sound libraries
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
                 // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
                 case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
@@ -718,7 +796,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 case 233: [me selectToolNamed:@"Brush"]; break;
                 case 234: [me selectToolNamed:@"Fill"]; break;         // the purple bucket pouring
                 case 237: [me selectToolNamed:@"Smear"]; break;        // the mixer's two whisks
-                case 236: [me selectToolNamed:@"Stamp"]; break;
+                case 236: [me dropTrayBrowser]; [me selectToolNamed:@"Stamp"]; break;     // a sticker's tray gives way to the stamps'
                 case 229: [me selectToolNamed:@"Text"]; break;
                 case 227: [me selectToolNamed:@"Cut box"]; break;
                 case 228: [me selectToolNamed:@"Eraser"]; break;       // the pink eraser
@@ -784,6 +862,15 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds];
             [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:rep];
             [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_LOGINSHOT")] atomically:YES];
+            [NSApp terminate:nil];
+        });
+    }
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button): presses those console buttons, saves the console as a PNG a moment later and quits
+        for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]]; else if ([m intValue]) [self.easel pressMessage:[m intValue]];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSBitmapImageRep *rep = [self.easel bitmapImageRepForCachingDisplayInRect:self.easel.bounds];
+            [self.easel cacheDisplayInRect:self.easel.bounds toBitmapImageRep:rep];
+            [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_CONSOLESHOT")] atomically:YES];
             [NSApp terminate:nil];
         });
     }
@@ -1633,10 +1720,15 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
     if (![movies count])
         return;
-    NSArray *entry = movies[self.movieIndex++ % [movies count]];
+    [self playMovieEntry:movies[self.movieIndex++ % [movies count]]];
+}
+
+// Plays one movie of a library ({library path, tMOV id}) in the movie window.
+- (BOOL)playMovieEntry:(NSArray *)entry
+{
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
     if (!archive)
-        return;
+        return NO;
     uint16_t movieID = [entry[1] unsignedShortValue];
     if (self.movieAsset)
         MHKMovieRemoveFile(self.movieAsset);
@@ -1644,7 +1736,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     NSString *title = MHKMovieTitle(archive, movieID);
     MHKArchiveClose(archive);
     if (!self.movieAsset)
-        return;
+        return NO;
+    [self showMovieAsset:self.movieAsset title:title];
+    return YES;
+}
+
+- (void)showMovieAsset:(AVAsset *)asset title:(NSString *)title
+{
     if (!self.movieWindow) {
         self.movieWindow = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 542) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
         [self.movieWindow setReleasedWhenClosed:NO];
@@ -1652,12 +1750,28 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         [self.movieWindow setContentView:view];
     }
     AVPlayerView *view = (AVPlayerView *)[self.movieWindow contentView];
-    AVPlayer *player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:self.movieAsset]];
+    AVPlayer *player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
     [view setPlayer:player];
     [self.movieWindow setTitle:title ?: @"Movie"];
     [self.movieWindow center];
     [self.movieWindow makeKeyAndOrderFront:nil];
     [player play];
+}
+
+// The Sounds & Movies tray's Import movie file: a movie file of the user's, played in the movie window (the shell has no movie objects on the page).
+- (void)importMovieFile
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, "Import Movie");
+    static const char *types[] = {"mov", "mp4", "m4v"};
+    for (int i = 0; i < 3; i++) strcpy(options.fileExtensions[i], types[i]);
+    options.fileExtensionCount = 3;
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavGetFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+    [self showMovieAsset:[AVURLAsset URLAssetWithURL:url options:nil] title:[[url lastPathComponent] stringByDeletingPathExtension]];
 }
 
 // The "Idea Machine" templates of the app's resources (en.lproj/Idea Machine/*.kpt, archives whose first
@@ -1757,8 +1871,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 
 - (void)placeToon:(id)sender
 {
-    NSArray *entry = self.lastToonEntry;
-    if (!entry || ![entry[2] boolValue]) { NSBeep(); return; }
+    if (![self placeToonEntry:self.lastToonEntry]) NSBeep();
+}
+
+- (BOOL)placeToonEntry:(NSArray *)entry
+{
+    if (!entry || ![entry[2] boolValue]) return NO;
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
     size_t length = 0, nameLength = 0;
     const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', '3', 'D', 'A'), [entry[1] unsignedShortValue], &length) : NULL;
@@ -1775,7 +1893,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         scale = [self defaultToonScaleForName:name nativeWidth:width];
     }
     NSSize size = [self.canvas bounds].size;
-    if (!copy || ![self.canvas addThreeDObject:copy atPoint:NSMakePoint(size.width, size.height) scale:scale]) NSBeep();   // bitmap pixels: twice the view
+    return copy && [self.canvas addThreeDObject:copy atPoint:NSMakePoint(size.width, size.height) scale:scale];   // bitmap pixels: twice the view
 }
 
 - (void)playToonEntry:(NSArray *)entry
@@ -1990,30 +2108,36 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     self.trayEntries = nil;
 }
 
-// The library files of a Libraries folder, sorted: for kind 2 the sticker sets that are not flags, for 3 the flags.
+// The library files of a Libraries folder, sorted: for kind 2 the sticker sets that are not flags, for 3 the flags, for 7 the 3D toons, for 8 the others.
 - (NSArray *)trayLibrariesOfKind:(int)kind
 {
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root) return @[];
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:kind == 0 ? @"Backgrounds" : @"Stickers"];
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:kind == 0 ? @"Backgrounds" : kind == 4 ? @"Stamps" : kind == 5 ? @"Sounds" : kind == 6 ? @"Movies" : kind >= 7 ? @"Toons" : @"Stickers"];
     NSMutableArray *found = [NSMutableArray array];
     for (NSString *name in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
         if (![[name pathExtension] isEqualToString:@"klb"]) continue;
-        if (kind >= 2 && [name hasPrefix:@"Flags"] != (kind == 3)) continue;
+        if ((kind == 2 || kind == 3) && [name hasPrefix:@"Flags"] != (kind == 3)) continue;
+        if ((kind == 7 || kind == 8) && [name hasPrefix:@"3D "] != (kind == 7)) continue;
         [found addObject:[folder stringByAppendingPathComponent:name]];
     }
     return found;
 }
 
-// Kind 0 the Backgrounds libraries, 1 the Idea Machine projects, 2 the sticker libraries, 3 the flags, in the tray's browser.
+// Kind 0 the Backgrounds libraries, 1 the Idea Machine projects, 2 the sticker libraries, 3 the flags, 4 the stamp libraries, 5 the sound
+// libraries, 6 the movie libraries, 7 the 3D toons, 8 the regular toons and the movie tools, in the tray's browser.
+static int KPTrayBrowserLayout(int kind) { return kind == 8 ? 5 : kind == 7 ? 4 : kind >= 5 ? 3 : kind == 4 ? 2 : kind >= 2 ? 1 : 0; }
 - (void)showTrayBrowserKind:(int)kind
 {
-    if (!self.easel) { if (kind >= 2) [self showStickerPanel:nil]; else [self nextTemplate:nil]; return; }
-    if (self.trayBrowser && (self.trayBrowserKind >= 2) != (kind >= 2)) [self dropTrayBrowser];      // the other tray: its grid sits elsewhere
+    if (!self.easel) { if (kind >= 7) [self showToonPanel:nil]; else if (kind == 5) [self playSound:nil]; else if (kind == 6) [self playMovie:nil]; else if (kind == 4) [self showStampPanel:nil]; else if (kind >= 2) [self showStickerPanel:nil]; else [self nextTemplate:nil]; return; }
+    if (self.trayBrowser && KPTrayBrowserLayout(self.trayBrowserKind) != KPTrayBrowserLayout(kind)) [self dropTrayBrowser];      // the other tray: its grid sits elsewhere
     if (!self.trayBrowser) {
-        // the left panel under the tabs, and the right panel past its column of buttons (the Stickers tray has none; measured on the console's art)
-        NSRect grid = kind >= 2 ? NSMakeRect(424, 650, 442, 104) : NSMakeRect(500, 650, 366, 104);
-        self.trayBrowser = [[[KPTrayBrowser alloc] initWithFrame:self.easel.bounds listRect:NSMakeRect(142, 682, 236, 68) gridRect:grid] autorelease];
+        // the left panel under the tabs, and the right panel past its column of buttons (the Stickers tray has none; the Rubber Stamp tray's list box
+        // and its arrows are at the left, the Stamp Editor and the sizes before the grid; measured on the console's art)
+        int layout = KPTrayBrowserLayout(kind);
+        NSRect grid = layout >= 4 || layout == 1 ? NSMakeRect(424, 650, 442, 104) : layout >= 2 ? NSMakeRect(560, 650, 306, 104) : NSMakeRect(500, 650, 366, 104);
+        NSRect list = layout == 2 || layout == 4 ? NSMakeRect(150, 668, 175, 54) : layout == 5 ? NSMakeRect(161, 703, 153, 35) : NSMakeRect(142, 682, 236, 68);      // the Sounds & Movies tray's is under its two tabs too; the regular animations' sits lower
+        self.trayBrowser = [[[KPTrayBrowser alloc] initWithFrame:self.easel.bounds listRect:list gridRect:grid] autorelease];
         [self.easel addSubview:self.trayBrowser];
         __block KPAppDelegate *me = self;
         self.trayBrowser.categoryHandler = ^(NSInteger c) { [me fillTrayBrowserCategory:c]; };
@@ -2024,8 +2148,9 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     if (kind == 1) [names addObject:@"Idea Machine"];
     else for (NSString *path in [self trayLibrariesOfKind:kind]) {
         NSString *n = [[path lastPathComponent] stringByDeletingPathExtension];
-        [names addObject:kind == 3 && [n hasPrefix:@"Flags - "] ? [n substringFromIndex:8] : n];
+        [names addObject:kind == 3 && [n hasPrefix:@"Flags - "] ? [n substringFromIndex:8] : kind == 7 && [n hasPrefix:@"3D "] ? [n substringFromIndex:3] : n];
     }
+    if (kind == 8 && getenv("KP3D_RESOURCES")) [names addObject:@"Movie Tools"];      // the 20 animations of Data/Tools/Anims.MHK, which a press on the picture plays
     self.trayBrowser.categories = names;
     self.trayBrowser.selectedCategory = 0;
     [self fillTrayBrowserCategory:0];
@@ -2055,23 +2180,29 @@ static id KPThumbnail(CGImageRef image)
             [names addObject:[name stringByDeletingPathExtension]];
             [entries addObject:@[path]];
         }
+    } else if (self.trayBrowserKind == 8 && category == (NSInteger)[[self trayLibrariesOfKind:8] count]) {
+        for (int k = 1; k <= 20; k++) {
+            [thumbs addObject:[NSNull null]];
+            [names addObject:[NSString stringWithFormat:@"Movie tool %d", k]];
+            [entries addObject:@[@"", @(k)]];
+        }
     } else {
         NSArray *libraries = [self trayLibrariesOfKind:self.trayBrowserKind];
         NSString *path = category >= 0 && category < (NSInteger)[libraries count] ? libraries[(NSUInteger)category] : nil;
         MHKArchive *a = path ? MHKArchiveOpen([path fileSystemRepresentation]) : NULL;
-        uint32_t type = self.trayBrowserKind == 0 ? MHK_TYPE('t', 'B', 'M', 'P') : MHK_TYPE('t', 'S', 'W', 'F');
+        uint32_t type = self.trayBrowserKind == 0 || self.trayBrowserKind == 4 ? MHK_TYPE('t', 'B', 'M', 'P') : self.trayBrowserKind == 5 ? MHK_TYPE('t', 'W', 'A', 'V') : self.trayBrowserKind == 6 ? MHK_TYPE('t', 'M', 'O', 'V') : self.trayBrowserKind == 7 ? MHK_TYPE('t', '3', 'D', 'A') : MHK_TYPE('t', 'S', 'W', 'F');
         uint16_t ids[1024];
         uint32_t count = a ? MHKArchiveResourceIDs(a, type, ids, 1024) : 0;
         for (uint32_t i = 0; i < count; i++) {
             size_t n = 0;
-            const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'T', 'H', 'M'), ids[i], &n);      // the library's own 48 x 48 thumbnail
+            const uint8_t *d = MHKArchiveResourceData(a, self.trayBrowserKind == 4 ? type : MHK_TYPE('t', 'T', 'H', 'M'), ids[i], &n);      // the library's own 48 x 48 thumbnail (a stamp is small enough to be its own)
             CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
             [thumbs addObject:KPThumbnail(img)];
             if (img) CGImageRelease(img);
             const uint8_t *t = MHKArchiveResourceData(a, MHK_TYPE('t', 'A', 'T', 'X'), ids[i], &n);       // its name
             NSString *title = t ? [[[NSString alloc] initWithBytes:t length:n encoding:NSMacOSRomanStringEncoding] autorelease] : nil;
             [names addObject:title ?: @""];
-            [entries addObject:@[path, @(ids[i])]];
+            [entries addObject:@[path, @(ids[i]), @(self.trayBrowserKind == 7)]];     // a toon's third field: whether it is a 3D one
         }
         if (a) MHKArchiveClose(a);
     }
@@ -2083,6 +2214,28 @@ static id KPThumbnail(CGImageRef image)
 {
     if (i < 0 || i >= (NSInteger)[self.trayEntries count]) return;
     NSArray *entry = self.trayEntries[(NSUInteger)i];
+    if (self.trayBrowserKind == 4) {      // a stamp
+        if (![self useStampEntry:entry]) NSBeep();
+        return;
+    }
+    if (self.trayBrowserKind == 5) {      // a sound: on the page as a sound object, played once
+        if (![self addLibrarySound:entry]) NSBeep();
+        return;
+    }
+    if (self.trayBrowserKind == 6) {      // a movie: the shell has no movie objects on the page, so it plays in the movie window
+        if (![self playMovieEntry:entry]) NSBeep();
+        return;
+    }
+    if (self.trayBrowserKind == 7) {      // a 3D toon: on the page
+        self.lastToonEntry = entry;
+        if (![self placeToonEntry:entry]) NSBeep();
+        return;
+    }
+    if (self.trayBrowserKind == 8) {      // a regular toon plays in the toon window (the page takes only 3D ones); a movie tool waits for a press on the picture
+        if (![entry[0] length]) self.canvas.movieToolIndex = [entry[1] intValue];
+        else [self playToonEntry:entry];
+        return;
+    }
     if (self.trayBrowserKind >= 2) {      // a sticker: the stamp tool takes it
         if (![self useStickerEntry:entry]) NSBeep();
         return;
@@ -2097,6 +2250,40 @@ static id KPThumbnail(CGImageRef image)
     self.canvas.backgroundImage = [[[NSImage alloc] initWithCGImage:img size:NSZeroSize] autorelease];
     CGImageRelease(img);
 }
+
+// The Animations tray (MBTN 18902 the tabs over 18900, the 3D list and its arrows, or 18901, the regular one's) with its libraries in the browser.
+- (void)showAnimationsTab:(BOOL)threeD
+{
+    [self dropTrayBrowser];
+    [self.easel showTrayTables:@[@18902, threeD ? @18900 : @18901] backdrop:0];
+    [self showTrayBrowserKind:threeD ? 7 : 8];
+}
+
+// The previous or next library of the tray's list, round from the last to the first.
+- (void)stepTrayLibrary:(int)step
+{
+    NSInteger n = (NSInteger)[self.trayBrowser.categories count];
+    if (!n) return;
+    NSInteger c = ((self.trayBrowser.selectedCategory + step) % n + n) % n;
+    self.trayBrowser.selectedCategory = c;
+    [self fillTrayBrowserCategory:c];
+}
+
+- (BOOL)addLibrarySound:(NSArray *)entry
+{
+    MHKArchive *a = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    size_t n = 0;
+    const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), [entry[1] unsignedShortValue], &n) : NULL;
+    int16_t *samples = NULL;
+    unsigned rate = 0;
+    size_t count = d ? MHKSoundDecode(d, n, &samples, &rate) : 0;
+    if (a) MHKArchiveClose(a);
+    BOOL added = count && rate && [self.canvas addSoundSamples:samples count:count rate:rate];
+    free(samples);
+    if (added) [self.canvas playSoundObjectAtIndex:self.canvas.soundObjectCount - 1];
+    return added;
+}
+
 - (void)showStampPanel:(id)sender { [self showLibraryPanelKind:2]; }
 
 - (void)showLibraryPanelKind:(int)kind
@@ -2318,6 +2505,106 @@ static id KPThumbnail(CGImageRef image)
 {
     [self.canvas setTextFontName:item.representedObject];
     [self.window makeFirstResponder:self.canvas];
+}
+
+// The arrows beside the Text tray's font name: the previous or next of the original's fonts, wrapping.
+- (void)stepTextFont:(int)step
+{
+    NSArray *fonts = KPTextFonts();
+    if (![fonts count]) { NSBeep(); return; }
+    NSUInteger at = self.canvas.textFontName ? [fonts indexOfObject:self.canvas.textFontName] : NSNotFound;
+    NSInteger next = at == NSNotFound ? (step > 0 ? 0 : (NSInteger)[fonts count] - 1) : (((NSInteger)at + step) % (NSInteger)[fonts count] + (NSInteger)[fonts count]) % (NSInteger)[fonts count];
+    [self.canvas setTextFontName:fonts[(NSUInteger)next]];
+}
+
+// The size box: the sizes to pick from, applied to the open text (its selection, else all of it).
+- (void)showTextSizeMenu
+{
+    if (!self.canvas.editingText) { NSBeep(); return; }
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Sizes"] autorelease];
+    for (NSNumber *n in @[@9, @12, @14, @18, @24, @36, @48, @72]) {
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:[n stringValue] action:@selector(chooseTextSize:) keyEquivalent:@""] autorelease];
+        item.target = self;
+        item.tag = [n integerValue];
+        item.state = (NSInteger)round(self.canvas.editingSize) == [n integerValue] ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:item];
+    }
+    NSEvent *e = [NSApp currentEvent];
+    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+}
+
+- (void)chooseTextSize:(NSMenuItem *)item
+{
+    [self.canvas changeTextStyleBold:0 italic:0 sizeStep:(double)item.tag - self.canvas.editingSize];
+    [self.window makeFirstResponder:self.canvas];
+}
+
+// Read out loud: the page's words in the chosen voice (the KPReadAloudVoice default), with the Say It This Way pronunciations put in.
+static AVSpeechSynthesizer *KPReadAloudSynth;
+static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)
+{
+    NSString *lang = [[[NSLocale preferredLanguages] firstObject] substringToIndex:2] ?: @"en";
+    NSMutableArray *voices = [NSMutableArray array];
+    for (AVSpeechSynthesisVoice *v in [AVSpeechSynthesisVoice speechVoices]) if ([v.language hasPrefix:lang]) [voices addObject:v];
+    [voices sortUsingComparator:^NSComparisonResult(AVSpeechSynthesisVoice *a, AVSpeechSynthesisVoice *b) { return [a.name compare:b.name]; }];
+    return voices;
+}
+
+- (void)readTextAloud
+{
+    NSString *text = [self.canvas textToReadAloud];
+    if (!text.length) { NSBeep(); return; }
+    NSDictionary *say = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"Pronunciations"];
+    for (NSString *word in say) {
+        NSString *pattern = [NSString stringWithFormat:@"\\b%@\\b", [NSRegularExpression escapedPatternForString:word]];
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:NULL];
+        if (re) text = [re stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, text.length) withTemplate:[NSRegularExpression escapedTemplateForString:say[word]]];
+    }
+    if (getenv("KP3D_NOSOUND")) return;
+    if (!KPReadAloudSynth) KPReadAloudSynth = [[AVSpeechSynthesizer alloc] init];
+    [KPReadAloudSynth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:text];
+    NSString *voice = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    if (voice) u.voice = [AVSpeechSynthesisVoice voiceWithIdentifier:voice];
+    [KPReadAloudSynth speakUtterance:u];
+}
+
+- (void)showReadVoiceMenu
+{
+    NSArray *voices = KPReadAloudVoices();
+    if (![voices count]) { NSBeep(); return; }
+    NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Voices"] autorelease];
+    for (AVSpeechSynthesisVoice *v in voices) {
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:v.name action:@selector(chooseReadVoice:) keyEquivalent:@""] autorelease];
+        item.target = self;
+        item.representedObject = v.identifier;
+        item.state = [v.identifier isEqualToString:current] ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:item];
+    }
+    NSEvent *e = [NSApp currentEvent];
+    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+}
+
+- (void)chooseReadVoice:(NSMenuItem *)item { [[NSUserDefaults standardUserDefaults] setObject:item.representedObject forKey:@"KPReadAloudVoice"]; }
+
+// The arrows beside the voice list: the previous or next voice, wrapping; its name is said in it.
+- (void)stepReadVoice:(int)step
+{
+    NSArray<AVSpeechSynthesisVoice *> *voices = KPReadAloudVoices();
+    if (![voices count]) { NSBeep(); return; }
+    NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    NSInteger at = -1, n = (NSInteger)[voices count];
+    for (NSInteger i = 0; i < n; i++) if ([voices[(NSUInteger)i].identifier isEqualToString:current]) at = i;
+    NSInteger next = at < 0 ? (step > 0 ? 0 : n - 1) : ((at + step) % n + n) % n;
+    AVSpeechSynthesisVoice *v = voices[(NSUInteger)next];
+    [[NSUserDefaults standardUserDefaults] setObject:v.identifier forKey:@"KPReadAloudVoice"];
+    if (getenv("KP3D_NOSOUND")) return;
+    if (!KPReadAloudSynth) KPReadAloudSynth = [[AVSpeechSynthesizer alloc] init];
+    [KPReadAloudSynth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:v.name];
+    u.voice = v;
+    [KPReadAloudSynth speakUtterance:u];
 }
 
 // "Give your page a name" (EnterName of the original): its OK 1395 hands the typed name to `done`, Cancel 1396 closes without it.
@@ -2646,9 +2933,13 @@ static id KPThumbnail(CGImageRef image)
     if (!stage && self.slideConsole) { [self.slideConsole makeKeyAndOrderFront:nil]; return; }
     KPEaselView *view = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
     if (!view) { [self playSlideShow:nil]; return; }
+    __block KPEaselView *console = view;      // not retained by its own handler
     __block KPAppDelegate *me = self;
     view.messageHandler = ^(int message) {
-        if (message == 1374) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"]]];
+        if (message == 1374) {                                         // Extended Help, as on the Paint Zone: resting on a button then speaks what it does
+            console.helpMode = !console.helpMode;
+            if (console.helpMode) [console speakHelpForMessage:1374];
+        }
         else if (message == 1370) [me playSlideShow:nil];
         else if (message == 5567) [me hideSlideShowConsole:nil];      // Go to Paint Zone (bottom right)
         else if (message == 1365) [me newSlideShow:nil];              // Create New Slide Show (bottom left)
@@ -2944,6 +3235,115 @@ static id KPThumbnail(CGImageRef image)
     [d release];
 }
 
+// The Sounds tray's recorder: Record (201) starts a take, Stop (202) ends it (or its playing), Play (203) plays it, Delete (208) throws it
+// away and Save (207) puts it on the page as a sound object. The take is a 44.1 kHz mono file in the temporary folder.
+- (void)soundTakeMessage:(int)message
+{
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"KidPixSoundTake.wav"];
+    if (!self.soundTake) self.soundTake = [[[KPInputDeviceFile alloc] initWithFilename:path] autorelease];
+    KPInputDeviceFile *take = self.soundTake;
+    BOOL ok = YES;
+    switch (message) {
+        case 201: [self.soundTakePlayer stop]; ok = getenv("KP3D_CLICKTEST") ? NO : [take start]; break;
+        case 202: if ([take isRunning]) [take stop]; else if ([self.soundTakePlayer isPlaying]) [self.soundTakePlayer stop]; else ok = NO; break;
+        case 203:
+            if ([take isRunning] || ![take hasData]) { ok = NO; break; }
+            self.soundTakePlayer = [[[NSSound alloc] initWithContentsOfFile:path byReference:YES] autorelease];
+            ok = self.soundTakePlayer && (getenv("KP3D_NOSOUND") || [self.soundTakePlayer play]);
+            break;
+        case 208: [take invalidate]; ok = [[NSFileManager defaultManager] removeItemAtPath:path error:NULL]; break;
+        case 207:
+            if ([take isRunning]) [take stop];
+            ok = [take hasData] && [self.canvas addSoundFromFile:path];
+            if (ok) { [take invalidate]; [[NSFileManager defaultManager] removeItemAtPath:path error:NULL]; }
+            break;
+        default: return;
+    }
+    if (!ok) NSBeep();
+}
+
+// A tray button's family of tools as a menu at the pointer, the tool in hand ticked; under the click test the first is chosen.
+- (void)popUpToolMenu:(NSArray *)names
+{
+    NSString *current = self.toolControl.selectedSegment >= 0 ? [self.toolControl labelForSegment:self.toolControl.selectedSegment] : nil;
+    if (getenv("KP3D_CLICKTEST") || getenv("KP3D_SELFTEST")) { [self selectToolNamed:names[0]]; return; }
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Tools"] autorelease];
+    for (NSString *n in names) {
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:n action:@selector(chooseToolFromMenu:) keyEquivalent:@""] autorelease];
+        item.target = self;
+        item.representedObject = n;
+        item.state = [n isEqualToString:current] && self.canvas.tool != KPToolCustomBrush && self.canvas.tool != KPToolTouchless ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:item];
+    }
+    NSEvent *e = [NSApp currentEvent];
+    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+}
+
+- (void)chooseToolFromMenu:(NSMenuItem *)item { [self selectToolNamed:item.representedObject]; }
+
+// The Sound Art tool: the ten voice brushes that paint with the voice and the mouse, and the ten that paint with the voice alone (the touchless ones).
+- (void)popUpSoundArtMenuOfKind:(int)only      // 0 the voice and mouse brushes, 1 the voice only ones, -1 both
+{
+    const char *root = getenv("KP3D_RESOURCES");
+    if (!root) { NSBeep(); return; }
+    if (getenv("KP3D_CLICKTEST") || getenv("KP3D_SELFTEST")) { NSMenuItem *first = [[[NSMenuItem alloc] init] autorelease]; first.tag = only == 1 ? 101 : 1; [self chooseSoundArt:first]; return; }
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Sound Art"] autorelease];
+    for (int kind = 0; kind < 2; kind++) {
+        if (only >= 0 && kind != only) continue;
+        if (kind && only < 0) [menu addItem:[NSMenuItem separatorItem]];
+        [menu addItemWithTitle:kind ? @"Paint only with voice" : @"Paint with voice and mouse" action:NULL keyEquivalent:@""];
+        for (int n = 1; n <= 10; n++) {
+            NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"Sound Art %d", n] action:@selector(chooseSoundArt:) keyEquivalent:@""] autorelease];
+            item.target = self;
+            item.tag = kind * 100 + n;
+            item.indentationLevel = 1;
+            BOOL on = kind ? (self.canvas.tool == KPToolTouchless && self.touchless == n) : (self.canvas.tool == KPToolCustomBrush && self.voiceBrush == n);
+            item.state = on ? NSControlStateValueOn : NSControlStateValueOff;
+            [menu addItem:item];
+        }
+    }
+    NSEvent *e = [NSApp currentEvent];
+    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+}
+
+// The Realistic Paint options: the sixteen real-media brushes of KPD3.cfg (CustomBrush1 to 16).
+- (void)popUpRealisticPaintMenu
+{
+    if (!getenv("KP3D_RESOURCES")) { NSBeep(); return; }
+    if (getenv("KP3D_CLICKTEST") || getenv("KP3D_SELFTEST")) { NSMenuItem *first = [[[NSMenuItem alloc] init] autorelease]; first.tag = 1; [self chooseRealisticPaint:first]; return; }
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Realistic Paint"] autorelease];
+    for (int n = 1; n <= 16; n++) {
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"Realistic Paint %d", n] action:@selector(chooseRealisticPaint:) keyEquivalent:@""] autorelease];
+        item.target = self;
+        item.tag = n;
+        item.state = self.canvas.tool == KPToolCustomBrush && !self.canvas.voiceAmplitudeBias && self.customBrush == n ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:item];
+    }
+    NSEvent *e = [NSApp currentEvent];
+    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+}
+
+- (void)chooseRealisticPaint:(NSMenuItem *)item
+{
+    self.customBrush = (int)item.tag - 1;      // the stepper goes one on: start one before
+    [self nextCustomBrush:nil];
+}
+
+// The tool tray's tables put up by hand (a tool without a segment of its own), remembered so the next tool's tray replaces them.
+- (void)showToolTrayTables:(NSArray *)tables
+{
+    if (!self.easel) return;
+    [self.easel showTrayTables:tables backdrop:0];
+    self.shownTrayTables = tables;
+}
+
+- (void)chooseSoundArt:(NSMenuItem *)item
+{
+    NSInteger tag = item ? item.tag : 1;
+    if (tag >= 100) { self.touchless = (int)tag - 101; [self nextTouchless:nil]; }      // the steppers go one on: start one before
+    else { self.voiceBrush = (int)tag - 1; [self nextVoiceBrush:nil]; }
+}
+
 - (void)removeLastSound:(id)sender
 {
     if (!self.canvas.soundObjectCount || ![self.canvas removeSoundObjectAtIndex:self.canvas.soundObjectCount - 1]) NSBeep();
@@ -3119,16 +3519,20 @@ static id KPThumbnail(CGImageRef image)
         [self loadStampAtIndex:self.stampIndex];
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
-    if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2)) [self dropTrayBrowser];     // a sticker chosen keeps its tray up
+    if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2 && self.trayBrowserKind <= 4)) [self dropTrayBrowser];     // a sticker or stamp chosen keeps its tray up
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
+    else if (self.canvas.tool == KPToolStamp && self.trayBrowser && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3)) {}      // a sticker chosen: its tray stays
     else {
         NSArray *tables = KPToolTrayTables(name);
+        if ([name isEqualToString:@"Eraser"] && self.canvas.roundEraser) tables = @[@18500, @18202, @18203];
         if (!tables) { if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0]; }
-        else if ([tables[0] intValue] != self.easel.trayTable) [self.easel showTrayTables:tables backdrop:[tables[0] intValue] == 18400 ? 18044 : 0];      // 18044: the Draw tray's four pods behind the brushes
+        else if ([tables[0] intValue] != self.easel.trayTable || ![tables isEqualToArray:self.shownTrayTables]) [self.easel showTrayTables:tables backdrop:[tables[0] intValue] == 18400 ? 18044 : 0];      // 18044: the Draw tray's four pods behind the brushes
+        self.shownTrayTables = tables;
     }
+    if (self.easel.trayTable == 18700 && !(self.trayBrowser && self.trayBrowserKind == 4)) [self showTrayBrowserKind:4];      // the stamps of the libraries beside it
 }
 
 // The Letters brush's text (RABCTextDlg of the original: OK 1395, Cancel 1396); the entry field sits over the dialog's white box.
@@ -3660,6 +4064,9 @@ static id KPThumbnail(CGImageRef image)
     [_canvas release];
     [_sound release];
     [_pagePlayer release];
+    [_soundTake release];
+    [_soundTakePlayer release];
+    [_shownTrayTables release];
     [_toonWindow release];
     [_toonView release];
     [_toonDataKeeper release];

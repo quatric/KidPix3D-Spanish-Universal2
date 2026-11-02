@@ -44,7 +44,7 @@ import plistlib,sys
 p=plistlib.load(open(sys.argv[1],'rb'))
 p['LSMinimumSystemVersion']='11.0'
 p['NSCameraUsageDescription']='Kid Pix uses the camera to record video.'
-p['NSMicrophoneUsageDescription']='Kid Pix uses the microphone so the voice brushes can follow your voice.'
+p['NSMicrophoneUsageDescription']='Kid Pix uses the microphone so the voice brushes can follow your voice and so you can record sounds.'
 p.pop('NSPrincipalClass',None)
 plistlib.dump(p,open(sys.argv[2],'wb'))
 P

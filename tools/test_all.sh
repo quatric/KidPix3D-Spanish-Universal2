@@ -2,6 +2,7 @@
 # Builds and runs the whole port's tests: the C tests of the effects, engine and QuickDraw layers as arm64 and x86_64, the canvas test
 # in its four modes (plain, with the original's resources, with KP3D_ENGINE=1, both) and, with BUNDLE=1, the built app's click test.
 # KP3D_ORIG is the original Resources folder (default: the one under kidpix3d-work).
+# SKIP_C=1 leaves out the C tests (an hour of builds) when only the Objective-C shell changed.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p build
 ORIG=${KP3D_ORIG:-/Volumes/SSD/larsen/kidpix3d-work/orig/Kid Pix 3D.app/Contents/Resources}
@@ -9,6 +10,7 @@ fails=0
 note() { printf '%s\n' "$*"; }
 
 for f in tests/*_test.c; do
+    [ -n "$SKIP_C" ] && break
     t=$(basename "$f" _test.c)
     case $t in mhk_*) continue ;; esac
     if ! clang -arch arm64 -arch x86_64 -O1 -Wall -o "build/${t}_all" "$f" src/Effects/*.c src/Engine/*.c src/QuickDraw/*.c src/MHK/MHK.c src/MHK/MHKWriter.c src/MHK/MHKRegion.c \

@@ -167,6 +167,17 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (BOOL)reorderSelectedThreeDObject:(int)mode;
 // Make Sticker: the piece the cut tools lifted becomes the picture the Stamp tool puts down (NO when nothing is lifted).
 - (BOOL)makeStampFromCut;
+// The Cut tool tray's Cut and Copy put the lifted piece on the pasteboard (Cut lets it go: it is already out of the picture); Paste holds the
+// pasteboard's picture like a lifted piece for the next click of a cut tool to lay down. NO when there is nothing to take.
+- (BOOL)copyCutPiece:(BOOL)drop;
+@property (nonatomic, retain) NSPasteboard *pasteboard;     // where those and the Text tray's cut, copy and paste go; nil for the general pasteboard
+- (BOOL)pasteCutPiece;
+// Select next (step 1) and previous (-1) object of that tray: the chosen object moves through the placed ones, wrapping. NO when none.
+- (BOOL)selectThreeDObjectStep:(int)step;
+// The grab hand: a press drags a placed object (as Command does) and paints nothing. The Big Eraser: a press clears the page. Choosing a tool resets both.
+@property (nonatomic, assign) BOOL grabHand;
+@property (nonatomic, assign) BOOL bigEraser;
+@property (nonatomic, assign) BOOL roundEraser;     // the eraser's shape (the Eraser tray's 18203): a round end and joins, else square ones (the start); kept across tools
 // 3D glasses: a toon whose frames carry two pictures (one per eye) is drawn as a red and cyan anaglyph when on (the red channel from the
 // first picture, green and blue from the second); off (the default) shows the first picture only.
 @property (nonatomic, assign) BOOL threeDGlasses;
@@ -222,6 +233,11 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 - (void)toggleTextUnderline;             // the selection, else all the text
 - (void)setTextJustification:(int)just;  // 0 left, 1 centred, 2 right
 - (void)changeTextFamily:(int)family;   // 0 Helvetica, 1 Times, 2 Courier, run by run, keeping bold, italic and size
+// The Text tray's cut, copy and paste: the selection of the open text to and from the pasteboard. NO when no text is open or nothing is selected.
+- (BOOL)copyText:(BOOL)cut;
+- (BOOL)pasteText;
+// What Read out loud says: the open text, else every text object of the page in order; nil when there is none.
+- (NSString *)textToReadAloud;
 @property(nonatomic, copy) NSString *textFontName;      // the font button's choice (PostScript name): the selection, or the whole box, and the boxes made after
 @property (nonatomic, readonly) BOOL editingBold;
 @property (nonatomic, readonly) BOOL editingItalic;
