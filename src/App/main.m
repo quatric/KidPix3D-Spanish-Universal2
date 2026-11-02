@@ -618,11 +618,9 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
-                if (me.easel.lastTrayTable == 18400 && (index < 4 || index == 12)) {      // each Draw brush has its own texture map (TextureMaps.MHK, tBMP 12300 + n: 3 is nearly solid, the others are paper, wax and chalk grain; the pencil's lead takes the paper's), and the marker is the fat one
-                    static const int textures[13] = {4, 2, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 4};
-                    const char *root = getenv("KP3D_RESOURCES");
-                    me.texture = textures[index];
-                    if (root) [me.canvas selectTexture:me.texture resourcesPath:[NSString stringWithUTF8String:root]];
+                if (me.easel.lastTrayTable == 18400 && (index < 4 || index == 12)) {      // the Draw brushes draw plain: TextureMaps.MHK holds the texture fills' patterns, not a paper grain, and the marker is the fat one
+                    me.texture = 0;
+                    [me.canvas selectTexture:0 resourcesPath:nil];
                     if (index == 3 && me.canvas.brushSize < 18) me.canvas.brushSize = 18;
                 }
                 return;
@@ -3108,7 +3106,7 @@ static id KPThumbnail(CGImageRef image)
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
     if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2)) [self dropTrayBrowser];     // a sticker chosen keeps its tray up
-    if ([name isEqualToString:@"Pencil"] && getenv("KP3D_RESOURCES")) [self.canvas selectTexture:(self.texture = 4) resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the lead's paper grain
+    if ([name isEqualToString:@"Pencil"]) [self.canvas selectTexture:(self.texture = 0) resourcesPath:nil];   // the lead draws plain
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
