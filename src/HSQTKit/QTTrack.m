@@ -138,7 +138,7 @@ QTSTRING(QTMediaTypeAttribute);
     if ([key isEqualToString:QTTrackVolumeAttribute])
         return [NSNumber numberWithFloat:[_track preferredVolume]];
     if ([key isEqualToString:QTTrackLayerAttribute])
-        return [NSNumber numberWithShort:(short)[(AVMovieTrack *)_track layer]];
+        return [NSNumber numberWithShort:[_track respondsToSelector:@selector(layer)] ? (short)[(AVMutableMovieTrack *)_track layer] : 0];
     if ([key isEqualToString:QTTrackDimensionsAttribute])
         return [NSValue valueWithSize:NSSizeFromCGSize([_track naturalSize])];
     if ([key isEqualToString:QTTrackBoundsAttribute]) {
