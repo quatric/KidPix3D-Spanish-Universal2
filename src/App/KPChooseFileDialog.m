@@ -1,6 +1,7 @@
 #import "KPChooseFileDialog.h"
 #import "../MHK/MHK.h"
 #import "../MHK/MHKImage.h"
+#import "KPSheet.h"
 
 @implementation KPChooseFileDialog {
     NSString *_title;
@@ -145,7 +146,7 @@
     [self finishModal];
 }
 
-- (NSInteger)runModal { return [NSApp runModalForWindow:_window]; }
+- (NSInteger)runModal { return KPRunWindowSheet(_window); }
 
 - (void)dealloc { [_title release]; [_directory release]; [_selected release]; [_names release]; [_window release]; [super dealloc]; }
 

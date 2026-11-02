@@ -1,6 +1,7 @@
 #import "KPVideoRecording.h"
 #import "HSQTKit.h"
 #import <AVFoundation/AVFoundation.h>
+#import "KPSheet.h"
 
 NSString *const KPCaptureDeviceListDidUpdateNotification = @"KPCaptureDeviceListDidUpdateNotification";
 
@@ -597,7 +598,7 @@ done:
 {
     [_window center];
     [self startPreview];
-    [NSApp runModalForWindow:_window];
+    KPRunWindowSheet(_window);
 }
 
 @end

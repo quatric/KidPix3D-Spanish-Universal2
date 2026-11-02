@@ -1,4 +1,5 @@
 #import "KPFrameCollection.h"
+#import "KPSheet.h"
 
 @implementation KPFrameItem {
     int _id;
@@ -250,7 +251,7 @@
              @"RFrameLibraryURLKey": _libraryURL ?: (id)[NSNull null]};
 }
 
-- (NSInteger)runModal { return [NSApp runModalForWindow:_window]; }
+- (NSInteger)runModal { return KPRunWindowSheet(_window); }
 
 - (void)dealloc { [_items release]; [_categories release]; [_tabItems release]; [_window release]; [_collection release]; [_scroll release]; [_libraryURL release]; [super dealloc]; }
 

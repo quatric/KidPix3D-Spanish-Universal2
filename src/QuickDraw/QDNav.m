@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import "../App/KPSheet.h"
 #include <string.h>
 #include <libgen.h>
 #include "QDNav.h"
@@ -27,7 +28,7 @@ static int ask(int put, const QDNavOptions *o, char *path, size_t size)
             if ([message length]) panel.message = message;
             if (accessory) panel.accessoryView = accessory;
             if (o->defaultName[0]) panel.nameFieldStringValue = [NSString stringWithUTF8String:o->defaultName];
-            if ([panel runModal] == NSModalResponseOK && panel.URL) { strncpy(path, [[panel.URL path] fileSystemRepresentation], size - 1); path[size - 1] = 0; ok = 1; }
+            if (KPRunSavePanel(panel) == NSModalResponseOK && panel.URL) { strncpy(path, [[panel.URL path] fileSystemRepresentation], size - 1); path[size - 1] = 0; ok = 1; }
         } else {
             NSOpenPanel *panel = [NSOpenPanel openPanel];
             panel.canChooseFiles = YES; panel.canChooseDirectories = NO; panel.allowsMultipleSelection = NO;
@@ -42,7 +43,7 @@ static int ask(int put, const QDNavOptions *o, char *path, size_t size)
                 panel.allowedFileTypes = types;
                 #pragma clang diagnostic pop
             }
-            if ([panel runModal] == NSModalResponseOK && [panel.URLs count]) { strncpy(path, [[panel.URLs[0] path] fileSystemRepresentation], size - 1); path[size - 1] = 0; ok = 1; }
+            if (KPRunSavePanel(panel) == NSModalResponseOK && [panel.URLs count]) { strncpy(path, [[panel.URLs[0] path] fileSystemRepresentation], size - 1); path[size - 1] = 0; ok = 1; }
         }
     };
     if ([NSThread isMainThread]) run(); else dispatch_sync(dispatch_get_main_queue(), run);

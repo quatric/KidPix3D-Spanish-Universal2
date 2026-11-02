@@ -56,6 +56,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSlideShow.h"
 #import "KPSlideShowView.h"
 #import "KPSlideListView.h"
+#import "KPSheet.h"
 
 // The tool strip's segment index is the tool's enum value: the labels must stay in the order of KPTool.
 _Static_assert(KPToolDrippy == 77 && KPToolPolyFilled + 1 == KPToolCustomBrush, "tool strip and KPTool are out of step");
@@ -218,7 +219,8 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, assign) NSUInteger savedChangeCount;  // the canvas's change count at the last save or open: anything else is unsaved
 @property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
-@property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
+@property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened (the debug layout's panel)
+@property (nonatomic, retain) NSView *colorPickerView;           // and the picker itself, inside the window on the stage
 @property (nonatomic, copy) NSString *slideSoundtrackPath;           // the song of the slide show's Import soundtrack button, played while the show plays
 @property (nonatomic, retain) AVAudioPlayer *soundtrackPlayer;
 @property (nonatomic, assign) BOOL slideManualAdvance;      // Slide Show Timer… "Click to Advance": slides change on a click or key, not by their times
@@ -356,15 +358,41 @@ static NSArray *KPTextFonts(void)
     return fonts;
 }
 
+// A dialog on the stage: the layer over the whole window that holds it, dimming what is under it and taking its clicks. A press outside the
+// dialog calls `outside` (the colour splat goes away); without one it is only swallowed, as a modal dialog's would be.
+@interface KPDialogShade : NSView
+@property(nonatomic, retain) NSView *dialog;
+@property(nonatomic) NSSize native;                 // the dialog's own size, drawn at the console's scale
+@property(nonatomic) NSPoint anchor, at;            // the dialog's point `anchor` (its own coordinates) sits on the console's point `at`; at.x < 0 centres it
+@property(nonatomic, copy) void (^outside)(void);
+@end
+@implementation KPDialogShade
+@synthesize dialog, native, anchor, at, outside;
+- (void)dealloc { [dialog release]; [outside release]; [super dealloc]; }
+- (void)drawRect:(NSRect)r { if (outside) return; [[NSColor colorWithWhite:0 alpha:0.3] setFill]; NSRectFillUsingOperation(r, NSCompositingOperationSourceOver); }
+- (NSView *)hitTest:(NSPoint)p { NSView *v = [super hitTest:p]; return v ?: (NSPointInRect([self convertPoint:p fromView:self.superview], self.bounds) ? self : nil); }
+- (void)mouseDown:(NSEvent *)e { if (outside) outside(); }
+- (void)rightMouseDown:(NSEvent *)e {}
+- (void)scrollWheel:(NSEvent *)e {}
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+@end
+
 @interface KPStageView : NSView
 @property(assign) NSView *console;
 - (void)showOverlay:(NSView *)view;      // a screen of its own (the login) over the stars in place of the console, at the console's scale
 - (void)dismissOverlay;
+// A dialog inside the window over the console (which stays in sight, dimmed), at the console's scale: centred, or with its point `anchor` on the
+// console's point `at`. Shown again it comes to the front. Several stack, the last on top.
+- (void)showDialog:(NSView *)view;
+- (void)showDialog:(NSView *)view anchor:(NSPoint)anchor at:(NSPoint)at outside:(void (^)(void))outside;
+- (void)dismissDialog:(NSView *)view;
+- (BOOL)showsDialog:(NSView *)view;
 @end
 @implementation KPStageView {
     CGImageRef _sky;
     NSView *_overlay;
     NSSize _overlayNative;
+    NSMutableArray *_shades;
 }
 @synthesize console;
 // The stars of Data/StarySky.MHK (tBMP 6000) fill the screen behind the console, as in the original; black when the archive is missing.
@@ -377,17 +405,79 @@ static NSArray *KPTextFonts(void)
     if (data) _sky = MHKImageCreate(data, length, NULL);
     if (archive) MHKArchiveClose(archive);
 }
-- (void)dealloc { CGImageRelease(_sky); [super dealloc]; }
+- (void)dealloc { CGImageRelease(_sky); [_shades release]; [super dealloc]; }
 - (BOOL)isFlipped { return NO; }
+- (KPDialogShade *)shadeOf:(NSView *)view
+{
+    for (KPDialogShade *s in _shades) if (s.dialog == view) return s;
+    return nil;
+}
+- (BOOL)showsDialog:(NSView *)view { return view && [self shadeOf:view] != nil; }
+- (void)showDialog:(NSView *)view { [self showDialog:view anchor:NSZeroPoint at:NSMakePoint(-1, -1) outside:nil]; }
+- (void)showDialog:(NSView *)view anchor:(NSPoint)anchor at:(NSPoint)at outside:(void (^)(void))outside
+{
+    if (!view) return;
+    KPDialogShade *shade = [self shadeOf:view];
+    if (shade) {      // up already: to the front
+        [[shade retain] autorelease];
+        [_shades removeObject:shade];
+        [shade removeFromSuperview];
+    } else {
+        shade = [[[KPDialogShade alloc] initWithFrame:self.bounds] autorelease];
+        shade.dialog = view;
+        shade.native = view.frame.size;
+        [view removeFromSuperview];
+        [shade addSubview:view];
+    }
+    shade.anchor = anchor;
+    shade.at = at;
+    shade.outside = outside;
+    if (!_shades) _shades = [[NSMutableArray alloc] init];
+    [_shades addObject:shade];
+    [self addSubview:shade];
+    [self layoutDialogs];
+}
+- (void)dismissDialog:(NSView *)view
+{
+    KPDialogShade *shade = [self shadeOf:view];
+    if (!shade) return;
+    [[shade retain] autorelease];      // dismissed from its own button's mouse up: it must outlive that event
+    [[view retain] autorelease];
+    [view removeFromSuperview];
+    [view setFrameSize:shade.native];      // its own size again, should it be shown once more
+    [view setBoundsSize:shade.native];
+    [shade removeFromSuperview];
+    [_shades removeObject:shade];
+}
+- (void)layoutDialogs
+{
+    CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
+    for (KPDialogShade *s in _shades) {
+        s.frame = self.bounds;
+        NSSize n = s.native;
+        CGFloat w = floor(n.width * k), h = floor(n.height * k);
+        NSPoint o = NSMakePoint(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2));
+        if (s.at.x >= 0 && console) {      // anchored to a point of the console, kept inside the window
+            NSPoint p = [console convertPoint:s.at toView:self];
+            o = NSMakePoint(floor(p.x - s.anchor.x * k), floor(p.y - s.anchor.y * k));
+            o.x = MAX(0, MIN(o.x, self.bounds.size.width - w));
+            o.y = MAX(0, MIN(o.y, self.bounds.size.height - h));
+        }
+        [s.dialog setFrame:NSMakeRect(o.x, o.y, w, h)];
+        [s.dialog setBounds:NSMakeRect(0, 0, n.width, n.height)];
+    }
+}
 // The console is drawn at 1024 x 768 and scaled (through its bounds) to the largest centred size that fits, so full screen fills the screen.
 - (void)resizeSubviewsWithOldSize:(NSSize)old
 {
     [self layoutOverlay];
-    if (!console) return;
-    CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
-    CGFloat w = floor(1024 * k), h = floor(768 * k);
-    [console setFrame:NSMakeRect(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2), w, h)];
-    [console setBounds:NSMakeRect(0, 0, 1024, 768)];
+    if (console) {
+        CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
+        CGFloat w = floor(1024 * k), h = floor(768 * k);
+        [console setFrame:NSMakeRect(floor((self.bounds.size.width - w) / 2), floor((self.bounds.size.height - h) / 2), w, h)];
+        [console setBounds:NSMakeRect(0, 0, 1024, 768)];
+    }
+    [self layoutDialogs];      // after the console: an anchored one follows it
 }
 - (void)showOverlay:(NSView *)view
 {
@@ -449,6 +539,51 @@ static void KPInstallAuxiliaryWindows(NSWindow *main)
     KPOrigMakeKeyAndOrderFront = (void (*)(id, SEL, id))method_getImplementation(b);
     method_setImplementation(b, (IMP)KPMakeKeyAndOrderFront);
 }
+
+static KPStageView *KPDialogStage(void) { return [KPMainWindow.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)KPMainWindow.contentView : nil; }
+
+// The original's dialogs (their art drawn by a KPEaselView) are built as panels; on the stage this one puts its content inside the main window
+// instead (`KPStageView showDialog:`), and close takes it down again, so the code that opens and closes them is the same either way. The debug
+// layout, which has no stage, gets the panel.
+@interface KPDialogPanel : NSPanel
+@property(readonly) NSView *dialogView;      // the content, wherever it is shown
+@property(nonatomic) BOOL closesOnOutsidePress;      // a viewer (a movie, a toon) with no button of its own to close it: a press beside it does
+@property(nonatomic, copy) void (^closeHandler)(void);      // called when it is closed either way (a movie stops)
+@end
+@implementation KPDialogPanel {
+    NSView *_hosted;
+}
+@synthesize closesOnOutsidePress, closeHandler;
+- (void)dealloc { [_hosted release]; [closeHandler release]; [super dealloc]; }
+- (NSView *)dialogView { return _hosted ?: self.contentView; }
+- (void)host
+{
+    KPStageView *stage = KPDialogStage();
+    if (!_hosted) {
+        _hosted = [self.contentView retain];
+        self.contentView = [[[NSView alloc] initWithFrame:_hosted.frame] autorelease];     // the panel keeps an empty stand-in
+    }
+    __block KPDialogPanel *me = self;
+    if (closesOnOutsidePress) [stage showDialog:_hosted anchor:NSZeroPoint at:NSMakePoint(-1, -1) outside:^{ [me close]; }];
+    else [stage showDialog:_hosted];
+    [KPMainWindow makeKeyAndOrderFront:nil];
+}
+- (void)makeKeyAndOrderFront:(id)sender { if (KPDialogStage()) [self host]; else [super makeKeyAndOrderFront:sender]; }
+- (void)orderFront:(id)sender { if (KPDialogStage()) [self host]; else [super orderFront:sender]; }
+- (void)center { if (!KPDialogStage()) [super center]; }
+- (BOOL)isVisible { return _hosted ? [KPDialogStage() showsDialog:_hosted] : [super isVisible]; }
+- (BOOL)makeFirstResponder:(NSResponder *)r { return _hosted ? [KPMainWindow makeFirstResponder:r] : [super makeFirstResponder:r]; }
+- (void)takeDown
+{
+    KPStageView *stage = KPDialogStage();
+    if (![stage showsDialog:_hosted]) return;
+    [stage dismissDialog:_hosted];
+    id d = [NSApp delegate];
+    if ([d respondsToSelector:@selector(canvas)]) [KPMainWindow makeFirstResponder:[d performSelector:@selector(canvas)]];      // typing goes to the page again
+}
+- (void)close { if (closeHandler) closeHandler(); if (_hosted) [self takeDown]; else [super close]; }
+- (void)orderOut:(id)sender { if (_hosted) [self close]; else [super orderOut:sender]; }
+@end
 
 @interface KPSplatPanel : NSPanel
 @end
@@ -911,7 +1046,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
             if ([m isEqualToString:@"p"]) {
                 KPTool was = self.canvas.tool;
@@ -930,6 +1065,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             }
             else if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]];
             else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
+            else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
             else if ([m intValue]) [self.easel pressMessage:[m intValue]];
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1112,11 +1248,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
     [self showColorPicker:nil];
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.5]];
-    { NSView *pv = [self.colorPickerWindow contentView]; NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:pv.bounds]; [pv cacheDisplayInRect:pv.bounds toBitmapImageRep:rep];
+    { NSView *pv = self.colorPickerView ?: [self.colorPickerWindow contentView]; NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:pv.bounds]; [pv cacheDisplayInRect:pv.bounds toBitmapImageRep:rep];
       [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"/Volumes/SSD/larsen/claude-tmp/picker.png" atomically:YES];
       NSView *cv = [self.window contentView]; NSBitmapImageRep *r2 = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds]; [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:r2];
       [[r2 representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"/Volumes/SSD/larsen/claude-tmp/main.png" atomically:YES]; }
-    NSLog(@"uitest: colour picker visible=%d onActiveSpace=%d level=%ld behavior=%lu", [self.colorPickerWindow isVisible], [self.colorPickerWindow isOnActiveSpace], (long)[self.colorPickerWindow level], (unsigned long)[self.colorPickerWindow collectionBehavior]);
+    BOOL inside = [KPDialogStage() showsDialog:self.colorPickerView];      // the splat is in the main window, not a window of its own
+    if (!inside && ![self.colorPickerWindow isVisible]) { bad++; NSLog(@"uitest: the colour picker did not come up"); }
+    NSLog(@"uitest: colour picker inside the window=%d, own window visible=%d", inside, [self.colorPickerWindow isVisible]);
     NSLog(@"uitest: %lu buttons, %d not delivered", (unsigned long)[[self.easel buttonMessages] count], bad);
     [NSApp terminate:nil];
 }
@@ -1810,12 +1948,16 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 - (void)showMovieAsset:(AVAsset *)asset title:(NSString *)title
 {
     if (!self.movieWindow) {
-        self.movieWindow = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 542) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
-        [self.movieWindow setReleasedWhenClosed:NO];
+        KPDialogPanel *w = [[[KPDialogPanel alloc] initWithContentRect:NSMakeRect(0, 0, 720, 542) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        [w setReleasedWhenClosed:NO];
         AVPlayerView *view = [[[AVPlayerView alloc] initWithFrame:NSMakeRect(0, 0, 720, 542)] autorelease];
-        [self.movieWindow setContentView:view];
+        [w setContentView:view];
+        w.closesOnOutsidePress = YES;      // inside the app's window: a press beside the movie closes it
+        __block AVPlayerView *pv = view;
+        w.closeHandler = ^{ [pv.player pause]; };
+        self.movieWindow = w;
     }
-    AVPlayerView *view = (AVPlayerView *)[self.movieWindow contentView];
+    AVPlayerView *view = (AVPlayerView *)[(KPDialogPanel *)self.movieWindow dialogView];
     AVPlayer *player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
     [view setPlayer:player];
     [self.movieWindow setTitle:title ?: @"Movie"];
@@ -1974,10 +2116,14 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     uint16_t toonID = [entry[1] unsignedShortValue];
     const uint8_t *data = MHKArchiveResourceData(archive, tag, toonID, &length);
     if (!self.toonWindow) {
-        self.toonWindow = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 480, 360) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
-        [self.toonWindow setReleasedWhenClosed:NO];
+        KPDialogPanel *w = [[[KPDialogPanel alloc] initWithContentRect:NSMakeRect(0, 0, 480, 360) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+        [w setReleasedWhenClosed:NO];
+        w.closesOnOutsidePress = YES;      // inside the app's window: a press beside the toon closes it
+        self.toonWindow = w;
         self.toonView = [[[KPToonView alloc] initWithFrame:NSMakeRect(0, 0, 480, 360)] autorelease];
         [self.toonWindow setContentView:self.toonView];
+        __block KPToonView *tv = self.toonView;
+        ((KPDialogPanel *)self.toonWindow).closeHandler = ^{ [tv stop]; };
     }
     if (is3D) {
         // The 3D toon points into the archive's data, so keep a private copy for as long as it plays.
@@ -2728,7 +2874,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"EnterName"] : nil;
     if (!view) { done(nil); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Page Name";
     w.releasedWhenClosed = NO;
     NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(124, 106, 248, 26)] autorelease];
@@ -2847,7 +2993,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [alert setAccessoryView:field];
     [alert addButtonWithTitle:@"OK"];
     [alert addButtonWithTitle:@"Cancel"];
-    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+    if (KPRunAlert(alert) != NSAlertFirstButtonReturn) return;
     double seconds = [[field stringValue] doubleValue];
     if (seconds <= 0 || ![self.slideShow setSecondsForAllSlides:seconds]) NSBeep();
 }
@@ -2896,12 +3042,18 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
 
 - (void)showPreferences:(id)sender
 {
-    if (self.preferencesWindow) { [self.preferencesWindow makeKeyAndOrderFront:nil]; return; }
-    NSRect frame = NSMakeRect(0, 0, 480, 330);
+    if (self.preferencesWindow.sheetParent) return;      // down already
+    if (self.preferencesWindow && !KPSheetParent(self.preferencesWindow)) { [self.preferencesWindow makeKeyAndOrderFront:nil]; return; }
+    if (self.preferencesWindow) { [KPSheetParent(self.preferencesWindow) beginSheet:self.preferencesWindow completionHandler:nil]; return; }
+    NSRect frame = NSMakeRect(0, 0, 480, 370);      // the tabs, and Done under them
     NSWindow *window = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     [window setReleasedWhenClosed:NO];
     [window setTitle:@"Kid Pix Preferences"];
-    NSTabView *tabs = [[[NSTabView alloc] initWithFrame:NSInsetRect(frame, 8, 8)] autorelease];
+    NSTabView *tabs = [[[NSTabView alloc] initWithFrame:NSMakeRect(8, 44, 464, 318)] autorelease];
+    NSButton *done = [NSButton buttonWithTitle:@"Done" target:self action:@selector(closePreferences:)];
+    done.frame = NSMakeRect(380, 10, 90, 30);
+    done.keyEquivalent = @"\r";
+    [[window contentView] addSubview:done];
     NSArray *pages = [KPPreferences pageNames];
     for (NSUInteger p = 0; p < [pages count]; p++) {
         NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:@(p)] autorelease];
@@ -2957,9 +3109,18 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     }
     [tabs selectTabViewItemAtIndex:MIN((NSInteger)[pages count] - 1, MAX(0, [KPPreferences integerForTag:KPPrefLastPage]))];
     [[window contentView] addSubview:tabs];
-    [window center];
     self.preferencesWindow = window;
+    NSWindow *parent = KPSheetParent(window);
+    if (parent) { [parent beginSheet:window completionHandler:nil]; return; }      // it comes down inside the app's window
+    [window center];
     [window makeKeyAndOrderFront:nil];
+}
+
+- (void)closePreferences:(id)sender
+{
+    [self.preferencesWindow makeFirstResponder:nil];      // a field being typed in keeps its value
+    if (self.preferencesWindow.sheetParent) [self.preferencesWindow.sheetParent endSheet:self.preferencesWindow];
+    [self.preferencesWindow orderOut:nil];
 }
 
 - (void)chooseSlideTransitionSound:(NSMenuItem *)item
@@ -3019,7 +3180,9 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [scroll setHasHorizontalScroller:YES];
     [self.slideListView setFrame:NSMakeRect(0, 0, MAX(size.width, frame.size.width), size.height)];
     [scroll setDocumentView:self.slideListView];
-    self.slideListWindow = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    KPDialogPanel *listPanel = [[[KPDialogPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    listPanel.closesOnOutsidePress = YES;      // inside the app's window: a press beside the list closes it
+    self.slideListWindow = listPanel;
     [self.slideListWindow setReleasedWhenClosed:NO];
     [self.slideListWindow setTitle:@"Slides"];
     [self.slideListWindow setContentView:scroll];
@@ -3100,7 +3263,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.title = @"Import soundtrack";
     panel.allowedContentTypes = @[[UTType typeWithIdentifier:@"public.audio"]];
-    if ([panel runModal] != NSModalResponseOK || !panel.URL) return;
+    if (KPRunSavePanel(panel) != NSModalResponseOK || !panel.URL) return;
     self.slideSoundtrackPath = panel.URL.path;
 }
 
@@ -3310,7 +3473,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     NSSize page = current ? NSMakeSize(CGImageGetWidth(current), CGImageGetHeight(current)) : NSMakeSize(640, 480);
     KPImportAccessory *accessory = [[KPImportAccessory alloc] initWithPanel:panel types:types canvasSize:page];
     panel.accessoryView = [accessory view];
-    if ([panel runModal] == NSModalResponseOK && panel.URL) {
+    if (KPRunSavePanel(panel) == NSModalResponseOK && panel.URL) {
         [accessory openPanelSelectionDidChangeToURL:panel.URL];
         CGImageRef image = [[accessory previewImage] CGImageForProposedRect:NULL context:nil hints:nil];
         if (!image) NSBeep();
@@ -3921,11 +4084,11 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RABCTextDlg"] : nil;
     if (!view) { NSBeep(); return; }
     if (self.abcDialog) {
-        for (NSView *sub in [self.abcDialog.contentView subviews]) if ([sub isKindOfClass:[NSTextField class]]) [(NSTextField *)sub setStringValue:self.canvas.abcText ?: @""];
+        for (NSView *sub in [[(KPDialogPanel *)self.abcDialog dialogView] subviews]) if ([sub isKindOfClass:[NSTextField class]]) [(NSTextField *)sub setStringValue:self.canvas.abcText ?: @""];
         [self.abcDialog makeKeyAndOrderFront:nil];
         return;
     }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Alphabet Text";
     w.releasedWhenClosed = NO;
     NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(90, view.frame.size.height - 214, 325, 62)] autorelease];
@@ -3953,7 +4116,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TimerSettings"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Slide Show Timer";
     w.releasedWhenClosed = NO;
     NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(199, 124, 35, 22)] autorelease];     // on the seconds box (script 17006)
@@ -3988,7 +4151,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TransSound"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Transitions and Sounds";
     w.releasedWhenClosed = NO;
     NSPopUpButton *trans = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 95, 215, 28) pullsDown:NO] autorelease];
@@ -4031,7 +4194,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RPickBgColorDlg"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Background Color";
     w.releasedWhenClosed = NO;
     NSArray *rgb = [KPPreferences valueForTag:KPPrefBackgroundColor];
@@ -4069,7 +4232,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RFlattenDlg"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Flatten";
     w.releasedWhenClosed = NO;
     __block NSWindow *win = w;
@@ -4103,7 +4266,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"StampEd"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Stamp Editor";
     w.releasedWhenClosed = NO;
     CGImageRef stamp = [self.canvas copyStampImage];
@@ -4168,7 +4331,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RPronounceDlg"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Say It This Way";
     w.releasedWhenClosed = NO;
     NSTextField *fields[2];
@@ -4291,7 +4454,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"SlideShow"] : nil;
     if (!view) { NSBeep(); return; }
-    NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Slide Show";
     w.releasedWhenClosed = NO;
     NSTextField *ticks[2];
@@ -4333,6 +4496,23 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     const char *res = getenv("KP3D_RESOURCES");
     if (!res) { [[NSColorPanel sharedColorPanel] orderFront:nil]; return; }
     if (self.colorPickerWindow && [self.colorPickerWindow isVisible]) { [self.colorPickerWindow orderOut:nil]; return; }
+    KPStageView *stage = KPDialogStage();
+    if (stage && self.easel) {      // the splat pops out of the console's colour wheel inside the window, at the console's scale, and a press anywhere else puts it away
+        if ([stage showsDialog:self.colorPickerView]) { [stage dismissDialog:self.colorPickerView]; return; }
+        KPColorPicker *splat = [KPColorPicker splatPickerWithResourcesPath:[NSString stringWithUTF8String:res] scale:1];
+        if (!splat) { NSBeep(); return; }
+        __block KPAppDelegate *me = self;
+        __block KPStageView *st = stage;
+        __block KPColorPicker *sp = splat;
+        void (^away)(void) = ^{ [st dismissDialog:sp]; [me.window makeFirstResponder:me.canvas]; };
+        splat.pickHandler = ^(NSColor *c) { me.canvas.color = c; away(); };
+        splat.dropperHandler = ^{ away(); [me armEyeDropper:nil]; };
+        self.colorPickerView = splat;
+        NSSize size = splat.frame.size;
+        [stage showDialog:splat anchor:NSMakePoint(size.width * 0.3, size.height * 0.45) at:NSMakePoint(36 + 114 / 2.0, 768 - (640 + 122 / 2.0)) outside:away];     // the wheel's centre (36, 640, 114 x 122 from the console's top left), in the console's own bottom left origin coordinates
+        [splat playOpening];
+        return;
+    }
     // the splat pops out of the console's colour wheel, at the console's scale
     CGFloat k = self.easel ? self.easel.superview.bounds.size.width ? self.easel.frame.size.width / self.easel.bounds.size.width : 1 : 1;
     NSView *stageInner = self.easel.superview;
@@ -4401,7 +4581,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
         [alert addButtonWithTitle:@"Save"];
         [alert addButtonWithTitle:@"Don't Save"];
         [alert addButtonWithTitle:@"Cancel"];
-        r = [alert runModal] - NSAlertFirstButtonReturn;
+        r = KPRunAlert(alert) - NSAlertFirstButtonReturn;
     }
     return r;
 }

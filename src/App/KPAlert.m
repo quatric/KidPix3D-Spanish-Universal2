@@ -122,6 +122,18 @@ static const CGFloat kCorner = 242, kTop = 140, kBottom = 131, kButtonH = 44, kC
     view.titles = titles;
     view.pressed = -1;
     view.click = [[[NSSound alloc] initWithContentsOfFile:[dir stringByAppendingPathComponent:@"ButtonSound.aiff"] byReference:YES] autorelease];
+    NSView *stage = window.contentView;
+    if (window.isVisible && [stage respondsToSelector:@selector(showDialog:)] && [stage respondsToSelector:@selector(dismissDialog:)]) {
+        // the app's console stage: the alert comes up inside its window, over the console, rather than in a window of its own
+        NSResponder *was = window.firstResponder;
+        [stage performSelector:@selector(showDialog:) withObject:view];
+        [window makeKeyAndOrderFront:nil];
+        [window makeFirstResponder:view];
+        NSInteger r = [NSApp runModalForWindow:window];
+        [stage performSelector:@selector(dismissDialog:) withObject:view];
+        [window makeFirstResponder:was];
+        return r;
+    }
     KPAlertPanel *panel = [[[KPAlertPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO] autorelease];
     panel.releasedWhenClosed = NO;
     panel.opaque = NO;
