@@ -6,7 +6,10 @@
 @interface KPCursors : NSObject
 // nil when the archive, the resource or its format is missing.
 + (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources;
+// The same with the cyan parts of the art (the brushes' and the mixer's own colour) taking `color` (nil: as drawn).
++ (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources color:(NSColor *)color;
 // The cursor the original shows for a tool of the shell's tool strip (by its label), nil without resources.
 + (NSCursor *)cursorForToolNamed:(NSString *)name resourcesPath:(NSString *)resources;
++ (NSCursor *)cursorForToolNamed:(NSString *)name resourcesPath:(NSString *)resources color:(NSColor *)color;
 + (int)cursorIDForToolNamed:(NSString *)name;
 @end

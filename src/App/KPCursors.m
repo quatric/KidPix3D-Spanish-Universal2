@@ -17,8 +17,12 @@ static MHKArchive *Archive(NSString *resources)
     return a;
 }
 
-+ (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources
++ (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources { return [self cursorWithID:resourceID resourcesPath:resources color:nil]; }
+
++ (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources color:(NSColor *)color
 {
+    NSColor *rgbColor = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    double cr = rgbColor.redComponent, cg = rgbColor.greenComponent, cb = rgbColor.blueComponent;
     MHKArchive *a = Archive(resources);
     size_t len = 0;
     const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'C', 'U', 'R'), (uint16_t)resourceID, &len) : NULL;
@@ -34,6 +38,14 @@ static MHKArchive *Archive(NSString *resources)
             const uint8_t *c = front + 32 * 32 * 4 + i * 4;
             r = c[1]; g = c[2]; b = c[3];
             if (r == 0 && g == 255 && b == 0) a0 = 0;
+            if (rgbColor && a0 && b >= r * 1.2 && b > 60) {      // the art's cyan: shade from its brightness, highlights lighter (as the console's brushes and splat)
+                double pr = r / 255.0, pg = g / 255.0, pb = b / 255.0;
+                double k = (0.3 * pr + 0.59 * pg + 0.11 * pb) / 0.55, shade = MIN(1.0, k), white = MIN(0.4, MAX(0.0, (k - 1.0) * 0.6));
+                double top = MAX(pr, MAX(pg, pb)), sat = top > 0 ? (top - MIN(pr, MIN(pg, pb))) / top : 0, t = MIN(1.0, MAX(0.0, (sat - 0.2) / 0.5)), grey = (pr + pg + pb) / 3;
+                r = (uint8_t)(255 * (t * MIN(1.0, cr * shade + white) + (1 - t) * grey));
+                g = (uint8_t)(255 * (t * MIN(1.0, cg * shade + white) + (1 - t) * grey));
+                b = (uint8_t)(255 * (t * MIN(1.0, cb * shade + white) + (1 - t) * grey));
+            }
         }
         px[i * 4] = (uint8_t)(r * a0 / 255); px[i * 4 + 1] = (uint8_t)(g * a0 / 255); px[i * 4 + 2] = (uint8_t)(b * a0 / 255); px[i * 4 + 3] = a0;
     }
@@ -65,6 +77,11 @@ static MHKArchive *Archive(NSString *resources)
 
 + (NSCursor *)cursorForToolNamed:(NSString *)name resourcesPath:(NSString *)resources
 {
-    return [self cursorWithID:[self cursorIDForToolNamed:name] resourcesPath:resources];
+    return [self cursorForToolNamed:name resourcesPath:resources color:nil];
+}
+
++ (NSCursor *)cursorForToolNamed:(NSString *)name resourcesPath:(NSString *)resources color:(NSColor *)color
+{
+    return [self cursorWithID:[self cursorIDForToolNamed:name] resourcesPath:resources color:color];
 }
 @end

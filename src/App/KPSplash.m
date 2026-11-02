@@ -38,6 +38,13 @@
 - (void)keyDown:(NSEvent *)e { [owner skip]; }
 @end
 
+// A borderless window takes no key presses by default, and a key must skip like a click.
+@interface KPSplashWindow : NSWindow
+@end
+@implementation KPSplashWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+@end
+
 @interface KPSplash () <AVSpeechSynthesizerDelegate>
 @end
 
@@ -76,7 +83,7 @@
     CGSize size = MHKPlayerSize(p);
     s->_view = [[KPSplashView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height)];
     s->_view.owner = s;
-    s->_window = [[NSWindow alloc] initWithContentRect:s->_view.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    s->_window = [[KPSplashWindow alloc] initWithContentRect:s->_view.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     s->_window.releasedWhenClosed = NO;
     s->_window.contentView = s->_view;
     s->_window.backgroundColor = [NSColor colorWithCalibratedWhite:0.85 alpha:1];
@@ -119,6 +126,7 @@
 - (void)show
 {
     [_window makeKeyAndOrderFront:nil];
+    [_window makeFirstResponder:_view];
     [self playSoundIfCued];
     // The script's tempo is 90 and says nothing about the time a frame stays; at 30 frames a second the card went by too fast, so it
     // runs at tempo / 6 (15 frames a second, the 72 frames in 4.8 seconds). KP3D_SPLASH_FPS sets another rate.
@@ -301,6 +309,7 @@
     [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     [_timer invalidate];
     [_timer release]; _timer = nil;
+    [_sound stop];      // a click past the movie must not leave its soundtrack playing over the login
     [_window orderOut:nil];
     void (^done)(void) = completion;
     if (done) done();

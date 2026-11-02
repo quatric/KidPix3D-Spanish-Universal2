@@ -131,13 +131,20 @@ static void KPVoiceWanted(BOOL wanted)
 }
 
 // The names of the Kid Pix user list (the login dialog's table), kept in the "KidPixUsers" user default.
-@interface KPUserListSource : NSObject <NSTableViewDataSource>
+@interface KPUserListSource : NSObject <NSTableViewDataSource, NSTextFieldDelegate>
 @property (nonatomic, retain) NSMutableArray *names;
+@property (nonatomic, copy) void (^returnHandler)(void);     // Return in the name box
 @end
 @implementation KPUserListSource
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return (NSInteger)self.names.count; }
 - (id)tableView:(NSTableView *)t objectValueForTableColumn:(NSTableColumn *)c row:(NSInteger)r { return self.names[r]; }
-- (void)dealloc { [_names release]; [super dealloc]; }
+- (BOOL)control:(NSControl *)control textView:(NSTextView *)textView doCommandBySelector:(SEL)command
+{
+    if (command != @selector(insertNewline:) || !self.returnHandler) return NO;
+    self.returnHandler();
+    return YES;
+}
+- (void)dealloc { [_names release]; [_returnHandler release]; [super dealloc]; }
 @end
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
@@ -187,6 +194,7 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, retain) NSWindow *backgroundDialog;      // the slide background colour dialog, while open
 @property (nonatomic, retain) NSWindow *nameDialog;            // the page name dialog, while open
 @property (nonatomic, copy) NSString *pendingSaveName;      // the name the page name dialog gave, for the next save panel
+@property (nonatomic, assign) NSUInteger savedChangeCount;  // the canvas's change count at the last save or open: anything else is unsaved
 @property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
 @property (nonatomic, retain) NSWindow *colorPickerWindow;       // the swatch picker of BigPicker.MHK, once opened
@@ -352,6 +360,7 @@ static BOOL KPDebugUI(void)
 - (void)dismissOverlay
 {
     if (!_overlay) return;
+    [[_overlay retain] autorelease];     // dismissed from its own button's mouse up: it must outlive that event
     [_overlay removeFromSuperview];
     _overlay = nil;
     console.hidden = NO;
@@ -419,6 +428,15 @@ static NSArray *KPToolTrayTables(NSString *name)
 }
 
 @implementation KPAppDelegate
+
+static NSTimeInterval KPFullScreenPending;      // when the window said it will enter full screen, 0 once it has (a transition that never ends counts as failed after 3 seconds)
+static BOOL KPFullScreenReached;                // once full screen, leaving it is the user's choice and nothing puts it back
+- (void)ensureFullScreen
+{
+    BOOL moving = KPFullScreenPending && [NSDate timeIntervalSinceReferenceDate] - KPFullScreenPending < 3;
+    if (KPFullScreenReached || moving || (self.window.styleMask & NSWindowStyleMaskFullScreen) || ![NSApp isActive]) return;     // an inactive app's request is dropped: it is made again when the app becomes active
+    [self.window toggleFullScreen:nil];
+}
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
@@ -556,7 +574,7 @@ static NSArray *KPToolTrayTables(NSString *name)
             int index = me.easel.lastTrayIndex;
             NSArray *options = nil;                            // the buttons of the tool trays in order, named by their pictures
             switch (me.easel.lastTrayTable) {
-                case 18400: options = @[@"Pencil", @"Chalk", @"Crayon", @"Marker", @"Pencil", @"Line", @"Box", @"Oval", @"Poly line", @"Curve", @"Square", @"Circle", @"Poly fill"]; break;
+                case 18400: options = @[@"Pencil", @"Chalk", @"Crayon", @"Marker", @"Line", @"Curve", @"Box", @"Square", @"Oval", @"Circle", @"Poly line", @"Poly fill", @"Pencil"]; break;      // the grid is two rows in columns: line over curve, box over filled box, oval over filled oval, polygon over filled polygon, and the squiggle (a pencil line) tall at its left
                 case 18000: options = @[@"Drippy", @"Bristle", @"Airbrush"]; break;
                 case 18200: case 18201: if (index < 3) me.canvas.brushSize = (double[]){8, 18, 32}[index]; return;      // the three sizes, small to large
                 case 18600: options = @[@"Smear", @"Blur"]; break;
@@ -566,8 +584,8 @@ static NSArray *KPToolTrayTables(NSString *name)
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
-                if (me.easel.lastTrayTable == 18400 && index < 5) {      // each Draw brush has its own texture map (TextureMaps.MHK, tBMP 12300 + n: 3 is nearly solid, the others are paper, wax and chalk grain; the pencil's lead takes the paper's), and the marker is the fat one
-                    static const int textures[5] = {4, 2, 1, 3, 4};
+                if (me.easel.lastTrayTable == 18400 && (index < 4 || index == 12)) {      // each Draw brush has its own texture map (TextureMaps.MHK, tBMP 12300 + n: 3 is nearly solid, the others are paper, wax and chalk grain; the pencil's lead takes the paper's), and the marker is the fat one
+                    static const int textures[13] = {4, 2, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 4};
                     const char *root = getenv("KP3D_RESOURCES");
                     me.texture = textures[index];
                     if (root) [me.canvas selectTexture:me.texture resourcesPath:[NSString stringWithUTF8String:root]];
@@ -667,13 +685,33 @@ static NSArray *KPToolTrayTables(NSString *name)
     if (shipped) self.canvas.color = [NSColor colorWithDeviceRed:0.1 green:0.78 blue:0.15 alpha:1];     // the original starts drawing in green
     if (self.easel) [self.canvas addObserver:self forKeyPath:@"color" options:NSKeyValueObservingOptionNew | NSKeyValueObservingOptionInitial context:NULL];   // the colour well's splat follows the colour
     if (shipped) { self.canvas.backgroundImage = nil; [self selectToolNamed:@"Pencil"]; }     // the page starts blank (the stars are the stage behind the console) and the Draw tool's tray is up
-    if (shipped) { KPInstallAuxiliaryWindows(self.window); [self.window toggleFullScreen:nil]; }   // the original runs full screen
+    self.savedChangeCount = self.canvas.changeCount;      // nothing drawn yet: quitting now needs no save
+    if (shipped) {      // the original runs full screen; a request made before the app is active can be dropped, so it is made again once it runs
+        KPInstallAuxiliaryWindows(self.window);
+        NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+        [nc addObserverForName:NSWindowWillEnterFullScreenNotification object:self.window queue:nil usingBlock:^(NSNotification *n) { KPFullScreenPending = [NSDate timeIntervalSinceReferenceDate]; }];
+        [nc addObserverForName:NSWindowDidEnterFullScreenNotification object:self.window queue:nil usingBlock:^(NSNotification *n) { KPFullScreenPending = 0; KPFullScreenReached = YES; }];
+        __block KPAppDelegate *me = self;
+        [nc addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) { [me ensureFullScreen]; }];
+        [self ensureFullScreen];
+        [self performSelector:@selector(ensureFullScreen) withObject:nil afterDelay:0.3];
+        [self performSelector:@selector(ensureFullScreen) withObject:nil afterDelay:2.0];
+    }
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_SELFTEST") && !getenv("KP3D_DEMO") && !getenv("KP3D_CLICKTEST") && !getenv("KP3D_NOSPLASH")) {
         static KPSplash *splash;      // the start-up card of Splash.MHK over the window, until it ends or is clicked
         splash = [[KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]] retain];
         __block KPAppDelegate *me = self;
         if (shipped) splash.fullScreen = YES;                   // the card covers the screen while the window goes full screen behind it
-        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; if (shipped && ![KPPreferences boolForTag:KPPrefLoginless]) [me showLoginDialog:nil]; };    // then the login box, unless the Loginless preference is on
+        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; if (shipped && ![KPPreferences boolForTag:KPPrefLoginless]) [me showLoginDialog:nil];
+            if (getenv("KP3D_FLOWSHOT")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{    // KP3D_FLOWSHOT=file.png: the window when the opening has run, then quit
+                NSView *cv = [me.window contentView];
+                NSLog(@"flowshot: full screen %d, window %@, style %lx, behaviour %lx, active %d, key %d", (me.window.styleMask & NSWindowStyleMaskFullScreen) != 0, NSStringFromRect(me.window.frame), (unsigned long)me.window.styleMask, (unsigned long)me.window.collectionBehavior, [NSApp isActive], [me.window isKeyWindow]);
+                NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds];
+                [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:rep];
+                [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_FLOWSHOT")] atomically:YES];
+                [NSApp terminate:nil];
+            });
+        };    // then the login box, unless the Loginless preference is on
         [splash show];
     }
     if (getenv("KP3D_LOGINSHOT")) {      // KP3D_LOGINSHOT=file.png: opens the login screen, saves the window as a PNG a moment later and quits
@@ -701,7 +739,23 @@ static NSArray *KPToolTrayTables(NSString *name)
         CGFloat w = self.canvas.bounds.size.width, h = self.canvas.bounds.size.height;
         NSArray *plan = @[@[@"Brush", @(0.1), @(0.2), @(0.9), @(0.25)], @[@"Rainbow", @(0.1), @(0.4), @(0.9), @(0.45)], @[@"Bristle", @(0.1), @(0.6), @(0.9), @(0.7)],
                           @[@"Spray", @(0.2), @(0.8), @(0.8), @(0.85)], @[@"Whirl", @(0.5), @(0.225), @(0.5), @(0.225)], @[@"Circle", @(0.6), @(0.3), @(0.85), @(0.6)]];
+        if (getenv("KP3D_DEMO_PLAN")) {      // KP3D_DEMO_PLAN="Tool x0 y0 x1 y1;...": those strokes instead, each dragged in 2 pixel steps
+            NSMutableArray *mine = [NSMutableArray array];
+            for (NSString *part in [[NSString stringWithUTF8String:getenv("KP3D_DEMO_PLAN")] componentsSeparatedByString:@";"]) {
+                NSArray *f = [part componentsSeparatedByString:@" "];
+                if ([f count] == 5) [mine addObject:@[f[0], @([f[1] doubleValue]), @([f[2] doubleValue]), @([f[3] doubleValue]), @([f[4] doubleValue])]];
+            }
+            plan = mine;
+        }
         for (NSArray *step in plan) {
+            if (getenv("KP3D_DEMO_PLAN")) {
+                for (NSInteger i = 0; i < [picker segmentCount]; i++) if ([[picker labelForSegment:i] isEqualToString:step[0]]) { [picker setSelectedSegment:i]; [self toolChanged:picker]; }
+                NSPoint p0 = NSMakePoint(w * [step[1] doubleValue], h * (1 - [step[2] doubleValue])), p1 = NSMakePoint(w * [step[3] doubleValue], h * (1 - [step[4] doubleValue]));
+                int n = MAX(1, (int)(hypot(p1.x - p0.x, p1.y - p0.y) / 2));
+                for (int i = 0; i < n; i++)
+                    [self.canvas strokeFrom:NSMakePoint(p0.x + (p1.x - p0.x) * i / n, p0.y + (p1.y - p0.y) * i / n) to:NSMakePoint(p0.x + (p1.x - p0.x) * (i + 1) / n, p0.y + (p1.y - p0.y) * (i + 1) / n)];
+                continue;
+            }
             if (getenv("KP3D_DEMO_SKIP") && [step[0] isEqualToString:[NSString stringWithUTF8String:getenv("KP3D_DEMO_SKIP")]]) continue;
             for (NSInteger i = 0; i < [picker segmentCount]; i++) if ([[picker labelForSegment:i] isEqualToString:step[0]]) { [picker setSelectedSegment:i]; [self toolChanged:picker]; }
             [self.canvas strokeFrom:NSMakePoint(w * [step[1] doubleValue], h * (1 - [step[2] doubleValue])) to:NSMakePoint(w * [step[3] doubleValue], h * (1 - [step[4] doubleValue]))];
@@ -801,13 +855,27 @@ static NSArray *KPToolTrayTables(NSString *name)
     for (NSNumber *n in [self.easel buttonMessages]) {
         int m = [n intValue];
         NSRect r = [self.easel rectForMessage:m];
-        NSPoint spot = NSMakePoint(NSMidX(r), NSMidY(r));       // the opaque spot of the art nearest the centre (the centre can be see-through)
+        NSPoint spot = NSMakePoint(NSMidX(r), NSMidY(r));       // the spot nearest the centre where this button's art is on top (the centre can be see-through or under another)
         CGFloat best = 1e9;
+        int mine = 0, total = 0;
         for (CGFloat y = r.origin.y; y < NSMaxY(r); y += 3)
             for (CGFloat x = r.origin.x; x < NSMaxX(r); x += 3) {
+                int there = [self.easel messageAtPoint:NSMakePoint(x, y)];
+                total++;
+                if (there != m) continue;
+                mine++;
                 CGFloat d = hypot(x - NSMidX(r), y - NSMidY(r));
-                if (d < best && [self.easel hasButtonAtPoint:NSMakePoint(x, y)]) { best = d; spot = NSMakePoint(x, y); }
+                if (d < best) { best = d; spot = NSMakePoint(x, y); }
             }
+        if (!mine) {      // the stop square hides under the play triangle until a show runs, and a button with no opaque art (1463, the slide slot) has nothing to press
+            BOOL covered = NO;
+            for (CGFloat y = r.origin.y; y < NSMaxY(r) && !covered; y += 3)
+                for (CGFloat x = r.origin.x; x < NSMaxX(r) && !covered; x += 3) covered = [self.easel messageAtPoint:NSMakePoint(x, y)] >= 0;
+            if (covered && m != 244) bad++;
+            NSLog(@"uitest: message %d (%@) %@", m, NSStringFromRect(r), covered ? @"is covered everywhere by other buttons" : @"has no opaque art");
+            continue;
+        }
+        if (mine * 4 < total) NSLog(@"uitest: message %d (%@) is on top in only %d of %d spots of its rectangle", m, NSStringFromRect(r), mine, total);
         NSPoint centre = [self.easel convertPoint:spot toView:nil];
         NSView *hit = [[self.window contentView] hitTest:[[[self.window contentView] superview] ?: [self.window contentView] convertPoint:centre fromView:nil]];
         fired = -1;
@@ -820,6 +888,11 @@ static NSArray *KPToolTrayTables(NSString *name)
         BOOL ok = fired >= 0 && [[self.easel buttonMessages] containsObject:@(fired)];
         if (ok && fired != m) NSLog(@"uitest: message %d: its art is under button %d there", m, fired);
         if (!ok) { bad++; NSLog(@"uitest: message %d at %@ not delivered (hit view %@, fired %d)", m, NSStringFromPoint(centre), NSStringFromClass([hit class]), fired); }
+    }
+    for (int k = 1; k <= 3; k++) {      // presses on the page must reach the canvas, not the console behind it
+        NSPoint p = [self.canvas convertPoint:NSMakePoint(NSMidX(self.canvas.bounds) * k / 2, NSMidY(self.canvas.bounds)) toView:nil];
+        NSView *hit = [[self.window contentView] hitTest:[[[self.window contentView] superview] ?: [self.window contentView] convertPoint:p fromView:nil]];
+        if (hit != self.canvas) { bad++; NSLog(@"uitest: a press on the page at %@ goes to %@, not the canvas", NSStringFromPoint(p), NSStringFromClass([hit class])); }
     }
     [self showColorPicker:nil];
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.5]];
@@ -2031,9 +2104,13 @@ static NSArray *KPToolTrayTables(NSString *name)
     NSString *file = [NSString stringWithUTF8String:path];
     BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];   // a document is the original's resource archive
     if (!(document ? [self.canvas openDocumentAtPath:file] : [self.canvas openPictureAtPath:file])) NSBeep();
+    else self.savedChangeCount = self.canvas.changeCount;
 }
 
-- (void)savePicture:(id)sender
+- (void)savePicture:(id)sender { [self savePictureAsked]; }
+
+// The save panel, then the save; YES when the picture was written.
+- (BOOL)savePictureAsked
 {
     QDNavOptions options;
     QDNavDefaultOptions(&options);
@@ -2045,10 +2122,12 @@ static NSArray *KPToolTrayTables(NSString *name)
     }
     QDFSSpec spec;
     char path[1536];
-    if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (QDNavPutFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return NO;
     NSString *file = [NSString stringWithUTF8String:path];
     BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];
-    if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) NSBeep();
+    if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) { NSBeep(); return NO; }
+    self.savedChangeCount = self.canvas.changeCount;
+    return YES;
 }
 
 // "Give your page a name" (EnterName of the original): its OK 1395 hands the typed name to `done`, Cancel 1396 closes without it.
@@ -2814,8 +2893,19 @@ static NSArray *KPToolTrayTables(NSString *name)
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context
 {
-    if ([keyPath isEqualToString:@"color"] && object == self.canvas) [self.easel setSplatColor:self.canvas.color];
+    if ([keyPath isEqualToString:@"color"] && object == self.canvas) {
+        [self.easel setSplatColor:self.canvas.color];
+        if (self.toolControl.selectedSegment >= 0) [self refreshToolCursorNamed:[self.toolControl labelForSegment:self.toolControl.selectedSegment]];
+    }
     else [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+}
+
+// The tool's cursor, its cyan art in the drawing colour.
+- (void)refreshToolCursorNamed:(NSString *)name
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    if (!res || !name || self.canvas.eyeDropper) return;     // the dropper keeps its own cursor until it picks
+    self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:res] color:self.canvas.color];
 }
 
 - (void)toolChanged:(NSSegmentedControl *)sender
@@ -2827,7 +2917,7 @@ static NSArray *KPToolTrayTables(NSString *name)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
     if ([name isEqualToString:@"Pencil"] && getenv("KP3D_RESOURCES")) [self.canvas selectTexture:(self.texture = 4) resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the lead's paper grain
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
-    if (getenv("KP3D_RESOURCES")) self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the original's cursor for the tool
+    [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
     else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
     else {
@@ -3125,7 +3215,7 @@ static NSArray *KPToolTrayTables(NSString *name)
 }
 
 // Login (RDlgLogin of the original, its second table): a name typed in the box goes onto the list with Add (1604), Delete (1606) takes the chosen one
-// off, Go (1603) makes it the current user ("KidPixCurrentUser") and Cancel (1502) closes.
+// off, Done (1603, or Return) makes it the current user ("KidPixCurrentUser") and Quit (1502) leaves.
 - (void)showLoginDialog:(id)sender
 {
     const char *res = getenv("KP3D_RESOURCES");
@@ -3150,6 +3240,7 @@ static NSArray *KPToolTrayTables(NSString *name)
     NSTableView *table = [[[NSTableView alloc] initWithFrame:scroll.bounds] autorelease];
     NSTableColumn *column = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
     column.width = 180;
+    column.editable = NO;           // a double click must not open the name for editing
     [table addTableColumn:column];
     table.headerView = nil;
     table.backgroundColor = [NSColor clearColor];
@@ -3176,14 +3267,22 @@ static NSArray *KPToolTrayTables(NSString *name)
         } else if (message == 1606 && table.selectedRow >= 0) [source.names removeObjectAtIndex:(NSUInteger)table.selectedRow];
         else if (message == 1603) {
             NSString *chosen = table.selectedRow >= 0 ? source.names[(NSUInteger)table.selectedRow] : name;
+            if (chosen.length && ![source.names containsObject:chosen]) [source.names addObject:chosen];     // a new name typed and Done: it joins the list
             if (chosen.length) [d setObject:chosen forKey:@"KidPixCurrentUser"];
             [d setObject:source.names forKey:@"KidPixUsers"];
             finish();
             return;
-        } else if (message == 1502) { finish(); return; }
+        } else if (message == 1502) {      // the table's fourth button reads Quit: on the stage it leaves Kid Pix, as in the original; the debug panel only closes
+            if (stage) [NSApp terminate:nil];
+            else finish();
+            return;
+        }
         [d setObject:source.names forKey:@"KidPixUsers"];
         [table reloadData];
     };
+    field.delegate = source;
+    __block KPEaselView *login = view;      // not retained: the source belongs to the view
+    source.returnHandler = ^{ if (login.messageHandler) login.messageHandler(1603); };     // Return is Done
     if (stage) {
         [stage showOverlay:view];
         [self.window makeFirstResponder:field];
@@ -3286,7 +3385,7 @@ static NSArray *KPToolTrayTables(NSString *name)
     __block KPAppDelegate *me = self;
     self.canvas.eyeDropperHandler = ^{
         NSString *tool = [me.toolControl labelForSegment:[me.toolControl selectedSegment]];
-        me.canvas.toolCursor = [KPCursors cursorForToolNamed:tool resourcesPath:resources];
+        me.canvas.toolCursor = [KPCursors cursorForToolNamed:tool resourcesPath:resources color:me.canvas.color];
     };
 }
 
@@ -3298,6 +3397,28 @@ static NSArray *KPToolTrayTables(NSString *name)
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender
 {
     return YES;
+}
+
+// The door, Quit on the login and Command-Q all come here: a page drawn on since its last save asks first, so one press cannot throw it away.
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
+{
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT")) return NSTerminateNow;
+    NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+    alert.messageText = @"Do you want to save your picture before you quit?";
+    alert.informativeText = @"If you don't save it, your picture will be lost.";
+    [alert addButtonWithTitle:@"Save"];
+    [alert addButtonWithTitle:@"Don't Save"];
+    [alert addButtonWithTitle:@"Cancel"];
+    NSModalResponse r = [alert runModal];
+    if (r == NSAlertSecondButtonReturn) return NSTerminateNow;
+    if (r == NSAlertThirdButtonReturn) return NSTerminateCancel;
+    __block KPAppDelegate *me = self;
+    [self askPageName:^(NSString *name) {      // as the Save button does: the page's name, then the save panel; quits once it is saved
+        if (!name) return;
+        me.pendingSaveName = name;
+        if ([me savePictureAsked]) [NSApp terminate:nil];
+    }];
+    return NSTerminateCancel;
 }
 
 - (void)dealloc

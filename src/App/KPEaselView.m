@@ -1,4 +1,5 @@
 #import "KPEaselView.h"
+#import "KPCursors.h"
 #import "../MHK/MHK.h"
 #import "../MHK/MHKImage.h"
 #import "../MHK/MHKPlayer.h"
@@ -138,7 +139,8 @@ static CGImageRef RecolouredImage(CGImageRef base, NSColor *color)
             double a = q[3] / 255.0;
             double pr = q[0] / 255.0 / a, pg = q[1] / 255.0 / a, pb = q[2] / 255.0 / a;
             double other = MAX(pg, pb);
-            if (pr < 0.12 || pr < 1.4 * other) continue;                // not a red part
+            BOOL red = pg < 0.42 * pr || (fabs(pg - pb) < 0.12 * pr && pr >= 1.4 * other);    // the red paint (green under half the red), and its blends toward the white of a lid (green and blue alike)
+            if (pr < 0.12 || !red) continue;                // the pencil's wood and gold bands (green 0.5 to 0.8 of the red, over the blue), its pink eraser (blue over green), whites and greys keep their colours
             double hl = (pg + pb) / 2;
             q[0] = (uint8_t)(255 * a * MIN(1.0, r * pr + hl));
             q[1] = (uint8_t)(255 * a * MIN(1.0, g * pr + hl));
@@ -297,7 +299,9 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     CGContextRef bc = CGBitmapContextCreate(NULL, (size_t)r.size.width, (size_t)r.size.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     for (NSArray *e in players) {
         MHKPlayer *pl = [[e objectAtIndex:0] pointerValue];
-        MHKPlayerDrawFrameAt(pl, 0, bc, [e[1] doubleValue] - r.origin.x, [e[2] doubleValue] - r.origin.y, r.size.height);
+        int sid = [e[3] intValue];      // 7602 and 7603 are the blue focus frames of the login's user list and name field (the real fields draw their own focus): kept for the size, not drawn
+        if (!(chosen && (sid == 7602 || sid == 7603)))
+            MHKPlayerDrawFrameAt(pl, 0, bc, [e[1] doubleValue] - r.origin.x, [e[2] doubleValue] - r.origin.y, r.size.height);
         MHKPlayerFree(pl);
     }
     CGImageRef pic = CGBitmapContextCreateImage(bc);
@@ -385,7 +389,28 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }     // the press that activates the window must still press the button
+// The pointing glove (tCUR 10030) over every button of the console and the tray.
+- (void)resetCursorRects
+{
+    static NSCursor *glove;
+    if (!glove && _resources) glove = [[KPCursors cursorWithID:10030 resourcesPath:_resources] retain];
+    if (!glove) return;
+    NSRect page = _drawingRect;      // the canvas lies over this: its own cursor must win there (the firehose's rectangle covers much of it)
+    for (NSUInteger i = 0; i < _count; i++) {
+        NSRect r = NSIntersectionRect(_buttons[i].rect, self.bounds);
+        if (NSIsEmptyRect(r)) continue;
+        if (NSIsEmptyRect(page) || !NSIntersectsRect(r, page)) { [self addCursorRect:r cursor:glove]; continue; }
+        NSRect parts[4] = {      // the rectangle less the page: the strips above, below, left and right of it
+            NSMakeRect(NSMinX(r), NSMinY(r), r.size.width, MAX(0, NSMinY(page) - NSMinY(r))),
+            NSMakeRect(NSMinX(r), NSMaxY(page), r.size.width, MAX(0, NSMaxY(r) - NSMaxY(page))),
+            NSMakeRect(NSMinX(r), MAX(NSMinY(r), NSMinY(page)), MAX(0, NSMinX(page) - NSMinX(r)), MIN(NSMaxY(r), NSMaxY(page)) - MAX(NSMinY(r), NSMinY(page))),
+            NSMakeRect(NSMaxX(page), MAX(NSMinY(r), NSMinY(page)), MAX(0, NSMaxX(r) - NSMaxX(page)), MIN(NSMaxY(r), NSMaxY(page)) - MAX(NSMinY(r), NSMinY(page))),
+        };
+        for (int k = 0; k < 4; k++) if (!NSIsEmptyRect(parts[k])) [self addCursorRect:parts[k] cursor:glove];
+    }
+}
 - (BOOL)hasButtonAtPoint:(NSPoint)p { return [self buttonAtPoint:p] >= 0; }
+- (int)messageAtPoint:(NSPoint)p { NSInteger i = [self buttonAtPoint:p]; return i >= 0 ? _buttons[i].message : -1; }
 
 - (NSUInteger)showTrayTable:(int)mbtn backdrop:(int)script
 {
@@ -400,7 +425,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     _trayBackdrop = NULL;
     _trayTable = 0;
     _down = -1;
-    if (!mbtn) { [self setNeedsDisplay:YES]; return 0; }
+    if (!mbtn) { [self setNeedsDisplay:YES]; [self.window invalidateCursorRectsForView:self]; return 0; }
     return [self addTrayTable:mbtn backdrop:script];
 }
 
@@ -437,6 +462,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         BOOL brush = (mbtn == 18400 && made < 4) || mbtn == 18000;      // each brush's script pairs its red picture with a cyan mask of the part that takes the colour
         MakeButtonArt(_tp, s, &b, &arg0, &arg1, brush ? 2 : 1);
         if (!b.normal) continue;
+        if (getenv("KP3D_TRAYDEBUG")) NSLog(@"tray %d button %d message %d script %d rect %@", mbtn, b.position, b.message, s[0], NSStringFromRect(b.rect));
         if (brush) {
             b.base = b.normal;
             b.normal = RecolouredImage(b.base, _tint ?: [NSColor redColor]);
@@ -447,6 +473,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     }
     if (!_trayTable) _trayTable = mbtn;
     [self setNeedsDisplay:YES];
+    [self.window invalidateCursorRectsForView:self];
     return made;
 }
 

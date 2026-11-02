@@ -124,6 +124,7 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (BOOL)redo;
 @property (nonatomic, readonly) BOOL canUndo;
 @property (nonatomic, readonly) BOOL canRedo;
+@property (nonatomic, readonly) NSUInteger changeCount;      // goes up with every undo step, undo and redo: a save compares it to tell an unsaved page
 // Text objects: every text the Text tool settles is also kept as an object (its MacRoman bytes, its tSTL style blob and its box in bitmap
 // pixels, top-left origin); the pixels stay in the painting. Clear and the opens drop them; documents save them as tTXT and tSTL
 // (plus a private kPOS resource for the box) under ids 1, 2, ... and bring them back.

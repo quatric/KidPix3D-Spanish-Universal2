@@ -106,6 +106,11 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     return n < 1 ? 1 : n;
 }
 
+// The underlay's answer is a BOOL: undeclared, it was read as a pointer whose upper bits are not set by the callee.
+@protocol KPUnderlayButtons
+- (BOOL)hasButtonAtPoint:(NSPoint)p;
+@end
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -171,6 +176,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     BOOL _lingerLive;
     NSUInteger _threeDFrame;
     BOOL _exportReducedSize;
+    NSUInteger _changeCount;
     BOOL _threeDGlasses;
     NSInteger _toonDragIndex;       // the placed toon being dragged (valid while _toonDragging)
     NSPoint _toonDragOffset;
@@ -618,8 +624,11 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self setNeedsDisplay:YES];
 }
 
+- (NSUInteger)changeCount { return _changeCount; }
+
 - (void)beginUndoStep
 {
+    _changeCount++;
     if (!_undoStack) { _undoStack = [[NSMutableArray alloc] init]; _redoStack = [[NSMutableArray alloc] init]; }
     [_undoStack addObject:[self paintSnapshot]];
     if ([_undoStack count] > 20) [_undoStack removeObjectAtIndex:0];
@@ -633,6 +642,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 {
     if (![_undoStack count]) return NO;
     [self endTextEdit];
+    _changeCount++;
     [_redoStack addObject:[self paintSnapshot]];
     [self restorePaint:[_undoStack lastObject]];
     [_undoStack removeLastObject];
@@ -643,6 +653,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 {
     if (![_redoStack count]) return NO;
     [self endTextEdit];
+    _changeCount++;
     [_undoStack addObject:[self paintSnapshot]];
     [self restorePaint:[_redoStack lastObject]];
     [_redoStack removeLastObject];
@@ -695,7 +706,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     for (NSInteger i = (NSInteger)[_threeDObjects count] - 1; i >= 0; i--) {
         NSData *data = _threeDObjects[(NSUInteger)i][@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
-        CGImageRef image = toon ? MHK3DACreateImage(toon, _threeDFrame % MHK3DAFrameCount(toon), 0) : NULL;
+        CGImageRef image = toon && MHK3DAFrameCount(toon) ? MHK3DACreateImage(toon, _threeDFrame % MHK3DAFrameCount(toon), 0) : NULL;
         MHK3DAFree(toon);
         if (!image) continue;
         size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
@@ -915,7 +926,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     for (NSDictionary *object in withToons ? _threeDObjects : nil) {   // the placed toons at bitmap scale: the point is the centre, origin top left
         NSData *data = object[@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
-        CGImageRef toonImage = toon ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), anaglyph) : NULL;
+        CGImageRef toonImage = toon && MHK3DAFrameCount(toon) ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), anaglyph) : NULL;
         if (toonImage) {
             NSPoint at = [object[@"point"] pointValue];
             double objectScale = [object[@"scale"] doubleValue] ?: 1;
@@ -3680,26 +3691,31 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self strokeEffect:effects[_tool - KPToolGreyscale] from:a to:b];
         return;
     }
-    if (_tool == KPToolPencil && _texture) {     // the pencil's lead takes the paper's grain: a 3 pixel line, grainy like the pencil's icon, whose cover follows the texture map's byte at each pixel
+    if (_tool == KPToolPencil && _texture) {     // the pencil's lead takes the paper's grain: a round 3 pixel line, grainy like the pencil's icon, whose cover follows the texture map's byte at each pixel
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
         uint8_t *data = CGBitmapContextGetData(_paint);
         size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
         long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
-        double dx = b.x - a.x, dy = b.y - a.y;
-        int steps = (int)(MAX(fabs(dx), fabs(dy)) * 2) + 1;
-        for (int i = 0; i <= steps; i++) {
-            long cx = lround(a.x + dx * i / steps), cy = lround(a.y + dy * i / steps);
-            for (long y = cy - 1; y < cy + 2; y++)
-                for (long x = cx - 1; x < cx + 2; x++) {
-                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
-                    int t = _texture[(size_t)(y % _textureHeight) * _textureWidth + (x % _textureWidth)];
-                    float f = MIN(1.0f, 0.12f + t / 190.0f);
-                    uint8_t *px = data + (size_t)(h - 1 - y) * rowBytes + (size_t)x * 4;
-                    for (int k = 0; k < 3; k++) px[k] = KPBlendBrushChannel(c[k], px[k], f);
-                    px[3] = KPBlendBrushChannel(255, px[3], f);
-                }
-        }
+        [self beginEffectStroke];        // each pixel takes the lead once a stroke, so the width and the grain stay the same whatever the direction and the speed
+        double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+        long x0 = (long)floor(MIN(a.x, b.x) - 2), x1 = (long)ceil(MAX(a.x, b.x) + 2), y0 = (long)floor(MIN(a.y, b.y) - 2), y1 = (long)ceil(MAX(a.y, b.y) + 2);
+        for (long y = MAX(0, y0); y <= MIN(h - 1, y1); y++)
+            for (long x = MAX(0, x0); x <= MIN(w - 1, x1); x++) {
+                double t = len2 > 0 ? MIN(1.0, MAX(0.0, ((x - a.x) * dx + (y - a.y) * dy) / len2)) : 0;
+                double ex = x - (a.x + dx * t), ey = y - (a.y + dy * t);
+                if (ex * ex + ey * ey > 1.5 * 1.5) continue;
+                long row = h - 1 - y;
+                if (_touched[row * w + x]) continue;
+                _touched[row * w + x] = 1;
+                int g = _texture[(size_t)(y % _textureHeight) * _textureWidth + (x % _textureWidth)];
+                float f = MIN(1.0f, 0.35f + g / 255.0f);
+                uint8_t *px = data + (size_t)row * rowBytes + (size_t)x * 4;
+                for (int k = 0; k < 3; k++) px[k] = KPBlendBrushChannel(c[k], px[k], f);
+                px[3] = KPBlendBrushChannel(255, px[3], f);
+            }
+        if (!_dragging)
+            [self endEffectStroke];
         [self setNeedsDisplay:YES];
         return;
     }
@@ -3750,7 +3766,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     for (NSDictionary *object in _threeDObjects) {   // the placed 3D toons: the current frame's first picture, centred on the point
         NSData *data = object[@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
-        CGImageRef image = toon ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), _threeDGlasses) : NULL;
+        CGImageRef image = toon && MHK3DAFrameCount(toon) ? KPToonFrameImage(toon, _threeDFrame % MHK3DAFrameCount(toon), _threeDGlasses) : NULL;
         if (image) {
             NSPoint at = [object[@"point"] pointValue];
             double sx = bounds.size.width / _pixelSize.width, sy = bounds.size.height / _pixelSize.height;
@@ -3996,7 +4012,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     NSView *under = self.underlay;
     if (hit && under && [under respondsToSelector:@selector(hasButtonAtPoint:)]) {
         NSPoint q = [under convertPoint:point fromView:[self superview]];
-        if ([(id)under hasButtonAtPoint:q]) return under;
+        if ([(id<KPUnderlayButtons>)under hasButtonAtPoint:q]) return under;
     }
     return hit;
 }
