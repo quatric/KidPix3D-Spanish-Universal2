@@ -222,6 +222,7 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 - (void)toggleTextUnderline;             // the selection, else all the text
 - (void)setTextJustification:(int)just;  // 0 left, 1 centred, 2 right
 - (void)changeTextFamily:(int)family;   // 0 Helvetica, 1 Times, 2 Courier, run by run, keeping bold, italic and size
+@property(nonatomic, copy) NSString *textFontName;      // the font button's choice (PostScript name): the selection, or the whole box, and the boxes made after
 @property (nonatomic, readonly) BOOL editingBold;
 @property (nonatomic, readonly) BOOL editingItalic;
 @property (nonatomic, readonly) double editingSize;

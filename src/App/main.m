@@ -46,6 +46,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import <objc/runtime.h>
 #import "KPColorPicker.h"
 #import <AVFoundation/AVFoundation.h>
+#import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "KPStampPaintView.h"
 #import "KPSlideShow.h"
@@ -307,6 +308,33 @@ static BOOL KPDebugUI(void)
 }
 
 // A black stage that keeps the 1024 x 768 console centred whatever the window (or full screen) size.
+// The original's own fonts (Resources/Fonts, 26 .dfont files), registered for this process the first time they are asked for: their PostScript
+// names sorted by display name, after the three system families the text tool always had.
+static NSArray *KPTextFonts(void)
+{
+    static NSArray *fonts;
+    if (fonts) return fonts;
+    NSMutableArray *list = [NSMutableArray arrayWithArray:@[@"Helvetica", @"Times-Roman", @"Courier"]];
+    const char *res = getenv("KP3D_RESOURCES");
+    NSString *dir = res ? [[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Fonts"] : nil;
+    NSMutableArray *own = [NSMutableArray array];
+    for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]) {
+        if (![[[file pathExtension] lowercaseString] isEqualToString:@"dfont"]) continue;
+        NSURL *url = [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:file]];
+        CTFontManagerRegisterFontsForURL((CFURLRef)url, kCTFontManagerScopeProcess, NULL);      // an error is a font already registered
+        CFArrayRef descriptors = CTFontManagerCreateFontDescriptorsFromURL((CFURLRef)url);
+        for (CFIndex i = 0; descriptors && i < CFArrayGetCount(descriptors); i++) {
+            CFStringRef ps = CTFontDescriptorCopyAttribute((CTFontDescriptorRef)CFArrayGetValueAtIndex(descriptors, i), kCTFontNameAttribute);
+            if (ps) { [own addObject:(NSString *)ps]; CFRelease(ps); }
+        }
+        if (descriptors) CFRelease(descriptors);
+    }
+    [own sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return [[NSFont fontWithName:a size:12].displayName ?: a localizedCaseInsensitiveCompare:[NSFont fontWithName:b size:12].displayName ?: b]; }];
+    [list addObjectsFromArray:own];
+    fonts = [list copy];
+    return fonts;
+}
+
 @interface KPStageView : NSView
 @property(assign) NSView *console;
 - (void)showOverlay:(NSView *)view;      // a screen of its own (the login) over the stars in place of the console, at the console's scale
@@ -613,7 +641,20 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 return;
             }
             if (me.easel.trayTable != 9383) return;
-            if (message == 210) [me.canvas changeTextFamily:++me.textFamily];     // the font button, four cels: here the next of three families
+            if (message == 210) {                                                    // the font button: the original's fonts, each name in its own face
+                NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Fonts"] autorelease];
+                for (NSString *ps in KPTextFonts()) {
+                    NSFont *f = [NSFont fontWithName:ps size:18];
+                    NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:f.displayName ?: ps action:@selector(chooseTextFont:) keyEquivalent:@""] autorelease];
+                    item.target = me;
+                    item.representedObject = ps;
+                    if (f) item.attributedTitle = [[[NSAttributedString alloc] initWithString:f.displayName ?: ps attributes:@{NSFontAttributeName: f}] autorelease];
+                    item.state = [ps isEqualToString:me.canvas.textFontName] ? NSControlStateValueOn : NSControlStateValueOff;
+                    [menu addItem:item];
+                }
+                NSEvent *e = [NSApp currentEvent];
+                [menu popUpMenuPositioningItem:nil atLocation:e ? [me.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:me.easel];
+            }
             else if (message == 209) [me.canvas toggleTextUnderline];                // the third of the three small buttons: underline
             else if (message == 204) [me.canvas setTextJustification:0];             // the three side by side below the arrows: left, centre, right
             else if (message == 205) [me.canvas setTextJustification:1];
@@ -686,6 +727,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     if (self.easel) [self.canvas addObserver:self forKeyPath:@"color" options:NSKeyValueObservingOptionNew | NSKeyValueObservingOptionInitial context:NULL];   // the colour well's splat follows the colour
     if (shipped) { self.canvas.backgroundImage = nil; [self selectToolNamed:@"Pencil"]; }     // the page starts blank (the stars are the stage behind the console) and the Draw tool's tray is up
     self.savedChangeCount = self.canvas.changeCount;      // nothing drawn yet: quitting now needs no save
+    KPTextFonts();      // the original's fonts, so pictures saved in them draw right
     if (shipped) {      // the original runs full screen; a request made before the app is active can be dropped, so it is made again once it runs
         KPInstallAuxiliaryWindows(self.window);
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -2128,6 +2170,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) { NSBeep(); return NO; }
     self.savedChangeCount = self.canvas.changeCount;
     return YES;
+}
+
+- (void)chooseTextFont:(NSMenuItem *)item
+{
+    [self.canvas setTextFontName:item.representedObject];
+    [self.window makeFirstResponder:self.canvas];
 }
 
 // "Give your page a name" (EnterName of the original): its OK 1395 hands the typed name to `done`, Cancel 1396 closes without it.

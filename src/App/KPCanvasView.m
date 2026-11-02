@@ -144,6 +144,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     unsigned _customDry;
     NSString *_customSection;   // the section loaded for Marker, Crayon and Chalk
     KPToolSound *_toolSound;    // the tool sounds, created on first use
+    NSString *_textFontName;    // the font the font button chose (PostScript name), nil for the default: new text boxes start in it
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
     NSMutableArray *_movieEffects;   // the movie tool effects playing: player, frame, view point
     NSTimer *_movieTimer;
@@ -266,6 +267,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self endEngineStroke];
     [self endTextEdit];
     [_toolSound release];
+    [_textFontName release];
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
@@ -374,6 +376,32 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self drawTextBuffer];
 }
 
+// The font of the selection (all the text when nothing is selected) and of the text boxes made after, by PostScript name; each run keeps its size.
+- (void)setTextFontName:(NSString *)name
+{
+    [_textFontName release];
+    _textFontName = [name copy];
+    if (!_te || !name) return;
+    int from = _te->selStart, to = _te->selEnd;
+    if (from == to) { from = 0; to = _te->length; }
+    if (from >= to) { QDTESetStyle(_te, [name UTF8String], _te->runSizes[0] > 0 ? _te->runSizes[0] : _te->baseSize); [self drawTextBuffer]; return; }
+    int count = 0, starts[64], ends[64];
+    double sizes[64];
+    for (int run = QDTERunAt(_te, from); run < _te->runCount && _te->runStarts[run] < to && count < 64; run++) {
+        int a = MAX(from, _te->runStarts[run]);
+        int b = MIN(to, run + 1 < _te->runCount ? _te->runStarts[run + 1] : _te->length);
+        if (b <= a) continue;
+        sizes[count] = _te->runSizes[run] > 0 ? _te->runSizes[run] : _te->baseSize;
+        starts[count] = a;
+        ends[count] = b;
+        count++;
+    }
+    for (int i = 0; i < count; i++) QDTESetRunStyle(_te, starts[i], ends[i], [name UTF8String], sizes[i]);
+    [self drawTextBuffer];
+}
+
+- (NSString *)textFontName { return _textFontName; }
+
 // Underline on or off for the selection (all the text when nothing is selected): off when every run of it is underlined already. The runs'
 // other face bits and colours stay.
 - (void)toggleTextUnderline
@@ -473,7 +501,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     QDRect dest;
     QDSetRect(&dest, (int16_t)left, (int16_t)row, (int16_t)MAX(w - 4, left + 40), (int16_t)(row + 1));
     _te = QDTENew(&_tePort, &dest);
-    QDTESetStyle(_te, NULL, size);
+    QDTESetStyle(_te, [_textFontName UTF8String], size);
     dest.top = (int16_t)(row - _te->lineHeight / 2);
     dest.bottom = (int16_t)(dest.top + 1);
     QDTESetDestRect(_te, &dest);
