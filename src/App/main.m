@@ -4424,7 +4424,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 // The door, Quit on the login and Command-Q all come here: a page drawn on since its last save asks first, so one press cannot throw it away.
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
-    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT")) return NSTerminateNow;
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT") || getenv("KP3D_CONSOLESHOT")) return NSTerminateNow;
     NSInteger r = [self askToSave:@"Do you want to save\nyour picture\nbefore closing it?"];      // the original's FileStrings.SaveChangesPrompt
     if (r == 1) return NSTerminateNow;
     if (r == 2) return NSTerminateCancel;
