@@ -48,7 +48,24 @@ int main(void)
         v.trayHandler = ^(int m) { tray = m; };
         [v pressTrayMessage:22351];
         CHECK(tray == 22351 && got == 222, "a tray press reaches the tray handler only");
+        CHECK([v rectForMessage:22350].origin.x == 449, "Copy's art (65 pixels left of its script's rectangle) is kept: it sits above Paste, not under Make Sticker");
         CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
+        {   // a field's words over its button, gone with the next tray
+            NSRect field = NSMakeRect(150, 659, 107, 30);
+            int (^darkIn)(void) = ^int {
+                NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+                [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+                int dark = 0;
+                for (int y = (int)NSMinY(field) + 4; y < (int)NSMaxY(field) - 4; y++)
+                    for (int x = (int)NSMinX(field) + 4; x < (int)NSMaxX(field) - 4; x++) dark += [[rep colorAtX:x y:y] brightnessComponent] < 0.4;
+                return dark;
+            };
+            int before = darkIn();
+            [v setLabel:[[[NSAttributedString alloc] initWithString:@"WWWW" attributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:16], NSForegroundColorAttributeName: [NSColor blackColor]}] autorelease] inRect:field forMessage:210];
+            int with = darkIn();
+            [v showTrayTable:9383 backdrop:18039];
+            CHECK(before < 5 && with > 40 && darkIn() < 5, "the font field shows its label, and a new tray clears it");
+        }
         CHECK([v showTrayTable:9384 backdrop:0] == 6 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202, @218, @216, @217])], "MBTN 9384 (the Backgrounds tray): BACK, PROJ, MAPS tabs, Import from Photos, Remove Background, Trash Can");
         { NSUInteger sound = [v showTrayTable:678 backdrop:0]; NSArray *m = [v trayMessages];
           CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads");

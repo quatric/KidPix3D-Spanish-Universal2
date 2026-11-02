@@ -22,6 +22,7 @@ typedef struct {
     uint32_t spinCount, spinIdx;              // spinIdx < spinCount while it turns
     CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
     int row, helpTable;                       // its row of its MBTN table and that table's id: the keys of its spoken help (ExtendedHelp.plist)
+    CGPoint lead;                             // how far its art reaches left of and above its script's rectangle (0 or less): every frame is drawn from there
     int group;                                // the Sounds & Movies tray (678): its panel (s[14]: 1 the sound buttons, 2 the open recorder, 3 the movie buttons, 0 the tabs)
 } EaselButton;
 
@@ -48,6 +49,7 @@ typedef struct {
     NSSize _dialogSize;      // non-zero for a dialog: the size of its picture
     int _trayGroup;          // the Sounds & Movies tray's panel shown: its buttons of other groups are neither drawn nor pressed
     NSMutableSet *_hidden;   // messages whose buttons are neither drawn nor pressed (the stop square under the play triangle)
+    NSMutableDictionary *_labels;   // tray buttons' field words: message -> @[text, rect]
     NSTimer *_animTimer;
     CGImageRef _guyIdle;     // the undo guy's face (script 1094) over the pod, and the animation that replaces it while it plays
     NSRect _guyRect;
@@ -98,6 +100,7 @@ static void KeyGreen(CGContextRef c, size_t w, size_t h)
 
 static void ScriptInfo(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg);
 static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode);
+static CGImageRef RenderFrameLead(MHKPlayer *p, uint32_t frame, int mode, CGPoint lead);
 
 static CGImageRef FrameImageN(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg, uint32_t frame, BOOL key)
 {
@@ -204,6 +207,26 @@ static void FreeFrames(CGImageRef *f, uint32_t n) { for (uint32_t i = 0; f && i 
 // One frame of an open player as an image the size of the script's rectangle.
 static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mode 0 as is, 1 green key cleared, 2 the picture layer of a picture-and-mask script, 3 its mask layer, green key cleared
 {
+    return RenderFrameLead(p, frame, mode, CGPointZero);
+}
+
+// How far the art of any frame reaches left of and above the script's rectangle (the copy button's cel sits 65 pixels left of its own, the console's
+// right-hand tool buttons' bevels 7 to 10): 0 or less on each axis.
+static CGPoint ArtLead(MHKPlayer *p)
+{
+    CGPoint lead = CGPointZero;
+    for (uint32_t f = 0; f < MHKPlayerFrameCount(p); f++) {
+        CGRect cb = MHKPlayerContentBounds(p, f);
+        if (CGRectIsNull(cb)) continue;
+        lead.x = MIN(lead.x, floor(cb.origin.x));
+        lead.y = MIN(lead.y, floor(cb.origin.y));
+    }
+    return lead;
+}
+
+// The frame drawn from `lead` (ArtLead or less) instead of the rectangle's top left, so art left of or above the rectangle is kept.
+static CGImageRef RenderFrameLead(MHKPlayer *p, uint32_t frame, int mode, CGPoint lead)
+{
     // the art of a script reaches past its rectangle (a button 83 x 29 has cels 108 x 44): the image is as big as the art, from the rectangle's top left
     CGSize s = MHKPlayerSize(p);
     uint32_t n = MHKPlayerFrameCount(p);
@@ -211,10 +234,11 @@ static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mod
     CGRect cb = MHKPlayerContentBounds(p, f);
     CGFloat fw = MAX(s.width, 0), fh = MAX(s.height, 0);     // a script whose rectangle runs right to left is sized by its art alone
     if (!CGRectIsNull(cb)) { fw = MAX(fw, ceil(CGRectGetMaxX(cb))); fh = MAX(fh, ceil(CGRectGetMaxY(cb))); }
-    size_t w = (size_t)fw, h = (size_t)fh;
+    size_t w = (size_t)(fw - lead.x), h = (size_t)(fh - lead.y);
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (!c) { CGColorSpaceRelease(cs); return NULL; }
+    CGContextTranslateCTM(c, -lead.x, lead.y);      // the rectangle's top left at (-lead.x, -lead.y) from the image's (the context's origin is its bottom left)
     if (mode == 2) MHKPlayerDrawFrameBase(p, f, c, (CGFloat)h);
     else if (mode == 3) MHKPlayerDrawFrameMask(p, f, c, (CGFloat)h);
     else MHKPlayerDrawFrameAt(p, f, c, 0, 0, (CGFloat)h);
@@ -224,13 +248,15 @@ static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mod
     return img;
 }
 
-static void RenderAll(MHKPlayer *p, int key, CGImageRef **out, uint32_t *count)
+static void RenderAllLead(MHKPlayer *p, int key, CGPoint lead, CGImageRef **out, uint32_t *count)
 {
     uint32_t n = MHKPlayerFrameCount(p);
     *out = calloc(n + 1, sizeof(CGImageRef));
-    for (uint32_t f = 0; f < n; f++) (*out)[f] = RenderFrame(p, f, key);
+    for (uint32_t f = 0; f < n; f++) (*out)[f] = RenderFrameLead(p, f, key, lead);
     *count = n;
 }
+
+static void RenderAll(MHKPlayer *p, int key, CGImageRef **out, uint32_t *count) { RenderAllLead(p, key, CGPointZero, out, count); }
 
 // The frames of a script drawn into `stage` (the console's coordinates, top left origin) wherever its art falls, so frames whose art passes the
 // script's own rectangle (above or left of it) are whole. *out has *count images, each stage's size.
@@ -271,14 +297,16 @@ static NSRect StageBounds(MHKArchive *a, uint16_t script)
     return NSIntegralRect(all);
 }
 
-static void LoadFrames(MHKArchive *a, uint16_t script, int key, CGImageRef **out, uint32_t *count)
+static void LoadFramesLead(MHKArchive *a, uint16_t script, int key, CGPoint lead, CGImageRef **out, uint32_t *count)
 {
     MHKPlayer *p = MHKPlayerCreate(a, script);
     *out = NULL; *count = 0;
     if (!p) return;
-    RenderAll(p, key, out, count);
+    RenderAllLead(p, key, lead, out, count);
     MHKPlayerFree(p);
 }
+
+static void LoadFrames(MHKArchive *a, uint16_t script, int key, CGImageRef **out, uint32_t *count) { LoadFramesLead(a, script, key, CGPointZero, out, count); }
 
 // A button's rectangle and sound argument from its script (the last sound op).
 static void ScriptInfo(MHKArchive *a, uint16_t script, NSRect *rect, int *soundArg)
@@ -298,20 +326,24 @@ static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int 
 {
     MHKPlayer *p0 = MHKPlayerCreate(a, s[0]);
     if (!p0) return;
+    MHKPlayer *p1 = s[1] ? MHKPlayerCreate(a, s[1]) : NULL;
     uint32_t nc = MHKPlayerFrameCount(p0);
     ScriptInfo(a, s[0], &b->rect, arg0);
-    b->normal = RenderFrame(p0, RestFrame(nc), key);
+    b->lead = ArtLead(p0);      // both scripts drawn from the same corner, so the pressed art lands where the rest art is
+    if (p1) { CGPoint l1 = ArtLead(p1); b->lead = CGPointMake(MIN(b->lead.x, l1.x), MIN(b->lead.y, l1.y)); }
+    b->normal = RenderFrameLead(p0, RestFrame(nc), key, b->lead);
+    if (!b->normal) { MHKPlayerFree(p0); if (p1) MHKPlayerFree(p1); return; }
+    b->rect.origin.x += b->lead.x;
+    b->rect.origin.y += b->lead.y;
     b->rect.size = NSMakeSize(CGImageGetWidth(b->normal), CGImageGetHeight(b->normal));
     BOOL animated = nc >= 4 && key != 2;      // the brushes' long scripts are not animated here (their rest frame is the last)
-    if (animated) RenderAll(p0, key, &b->idleFrames, &b->idleCount);
+    if (animated) RenderAllLead(p0, key, b->lead, &b->idleFrames, &b->idleCount);
     MHKPlayerFree(p0);
-    if (!s[1]) return;
-    MHKPlayer *p1 = MHKPlayerCreate(a, s[1]);
     if (!p1) return;
     uint32_t pc = MHKPlayerFrameCount(p1);
     ScriptInfo(a, s[1], NULL, arg1);
-    b->pressed = RenderFrame(p1, animated ? (pc ? pc - 1 : 0) : 0, key);
-    if (animated && pc >= 2) RenderAll(p1, key, &b->pressFrames, &b->pressCount);
+    b->pressed = RenderFrameLead(p1, animated ? (pc ? pc - 1 : 0) : 0, key, b->lead);
+    if (animated && pc >= 2) RenderAllLead(p1, key, b->lead, &b->pressFrames, &b->pressCount);
     else { FreeFrames(b->idleFrames, b->idleCount); b->idleFrames = NULL; b->idleCount = 0; }
     MHKPlayerFree(p1);
 }
@@ -365,7 +397,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         : [name isEqualToString:@"TransSound"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(7034, 7077 - 7034 + 1)] : nil;
     if ([name isEqualToString:@"TimerSettings"]) { NSMutableIndexSet *s = [[otherStates mutableCopy] autorelease]; [s addIndex:17005]; otherStates = s; }
     NSSize buttonSize = NSZeroSize;      // the size of the chosen table's first button
-    if (chosen && v->_count) buttonSize = v->_buttons[0].rect.size;
+    if (chosen && v->_count) buttonSize = NSMakeSize(v->_buttons[0].rect.size.width + v->_buttons[0].lead.x, v->_buttons[0].rect.size.height + v->_buttons[0].lead.y);     // as its script's own image (without the art left of or above it)
     NSMutableArray *buttonContent = [NSMutableArray array];      // the drawn size of each button's own art (its rect is the whole image, hot spot offsets included)
     for (NSNumber *u in used) {
         MHKPlayer *bp = MHKPlayerCreate(v->_archive, [u unsignedShortValue]);
@@ -550,6 +582,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     _trayBackdrop = NULL;
     _trayTable = 0;
     _trayGroup = 0;
+    [_labels removeAllObjects];
     _down = -1;
     if (!mbtn) { [self setNeedsDisplay:YES]; [self.window invalidateCursorRectsForView:self]; return 0; }
     return [self addTrayTable:mbtn backdrop:script];
@@ -597,13 +630,13 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         if (getenv("KP3D_TRAYDEBUG")) NSLog(@"tray %d button %d message %d script %d rect %@", mbtn, b.position, b.message, s[0], NSStringFromRect(b.rect));
         if (brush) {
             b.base = b.normal;
-            if (masked) { MHKPlayer *mp = MHKPlayerCreate(_tp, s[0]); if (mp) { b.mask = RenderFrame(mp, RestFrame(MHKPlayerFrameCount(mp)), 3); MHKPlayerFree(mp); } }
+            if (masked) { MHKPlayer *mp = MHKPlayerCreate(_tp, s[0]); if (mp) { b.mask = RenderFrameLead(mp, RestFrame(MHKPlayerFrameCount(mp)), 3, b.lead); MHKPlayerFree(mp); } }
             b.normal = BrushImage(b.base, b.mask, _tint ?: [NSColor redColor]);
             CGImageRelease(b.pressed);      // its pressed art is in the raw red: held down, the brush would leave the current colour
             b.pressed = NULL;
             if (b.idleFrames || b.pressFrames) { FreeFrames(b.idleFrames, b.idleCount); FreeFrames(b.pressFrames, b.pressCount); b.idleFrames = b.pressFrames = NULL; b.idleCount = b.pressCount = 0; }
-            LoadFrames(_tp, s[0], 2, &b.spinFrames, &b.spinCount);      // the tool turns over and lands upright (its last frame is the rest picture)
-            if (masked && b.spinCount) { uint32_t n = 0; LoadFrames(_tp, s[0], 3, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
+            LoadFramesLead(_tp, s[0], 2, b.lead, &b.spinFrames, &b.spinCount);      // the tool turns over and lands upright (its last frame is the rest picture)
+            if (masked && b.spinCount) { uint32_t n = 0; LoadFramesLead(_tp, s[0], 3, b.lead, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
             if (b.spinCount < 4 || (masked && !b.spinMasks)) { FreeFrames(b.spinFrames, b.spinCount); FreeFrames(b.spinMasks, b.spinCount); b.spinFrames = b.spinMasks = NULL; b.spinCount = 0; }
             b.spinIdx = 0;      // it turns as the tray comes up
             if (b.spinCount) [self startAnimTimer];
@@ -682,7 +715,28 @@ static void DrawImage(CGImageRef img, NSRect r)
         }
         DrawImage(img, b->rect);
     }
+    for (NSNumber *m in _labels) {
+        BOOL shown = NO;
+        for (NSUInteger i = 0; i < _count && !shown; i++) shown = _buttons[i].message == [m intValue] && ![self hidesButton:i];
+        if (!shown) continue;
+        NSAttributedString *text = _labels[m][0];
+        NSRect r = [_labels[m][1] rectValue];
+        NSRect used = [text boundingRectWithSize:NSMakeSize(r.size.width - 6, r.size.height) options:NSStringDrawingUsesLineFragmentOrigin];
+        [NSGraphicsContext saveGraphicsState];
+        NSRectClip(r);
+        [text drawWithRect:NSMakeRect(r.origin.x + 3, NSMidY(r) - ceil(used.size.height) / 2, r.size.width - 6, ceil(used.size.height)) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine];
+        [NSGraphicsContext restoreGraphicsState];
+    }
     [self drawTextureStrip];
+}
+
+- (void)setLabel:(NSAttributedString *)text inRect:(NSRect)rect forMessage:(int)message
+{
+    if (!_labels) _labels = [[NSMutableDictionary alloc] init];
+    NSArray *old = _labels[@(message)];
+    if (old) [self setNeedsDisplayInRect:[old[1] rectValue]];
+    if (text) _labels[@(message)] = @[[[text copy] autorelease], [NSValue valueWithRect:rect]]; else [_labels removeObjectForKey:@(message)];
+    [self setNeedsDisplayInRect:rect];
 }
 
 // The firehose: pressing plays its extend script, releasing plays the retract script back to rest (about ten frames a second).
@@ -1094,6 +1148,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
 
 - (void)dealloc
 {
+    [_labels release];
     [_animTimer invalidate]; [_animTimer release];
     [_stripTimer invalidate]; [_stripTimer release]; [_stripHandler release];
     FreeFrames(_stripFrames, _stripCount); CGImageRelease(_stripCells);

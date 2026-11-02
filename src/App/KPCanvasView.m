@@ -263,6 +263,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 
 - (void)dealloc
 {
+    [_textChangeHandler release];
+    _textChangeHandler = nil;      // the text settled below is the window's going away, not news
     [_pasteboard release];
     [self endEffectStroke];
     [self endEngineStroke];
@@ -308,6 +310,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     const char *f = _te->runFonts[[self styleRunBeforeCaret]][0] ? _te->runFonts[[self styleRunBeforeCaret]] : _te->baseFont;
     return strstr(f, "Oblique") != NULL || strstr(f, "Italic") != NULL;
 }
+- (double)textSize { return _te ? [self editingSize] : _nextTextSize > 0 ? _nextTextSize : MAX(_brushSize * 4, 12); }
+
 - (double)editingSize
 {
     if (!_te) return 0;
@@ -485,6 +489,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     }
     free(_textSnapshot);   // after the object above took the picture under the text
     _textSnapshot = NULL;
+    if (_textChangeHandler) _textChangeHandler();
 }
 
 // Opens the text record at a click (RText only posts the click, see mouseDown; the shell's frame is the QDTextEdit record): the box
@@ -496,7 +501,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     QDSetRect(&bounds, 0, 0, (int16_t)w, (int16_t)h);
     if (!QDNewPixMap(&_tePix, &bounds)) return;
     QDOpenPort(&_tePort, &_tePix);
-    double size = MAX(_brushSize * 4, 12);
+    double size = _nextTextSize > 0 ? _nextTextSize : MAX(_brushSize * 4, 12);
     QDTextSize(size);
     int left = (int)p.x, row = (int)(h - 1 - p.y);
     QDRect dest;
@@ -574,6 +579,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
             px[0] = r; px[1] = g; px[2] = bl; px[3] = 255;
         }
     [self setNeedsDisplay:YES];
+    if (_textChangeHandler) _textChangeHandler();
 }
 
 // Typing: the Text tool edits the record it just opened (letters, Backspace, forward delete, the arrow keys; Return settles it);

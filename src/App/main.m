@@ -662,11 +662,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             if (me.easel.trayTable == 926) {                   // the Grab tray, by its help names: the scissors, the grab hand, Cut, Copy, Paste, Select next and previous, the four order buttons, Make Sticker
                 int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
                 BOOL ok = YES;
-                if (message == 22300) [me selectToolNamed:@"Cut box"];
+                if (message == 22300) { [me selectToolNamed:@"Cut box"]; [me showGrabTrayButtons]; }
                 else if (message == 22301) {
                     me.canvas.grabHand = YES;
                     const char *res = getenv("KP3D_RESOURCES");
                     if (res) me.canvas.toolCursor = [KPCursors cursorForToolNamed:@"Hand" resourcesPath:[NSString stringWithUTF8String:res]];
+                    [me showGrabTrayButtons];
                 }
                 else if (message == 22352 || message == 22350) ok = [me.canvas copyCutPiece:message == 22352];
                 else if (message == 22351) ok = [me.canvas pasteCutPiece];
@@ -739,15 +740,16 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             else if (message == 207) [me.canvas changeTextStyleBold:1 italic:0 sizeStep:0];
             else if (message == 208) [me.canvas changeTextStyleBold:0 italic:1 sizeStep:0];
             else if (message == 200 || message == 201) [me stepTextFont:message == 200 ? -1 : 1];   // the arrows beside the font name (up, down)
-            else if (message == 202) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:2];          // and beside the size
-            else if (message == 203) [me.canvas changeTextStyleBold:0 italic:0 sizeStep:-2];
+            else if (message == 202 || message == 203) [me stepTextSize:message == 202 ? 2 : -2];      // and beside the size
             else if (message == 211) [me showTextSizeMenu];
             else if (message == 240 || message == 241) { if (![me.canvas copyText:message == 240]) NSBeep(); }     // Cut and Copy selected text
             else if (message == 242) { if (![me.canvas pasteText]) NSBeep(); }
             else if (message == 232) [me readTextAloud];                                             // Read out loud
             else if (message == 231) [me showReadVoiceMenu];                                         // the list of voices and its arrows
             else if (message == 236 || message == 237) [me stepReadVoice:message == 236 ? -1 : 1];
+            [me showTextTrayLabels];
         };
+        self.canvas.textChangeHandler = ^{ [me showTextTrayLabels]; };      // the size field follows the caret
         self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
             switch (message) {
                 case 222: [me.easel showTrayTable:9385 backdrop:0]; [me showTrayBrowserKind:2]; break;   // Stickers: its tray with the libraries (STICKERS and FLAGS tabs)
@@ -2504,7 +2506,37 @@ static id KPThumbnail(CGImageRef image)
 - (void)chooseTextFont:(NSMenuItem *)item
 {
     [self.canvas setTextFontName:item.representedObject];
+    [self showTextTrayLabels];
     [self.window makeFirstResponder:self.canvas];
+}
+
+static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
+
+// The Text tray's three fields: the font's name in its own face, the size, and the read-aloud voice (measured on the tray's art).
+- (void)showTextTrayLabels
+{
+    if (self.easel.trayTable != 9383) return;
+    NSString *ps = self.canvas.textFontName ?: @"Helvetica";
+    NSFont *face = [NSFont fontWithName:ps size:15] ?: [NSFont systemFontOfSize:15];
+    NSDictionary *dark = @{NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1]};
+    NSMutableDictionary *attrs = [[dark mutableCopy] autorelease];
+    attrs[NSFontAttributeName] = face;
+    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:face.displayName ?: ps attributes:attrs] autorelease] inRect:NSMakeRect(150, 659, 107, 30) forMessage:210];
+    attrs[NSFontAttributeName] = [NSFont boldSystemFontOfSize:13];
+    NSString *size = [NSString stringWithFormat:@"%.0f", self.canvas.textSize];
+    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:size attributes:attrs] autorelease] inRect:NSMakeRect(306, 659, 28, 30) forMessage:211];
+    NSString *voiceID = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    AVSpeechSynthesisVoice *voice = voiceID ? [AVSpeechSynthesisVoice voiceWithIdentifier:voiceID] : nil;
+    NSString *name = voice.name ?: [KPReadAloudVoices() firstObject].name ?: @"";
+    attrs[NSFontAttributeName] = [NSFont systemFontOfSize:14];
+    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:name attributes:attrs] autorelease] inRect:NSMakeRect(624, 675, 107, 30) forMessage:231];
+}
+
+// The arrows beside the size: the open text's selection (or all of it) two points bigger or smaller, else the size of the next box.
+- (void)stepTextSize:(double)step
+{
+    if (self.canvas.editingText) [self.canvas changeTextStyleBold:0 italic:0 sizeStep:step];
+    else self.canvas.nextTextSize = MAX(8, self.canvas.textSize + step);
 }
 
 // The arrows beside the Text tray's font name: the previous or next of the original's fonts, wrapping.
@@ -2520,13 +2552,12 @@ static id KPThumbnail(CGImageRef image)
 // The size box: the sizes to pick from, applied to the open text (its selection, else all of it).
 - (void)showTextSizeMenu
 {
-    if (!self.canvas.editingText) { NSBeep(); return; }
     NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Sizes"] autorelease];
     for (NSNumber *n in @[@9, @12, @14, @18, @24, @36, @48, @72]) {
         NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:[n stringValue] action:@selector(chooseTextSize:) keyEquivalent:@""] autorelease];
         item.target = self;
         item.tag = [n integerValue];
-        item.state = (NSInteger)round(self.canvas.editingSize) == [n integerValue] ? NSControlStateValueOn : NSControlStateValueOff;
+        item.state = (NSInteger)round(self.canvas.textSize) == [n integerValue] ? NSControlStateValueOn : NSControlStateValueOff;
         [menu addItem:item];
     }
     NSEvent *e = [NSApp currentEvent];
@@ -2535,19 +2566,23 @@ static id KPThumbnail(CGImageRef image)
 
 - (void)chooseTextSize:(NSMenuItem *)item
 {
-    [self.canvas changeTextStyleBold:0 italic:0 sizeStep:(double)item.tag - self.canvas.editingSize];
+    [self stepTextSize:(double)item.tag - self.canvas.textSize];
+    [self showTextTrayLabels];
     [self.window makeFirstResponder:self.canvas];
 }
 
 // Read out loud: the page's words in the chosen voice (the KPReadAloudVoice default), with the Say It This Way pronunciations put in.
 static AVSpeechSynthesizer *KPReadAloudSynth;
-static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)
+static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a run: the Text tray's fields ask on every key
 {
+    static NSArray *found;
+    if (found) return found;
     NSString *lang = [[[NSLocale preferredLanguages] firstObject] substringToIndex:2] ?: @"en";
     NSMutableArray *voices = [NSMutableArray array];
     for (AVSpeechSynthesisVoice *v in [AVSpeechSynthesisVoice speechVoices]) if ([v.language hasPrefix:lang]) [voices addObject:v];
     [voices sortUsingComparator:^NSComparisonResult(AVSpeechSynthesisVoice *a, AVSpeechSynthesisVoice *b) { return [a.name compare:b.name]; }];
-    return voices;
+    found = [voices copy];
+    return found;
 }
 
 - (void)readTextAloud
@@ -2586,7 +2621,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)
     [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
 }
 
-- (void)chooseReadVoice:(NSMenuItem *)item { [[NSUserDefaults standardUserDefaults] setObject:item.representedObject forKey:@"KPReadAloudVoice"]; }
+- (void)chooseReadVoice:(NSMenuItem *)item { [[NSUserDefaults standardUserDefaults] setObject:item.representedObject forKey:@"KPReadAloudVoice"]; [self showTextTrayLabels]; }
 
 // The arrows beside the voice list: the previous or next voice, wrapping; its name is said in it.
 - (void)stepReadVoice:(int)step
@@ -3522,8 +3557,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)
     if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2 && self.trayBrowserKind <= 4)) [self dropTrayBrowser];     // a sticker or stamp chosen keeps its tray up
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
-    if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
-    else if ([name hasPrefix:@"Cut "]) [self.easel showTrayTable:926 backdrop:18045];
+    if ([name isEqualToString:@"Text"]) { [self.easel showTrayTable:9383 backdrop:18039]; [self showTextTrayLabels]; }
+    else if ([name hasPrefix:@"Cut "]) { [self.easel showTrayTable:926 backdrop:18045]; [self showGrabTrayButtons]; }
     else if (self.canvas.tool == KPToolStamp && self.trayBrowser && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3)) {}      // a sticker chosen: its tray stays
     else {
         NSArray *tables = KPToolTrayTables(name);
@@ -3533,6 +3568,15 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)
         self.shownTrayTables = tables;
     }
     if (self.easel.trayTable == 18700 && !(self.trayBrowser && self.trayBrowserKind == 4)) [self showTrayBrowserKind:4];      // the stamps of the libraries beside it
+}
+
+// The Grab tray's right panel holds two sets in one place, past Cut, Copy and Paste: Make Sticker for the scissors' piece, and Select next and
+// previous with the four order buttons for the grab hand's objects (Make Sticker's slot covers the select column and the first order button).
+- (void)showGrabTrayButtons
+{
+    BOOL hand = self.canvas.grabHand;
+    [self.easel setMessage:22361 hidden:hand];
+    for (NSNumber *m in @[@22355, @22360, @22356, @22357, @22358, @22359]) [self.easel setMessage:[m intValue] hidden:!hand];
 }
 
 // The Letters brush's text (RABCTextDlg of the original: OK 1395, Cancel 1396); the entry field sits over the dialog's white box.

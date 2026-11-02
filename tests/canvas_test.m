@@ -1702,6 +1702,20 @@ int main(void)
             CHECK(QDGetNextEvent(QDEveryEvent, &e) && e.what == QDKeyDown && (e.message & 0xff) == 'k' && (e.message >> 8) == 40 && e.modifiers == 0x100);
             CHECK(!QDGetNextEvent(QDEveryEvent, &e));
         }
+        // The Text tray's size box with no text open: the next box opens in that size, and the box shows it before.
+        {
+            [v clear];
+            v.brushSize = 6; v.abcText = @"Hi"; v.tool = KPToolText;
+            double fromBrush = v.textSize;
+            v.nextTextSize = 30;
+            CHECK(fromBrush == 24 && v.textSize == 30);
+            [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(30, 100)];
+            CHECK(v.editingSize == 30 && v.textSize == 30);
+            v.tool = KPToolPencil;      // settles it
+            v.nextTextSize = 0;
+            CHECK(v.textSize == fromBrush);
+            [v clear];
+        }
         // Text style: Command-B, -I, plus and minus change the selection (all the text when none), Command-A selects all.
         {
             [v clear];
@@ -1713,7 +1727,7 @@ int main(void)
             int (^ink)(void) = ^int { int n = 0; for (int x = 0; x < 300; x++) for (int y = 60; y < 140; y++) n += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.3; return n; };
             double size = v.editingSize;
             int plain = ink();
-            CHECK(!v.editingBold && !v.editingItalic && size >= 24);
+            CHECK(!v.editingBold && !v.editingItalic && size >= 24 && v.textSize == size);
             cmd(@"b");
             CHECK(v.editingBold && !v.editingItalic && ink() > plain);
             cmd(@"i");

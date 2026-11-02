@@ -116,6 +116,7 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 // The brush colour a voice stamp is painted with (the hue turned by the pitch); `rgb` goes in as the brush colour and comes back turned.
 - (void)voiceTurnColor:(uint8_t *)rgb;
 @property (nonatomic, copy) void (^voiceInputHandler)(BOOL wanted);
+@property (nonatomic, copy) void (^textChangeHandler)(void);      // the open text was redrawn or settled (its size at the caret may have changed)
 @property (nonatomic, assign) NSView *underlay;     // a view behind the canvas whose buttons reach under its edge (the console's firehose); it takes presses on them
 // Undo and redo (the Undo Guy): the painting's state before each press (mouseDown calls beginUndoStep; clear and the picture and document
 // opens do too), 20 steps deep. Undo puts the last state back and keeps the one it replaced for redo; a new step forgets the redo states.
@@ -242,6 +243,8 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 @property (nonatomic, readonly) BOOL editingBold;
 @property (nonatomic, readonly) BOOL editingItalic;
 @property (nonatomic, readonly) double editingSize;
+@property (nonatomic, assign) double nextTextSize;      // the size the next text box opens in (the Text tray's size box with no text open); 0: four times the brush size, at least 12
+@property (nonatomic, readonly) double textSize;         // what the size box shows: the open text's size at the caret, else the next box's
 @property (nonatomic, retain) NSColor *color;
 @property (nonatomic, assign) CGFloat brushSize;
 // ABC: the string whose letters are laid along the stroke, one per step, cycling (default "ABC"; the environment variable
