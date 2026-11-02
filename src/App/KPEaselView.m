@@ -23,6 +23,7 @@ typedef struct {
     CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
     int row, helpTable;                       // its row of its MBTN table and that table's id: the keys of its spoken help (ExtendedHelp.plist)
     CGPoint lead;                             // how far its art reaches left of and above its script's rectangle (0 or less): every frame is drawn from there
+    BOOL chooses, chosen;                     // it has a chosen state's art (s[3], the same script as its pressed art), and shows it
     int group;                                // the Sounds & Movies tray (678): its panel (s[14]: 1 the sound buttons, 2 the open recorder, 3 the movie buttons, 0 the tabs)
 } EaselButton;
 
@@ -50,6 +51,11 @@ typedef struct {
     int _trayGroup;          // the Sounds & Movies tray's panel shown: its buttons of other groups are neither drawn nor pressed
     NSMutableSet *_hidden;   // messages whose buttons are neither drawn nor pressed (the stop square under the play triangle)
     NSMutableDictionary *_labels;   // tray buttons' field words: message -> @[text, rect]
+    NSArray *_options;              // the option row's pictures (CGImageRef), nil for none
+    int _optionSlot, _optionArrow;  // the first cell's slot; the row arrow held (1 up, 2 down, 0 none)
+    NSInteger _optionChosen, _optionRow;
+    CGImageRef _optionArt[20];      // the cell rows (4), the red frames (7), the arrows (up, up held, down, down held, both dimmed) and the row number's box
+    NSRect _optionArtRect[20];
     NSTimer *_animTimer;
     CGImageRef _guyIdle;     // the undo guy's face (script 1094) over the pod, and the animation that replaces it while it plays
     NSRect _guyRect;
@@ -583,6 +589,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     _trayTable = 0;
     _trayGroup = 0;
     [_labels removeAllObjects];
+    [self setOptions:nil firstSlot:0 chosen:-1];
     _down = -1;
     if (!mbtn) { [self setNeedsDisplay:YES]; [self.window invalidateCursorRectsForView:self]; return 0; }
     return [self addTrayTable:mbtn backdrop:script];
@@ -620,6 +627,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.position = (int)made;
         b.row = (int)(r / 32);
         b.helpTable = mbtn;
+        b.chooses = s[3] != 0;
         if (mbtn == 678) { b.group = s[14]; if (!_trayGroup) _trayGroup = 1; }
         // each brush's script pairs its picture with a cyan mask of the part that takes the colour: the Draw brushes' pictures are red there, the
         // Paint tray's brush and microphone and the Fill tray's bucket are not, so their mask is tinted over them (the spray can is a plain picture)
@@ -659,7 +667,12 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 
 - (void)pressTrayMessage:(int)message
 {
-    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && _buttons[i].message == message && ![self hidesButton:i]) { if (trayHandler) trayHandler(message); return; }
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && _buttons[i].message == message && ![self hidesButton:i]) {
+        _lastTrayIndex = _buttons[i].position;      // as a release over it sets them: several tables share messages (the sizes are all 18200)
+        _lastTrayTable = _buttons[i].table;
+        if (trayHandler) trayHandler(message);
+        return;
+    }
 }
 - (NSUInteger)buttonCount { return _count; }
 - (NSString *)lastSoundName { return _lastSound; }
@@ -701,7 +714,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     for (NSUInteger i = 0; i < _count; i++) {
         if ([self hidesButton:i]) continue;
         EaselButton *b = &_buttons[i];
-        CGImageRef img = (NSInteger)i == _down && b->pressed ? b->pressed : b->normal;
+        CGImageRef img = ((NSInteger)i == _down || (b->chosen && b->chooses)) && b->pressed ? b->pressed : b->normal;
         if (b->idleFrames) {
             if (b->seq == 1 && b->idx < b->pressCount) img = b->pressFrames[b->idx];
             else if (b->seq == 2 && b->idx < b->idleCount) img = b->idleFrames[b->idx];
@@ -715,6 +728,7 @@ static void DrawImage(CGImageRef img, NSRect r)
         }
         DrawImage(img, b->rect);
     }
+    [self drawOptions];
     for (NSNumber *m in _labels) {
         BOOL shown = NO;
         for (NSUInteger i = 0; i < _count && !shown; i++) shown = _buttons[i].message == [m intValue] && ![self hidesButton:i];
@@ -728,6 +742,123 @@ static void DrawImage(CGImageRef img, NSRect r)
         [NSGraphicsContext restoreGraphicsState];
     }
     [self drawTextureStrip];
+}
+
+- (void)chooseTrayButton:(int)position ofTable:(int)table
+{
+    for (NSUInteger i = 0; i < _count; i++) {
+        if (!_buttons[i].tray || _buttons[i].table != table) continue;
+        BOOL now = _buttons[i].position == position;
+        if (now != _buttons[i].chosen) { _buttons[i].chosen = now; [self setNeedsDisplayInRect:_buttons[i].rect]; }
+    }
+}
+
+static NSRect KPOptionCell(int slot) { return NSMakeRect(434 + 63 * slot, 660, 56, 56); }
+static const NSRect KPOptionPanel = {{430, 625}, {495, 118}};      // the cells, the arrows and the row number, for redrawing
+enum { KPOptionRows = 0, KPOptionRed = 4, KPOptionUp = 11, KPOptionUpHeld, KPOptionDown, KPOptionDownHeld, KPOptionUpDim, KPOptionDownDim, KPOptionBox };
+
+- (NSUInteger)optionCount { return [_options count]; }
+- (NSInteger)optionChosen { return _optionChosen; }
+- (NSInteger)optionRow { return _optionRow; }
+- (NSInteger)optionsPerRow { return 7 - _optionSlot; }
+- (NSInteger)optionRowCount { return ((NSInteger)[_options count] + [self optionsPerRow] - 1) / [self optionsPerRow]; }
+
+- (void)setOptionRow:(NSInteger)row
+{
+    _optionRow = MAX(0, MIN(row, [self optionRowCount] - 1));
+    [self setNeedsDisplayInRect:KPOptionPanel];
+}
+
+- (void)setOptions:(NSArray *)images firstSlot:(int)slot chosen:(NSInteger)chosen
+{
+    if (!_options && ![images count]) return;
+    if (images && _tp && !_optionArt[KPOptionBox]) {
+        static const uint16_t scripts[20] = {18015, 18020, 18019, 18023, 18008, 18009, 18010, 18011, 18012, 18013, 18014, 18028, 18030, 18031, 18033, 18275, 18276, 18277};
+        for (int k = 0; k <= KPOptionBox; k++) _optionArt[k] = FrameImage(_tp, scripts[k], &_optionArtRect[k], NULL);
+    }
+    [_options release];
+    _options = [images count] ? [images copy] : nil;
+    _optionSlot = MAX(0, MIN(slot, 3));
+    _optionChosen = chosen >= 0 && chosen < (NSInteger)[_options count] ? chosen : -1;
+    _optionRow = _optionChosen >= 0 ? _optionChosen / [self optionsPerRow] : 0;
+    _optionArrow = 0;
+    [self setNeedsDisplayInRect:KPOptionPanel];
+}
+
+// A picture scaled into a cell, its proportions kept.
+static void DrawImageIn(CGImageRef img, NSRect r)
+{
+    if (!img) return;
+    CGFloat iw = (CGFloat)CGImageGetWidth(img), ih = (CGFloat)CGImageGetHeight(img), k = MIN(r.size.width / iw, r.size.height / ih);
+    NSRect f = NSMakeRect(NSMidX(r) - iw * k / 2, NSMidY(r) - ih * k / 2, iw * k, ih * k);
+    CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
+    CGContextSaveGState(c);
+    CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
+    CGContextTranslateCTM(c, f.origin.x, NSMaxY(f));
+    CGContextScaleCTM(c, 1, -1);
+    CGContextDrawImage(c, CGRectMake(0, 0, f.size.width, f.size.height), img);
+    CGContextRestoreGState(c);
+}
+
+- (void)drawOptions
+{
+    if (!_options) return;
+    NSInteger per = [self optionsPerRow], last = [self optionRowCount] - 1;
+    DrawImage(_optionArt[KPOptionRows + _optionSlot], _optionArtRect[KPOptionRows + _optionSlot]);
+    for (NSInteger k = 0; k < per; k++) {
+        NSInteger i = _optionRow * per + k;
+        if (i >= (NSInteger)[_options count]) break;
+        NSRect cell = KPOptionCell(_optionSlot + (int)k);
+        DrawImageIn((CGImageRef)_options[(NSUInteger)i], NSInsetRect(cell, 4, 4));
+        if (i == _optionChosen) DrawImage(_optionArt[KPOptionRed + _optionSlot + k], _optionArtRect[KPOptionRed + _optionSlot + k]);
+    }
+    int up = _optionRow <= 0 ? KPOptionUpDim : _optionArrow == 1 ? KPOptionUpHeld : KPOptionUp;
+    int down = _optionRow >= last ? KPOptionDownDim : _optionArrow == 2 ? KPOptionDownHeld : KPOptionDown;
+    DrawImage(_optionArt[up], _optionArtRect[up]);
+    DrawImage(_optionArt[down], _optionArtRect[down]);
+    DrawImage(_optionArt[KPOptionBox], _optionArtRect[KPOptionBox]);
+    NSRect box = NSMakeRect(_optionArtRect[KPOptionBox].origin.x + 2, _optionArtRect[KPOptionBox].origin.y + 15, 44, 28);      // the box's art inside its script's rectangle
+    NSDictionary *attrs = @{NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:18 weight:NSFontWeightBold], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.25 green:0.7 blue:1 alpha:1]};
+    NSString *number = [NSString stringWithFormat:@"%02ld", (long)(_optionRow + 1)];
+    NSSize size = [number sizeWithAttributes:attrs];
+    [number drawAtPoint:NSMakePoint(NSMidX(box) - size.width / 2, NSMidY(box) - size.height / 2) withAttributes:attrs];
+}
+
+- (NSRect)rectForOption:(NSInteger)index
+{
+    NSInteger per = [self optionsPerRow];
+    if (!_options || index < 0 || index >= (NSInteger)[_options count] || index / per != _optionRow) return NSZeroRect;
+    return KPOptionCell(_optionSlot + (int)(index % per));
+}
+
+- (void)pressOption:(NSInteger)index
+{
+    if (index < 0 || index >= (NSInteger)[_options count]) return;
+    _optionChosen = index;
+    _optionRow = index / [self optionsPerRow];
+    [self setNeedsDisplayInRect:KPOptionPanel];
+    if (_optionHandler) _optionHandler(index);
+}
+
+// YES when the press was the option row's: a picture, or a row arrow (held until the release).
+- (BOOL)pressOptionsAt:(NSPoint)p
+{
+    if (!_options) return NO;
+    for (int a = 1; a <= 2; a++) {
+        NSRect r = _optionArtRect[a == 1 ? KPOptionUp : KPOptionDown];
+        if (!NSPointInRect(p, r)) continue;
+        _optionArrow = a;
+        NSInteger row = _optionRow + (a == 1 ? -1 : 1);
+        if (row >= 0 && row < [self optionRowCount]) { _optionRow = row; if (!getenv("KP3D_NOSOUND") && _sound) [self playSoundForMessage:238]; }
+        [self setNeedsDisplayInRect:KPOptionPanel];
+        return YES;
+    }
+    for (NSInteger i = _optionRow * [self optionsPerRow]; i < (NSInteger)[_options count]; i++) {
+        NSRect cell = [self rectForOption:i];
+        if (NSIsEmptyRect(cell)) break;
+        if (NSPointInRect(p, cell)) { [self pressOption:i]; return YES; }
+    }
+    return NO;
 }
 
 - (void)setLabel:(NSAttributedString *)text inRect:(NSRect)rect forMessage:(int)message
@@ -989,6 +1120,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 - (void)mouseDown:(NSEvent *)e
 {
     if (_stripState && [self pressTextureStripAt:[self convertPoint:e.locationInWindow fromView:nil]]) return;
+    if ([self pressOptionsAt:[self convertPoint:e.locationInWindow fromView:nil]]) return;
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
@@ -1002,6 +1134,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 - (void)mouseUp:(NSEvent *)e
 {
     if (_stripArrow) { _stripArrow = 0; [self setNeedsDisplayInRect:KPStripRect]; }
+    if (_optionArrow) { _optionArrow = 0; [self setNeedsDisplayInRect:KPOptionPanel]; }
     NSInteger was = _down;
     _down = -1;
     if (was < 0) return;
@@ -1149,6 +1282,9 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
 - (void)dealloc
 {
     [_labels release];
+    [_options release];
+    [_optionHandler release];
+    for (int k = 0; k < 20; k++) CGImageRelease(_optionArt[k]);
     [_animTimer invalidate]; [_animTimer release];
     [_stripTimer invalidate]; [_stripTimer release]; [_stripHandler release];
     FreeFrames(_stripFrames, _stripCount); CGImageRelease(_stripCells);

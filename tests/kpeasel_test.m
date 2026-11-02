@@ -66,6 +66,59 @@ int main(void)
             [v showTrayTable:9383 backdrop:18039];
             CHECK(before < 5 && with > 40 && darkIn() < 5, "the font field shows its label, and a new tray clears it");
         }
+        {   // the option row: rows of 7 - slot cells, the chosen one's row shown, a press chooses, a new tray clears it
+            [v showTrayTables:@[@18000, @18001, @18200] backdrop:0];
+            NSMutableArray *images = [NSMutableArray array];
+            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+            for (int k = 0; k < 12; k++) {
+                CGContextRef c = CGBitmapContextCreate(NULL, 20, 20, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+                CGContextSetRGBFillColor(c, 1, 0, 0, 1);
+                CGContextFillRect(c, CGRectMake(0, 0, 20, 20));
+                CGImageRef img = CGBitmapContextCreateImage(c);
+                [images addObject:(id)img];
+                CGImageRelease(img);
+                CGContextRelease(c);
+            }
+            CGColorSpaceRelease(cs);
+            __block NSInteger picked = -1;
+            v.optionHandler = ^(NSInteger i) { picked = i; };
+            [v setOptions:images firstSlot:2 chosen:7];
+            CHECK(v.optionCount == 12 && v.optionChosen == 7 && v.optionRow == 1, "five a row from slot 2: the chosen seventh is on the second row");
+            CHECK(NSEqualRects([v rectForOption:7], NSMakeRect(434 + 63 * 4, 660, 56, 56)) && NSIsEmptyRect([v rectForOption:0]), "only the shown row's cells have a place");
+            v.optionRow = 5;
+            CHECK(v.optionRow == 2, "the row stops at the last");
+            NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+            [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+            NSColor *cell = [rep colorAtX:434 + 63 * 2 + 28 y:688], *empty = [rep colorAtX:434 + 63 * 4 + 28 y:688];
+            CHECK(cell.redComponent > 0.9 && cell.greenComponent < 0.2 && !(empty.redComponent > 0.9 && empty.greenComponent < 0.2), "the last row's two pictures are drawn, the cells after them stay empty");
+            [v pressOption:1];
+            CHECK(picked == 1 && v.optionChosen == 1 && v.optionRow == 0, "a press chooses and calls the handler, its row comes up");
+            [v showTrayTable:18300 backdrop:0];
+            CHECK(v.optionCount == 0, "a new tray clears the row");
+        }
+        {   // a size's chosen state: its pressed art (the lit green dot) while chosen, one size at a time
+            [v showTrayTables:@[@18400, @18200] backdrop:0];
+            NSRect dot = [v rectForMessage:18200];      // the small dot's art (its rectangle reaches over the middle dot's)
+            NSBitmapImageRep *(^shot)(void) = ^NSBitmapImageRep * {
+                NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+                [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+                return rep;
+            };
+            NSBitmapImageRep *none = shot();
+            [v chooseTrayButton:0 ofTable:18200];
+            NSBitmapImageRep *small = shot();
+            [v chooseTrayButton:1 ofTable:18200];
+            NSBitmapImageRep *middle = shot();
+            int lit = 0, back = 0;
+            for (int y = (int)NSMinY(dot); y < (int)NSMaxY(dot); y++)
+                for (int x = (int)NSMinX(dot); x < (int)NSMaxX(dot); x++) {
+                    NSColor *a = [none colorAtX:x y:y], *b = [small colorAtX:x y:y], *c = [middle colorAtX:x y:y];
+                    if (b.greenComponent - MAX(b.redComponent, b.blueComponent) < a.greenComponent - MAX(a.redComponent, a.blueComponent) + 0.2) continue;
+                    lit++;      // greener with the small size chosen: is it as before once the middle one is?
+                    back += fabs(c.greenComponent - a.greenComponent) < 0.02 && fabs(c.redComponent - a.redComponent) < 0.02;
+                }
+            CHECK(lit > 10 && back == lit, "the chosen size lights up, and only one at a time");
+        }
         CHECK([v showTrayTable:9384 backdrop:0] == 6 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202, @218, @216, @217])], "MBTN 9384 (the Backgrounds tray): BACK, PROJ, MAPS tabs, Import from Photos, Remove Background, Trash Can");
         { NSUInteger sound = [v showTrayTable:678 backdrop:0]; NSArray *m = [v trayMessages];
           CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads");

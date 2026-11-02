@@ -40,6 +40,18 @@
 - (void)setMessage:(int)message hidden:(BOOL)hidden;       // a hidden button is neither drawn nor pressed (the stop square until a show plays)
 - (void)setLabel:(NSAttributedString *)text inRect:(NSRect)rect forMessage:(int)message;     // words drawn over a tray button's box (the font, size and voice fields), nil to clear; a new tray clears them all
 - (NSUInteger)showTrayTables:(NSArray *)tables backdrop:(int)script;     // several tables at once (the left and right panels of a tool's tray) over a backdrop script (0 none)
+- (void)chooseTrayButton:(int)position ofTable:(int)table;     // that table's button at `position` shows its chosen art (the lit size, the picked bucket), the table's others not; -1 none
+// The option row of a tool tray's right panel (the user guide's Paint Style Options, Single Color Pattern Option, Mixer Effect Preview): the
+// pictures (CGImageRef) in the cells from `slot` on (0 at x 434 to 3 at x 623, the panel's sizes and mode buttons before them; 7 - slot cells a
+// row), the chosen one in its red frame, the row arrows and the row number at the panel's right end (Tp.MHK scripts 18015 to 18034, 18275 to
+// 18277). A press on a picture chooses it and calls optionHandler with its index. A new tray clears the row.
+- (void)setOptions:(NSArray *)images firstSlot:(int)slot chosen:(NSInteger)chosen;
+@property(nonatomic, copy) void (^optionHandler)(NSInteger index);
+@property(readonly) NSUInteger optionCount;
+@property(readonly) NSInteger optionChosen;
+@property(nonatomic) NSInteger optionRow;                // the row shown, from 0
+- (NSRect)rectForOption:(NSInteger)index;                  // its cell while its row is shown, else NSZeroRect
+- (void)pressOption:(NSInteger)index;                      // a press on that option (for tests): its row comes up and it is chosen
 - (NSUInteger)addTrayTable:(int)mbtn backdrop:(int)script;
 - (void)setSplatColor:(NSColor *)color;                    // the colour well's splat takes the current colour
 - (void)playUndoGuy;                                       // one of the undo guy's animations (Easel.MHK 1095 to 1115), as an undo or redo plays it
