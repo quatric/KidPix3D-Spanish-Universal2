@@ -45,6 +45,7 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSplash.h"
 #import <objc/runtime.h>
 #import "KPColorPicker.h"
+#import "KPTrayBrowser.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -174,6 +175,9 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) RLibraryList *pickerList;
 @property (nonatomic, retain) NSWindow *panelWindow;      // the toon panel on the QuickDraw shim (RLibraryPanel)
 @property (nonatomic, retain) KPLibraryPanelView *panelView;
+@property (nonatomic, retain) KPTrayBrowser *trayBrowser;      // the Backgrounds or Stickers tray's library browser, over the console
+@property (nonatomic, retain) NSArray *trayEntries;            // the browser's items: {library path, id} or {template path}
+@property (nonatomic) int trayBrowserKind;                     // 0 backgrounds, 1 projects, 2 stickers, 3 flags
 @property (nonatomic, assign) RLibraryList *panelList;
 @property (nonatomic, assign) int panelKind;
 @property (nonatomic, retain) NSMutableDictionary *panelEntries;
@@ -628,11 +632,15 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 return;
             }
             if (me.easel.trayTable == 9384) {                  // the Backgrounds tray (the user guide's picture): tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
-                if (message == 200) [me useStarrySky:nil];     // BACKGROUNDS: the one backdrop archive the shell reads
-                else if (message == 201) [me nextTemplate:nil];   // PROJECTS: the Idea Machine pages
+                if (message == 200) [me showTrayBrowserKind:0];   // BACKGROUNDS: the Backgrounds libraries
+                else if (message == 201) [me showTrayBrowserKind:1];   // PROJECTS: the Idea Machine pages
                 else if (message == 216) me.canvas.backgroundImage = nil;   // the red no-sign: Remove Background
                 else if (message == 218) [me importBackground:nil];         // the camera: Import from Photos, here the Import > Background panel
                 else NSBeep();                                 // MAPS (no map art in the install) and the Trash Can (217: it only deletes from My Backgrounds, which the shell has no collection of)
+                return;
+            }
+            if (me.easel.trayTable == 9385) {                  // the Stickers tray's tabs: STICKERS and FLAGS
+                if (message == 205 || message == 206) [me showTrayBrowserKind:message == 205 ? 2 : 3];
                 return;
             }
             if (me.easel.trayTable == 678) {                   // the Sounds & Movies tray: REC and FRAME by their labels in the art
@@ -666,10 +674,10 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         };
         self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
             switch (message) {
-                case 222: [me showStickerPanel:nil]; break;   // Stickers
+                case 222: [me.easel showTrayTable:9385 backdrop:0]; [me showTrayBrowserKind:2]; break;   // Stickers: its tray with the libraries (STICKERS and FLAGS tabs)
                 case 223: [me nextMovieTool:nil]; break;      // Animations
-                case 224: [me.easel showTrayTable:9384 backdrop:0]; [me nextTemplate:nil]; break;       // Backgrounds: its category tabs come up
-                case 225: [me.easel showTrayTable:678 backdrop:0]; [me addSound:nil]; break;           // Sounds & Movies: its tray (SOUNDS and MOVIES tabs, REC, FRAME) comes up
+                case 224: [me.easel showTrayTable:9384 backdrop:0]; [me showTrayBrowserKind:0]; break;  // Backgrounds: its tray with the libraries (BACKGROUNDS, PROJECTS, MAPS tabs)
+                case 225: [me dropTrayBrowser]; [me.easel showTrayTable:678 backdrop:0]; [me addSound:nil]; break;           // Sounds & Movies: its tray (SOUNDS and MOVIES tabs, REC, FRAME) comes up
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
                 // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
                 case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
@@ -1961,6 +1969,121 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 - (void)showFramePanel:(id)sender { [self showLibraryPanelKind:3]; }
 - (void)showToonPanel:(id)sender { [self showLibraryPanelKind:0]; }
 - (void)showStickerPanel:(id)sender { [self showLibraryPanelKind:1]; }
+
+- (void)dropTrayBrowser
+{
+    [self.trayBrowser removeFromSuperview];
+    self.trayBrowser = nil;
+    self.trayEntries = nil;
+}
+
+// The library files of a Libraries folder, sorted: for kind 2 the sticker sets that are not flags, for 3 the flags.
+- (NSArray *)trayLibrariesOfKind:(int)kind
+{
+    const char *root = getenv("KP3D_LIBRARIES");
+    if (!root) return @[];
+    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:kind == 0 ? @"Backgrounds" : @"Stickers"];
+    NSMutableArray *found = [NSMutableArray array];
+    for (NSString *name in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+        if (![[name pathExtension] isEqualToString:@"klb"]) continue;
+        if (kind >= 2 && [name hasPrefix:@"Flags"] != (kind == 3)) continue;
+        [found addObject:[folder stringByAppendingPathComponent:name]];
+    }
+    return found;
+}
+
+// Kind 0 the Backgrounds libraries, 1 the Idea Machine projects, 2 the sticker libraries, 3 the flags, in the tray's browser.
+- (void)showTrayBrowserKind:(int)kind
+{
+    if (!self.easel) { if (kind >= 2) [self showStickerPanel:nil]; else [self nextTemplate:nil]; return; }
+    if (self.trayBrowser && (self.trayBrowserKind >= 2) != (kind >= 2)) [self dropTrayBrowser];      // the other tray: its grid sits elsewhere
+    if (!self.trayBrowser) {
+        // the left panel under the tabs, and the right panel past its column of buttons (the Stickers tray has none; measured on the console's art)
+        NSRect grid = kind >= 2 ? NSMakeRect(424, 650, 442, 104) : NSMakeRect(500, 650, 366, 104);
+        self.trayBrowser = [[[KPTrayBrowser alloc] initWithFrame:self.easel.bounds listRect:NSMakeRect(142, 682, 236, 68) gridRect:grid] autorelease];
+        [self.easel addSubview:self.trayBrowser];
+        __block KPAppDelegate *me = self;
+        self.trayBrowser.categoryHandler = ^(NSInteger c) { [me fillTrayBrowserCategory:c]; };
+        self.trayBrowser.itemHandler = ^(NSInteger i) { [me chooseTrayEntry:i]; };
+    }
+    self.trayBrowserKind = kind;
+    NSMutableArray *names = [NSMutableArray array];
+    if (kind == 1) [names addObject:@"Idea Machine"];
+    else for (NSString *path in [self trayLibrariesOfKind:kind]) {
+        NSString *n = [[path lastPathComponent] stringByDeletingPathExtension];
+        [names addObject:kind == 3 && [n hasPrefix:@"Flags - "] ? [n substringFromIndex:8] : n];
+    }
+    self.trayBrowser.categories = names;
+    self.trayBrowser.selectedCategory = 0;
+    [self fillTrayBrowserCategory:0];
+}
+
+static id KPThumbnail(CGImageRef image)
+{
+    return image ? (id)image : (id)[NSNull null];
+}
+
+- (void)fillTrayBrowserCategory:(NSInteger)category
+{
+    NSMutableArray *thumbs = [NSMutableArray array], *names = [NSMutableArray array], *entries = [NSMutableArray array];
+    if (self.trayBrowserKind == 1) {
+        NSString *folder = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Idea Machine"];
+        for (NSString *name in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+            if (![[name pathExtension] isEqualToString:@"kpt"]) continue;
+            NSString *path = [folder stringByAppendingPathComponent:name];
+            MHKArchive *a = MHKArchiveOpen([path fileSystemRepresentation]);
+            size_t n = 0;
+            const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), 1, &n) : NULL;
+            CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
+            if (a) MHKArchiveClose(a);
+            if (!img) continue;
+            [thumbs addObject:KPThumbnail(img)];
+            CGImageRelease(img);
+            [names addObject:[name stringByDeletingPathExtension]];
+            [entries addObject:@[path]];
+        }
+    } else {
+        NSArray *libraries = [self trayLibrariesOfKind:self.trayBrowserKind];
+        NSString *path = category >= 0 && category < (NSInteger)[libraries count] ? libraries[(NSUInteger)category] : nil;
+        MHKArchive *a = path ? MHKArchiveOpen([path fileSystemRepresentation]) : NULL;
+        uint32_t type = self.trayBrowserKind == 0 ? MHK_TYPE('t', 'B', 'M', 'P') : MHK_TYPE('t', 'S', 'W', 'F');
+        uint16_t ids[1024];
+        uint32_t count = a ? MHKArchiveResourceIDs(a, type, ids, 1024) : 0;
+        for (uint32_t i = 0; i < count; i++) {
+            size_t n = 0;
+            const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'T', 'H', 'M'), ids[i], &n);      // the library's own 48 x 48 thumbnail
+            CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
+            [thumbs addObject:KPThumbnail(img)];
+            if (img) CGImageRelease(img);
+            const uint8_t *t = MHKArchiveResourceData(a, MHK_TYPE('t', 'A', 'T', 'X'), ids[i], &n);       // its name
+            NSString *title = t ? [[[NSString alloc] initWithBytes:t length:n encoding:NSMacOSRomanStringEncoding] autorelease] : nil;
+            [names addObject:title ?: @""];
+            [entries addObject:@[path, @(ids[i])]];
+        }
+        if (a) MHKArchiveClose(a);
+    }
+    self.trayEntries = entries;
+    [self.trayBrowser setThumbnails:thumbs names:names];
+}
+
+- (void)chooseTrayEntry:(NSInteger)i
+{
+    if (i < 0 || i >= (NSInteger)[self.trayEntries count]) return;
+    NSArray *entry = self.trayEntries[(NSUInteger)i];
+    if (self.trayBrowserKind >= 2) {      // a sticker: the stamp tool takes it
+        if (![self useStickerEntry:entry]) NSBeep();
+        return;
+    }
+    MHKArchive *a = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
+    size_t n = 0;
+    const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), [entry count] > 1 ? [entry[1] unsignedShortValue] : 1, &n) : NULL;
+    CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
+    if (a) MHKArchiveClose(a);
+    if (!img) { NSBeep(); return; }
+    if (self.trayBrowserKind == 1) [self.canvas clear];      // a project starts a fresh page on its template
+    self.canvas.backgroundImage = [[[NSImage alloc] initWithCGImage:img size:NSZeroSize] autorelease];
+    CGImageRelease(img);
+}
 - (void)showStampPanel:(id)sender { [self showLibraryPanelKind:2]; }
 
 - (void)showLibraryPanelKind:(int)kind
@@ -2963,6 +3086,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         [self loadStampAtIndex:self.stampIndex];
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
+    if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2)) [self dropTrayBrowser];     // a sticker chosen keeps its tray up
     if ([name isEqualToString:@"Pencil"] && getenv("KP3D_RESOURCES")) [self.canvas selectTexture:(self.texture = 4) resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];   // the lead's paper grain
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
