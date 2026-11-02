@@ -19,6 +19,17 @@ static MHKArchive *Archive(NSString *resources)
 
 + (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources { return [self cursorWithID:resourceID resourcesPath:resources color:nil]; }
 
+// Art drawn in one hue (the colour part's cyan, the marker's green) in the chosen colour: shaded from its brightness, highlights lighter, as the
+// console's brushes and splat. `bright` is the art's brightness that maps to the colour itself.
+static void Recolor(double *pr, double *pg, double *pb, double cr, double cg, double cb, double bright)
+{
+    double k = (0.3 * *pr + 0.59 * *pg + 0.11 * *pb) / bright, shade = MIN(1.0, k), white = MIN(0.4, MAX(0.0, (k - 1.0) * 0.6));
+    double top = MAX(*pr, MAX(*pg, *pb)), sat = top > 0 ? (top - MIN(*pr, MIN(*pg, *pb))) / top : 0, t = MIN(1.0, MAX(0.0, (sat - 0.2) / 0.5)), grey = (*pr + *pg + *pb) / 3;
+    *pr = t * MIN(1.0, cr * shade + white) + (1 - t) * grey;
+    *pg = t * MIN(1.0, cg * shade + white) + (1 - t) * grey;
+    *pb = t * MIN(1.0, cb * shade + white) + (1 - t) * grey;
+}
+
 + (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources color:(NSColor *)color
 {
     NSColor *rgbColor = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
@@ -37,17 +48,32 @@ static MHKArchive *Archive(NSString *resources)
         if (two) {      // the first picture is the tool (a white silhouette for the chalk and crayon; the marker and the pencil drawn whole, the pencil's wood,
                         // bands and eraser in their own colours), the second, on green, the part that takes the colour, laid over it
             const uint8_t *c = front + 32 * 32 * 4 + i * 4;
-            if (c[1] == 0 && c[2] == 255 && c[3] == 0) {
-                if (r > 40 && abs(r - g) < 16 && abs(g - b) < 16) a0 = 0;      // the bare silhouette (white, greyer on its smoothed edge): not part of the picture
-            } else { r = c[1]; g = c[2]; b = c[3]; }
-            if (rgbColor && a0 && b >= r * 1.2 && b > 60) {      // the art's cyan: shade from its brightness, highlights lighter (as the console's brushes and splat)
-                double pr = r / 255.0, pg = g / 255.0, pb = b / 255.0;
-                double k = (0.3 * pr + 0.59 * pg + 0.11 * pb) / 0.55, shade = MIN(1.0, k), white = MIN(0.4, MAX(0.0, (k - 1.0) * 0.6));
-                double top = MAX(pr, MAX(pg, pb)), sat = top > 0 ? (top - MIN(pr, MIN(pg, pb))) / top : 0, t = MIN(1.0, MAX(0.0, (sat - 0.2) / 0.5)), grey = (pr + pg + pb) / 3;
-                r = (uint8_t)(255 * (t * MIN(1.0, cr * shade + white) + (1 - t) * grey));
-                g = (uint8_t)(255 * (t * MIN(1.0, cg * shade + white) + (1 - t) * grey));
-                b = (uint8_t)(255 * (t * MIN(1.0, cb * shade + white) + (1 - t) * grey));
+            BOOL bare = r > 40 && abs(r - g) < 16 && abs(g - b) < 16;      // the bare silhouette (white, greyer on its smoothed edge): not part of the picture
+            double under = bare ? 0 : a0 / 255.0;      // how much of the tool shows where the colour part does not
+            // The colour part's edge is its cyan blended into the green key: the blue says how much of the art a pixel holds (the key has none, the
+            // art about 220), so the art is unmixed from the green and laid over the tool by that much, instead of keeping the green as colour.
+            double cover = 0, pr = 0, pg = 0, pb = 0;
+            if (!(c[1] == 0 && c[2] == 255 && c[3] == 0)) {
+                cover = c[2] > c[3] + 10 ? MIN(1.0, c[3] / 220.0) : 1;
+                if (cover > 0) {
+                    pr = MIN(1.0, c[1] / 255.0 / cover);
+                    pg = MIN(1.0, MAX(0.0, (c[2] / 255.0 - (1 - cover)) / cover));
+                    pb = MIN(1.0, c[3] / 255.0 / cover);
+                }
+                cover *= a0 / 255.0;      // inside the silhouette's smoothed outline
             }
+            if (rgbColor && cover > 0 && pb >= pr * 1.2 && pb > 60 / 255.0) Recolor(&pr, &pg, &pb, cr, cg, cb, 0.55);      // the art's cyan
+            if (rgbColor && under > 0 && g > r * 1.3 && g > b * 1.3 && g > 60) {      // the tool drawn in the default green (the marker): its ink in the colour too, so no green rim shows
+                double tr = r / 255.0, tg = g / 255.0, tb = b / 255.0;
+                Recolor(&tr, &tg, &tb, cr, cg, cb, 0.5);
+                r = (uint8_t)lround(255 * tr); g = (uint8_t)lround(255 * tg); b = (uint8_t)lround(255 * tb);
+            }
+            double alpha = cover + (1 - cover) * under, rest = (1 - cover) * under;      // the colour part over the tool, premultiplied
+            px[i * 4] = (uint8_t)lround(255 * cover * pr + rest * r);
+            px[i * 4 + 1] = (uint8_t)lround(255 * cover * pg + rest * g);
+            px[i * 4 + 2] = (uint8_t)lround(255 * cover * pb + rest * b);
+            px[i * 4 + 3] = (uint8_t)lround(255 * alpha);
+            continue;
         }
         px[i * 4] = (uint8_t)(r * a0 / 255); px[i * 4 + 1] = (uint8_t)(g * a0 / 255); px[i * 4 + 2] = (uint8_t)(b * a0 / 255); px[i * 4 + 3] = a0;
     }

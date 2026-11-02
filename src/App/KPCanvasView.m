@@ -1013,6 +1013,12 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     if (!flat) return NULL;
     CGContextSetRGBFillColor(flat, 1, 1, 1, 1);
     CGContextFillRect(flat, CGRectMake(0, 0, w, h));
+    if (_backgroundImage) {      // the background picture under the paint, as the page shows it (slides, exports and Flatten lost it before)
+        NSGraphicsContext *saved = [NSGraphicsContext currentContext];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:flat flipped:NO]];
+        [_backgroundImage drawInRect:NSMakeRect(0, 0, w, h) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0];
+        [NSGraphicsContext setCurrentContext:saved];
+    }
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage(flat, CGRectMake(0, 0, w, h), paint);
     CGImageRelease(paint);

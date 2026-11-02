@@ -58,6 +58,16 @@
     [_panel setFrame:f display:NO];
 }
 
+- (NSView *)detachBar
+{
+    NSView *bar = [[_panel.contentView retain] autorelease];
+    _panel.contentView = [[[NSView alloc] initWithFrame:bar.frame] autorelease];
+    bar.wantsLayer = YES;      // the panel's dark see-through background goes with it
+    bar.layer.backgroundColor = [[NSColor colorWithWhite:0 alpha:0.6] CGColor];
+    bar.layer.cornerRadius = 6;
+    return bar;
+}
+
 - (void)dealloc { [_panel release]; [_handler release]; [super dealloc]; }
 
 @end

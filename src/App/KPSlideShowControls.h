@@ -10,6 +10,7 @@ enum { KPSlideControlPrevious = 1, KPSlideControlStop = 2, KPSlideControlNext = 
 - (void)setEventsHandler:(void (^)(int event))handler;
 - (void)setControl:(int)control enabled:(BOOL)enabled;     // 1 = previous, 3 = next, others ignored
 - (void)setCanvasRect:(NSRect)rect;                          // keeps the panel centred under the picture
+- (NSView *)detachBar;                                        // the buttons out of the panel, to lay over a show playing inside a window
 - (void)previousPushed:(id)sender;
 - (void)stopPushed:(id)sender;
 - (void)nextPushed:(id)sender;

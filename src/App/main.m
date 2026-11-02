@@ -470,6 +470,7 @@ static NSArray *KPTextFonts(void)
 // The console is drawn at 1024 x 768 and scaled (through its bounds) to the largest centred size that fits, so full screen fills the screen.
 - (void)resizeSubviewsWithOldSize:(NSSize)old
 {
+    for (NSView *v in self.subviews) if (v != console && v != _overlay && v.autoresizingMask == (NSViewWidthSizable | NSViewHeightSizable)) v.frame = self.bounds;      // a player filling the window
     [self layoutOverlay];
     if (console) {
         CGFloat k = MIN(self.bounds.size.width / 1024.0, self.bounds.size.height / 768.0);
@@ -549,11 +550,12 @@ static KPStageView *KPDialogStage(void) { return [KPMainWindow.contentView isKin
 @property(readonly) NSView *dialogView;      // the content, wherever it is shown
 @property(nonatomic) BOOL closesOnOutsidePress;      // a viewer (a movie, a toon) with no button of its own to close it: a press beside it does
 @property(nonatomic, copy) void (^closeHandler)(void);      // called when it is closed either way (a movie stops)
+@property(nonatomic) BOOL fillsWindow;      // a player (the slide show) that takes the whole window, over the console and its dialogs, at the window's size
 @end
 @implementation KPDialogPanel {
     NSView *_hosted;
 }
-@synthesize closesOnOutsidePress, closeHandler;
+@synthesize closesOnOutsidePress, closeHandler, fillsWindow;
 - (void)dealloc { [_hosted release]; [closeHandler release]; [super dealloc]; }
 - (NSView *)dialogView { return _hosted ?: self.contentView; }
 - (void)host
@@ -562,26 +564,44 @@ static KPStageView *KPDialogStage(void) { return [KPMainWindow.contentView isKin
     if (!_hosted) {
         _hosted = [self.contentView retain];
         self.contentView = [[[NSView alloc] initWithFrame:_hosted.frame] autorelease];     // the panel keeps an empty stand-in
+        _hosted.translatesAutoresizingMaskIntoConstraints = YES;      // laid out by its frame in the stage, not by constraints that could grow the window
     }
     __block KPDialogPanel *me = self;
-    if (closesOnOutsidePress) [stage showDialog:_hosted anchor:NSZeroPoint at:NSMakePoint(-1, -1) outside:^{ [me close]; }];
+    if (fillsWindow) {
+        _hosted.frame = stage.bounds;
+        _hosted.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [stage addSubview:_hosted positioned:NSWindowAbove relativeTo:nil];
+    }
+    else if (closesOnOutsidePress) [stage showDialog:_hosted anchor:NSZeroPoint at:NSMakePoint(-1, -1) outside:^{ [me close]; }];
     else [stage showDialog:_hosted];
     [KPMainWindow makeKeyAndOrderFront:nil];
 }
 - (void)makeKeyAndOrderFront:(id)sender { if (KPDialogStage()) [self host]; else [super makeKeyAndOrderFront:sender]; }
 - (void)orderFront:(id)sender { if (KPDialogStage()) [self host]; else [super orderFront:sender]; }
 - (void)center { if (!KPDialogStage()) [super center]; }
-- (BOOL)isVisible { return _hosted ? [KPDialogStage() showsDialog:_hosted] : [super isVisible]; }
+- (BOOL)isVisible { return _hosted ? (fillsWindow ? _hosted.superview != nil : [KPDialogStage() showsDialog:_hosted]) : [super isVisible]; }
 - (BOOL)makeFirstResponder:(NSResponder *)r { return _hosted ? [KPMainWindow makeFirstResponder:r] : [super makeFirstResponder:r]; }
 - (void)takeDown
 {
     KPStageView *stage = KPDialogStage();
-    if (![stage showsDialog:_hosted]) return;
-    [stage dismissDialog:_hosted];
+    if (fillsWindow) {
+        if (!_hosted.superview) return;
+        [[_hosted retain] autorelease];      // closed from its own button's mouse up: it must outlive that event
+        [_hosted removeFromSuperview];
+    } else {
+        if (![stage showsDialog:_hosted]) return;
+        [stage dismissDialog:_hosted];
+    }
     id d = [NSApp delegate];
     if ([d respondsToSelector:@selector(canvas)]) [KPMainWindow makeFirstResponder:[d performSelector:@selector(canvas)]];      // typing goes to the page again
 }
-- (void)close { if (closeHandler) closeHandler(); if (_hosted) [self takeDown]; else [super close]; }
+- (void)close
+{
+    if (closeHandler) closeHandler();
+    if (!_hosted) { [super close]; return; }
+    if ([self isVisible]) [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillCloseNotification object:self];      // as a window's close tells (the soundtrack stops)
+    [self takeDown];
+}
 - (void)orderOut:(id)sender { if (_hosted) [self close]; else [super orderOut:sender]; }
 @end
 
@@ -1046,35 +1066,39 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
-        for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
-            if ([m isEqualToString:@"p"]) {
-                KPTool was = self.canvas.tool;
-                NSColor *ink = self.canvas.color;
-                self.canvas.tool = KPToolPencil;
-                self.canvas.brushSize = 32;
-                NSArray *colors = @[[NSColor redColor], [NSColor orangeColor], [NSColor yellowColor], [NSColor greenColor], [NSColor blueColor], [NSColor purpleColor]];
-                NSSize size = self.canvas.bounds.size;
-                for (NSUInteger k = 0; k < [colors count]; k++) {
-                    self.canvas.color = colors[k];
-                    CGFloat y = size.height * (k + 1) / ([colors count] + 1);
-                    [self.canvas strokeFrom:NSMakePoint(size.width * 0.15, y) to:NSMakePoint(size.width * 0.85, y + size.height * 0.1)];
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+        void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
+            for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
+                if ([m isEqualToString:@"p"]) {
+                    KPTool was = self.canvas.tool;
+                    NSColor *ink = self.canvas.color;
+                    self.canvas.tool = KPToolPencil;
+                    self.canvas.brushSize = 32;
+                    NSArray *colors = @[[NSColor redColor], [NSColor orangeColor], [NSColor yellowColor], [NSColor greenColor], [NSColor blueColor], [NSColor purpleColor]];
+                    NSSize size = self.canvas.bounds.size;
+                    for (NSUInteger k = 0; k < [colors count]; k++) {
+                        self.canvas.color = colors[k];
+                        CGFloat y = size.height * (k + 1) / ([colors count] + 1);
+                        [self.canvas strokeFrom:NSMakePoint(size.width * 0.15, y) to:NSMakePoint(size.width * 0.85, y + size.height * 0.1)];
+                    }
+                    self.canvas.color = ink;
+                    self.canvas.tool = was;
                 }
-                self.canvas.color = ink;
-                self.canvas.tool = was;
+                else if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]];
+                else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
+                else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
+                else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
+                else if ([m intValue]) [self.easel pressMessage:[m intValue]];
             }
-            else if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]];
-            else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
-            else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
-            else if ([m intValue]) [self.easel pressMessage:[m intValue]];
-        }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSView *whole = [self.window contentView];      // the console and the page over it
-            NSBitmapImageRep *rep = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
-            [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:rep];
-            [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_CONSOLESHOT")] atomically:YES];
-            [NSApp terminate:nil];
-        });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                NSView *whole = [self.window contentView];      // the console and the page over it
+                NSBitmapImageRep *rep = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
+                [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:rep];
+                [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_CONSOLESHOT")] atomically:YES];
+                [NSApp terminate:nil];
+            });
+        };
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(atof(getenv("KP3D_CONSOLEDELAY") ?: "0") * NSEC_PER_SEC)), dispatch_get_main_queue(), run);
     }
     if (getenv("KP3D_SELFTEST")) {
         [self.canvas strokeFrom:NSMakePoint(20, 20) to:NSMakePoint(100, 20)];
@@ -3325,7 +3349,10 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     if (![self.slideShow count]) { NSBeep(); return; }
     if (self.slideWindow) [self.slideWindow close];
     NSRect frame = NSMakeRect(0, 0, 800, 600);
-    self.slideWindow = [[[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    KPDialogPanel *player = [[[KPDialogPanel alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    player.fillsWindow = YES;      // on the stage the show plays in the app's window, filling it, as the original's does over its whole screen
+    self.slideWindow = player;
+    BOOL inside = KPDialogStage() != nil;
     [self.slideWindow setReleasedWhenClosed:NO];
     [self.slideWindow setTitle:@"Slide Show"];
     self.slideView = [[[KPSlideShowView alloc] initWithFrame:frame slideShow:self.slideShow] autorelease];
@@ -3375,8 +3402,15 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [self.slideWindow makeKeyAndOrderFront:nil];
     [self.slideWindow makeFirstResponder:self.slideView];
     [self.slideView start];
-    [controls setCanvasRect:[self.slideWindow frame]];
-    [self.slideWindow addChildWindow:controls.panel ordered:NSWindowAbove];
+    if (inside) {      // Previous, Stop and Next at the bottom of the show, inside the window
+        NSView *bar = [controls detachBar];
+        bar.frame = NSMakeRect(floor((self.slideView.bounds.size.width - bar.frame.size.width) / 2), 20, bar.frame.size.width, bar.frame.size.height);
+        bar.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMaxYMargin;
+        [self.slideView addSubview:bar];
+    } else {
+        [controls setCanvasRect:[self.slideWindow frame]];
+        [self.slideWindow addChildWindow:controls.panel ordered:NSWindowAbove];
+    }
     [self.soundtrackPlayer stop];
     self.soundtrackPlayer = nil;
     if (self.slideSoundtrackPath) {     // the soundtrack runs for the show and stops with its window
