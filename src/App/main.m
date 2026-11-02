@@ -163,6 +163,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) int gradient;
 @property (nonatomic, assign) int pattern;
 @property (nonatomic, assign) int texture;
+@property (nonatomic, retain) KPSoundPlayer *pagePlayer;    // Play picture's player, and the count of its runs (a stop or a new play ends the last one)
+@property (nonatomic, assign) NSInteger pagePlayRun;
 @property (nonatomic, assign) int transition;
 @property (nonatomic, assign) NSUInteger movieIndex;
 @property (nonatomic, assign) NSUInteger toonIndex;
@@ -618,11 +620,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
-                if (me.easel.lastTrayTable == 18400 && (index < 4 || index == 12)) {      // the Draw brushes draw plain: TextureMaps.MHK holds the texture fills' patterns, not a paper grain, and the marker is the fat one
-                    me.texture = 0;
-                    [me.canvas selectTexture:0 resourcesPath:nil];
-                    if (index == 3 && me.canvas.brushSize < 18) me.canvas.brushSize = 18;
-                }
+                if (me.easel.lastTrayTable == 18400 && index == 3 && me.canvas.brushSize < 18) me.canvas.brushSize = 18;      // the marker is the fat one (Chalk, Crayon and Marker draw through the canister's paper texture; the pencil is a plain line)
                 return;
             }
             if (me.easel.trayTable == 926) {                   // the Cut tool's tray, its labels in the art: Bring to Front, Bring Forward, Send Backward, Send to Back
@@ -681,28 +679,39 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 case 267: [NSApp terminate:nil]; break;       // the door: Quit
                 // the right side, named by the user guide's picture of the Paint Zone and located by where each button's art is
                 case 281: [me askPageName:^(NSString *name) { if (!name) return; me.pendingSaveName = name; [me savePicture:nil]; }]; break;        // Save (the orange disk)
-                case 285: [me.canvas clear]; break;           // Create New Picture
+                case 285: [me createNewPicture:nil]; break;   // Create New Picture
                 case 242: [me.canvas print:nil]; break;       // Print
-                case 238: {                                   // the slider beside the canister at the bottom right: its height sets the brush size (top largest)
-                    NSEvent *e = [NSApp currentEvent];
-                    if (!e) break;
-                    NSPoint p = [me.easel convertPoint:[e locationInWindow] fromView:nil];
-                    double f = MIN(1.0, MAX(0.0, (p.y - 520) / 100.0));
-                    me.canvas.brushSize = round(40 - f * 36);
+                case 238: {                                   // the Paper Texture Canister: its strip of the 21 paper textures (0 none) that Chalk, Crayon and Marker draw through
+                    const char *root = getenv("KP3D_RESOURCES");
+                    [me.easel toggleTexturePicker:me.texture chosen:^(int index) {
+                        me.texture = index;
+                        if (root) [me.canvas selectTexture:index resourcesPath:[NSString stringWithUTF8String:root]];
+                    }];
                     break;
                 }
-                case 243: {                                   // the round button at the top right: play (the blue triangle of its art), the blue square under it while a show runs
-                    BOOL hasSlides = [me.slideShow count] > 0;
-                    [me playSlideShow:nil];
-                    if (!hasSlides || !me.slideView) break;
+                case 243: {                                   // Play picture (the blue triangle): the page's sounds, mixed, with the stop square (244) up while they play
+                    if (!me.canvas.soundObjectCount) { NSBeep(); break; }
+                    NSMutableArray *sounds = [NSMutableArray array];
+                    for (NSUInteger i = 0; i < me.canvas.soundObjectCount; i++)
+                        [sounds addObject:@{@"pcm": [me.canvas soundObjectSamplesAtIndex:i], @"rate": @([me.canvas soundObjectRateAtIndex:i])}];
+                    NSData *mix = KPMixSounds(sounds, 44100);
+                    if (!me.pagePlayer) me.pagePlayer = [[[KPSoundPlayer alloc] init] autorelease];
+                    NSTimeInterval length = mix && !getenv("KP3D_NOSOUND") ? [me.pagePlayer playSamples:[mix bytes] count:[mix length] / sizeof(int16_t) rate:44100] : 0;
+                    if (length <= 0) break;
                     [me.easel setMessage:243 hidden:YES];
                     [me.easel setMessage:244 hidden:NO];
-                    void (^stop)(void) = [me.slideView.stopHandler copy];
-                    me.slideView.stopHandler = ^{ if (stop) stop(); [me.easel setMessage:244 hidden:YES]; [me.easel setMessage:243 hidden:NO]; };
-                    [stop release];
+                    NSInteger run = ++me.pagePlayRun;
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(length * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        if (me.pagePlayRun == run) { [me.easel setMessage:244 hidden:YES]; [me.easel setMessage:243 hidden:NO]; }
+                    });
                     break;
                 }
-                case 244: if (me.slideView.stopHandler) me.slideView.stopHandler(); break;   // and its stop state
+                case 244:                                     // and its stop square
+                    me.pagePlayRun++;
+                    [me.pagePlayer stop];
+                    [me.easel setMessage:244 hidden:YES];
+                    [me.easel setMessage:243 hidden:NO];
+                    break;
                 case 266: [me.easel playFirehoseOver:me.canvas wash:^{ [me.canvas clear]; }]; break;     // the firehose: its water sweeps the page clean
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Fill, Mix, Stamp, Text, Grab, Eraser
@@ -715,7 +724,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 case 228: [me selectToolNamed:@"Eraser"]; break;       // the pink eraser
                 case 302: [me undoPainting:nil]; break;       // the undo arrow of the blue pair at the left
                 case 303: [me redoPainting:nil]; break;       // and its redo arrow
-                case 300: [me toggleGlasses:nil]; break;      // the red-blue glasses: the 3D effect on or off
+                case 300: {                                   // Export to 3D (the red-blue glasses): the picture with its 3D effects, as a red and cyan anaglyph (File > Export As Anaglyph)
+                    NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:@"Export As Anaglyph" action:NULL keyEquivalent:@""] autorelease];
+                    item.tag = 1;
+                    [me exportPicture:item];
+                    break;
+                }
                 case 301: [me addSlide:nil]; break;           // Flipbook: a picture into the slide show
                 case 239:                                     // Help ("Click this button to turn Help off and on"): resting on a button then speaks what it does
                     me.easel.helpMode = !me.easel.helpMode;
@@ -3106,7 +3120,6 @@ static id KPThumbnail(CGImageRef image)
     // the original's tool trays (Tp.MHK): the text options for Text (MBTN 9383), the hand and scissors for the cut tools (MBTN 926)
     NSString *name = [sender labelForSegment:[sender selectedSegment]];
     if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2)) [self dropTrayBrowser];     // a sticker chosen keeps its tray up
-    if ([name isEqualToString:@"Pencil"]) [self.canvas selectTexture:(self.texture = 0) resourcesPath:nil];   // the lead draws plain
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
     if ([name isEqualToString:@"Text"]) [self.easel showTrayTable:9383 backdrop:18039];
@@ -3593,22 +3606,43 @@ static id KPThumbnail(CGImageRef image)
     return YES;
 }
 
-// The door, Quit on the login and Command-Q all come here: a page drawn on since its last save asks first, so one press cannot throw it away.
-- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
+// The original's save question in its own alert (the strings of its Localizable.strings, the Save, Don't Save and Cancel buttons): 0 Save,
+// 1 Don't Save, 2 Cancel.
+- (NSInteger)askToSave:(NSString *)message
 {
-    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT")) return NSTerminateNow;
-    NSString *message = @"Do you want to save your picture before you quit?", *information = @"If you don't save it, your picture will be lost.";
-    NSInteger r = [KPAlert runWithMessage:message information:information buttons:@[@"Save", @"Don't Save", @"Cancel"]
+    NSInteger r = [KPAlert runWithMessage:message information:nil buttons:@[@"Save", @"Don't Save", @"Cancel"]
                                 resources:[[NSBundle mainBundle] resourcePath] overWindow:self.window];
     if (r < 0) {      // the original's alert art is missing: a standard alert
         NSAlert *alert = [[[NSAlert alloc] init] autorelease];
-        alert.messageText = message;
-        alert.informativeText = information;
+        alert.messageText = [message stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         [alert addButtonWithTitle:@"Save"];
         [alert addButtonWithTitle:@"Don't Save"];
         [alert addButtonWithTitle:@"Cancel"];
         r = [alert runModal] - NSAlertFirstButtonReturn;
     }
+    return r;
+}
+
+// Create New Picture: a page drawn on since its last save asks first (RDlgWarnings.AboutToCreateNew), as quitting does.
+- (void)createNewPicture:(id)sender
+{
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST")) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; return; }
+    NSInteger r = [self askToSave:@"Do you want to save your\npicture before\ncreating a new one?"];
+    if (r == 2) return;
+    if (r == 1) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; return; }
+    __block KPAppDelegate *me = self;
+    [self askPageName:^(NSString *name) {
+        if (!name) return;
+        me.pendingSaveName = name;
+        if ([me savePictureAsked]) { [me.canvas clear]; me.savedChangeCount = me.canvas.changeCount; }
+    }];
+}
+
+// The door, Quit on the login and Command-Q all come here: a page drawn on since its last save asks first, so one press cannot throw it away.
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
+{
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT")) return NSTerminateNow;
+    NSInteger r = [self askToSave:@"Do you want to save\nyour picture\nbefore closing it?"];      // the original's FileStrings.SaveChangesPrompt
     if (r == 1) return NSTerminateNow;
     if (r == 2) return NSTerminateCancel;
     __block KPAppDelegate *me = self;
@@ -3625,6 +3659,7 @@ static id KPThumbnail(CGImageRef image)
     [_window release];
     [_canvas release];
     [_sound release];
+    [_pagePlayer release];
     [_toonWindow release];
     [_toonView release];
     [_toonDataKeeper release];

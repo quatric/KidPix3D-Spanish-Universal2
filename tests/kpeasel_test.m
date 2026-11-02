@@ -65,6 +65,29 @@ int main(void)
         NSPoint inWindow = [v convertPoint:wheel toView:nil];
         [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
         CHECK(hits == 1, "a press on the colour wheel reaches the picture handler");
+        // the Paper Texture Canister: its strip unrolls, a press on a swatch picks that texture and rolls it back
+        __block int texture = -1;
+        [v toggleTexturePicker:9 chosen:^(int i) { texture = i; }];
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
+        CHECK(v.texturePickerOpen, "the canister's strip unrolls");
+        NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+        if (getenv("KP3D_STRIP_PNG")) [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_STRIP_PNG")] atomically:YES];
+        NSColor *red = [rep colorAtX:468 + 1 y:546 + 33];      // texture 9 is the third cell of the second page: the cell before it is plain, its own frame red
+        NSColor *chosen = [rep colorAtX:534 + 1 y:546 + 33];
+        CHECK([chosen redComponent] > 0.7 && [chosen greenComponent] < 0.2 && !([red redComponent] > 0.7 && [red greenComponent] < 0.2), "the current texture's cell has the red frame");
+        NSPoint cell = [v convertPoint:NSMakePoint(599 + 33, 546 + 33) toView:nil];      // the fourth cell of the page: texture 10
+        [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:cell modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        CHECK(texture == 10, "a press on a swatch picks its texture");
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
+        CHECK(!v.texturePickerOpen, "and the strip rolls back");
+        [v toggleTexturePicker:0 chosen:^(int i) { texture = i; }];
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
+        [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:NSMakePoint(885, 598) toView:nil] modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        [v chooseTextureSwatch:-1];
+        CHECK(v.texturePickerOpen && texture == 10, "the down arrow turns the page and picks nothing");
+        [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        CHECK(hits == 2, "a press off the strip rolls it back and reaches what is under it");
     }
     puts(fails ? "kpeasel FAILED" : "kpeasel: all passed");
     return fails != 0;

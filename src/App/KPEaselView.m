@@ -68,6 +68,14 @@ typedef struct {
     CGImageRef _splat;       // the same tinted with the current colour
     NSColor *_tint;          // the current colour: the splat and the tray's brushes are drawn in it
     int _lastTrayTable;
+    // the Paper Texture Canister's strip: its unrolling (script 1055, clipped to its rectangle), the cells, the swatches and the arrows
+    CGImageRef *_stripFrames;
+    uint32_t _stripCount, _stripIndex;
+    int _stripState;         // 0 rolled up, 1 unrolling, 2 out, 3 rolling back
+    int _stripPage, _stripChosen, _stripArrow;      // _stripArrow: the arrow held, 1071 or 1074, 0 none
+    CGImageRef _stripCells, _stripRed[7], _stripUp[2], _stripDown[2], _swatches[21];
+    NSTimer *_stripTimer;
+    void (^_stripHandler)(int);
 }
 @synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect;
 @synthesize trayTable = _trayTable;
@@ -199,10 +207,12 @@ static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mod
     uint32_t n = MHKPlayerFrameCount(p);
     uint32_t f = MIN(frame, n ? n - 1 : 0);
     CGRect cb = MHKPlayerContentBounds(p, f);
-    size_t w = (size_t)s.width, h = (size_t)s.height;
-    if (!CGRectIsNull(cb)) { w = MAX(w, (size_t)ceil(CGRectGetMaxX(cb))); h = MAX(h, (size_t)ceil(CGRectGetMaxY(cb))); }
+    CGFloat fw = MAX(s.width, 0), fh = MAX(s.height, 0);     // a script whose rectangle runs right to left is sized by its art alone
+    if (!CGRectIsNull(cb)) { fw = MAX(fw, ceil(CGRectGetMaxX(cb))); fh = MAX(fh, ceil(CGRectGetMaxY(cb))); }
+    size_t w = (size_t)fw, h = (size_t)fh;
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    if (!c) { CGColorSpaceRelease(cs); return NULL; }
     if (mode == 2) MHKPlayerDrawFrameBase(p, f, c, (CGFloat)h);
     else if (mode == 3) MHKPlayerDrawFrameMask(p, f, c, (CGFloat)h);
     else MHKPlayerDrawFrameAt(p, f, c, 0, 0, (CGFloat)h);
@@ -668,6 +678,7 @@ static void DrawImage(CGImageRef img, NSRect r)
         }
         DrawImage(img, b->rect);
     }
+    [self drawTextureStrip];
 }
 
 // The firehose: pressing plays its extend script, releasing plays the retract script back to rest (about ten frames a second).
@@ -904,6 +915,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 
 - (void)mouseDown:(NSEvent *)e
 {
+    if (_stripState && [self pressTextureStripAt:[self convertPoint:e.locationInWindow fromView:nil]]) return;
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
@@ -916,6 +928,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 
 - (void)mouseUp:(NSEvent *)e
 {
+    if (_stripArrow) { _stripArrow = 0; [self setNeedsDisplayInRect:KPStripRect]; }
     NSInteger was = _down;
     _down = -1;
     if (was < 0) return;
@@ -934,6 +947,123 @@ static void DrawImage(CGImageRef img, NSRect r)
     }
 }
 
+// The Paper Texture Canister's strip. Script 1055 (six frames) unrolls it leftwards from the canister over the rectangle (394, 499, 539, 134); out,
+// its seven cells are scripts 1057 to 1063 at (403 + 65 n, 546) with the red frames 1064 to 1070 for the chosen texture (the picker's
+// list of FUN_0008fc2a: cells 0x421, selected 0x428), the swatches tBMP 17021 to 17041 inside them, and the page arrows 1071 (up) and
+// 1074 (down) at (877, 544) and (877, 588), the second frame of each (1072, 1075) while held. The page opened is the current texture's (FUN_0009013c:
+// the texture over 7).
+static const NSRect KPStripRect = {{394, 499}, {539, 134}};
+static NSRect KPStripCell(int k) { return NSMakeRect(403 + 65 * k, 546, 66, 67); }
+static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588}, {17, 21}};
+
+- (BOOL)loadTextureStrip
+{
+    if (_stripFrames) return YES;
+    if (!_archive) return NO;
+    LoadFramesInStage(_archive, 1055, KPStripRect, &_stripFrames, &_stripCount);
+    if (!_stripCount) return NO;
+    _stripCells = FrameImage(_archive, 1056, NULL, NULL);
+    for (int k = 0; k < 7; k++) _stripRed[k] = FrameImage(_archive, (uint16_t)(1064 + k), NULL, NULL);
+    NSRect arrows = NSMakeRect(860, 540, 50, 75);
+    CGImageRef *f; uint32_t n;
+    for (int k = 0; k < 2; k++) {
+        LoadFramesInStage(_archive, (uint16_t)(1071 + k), arrows, &f, &n); if (n) { _stripUp[k] = CGImageRetain(f[0]); } FreeFrames(f, n);
+        LoadFramesInStage(_archive, (uint16_t)(1074 + k), arrows, &f, &n); if (n) { _stripDown[k] = CGImageRetain(f[0]); } FreeFrames(f, n);
+    }
+    size_t pl = 0, n2 = 0;
+    const uint8_t *pd = MHKArchiveResourceData(_archive, MHK_TYPE('t', 'P', 'A', 'L'), 17000, &pl);
+    uint8_t pal[768];
+    if (pd) MHKPaletteExpand(pd, pl, pal);
+    for (int k = 0; k < 21; k++) {
+        const uint8_t *d = MHKArchiveResourceData(_archive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(17021 + k), &n2);
+        _swatches[k] = d ? MHKImageCreate(d, n2, pd ? pal : NULL) : NULL;
+    }
+    return YES;
+}
+
+- (BOOL)texturePickerOpen { return _stripState == 2; }
+
+- (void)toggleTexturePicker:(int)current chosen:(void (^)(int))chosen
+{
+    if (_stripState == 1 || _stripState == 2) { [self rollTextureStrip:NO]; return; }
+    if (![self loadTextureStrip]) return;
+    [_stripHandler release];
+    _stripHandler = [chosen copy];
+    _stripChosen = MAX(0, MIN(20, current));
+    _stripPage = _stripChosen / 7;
+    [self rollTextureStrip:YES];
+}
+
+- (void)rollTextureStrip:(BOOL)out
+{
+    _stripState = out ? 1 : 3;
+    if (out) _stripIndex = 0;
+    [self setMessage:238 hidden:YES];        // the strip's own canister stands in for the button while it is out
+    [_stripTimer invalidate]; [_stripTimer release];
+    _stripTimer = [[NSTimer scheduledTimerWithTimeInterval:0.06 target:self selector:@selector(stripTick) userInfo:nil repeats:YES] retain];
+    [self setNeedsDisplayInRect:KPStripRect];
+}
+
+- (void)stripTick
+{
+    if (_stripState == 1 && ++_stripIndex >= _stripCount - 1) { _stripIndex = _stripCount - 1; _stripState = 2; }
+    else if (_stripState == 3) {
+        if (_stripIndex == 0) { _stripState = 0; [self setMessage:238 hidden:NO]; }
+        else _stripIndex--;
+    }
+    if (_stripState == 0 || _stripState == 2) { [_stripTimer invalidate]; [_stripTimer release]; _stripTimer = nil; }
+    [self setNeedsDisplayInRect:KPStripRect];
+}
+
+- (void)drawTextureStrip
+{
+    if (!_stripState || _stripIndex >= _stripCount) return;
+    DrawImage(_stripFrames[_stripIndex], KPStripRect);
+    if (_stripState != 2) return;
+    DrawImage(_stripCells, KPStripCell(0));
+    for (int k = 0; k < 7; k++) {
+        int t = _stripPage * 7 + k;
+        NSRect cell = KPStripCell(k);
+        if (t == _stripChosen) DrawImage(_stripRed[k], cell);
+        if (t < 21) DrawImage(_swatches[t], NSMakeRect(cell.origin.x + 3, cell.origin.y + 3, 61, 61));
+    }
+    DrawImage(_stripUp[_stripArrow == 1071], NSMakeRect(860, 540, 0, 0));
+    DrawImage(_stripDown[_stripArrow == 1074], NSMakeRect(860, 540, 0, 0));
+}
+
+// YES when the press was the strip's; a press off the strip rolls it back and goes on to what is under it.
+- (BOOL)pressTextureStripAt:(NSPoint)p
+{
+    if (!NSPointInRect(p, KPStripRect)) { [self rollTextureStrip:NO]; return NO; }
+    if (_stripState != 2) return YES;
+    if (NSPointInRect(p, KPStripUp) || NSPointInRect(p, KPStripDown)) {
+        BOOL up = NSPointInRect(p, KPStripUp);
+        int page = MAX(0, MIN(2, _stripPage + (up ? -1 : 1)));
+        _stripArrow = up ? 1071 : 1074;
+        if (page != _stripPage) { _stripPage = page; if (!getenv("KP3D_NOSOUND") && _sound) [self playSoundForMessage:238]; }
+        [self setNeedsDisplayInRect:KPStripRect];
+        return YES;
+    }
+    for (int k = 0; k < 7; k++) if (NSPointInRect(p, KPStripCell(k)) && _stripPage * 7 + k < 21) { [self chooseTextureSwatch:_stripPage * 7 + k]; return YES; }
+    [self rollTextureStrip:NO];
+    return YES;
+}
+
+- (void)chooseTextureSwatch:(int)index
+{
+    if (index < 0 || index > 20) return;
+    _stripChosen = index;
+    _stripPage = index / 7;
+    [self setNeedsDisplayInRect:KPStripRect];
+    if (_stripHandler) _stripHandler(index);
+    if (_stripState) [self rollTextureStrip:NO];
+}
+
+- (void)playSoundForMessage:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message) { [self playSoundForButton:i]; return; }
+}
+
 - (void)pressMessage:(int)message
 {
     for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message) {
@@ -946,6 +1076,11 @@ static void DrawImage(CGImageRef img, NSRect r)
 - (void)dealloc
 {
     [_animTimer invalidate]; [_animTimer release];
+    [_stripTimer invalidate]; [_stripTimer release]; [_stripHandler release];
+    FreeFrames(_stripFrames, _stripCount); CGImageRelease(_stripCells);
+    for (int k = 0; k < 7; k++) CGImageRelease(_stripRed[k]);
+    for (int k = 0; k < 2; k++) { CGImageRelease(_stripUp[k]); CGImageRelease(_stripDown[k]); }
+    for (int k = 0; k < 21; k++) CGImageRelease(_swatches[k]);
     for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); FreeFrames(_buttons[i].spinFrames, _buttons[i].spinCount); FreeFrames(_buttons[i].spinMasks, _buttons[i].spinCount); CGImageRelease(_buttons[i].mask); }
     [_kidTimer invalidate]; [_kidTimer release]; [_guyScripts release];
     [_helpTimer invalidate]; [_helpTimer release];

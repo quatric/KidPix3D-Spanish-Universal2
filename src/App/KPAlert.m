@@ -52,7 +52,8 @@ static const CGFloat kCorner = 242, kTop = 140, kBottom = 131, kButtonH = 44, kC
     NSShadow *shade = [[[NSShadow alloc] init] autorelease];
     shade.shadowColor = [NSColor colorWithWhite:0 alpha:0.5];
     shade.shadowOffset = NSMakeSize(0, -1);
-    [self.message drawInRect:NSMakeRect(60, 58, W - 120, 56) withAttributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:19], NSForegroundColorAttributeName: NSColor.whiteColor,
+    // the original's save questions are three short lines with no second paragraph
+    [self.message drawInRect:NSMakeRect(60, 58, W - 120, self.information ? 56 : 104) withAttributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:19], NSForegroundColorAttributeName: NSColor.whiteColor,
                                                                               NSParagraphStyleAttributeName: centre, NSShadowAttributeName: shade}];
     [self.information drawInRect:NSMakeRect(60, 118, W - 120, 44) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:14], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.08 green:0.12 blue:0.35 alpha:1],
                                                                                   NSParagraphStyleAttributeName: centre}];
