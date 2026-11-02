@@ -2969,8 +2969,10 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     NSPanel *w = [[[NSPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Slide Show Timer";
     w.releasedWhenClosed = NO;
-    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(190, 120, 50, 22)] autorelease];
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(199, 124, 35, 22)] autorelease];     // on the seconds box (script 17006)
     field.stringValue = [NSString stringWithFormat:@"%g", [KPPreferences doubleForTag:KPPrefSlideInterval]];
+    field.textColor = NSColor.whiteColor;      // the box is navy
+    field.alignment = NSTextAlignmentCenter;
     field.bordered = NO;
     field.drawsBackground = NO;
     field.focusRingType = NSFocusRingTypeNone;

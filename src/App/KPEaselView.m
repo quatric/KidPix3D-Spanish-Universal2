@@ -269,13 +269,27 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
             for (int k = 0; k < 16; k++) { int id = (table[o + 2 * k] << 8) | table[o + 2 * k + 1]; if ((k < 4 || k == 10) && id) [used addObject:@(id)]; }
         }
     }
+    // The other states' art laid over what the panel already shows: TimerSettings' outline title (17001) and its second set of arrows with a
+    // "Seconds" label far above them (17005); TransSound's second "Apply to all slides" label (7069, the checkbox 7066 has its own) and the
+    // cells of its transition and sound grids (7034 to 7077), which the app replaces with pop-up menus.
+    NSIndexSet *otherStates = [name isEqualToString:@"TimerSettings"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(17001, 1)]
+        : [name isEqualToString:@"TransSound"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(7034, 7077 - 7034 + 1)] : nil;
+    if ([name isEqualToString:@"TimerSettings"]) { NSMutableIndexSet *s = [[otherStates mutableCopy] autorelease]; [s addIndex:17005]; otherStates = s; }
     NSSize buttonSize = NSZeroSize;      // the size of the chosen table's first button
     if (chosen && v->_count) buttonSize = v->_buttons[0].rect.size;
+    NSMutableArray *buttonContent = [NSMutableArray array];      // the drawn size of each button's own art (its rect is the whole image, hot spot offsets included)
+    for (NSNumber *u in used) {
+        MHKPlayer *bp = MHKPlayerCreate(v->_archive, [u unsignedShortValue]);
+        if (!bp) continue;
+        CGRect bb = MHKPlayerContentBounds(bp, 0);
+        if (!CGRectIsNull(bb)) [buttonContent addObject:[NSValue valueWithSize:bb.size]];
+        MHKPlayerFree(bp);
+    }
     NSMutableArray *players = [NSMutableArray array];
     NSRect all = NSZeroRect;
     BOOL have = NO;
     for (uint32_t i = 0; i < ns && i < 256; i++) {
-        if ([used containsObject:@(scr[i])]) continue;
+        if ([used containsObject:@(scr[i])] || [otherStates containsIndex:scr[i]]) continue;
         NSRect sr;
         CGImageRef probe = FrameImage(v->_archive, scr[i], &sr, NULL);
         if (!probe) continue;
@@ -285,6 +299,12 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         if (!pl) continue;
         CGRect cb = MHKPlayerContentBounds(pl, 0);
         if (CGRectIsNull(cb)) { MHKPlayerFree(pl); continue; }
+        BOOL spare = NO;      // a button's spare script (the one after its own three, a pill of the buttons' art size) is not picture: drawn, it shows a second button beside or behind a real one
+        for (NSValue *bs in buttonContent) {
+            NSSize s = bs.sizeValue;
+            if (s.width >= 60 && fabs(cb.size.width - s.width) < 1 && fabs(cb.size.height - s.height) < 1) { spare = YES; break; }   // pills only: small squares (the grids' cells) repeat by design
+        }
+        if (spare) { MHKPlayerFree(pl); continue; }
         if (chosen && sr.size.width < 100 && cb.size.width > sr.size.width * 1.5) { MHKPlayerFree(pl); continue; }     // a part the list moves (the scroll bar's slider, a pill-sized cel far outside its own rectangle)
         NSRect stage = NSMakeRect(sr.origin.x + cb.origin.x, sr.origin.y + cb.origin.y, cb.size.width, cb.size.height);
         if (have && !NSIntersectsRect(NSInsetRect(all, -20, -20), stage)) { MHKPlayerFree(pl); continue; }     // scripts off the panel keep another frame of reference

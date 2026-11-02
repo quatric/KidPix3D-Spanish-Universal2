@@ -23,14 +23,20 @@ int main(void)
             }
         }
         KPEaselView *e = [KPEaselView dialogViewWithResourcesPath:root name:@"EnterName"];
-        CHECK([e rectForMessage:1395].size.width == 83 && [e rectForMessage:1395].origin.x > 0, "OK sits at its place inside the dialog");
+        CHECK([e rectForMessage:1395].size.width == 108 && [e rectForMessage:1395].origin.x > 0, "OK sits at its place inside the dialog");
+        {   // the title bar carries no spare button pill (script 7210, a 108 x 44 pill drawn as picture before)
+            NSBitmapImageRep *rep = [e bitmapImageRepForCachingDisplayInRect:e.bounds];
+            [e cacheDisplayInRect:e.bounds toBitmapImageRep:rep];
+            NSColor *c = [[rep colorAtX:225 y:45] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+            CHECK(c.brightnessComponent > 0.5, "no spare pill on EnterName's title bar");
+        }
         __block int got = 0;
         e.messageHandler = ^(int msg) { got = msg; };
         [e pressMessage:1396];
         CHECK(got == 1396, "a press sends the message");
         // the controls the app lays over each dialog sit inside its picture and clear of every button
         struct { const char *name; NSRect r[4]; int count; } overlays[] = {
-            {"TimerSettings", {{190, 120, 50, 22}}, 1},
+            {"TimerSettings", {{199, 124, 35, 22}}, 1},
             {"TransSound", {{197, 95, 215, 28}, {197, 216, 215, 28}}, 2},
             {"EnterName", {{124, 106, 248, 26}}, 1},
             {"RPickBgColorDlg", {{78, 136, 44, 44}, {140, 124, 280, 72}}, 2},
