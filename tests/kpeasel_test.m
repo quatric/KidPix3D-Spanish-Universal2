@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import "../src/App/KPEaselView.h"
+#import "../src/App/KPSlideListView.h"
 
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { fails++; puts("FAIL " m); } } while (0)
@@ -41,6 +42,39 @@ int main(void)
         NSBitmapImageRep *srep = [ss bitmapImageRepForCachingDisplayInRect:ss.bounds];
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
         CHECK([[srep colorAtX:500 y:300] blueComponent] > [[srep colorAtX:500 y:300] redComponent], "the blue screen of the slide show console");
+        // the console's slides area: twelve holders four to a row, the chosen one with its Load Picture icon, rows past the third by the arrows
+        KPSlideShow *show = [[[KPSlideShow alloc] init] autorelease];
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef pc = CGBitmapContextCreate(NULL, 160, 120, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextSetRGBFillColor(pc, 1, 0, 0, 1);
+        CGContextFillRect(pc, CGRectMake(0, 0, 160, 120));
+        CGImageRef red = CGBitmapContextCreateImage(pc);
+        for (int i = 0; i < 14; i++) [show addPage:red seconds:3];
+        KPLightboardView *board = [[[KPLightboardView alloc] initWithConsole:ss slideShow:show] autorelease];
+        [ss addSubview:board];
+        CHECK(board.rowCount == 4 && board.firstRow == 0, "14 slides and an empty holder take four rows");
+        CHECK([board holderAtPoint:NSMakePoint(210, 280)] == 0 && [board holderAtPoint:NSMakePoint(570, 540)] == 11 && [board holderAtPoint:NSMakePoint(140, 200)] == -1, "holders at their places in the art");
+        [board chooseHolder:13];
+        CHECK(board.firstRow == 1 && board.selectedIndex == 13, "choosing a slide on the fourth row shows that row");
+        [board chooseHolder:20];
+        CHECK(board.selectedIndex == -1 && board.chosenEmpty == 14, "past the last slide the first empty holder is chosen");
+        CHECK(!NSIsEmptyRect([board loadPictureRect]), "the chosen holder shows the Load Picture icon");
+        board.firstRow = 9;
+        CHECK(board.firstRow == 1, "the rows stop at the last");
+        board.firstRow = 0;
+        CHECK([board dropIndexForPoint:NSMakePoint(150, 280)] == 0 && [board dropIndexForPoint:NSMakePoint(240, 280)] == 1 && [board dropIndexForPoint:NSMakePoint(600, 560)] == 12, "a dragged slide drops between holders");
+        board.selectedIndex = 0;
+        NSBitmapImageRep *brep = [ss bitmapImageRepForCachingDisplayInRect:ss.bounds];
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
+        NSColor *well = [brep colorAtX:211 y:269];
+        CHECK([well redComponent] > 0.9 && [well greenComponent] < 0.2, "a slide's picture fills its holder's well");
+        board.firstRow = 1;      // slot 10 is now the 15th holder, empty
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
+        CHECK(!([[brep colorAtX:451 y:525] redComponent] > 0.9 && [[brep colorAtX:451 y:525] greenComponent] < 0.2), "an empty holder has no picture");
+        CHECK([[brep colorAtX:211 y:525] redComponent] > 0.9, "the rows move up a row");
+        CGImageRelease(red);
+        CGContextRelease(pc);
+        CGColorSpaceRelease(cs);
         // the tool trays of Tp.MHK
         CHECK([v showTrayTable:926 backdrop:18045] == 12, "MBTN 926 (grab tray) has 12 buttons");
         CHECK(v.trayTable == 926 && [[v trayMessages] containsObject:@22350], "tray messages");

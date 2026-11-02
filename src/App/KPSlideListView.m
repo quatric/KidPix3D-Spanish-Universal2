@@ -1,4 +1,5 @@
 #import "KPSlideListView.h"
+#import "KPEaselView.h"
 
 static const CGFloat kThumbW = 96, kPad = 10, kCaption = 18;
 
@@ -25,6 +26,18 @@ static const CGFloat kThumbW = 96, kPad = 10, kCaption = 18;
     [_changeHandler release];
     [super dealloc];
 }
+
+- (KPSlideShow *)slideShow { return _show; }
+- (void)setSlideShow:(KPSlideShow *)show
+{
+    if (show != _show) { [_show release]; _show = [show retain]; }
+    _selected = -1;
+    _dragFrom = -1;
+    _dragging = NO;
+    [self setNeedsDisplay:YES];
+}
+- (BOOL)isDragging { return _dragging && _dragFrom >= 0; }
+- (NSPoint)dragPoint { return _dragAt; }
 
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)isFlipped { return YES; }
@@ -163,6 +176,267 @@ static const CGFloat kThumbW = 96, kPad = 10, kCaption = 18;
         [[NSColor blackColor] set];
         NSRectFill(NSMakeRect(kPad / 2.0 + drop * (kThumbW + kPad) - 1, kPad - 4, 3, [self thumbHeight] + 8));
     }
+}
+
+@end
+
+// The holders' places in Picker.MHK: slot c, r (four across, three down) has its frame art at 139 + 120c, 213 + 128r; the frame itself (the
+// green and yellow scripts' opaque part) starts 21, 7 into that, 101 x 108, the picture well is 82 x 60 at 170 + 120c, 239 + 128r, the
+// number sits in the band above the well and the caption in the band below it.
+enum { kFirstArt = 5046, kArtCount = 5103 - 5046 + 1, kSlots = 12, kRowsShown = 3 };
+static NSRect HolderFrame(int slot) { return NSMakeRect(160 + 120 * (slot % 4), 220 + 128 * (slot / 4), 101, 108); }
+static NSRect HolderWell(int slot) { return NSMakeRect(170 + 120 * (slot % 4), 239 + 128 * (slot / 4), 82, 60); }
+
+static void DrawUpright(CGImageRef image, NSRect r)
+{
+    if (!image) return;
+    CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
+    CGContextSaveGState(c);
+    CGContextTranslateCTM(c, r.origin.x, r.origin.y + r.size.height);      // the view is flipped: draw the image right way up
+    CGContextScaleCTM(c, 1, -1);
+    CGContextDrawImage(c, CGRectMake(0, 0, r.size.width, r.size.height), image);
+    CGContextRestoreGState(c);
+}
+
+// The part of `image` (at `at`) that `under` (at `underAt`) does not already show: the Load Picture icon of the yellow holder with the icon.
+static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRect underAt, NSRect *rect)
+{
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef a = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGContextRef b = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    CGContextDrawImage(a, CGRectMake(0, 0, w, h), image);
+    CGFloat dx = underAt.origin.x - at.origin.x, dy = underAt.origin.y - at.origin.y;      // from the top left
+    CGContextDrawImage(b, CGRectMake(dx, h - dy - CGImageGetHeight(under), CGImageGetWidth(under), CGImageGetHeight(under)), under);
+    uint8_t *pa = CGBitmapContextGetData(a), *pb = CGBitmapContextGetData(b);
+    size_t x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) {      // the buffer's rows run top to bottom
+        uint8_t *q = pa + (y * w + x) * 4, *u = pb + (y * w + x) * 4;
+        BOOL same = u[3] > 128 && abs(q[0] - u[0]) < 48 && abs(q[1] - u[1]) < 48 && abs(q[2] - u[2]) < 48;
+        if (same || q[3] < 16) { q[0] = q[1] = q[2] = q[3] = 0; continue; }
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    CGImageRef whole = CGBitmapContextCreateImage(a), part = NULL;
+    if (x1 >= x0 && y1 >= y0) {
+        part = CGImageCreateWithImageInRect(whole, CGRectMake(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+        *rect = NSMakeRect(at.origin.x + x0, at.origin.y + y0, x1 - x0 + 1, y1 - y0 + 1);
+    }
+    CGImageRelease(whole);
+    CGContextRelease(a);
+    CGContextRelease(b);
+    return part;
+}
+
+@implementation KPLightboardView {
+    CGImageRef _art[kArtCount];
+    NSRect _artRect[kArtCount];
+    CGImageRef _holders, _icon;
+    NSRect _holdersRect, _iconRect;      // the icon's for slot 0
+    CGImageRef _arrows[4];               // up, down, and the two with no row that way
+    NSRect _arrowRect[4];
+    NSInteger _firstRow, _hover, _chosenEmpty;
+    void (^_loadHandler)(NSUInteger);
+}
+
+- (id)initWithConsole:(KPEaselView *)console slideShow:(KPSlideShow *)show
+{
+    NSRect area = NSMakeRect(128, 195, 604, 412);      // the slides area and the arrows' pill, in the console's coordinates
+    if (!(self = [super initWithFrame:area slideShow:show])) return nil;
+    [self setBoundsOrigin:area.origin];
+    _hover = _chosenEmpty = -1;
+    for (int i = 0; i < kArtCount; i++) _art[i] = [console copyImageOfScript:kFirstArt + i rect:&_artRect[i]];
+    _holders = [console copyImageOfScript:5058 rect:&_holdersRect];
+    static const int arrows[4] = {5060, 5063, 5067, 5066};
+    for (int i = 0; i < 4; i++) _arrows[i] = [console copyImageOfScript:arrows[i] rect:&_arrowRect[i]];
+    CGImageRef withIcon = [console copyImageOfScript:5068 rect:&_iconRect];
+    if (withIcon && _art[5080 - kFirstArt]) _icon = ImageLess(withIcon, _iconRect, _art[5080 - kFirstArt], _artRect[5080 - kFirstArt], &_iconRect);
+    CGImageRelease(withIcon);
+    [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
+    return self;
+}
+
+- (void)dealloc
+{
+    for (int i = 0; i < kArtCount; i++) CGImageRelease(_art[i]);
+    for (int i = 0; i < 4; i++) CGImageRelease(_arrows[i]);
+    CGImageRelease(_holders);
+    CGImageRelease(_icon);
+    [_loadHandler release];
+    [super dealloc];
+}
+
+- (void (^)(NSUInteger))loadHandler { return _loadHandler; }
+- (void)setLoadHandler:(void (^)(NSUInteger))handler { [_loadHandler release]; _loadHandler = [handler copy]; }
+- (NSInteger)chosenEmpty { return _chosenEmpty; }
+- (NSInteger)firstRow { return _firstRow; }
+- (NSInteger)rowCount { return MAX(kRowsShown, (NSInteger)([self.slideShow count] + 1 + 3) / 4); }
+- (void)setFirstRow:(NSInteger)row
+{
+    _firstRow = MAX(0, MIN(row, [self rowCount] - kRowsShown));
+    [self setNeedsDisplay:YES];
+}
+
+- (void)setSlideShow:(KPSlideShow *)show
+{
+    _chosenEmpty = -1;
+    _firstRow = 0;
+    [super setSlideShow:show];
+}
+
+- (void)setSelectedIndex:(NSInteger)index
+{
+    [super setSelectedIndex:index];
+    if (self.selectedIndex >= 0) { _chosenEmpty = -1; [self showHolder:self.selectedIndex]; }
+}
+
+// A holder chosen by the keys: a slide, or an empty holder (up to the first empty one).
+- (void)chooseHolder:(NSInteger)holder
+{
+    NSInteger count = (NSInteger)[self.slideShow count];
+    holder = MAX(0, MIN(holder, count));
+    if (holder < count) { self.selectedIndex = holder; return; }
+    [super setSelectedIndex:-1];
+    _chosenEmpty = holder;
+    [self showHolder:holder];
+    [self setNeedsDisplay:YES];
+}
+
+- (void)showHolder:(NSInteger)holder
+{
+    NSInteger row = holder / 4;
+    if (row < _firstRow) self.firstRow = row;
+    else if (row >= _firstRow + kRowsShown) self.firstRow = row - kRowsShown + 1;
+}
+
+- (NSInteger)holderAtPoint:(NSPoint)p
+{
+    for (int slot = 0; slot < kSlots; slot++) if (NSPointInRect(p, HolderFrame(slot))) return _firstRow * 4 + slot;
+    return -1;
+}
+
+- (NSRect)rectForSlide:(NSUInteger)index { return HolderWell((int)((NSInteger)index - _firstRow * 4)); }
+
+- (NSInteger)slideAtPoint:(NSPoint)p
+{
+    NSInteger holder = [self holderAtPoint:p];
+    return holder >= 0 && holder < (NSInteger)[self.slideShow count] ? holder : -1;
+}
+
+// The gap before the holder under the point, or after it past the holder's middle; slides only go between slides.
+- (NSUInteger)dropIndexForPoint:(NSPoint)p
+{
+    NSInteger col = (NSInteger)floor((p.x - 139) / 120), row = (NSInteger)floor((p.y - 213) / 128);
+    col = MAX(0, MIN(col, 3));
+    row = MAX(0, MIN(row, kRowsShown - 1));
+    NSInteger at = (_firstRow + row) * 4 + col + (p.x > 139 + 120 * col + 70 ? 1 : 0);
+    return (NSUInteger)MAX(0, MIN(at, (NSInteger)[self.slideShow count]));
+}
+
+- (NSSize)contentSize { return self.bounds.size; }
+
+- (NSRect)arrowRect:(BOOL)up { return up ? NSMakeRect(679, 321, 48, 57) : NSMakeRect(679, 378, 48, 58); }
+
+- (NSRect)loadPictureRect
+{
+    NSInteger chosen = self.selectedIndex >= 0 ? self.selectedIndex : _chosenEmpty;
+    NSInteger slot = chosen - _firstRow * 4;
+    if (!_icon || chosen < 0 || slot < 0 || slot >= kSlots) return NSZeroRect;
+    return NSOffsetRect(_iconRect, 120 * (slot % 4), 128 * (slot / 4));
+}
+
+- (void)mouseDown:(NSEvent *)event
+{
+    [[self window] makeFirstResponder:self];
+    NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
+    if (NSPointInRect(p, [self arrowRect:YES])) { self.firstRow = _firstRow - 1; return; }
+    if (NSPointInRect(p, [self arrowRect:NO])) { self.firstRow = _firstRow + 1; return; }
+    NSUInteger count = [self.slideShow count];
+    if (NSPointInRect(p, [self loadPictureRect])) {
+        NSInteger at = self.selectedIndex >= 0 ? self.selectedIndex : (NSInteger)count;
+        if (_loadHandler) _loadHandler((NSUInteger)at);
+        return;
+    }
+    NSInteger holder = [self holderAtPoint:p];
+    if (holder >= (NSInteger)count) {
+        [self chooseHolder:holder];
+        _chosenEmpty = holder;      // a click may choose any empty holder; the picture still goes into the first empty slide
+        if ([event clickCount] >= 2 && _loadHandler) _loadHandler(count);
+        return;
+    }
+    _chosenEmpty = -1;
+    [super mouseDown:event];
+}
+
+- (void)mouseMoved:(NSEvent *)event
+{
+    NSInteger h = [self holderAtPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+    if (h != _hover) { _hover = h; [self setNeedsDisplay:YES]; }
+}
+
+- (void)mouseExited:(NSEvent *)event { if (_hover >= 0) { _hover = -1; [self setNeedsDisplay:YES]; } }
+
+- (void)scrollWheel:(NSEvent *)event
+{
+    if (fabs(event.scrollingDeltaY) < 0.5) return;
+    self.firstRow = _firstRow + (event.scrollingDeltaY < 0 ? 1 : -1);
+}
+
+- (void)keyDown:(NSEvent *)event
+{
+    NSString *chars = [event charactersIgnoringModifiers];
+    unichar k = [chars length] ? [chars characterAtIndex:0] : 0;
+    if (k != NSUpArrowFunctionKey && k != NSDownArrowFunctionKey && k != NSLeftArrowFunctionKey && k != NSRightArrowFunctionKey) { [super keyDown:event]; return; }
+    NSInteger count = (NSInteger)[self.slideShow count];
+    NSInteger at = self.selectedIndex >= 0 ? self.selectedIndex : _chosenEmpty;
+    if (at < 0) { [self chooseHolder:0]; return; }
+    BOOL command = ([event modifierFlags] & NSEventModifierFlagCommand) != 0;
+    if (k == NSUpArrowFunctionKey) at = command ? 0 : (at >= 4 ? at - 4 : at);
+    else if (k == NSDownArrowFunctionKey) at = command ? count : MIN(at + 4, count);
+    else if (k == NSLeftArrowFunctionKey) at = command ? at - at % 4 : at - 1;
+    else at = command ? MIN(at - at % 4 + 3, count) : at + 1;
+    [self chooseHolder:at];
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+    KPSlideShow *show = self.slideShow;
+    NSInteger count = (NSInteger)[show count];
+    NSInteger chosen = self.selectedIndex >= 0 ? self.selectedIndex : _chosenEmpty;
+    DrawUpright(_holders, _holdersRect);
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    NSDictionary *numberStyle = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.3 alpha:1]};
+    NSDictionary *captionStyle = @{NSFontAttributeName: [NSFont systemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.25 alpha:1], NSParagraphStyleAttributeName: centred};
+    CGContextRef cx = [[NSGraphicsContext currentContext] CGContext];
+    for (int slot = 0; slot < kSlots; slot++) {
+        NSInteger index = _firstRow * 4 + slot;
+        NSRect well = HolderWell(slot);
+        if (index == chosen) DrawUpright(_art[5092 + slot - kFirstArt], _artRect[5092 + slot - kFirstArt]);
+        else if (index == _hover) DrawUpright(_art[5080 + slot - kFirstArt], _artRect[5080 + slot - kFirstArt]);
+        if (index < count) {
+            CGImageRef page = [show pageAtIndex:(NSUInteger)index];
+            if (page && CGImageGetWidth(page) && CGImageGetHeight(page)) {      // the page fitted to the well, centred
+                double k = MIN(well.size.width / CGImageGetWidth(page), well.size.height / CGImageGetHeight(page));
+                NSSize s = NSMakeSize(round(CGImageGetWidth(page) * k), round(CGImageGetHeight(page) * k));
+                CGContextSetInterpolationQuality(cx, kCGInterpolationHigh);
+                DrawUpright(page, NSMakeRect(NSMidX(well) - s.width / 2, NSMidY(well) - s.height / 2, s.width, s.height));
+            }
+        }
+        [[NSString stringWithFormat:@"%02ld", (long)index + 1] drawAtPoint:NSMakePoint(well.origin.x, well.origin.y - 13) withAttributes:numberStyle];
+        NSString *caption = index < count ? [NSString stringWithFormat:@"%g s%@", [show secondsAtIndex:(NSUInteger)index], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""] : @"Empty Slide";
+        [caption drawInRect:NSMakeRect(well.origin.x - 8, NSMaxY(well) + 5, well.size.width + 16, 13) withAttributes:captionStyle];
+    }
+    if (self.dragging) {
+        NSInteger slot = (NSInteger)[self dropIndexForPoint:self.dragPoint] - _firstRow * 4;
+        if (slot >= 0 && slot < kSlots) DrawUpright(_art[slot], _artRect[slot]);
+    } else if (!NSIsEmptyRect([self loadPictureRect])) DrawUpright(_icon, [self loadPictureRect]);
+    BOOL up = _firstRow > 0, down = _firstRow + kRowsShown < [self rowCount];
+    DrawUpright(_arrows[up ? 0 : 2], _arrowRect[up ? 0 : 2]);
+    DrawUpright(_arrows[down ? 1 : 3], _arrowRect[down ? 1 : 3]);
 }
 
 @end

@@ -232,7 +232,8 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) KPSlideShowView *slideView;
 @property (nonatomic, assign) NSSegmentedControl *sizeControl;     // Small, Medium, Large
 @property (nonatomic, retain) NSWindow *slideListWindow;   // the Slide Show's thumbnail list
-@property (nonatomic, retain) KPSlideListView *slideListView;
+@property (nonatomic, retain) KPSlideListView *slideListView;    // the list window's, else the console's slides area
+@property (nonatomic, retain) KPLightboardView *lightboard;        // the slide show console's slides area: the slide holders on its big screen
 @property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
 @property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
@@ -682,6 +683,16 @@ static NSArray *KPToolTrayTables(NSString *name)
 
 @implementation KPAppDelegate
 
+// The Slides list window's view while it is open; otherwise the console's slides area, so Trash, Delete and the undo pair act on its holders.
+- (KPSlideListView *)slideListView { return _slideListView && [self.slideListWindow isVisible] ? _slideListView : (self.lightboard ?: _slideListView); }
+
+// A new or opened show also goes on the console's holders.
+- (void)setSlideShow:(KPSlideShow *)show
+{
+    if (show != _slideShow) { [_slideShow release]; _slideShow = [show retain]; }
+    self.lightboard.slideShow = show;
+}
+
 static NSTimeInterval KPFullScreenPending;      // when the window said it will enter full screen, 0 once it has (a transition that never ends counts as failed after 3 seconds)
 static BOOL KPFullScreenReached;                // once full screen, leaving it is the user's choice and nothing puts it back
 - (void)ensureFullScreen
@@ -1066,7 +1077,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1088,6 +1099,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
                 else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
                 else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
+                else if ([m hasPrefix:@"l"]) [self.lightboard chooseHolder:[[m substringFromIndex:1] intValue]];      // a slide holder of the slide show console
                 else if ([m intValue]) [self.easel pressMessage:[m intValue]];
             }
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1243,7 +1255,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 CGFloat d = hypot(x - NSMidX(r), y - NSMidY(r));
                 if (d < best) { best = d; spot = NSMakePoint(x, y); }
             }
-        if (!mine) {      // the stop square hides under the play triangle until a show runs, and a button with no opaque art (1463, the slide slot) has nothing to press
+        if (!mine) {      // the stop square hides under the play triangle until a show runs, and a button with no opaque art (1463, the Slide Show Title plate) has nothing to press
             BOOL covered = NO;
             for (CGFloat y = r.origin.y; y < NSMaxY(r) && !covered; y += 3)
                 for (CGFloat x = r.origin.x; x < NSMaxX(r) && !covered; x += 3) covered = [self.easel messageAtPoint:NSMakePoint(x, y)] >= 0;
@@ -1460,6 +1472,16 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [self.slideListView keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
             EXPECT(self.slideShow.count == 2 && self.slideListView.selectedIndex == 1);
             [self.slideListWindow close];
+            // a slide holder's Load Picture icon: a picture file joins the end of the show, or takes a slide's place keeping its time
+            NSString *loadPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d-load-test.png"];
+            NSBitmapImageRep *loadRep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:48 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0] autorelease];
+            [[loadRep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:loadPath atomically:YES];
+            EXPECT([self loadPictureAtPath:loadPath intoSlide:9] && self.slideShow.count == 3);
+            CGImageRef replaced = [self.slideShow pageAtIndex:1];
+            EXPECT([self loadPictureAtPath:loadPath intoSlide:1] && self.slideShow.count == 3 && [self.slideShow secondsAtIndex:1] == 7 && [self.slideShow pageAtIndex:1] != replaced);
+            EXPECT(![self loadPictureAtPath:@"/nonexistent.png" intoSlide:0]);
+            [self.slideShow removePageAtIndex:2];
+            [[NSFileManager defaultManager] removeItemAtPath:loadPath error:NULL];
             // a tool well picks its tool
             [self selectToolNamed:@"Eraser"];
             EXPECT(self.canvas.tool == KPToolEraser);
@@ -3231,7 +3253,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     if (!res) { [self playSlideShow:nil]; return; }
     // in the shipped window the slide show is a screen of the stage, as the original swaps its Paint Zone for it; only the debug layout opens a window
     KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
-    if (stage && self.slideConsoleView) { [stage showOverlay:self.slideConsoleView]; return; }
+    [self.lightboard setNeedsDisplay:YES];      // slides added in the Paint Zone since
+    if (stage && self.slideConsoleView) { [stage showOverlay:self.slideConsoleView]; [self.window makeFirstResponder:self.lightboard]; return; }
     if (!stage && self.slideConsole) { [self.slideConsole makeKeyAndOrderFront:nil]; return; }
     KPEaselView *view = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
     if (!view) { [self playSlideShow:nil]; return; }
@@ -3246,7 +3269,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
         else if (message == 5567) [me hideSlideShowConsole:nil];      // Go to Paint Zone (bottom right)
         else if (message == 1365) [me newSlideShow:nil];              // Create New Slide Show (bottom left)
         else if (message == 1363) [me trashSelectedSlide:nil];        // the Trash Can (bottom right of the tray)
-        else if (message == 1463) [me showSlideList:nil];             // the slide holders
+        else if (message == 1463) [me saveSlideShow:nil];             // the Slide Show Title plate: "double-click the Slide Show title, and then type a name" (user guide)
         else if (message == 1373) [me saveSlideShow:nil];             // the orange Save button (a disk), as the guide's picture names it
         else if (message == 1372) [me printSlideShow:nil];            // the green Print button
         else if (message == 300) [me exportSlideShow:nil];            // the purple glasses: Export to 3D; the movie export is the shell's nearest (it has no anaglyph for slides)
@@ -3258,7 +3281,15 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
         else if (message == 303) [me redoSlideEdit:nil];
     };
     self.slideConsoleView = view;
-    if (stage) { [stage showOverlay:view]; return; }
+    if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+    KPLightboardView *board = [[[KPLightboardView alloc] initWithConsole:view slideShow:self.slideShow] autorelease];
+    board.openHandler = ^(NSUInteger index) { [me openSlideInCanvas:index]; [me hideSlideShowConsole:nil]; };      // "double-click it and it will open in the Paint Zone"
+    __block KPLightboardView *shown = board;      // not retained by its own handler
+    board.changeHandler = ^{ [shown setNeedsDisplay:YES]; };
+    board.loadHandler = ^(NSUInteger index) { [me loadPictureIntoSlide:index]; };
+    [view addSubview:board];
+    self.lightboard = board;
+    if (stage) { [stage showOverlay:view]; [self.window makeFirstResponder:board]; return; }
     NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Kid Pix 3D - Slide Show";
     w.releasedWhenClosed = NO;
@@ -3266,6 +3297,49 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     self.slideConsole = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
+}
+
+// A slide holder's Load Picture icon: a picture or a Kid Pix document from the Open dialog, flattened as Add Slide flattens the page, takes the
+// place of slide `index` (keeping its time and sound) or, past the last slide, joins the end of the show.
+- (void)loadPictureIntoSlide:(NSUInteger)index
+{
+    QDNavOptions options;
+    QDNavDefaultOptions(&options);
+    strcpy(options.title, "Load Picture");
+    static const char *types[] = {"kpx", "png", "jpg", "jpeg", "tif", "tiff", "gif", "bmp"};
+    for (int i = 0; i < 8; i++) strcpy(options.fileExtensions[i], types[i]);
+    options.fileExtensionCount = 8;
+    QDFSSpec spec;
+    char path[1536];
+    if (QDNavGetFile(&options, &spec) != QDNavNoErr || QDFSSpecPath(&spec, path, sizeof path) != QDFileNoErr) return;
+    if (![self loadPictureAtPath:[NSString stringWithUTF8String:path] intoSlide:index]) NSBeep();
+}
+
+- (BOOL)loadPictureAtPath:(NSString *)file intoSlide:(NSUInteger)index
+{
+    NSSize size = self.canvas.frame.size;
+    KPCanvasView *v = [[[KPCanvasView alloc] initWithFrame:NSMakeRect(0, 0, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
+    BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];
+    if (!(document ? [v openDocumentAtPath:file] : [v openPictureAtPath:file])) return NO;
+    CGImageRef page = [v flattenedPictureWithToons:YES anaglyph:NO];
+    if (!page) return NO;
+    if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
+    BOOL ok;
+    if (index < [self.slideShow count]) {
+        double seconds = [self.slideShow secondsAtIndex:index];
+        NSData *sound = [[[self.slideShow soundSamplesAtIndex:index] retain] autorelease];
+        unsigned rate = [self.slideShow soundRateAtIndex:index];
+        ok = [self.slideShow insertPage:page seconds:seconds atIndex:index] && [self.slideShow removePageAtIndex:index + 1];
+        if (ok && [sound length]) [self.slideShow setSoundSamples:[sound bytes] count:[sound length] / sizeof(int16_t) rate:rate atIndex:index];
+    } else {
+        index = [self.slideShow count];
+        ok = [self.slideShow addPage:page seconds:[KPPreferences doubleForTag:KPPrefSlideInterval]];
+    }
+    CGImageRelease(page);
+    if (!ok) return NO;
+    self.lightboard.selectedIndex = (NSInteger)index;
+    if (self.slideListView.changeHandler) self.slideListView.changeHandler();
+    return YES;
 }
 
 // The slide show's Print button: one slide to a page through the print panel.

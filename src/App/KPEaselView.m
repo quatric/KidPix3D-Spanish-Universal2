@@ -692,6 +692,14 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     return NSZeroRect;
 }
 
+- (CGImageRef)copyImageOfScript:(int)script rect:(NSRect *)rect
+{
+    NSRect r = NSZeroRect;
+    CGImageRef image = _archive ? FrameImage(_archive, (uint16_t)script, &r, NULL) : NULL;
+    if (rect) *rect = r;
+    return image;
+}
+
 static void DrawImage(CGImageRef img, NSRect r)
 {
     if (!img) return;

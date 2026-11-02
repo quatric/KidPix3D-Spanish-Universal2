@@ -13,4 +13,28 @@
 - (NSInteger)slideAtPoint:(NSPoint)point;                      // -1 between or beside slides
 - (NSUInteger)dropIndexForPoint:(NSPoint)point;                // the gap (0 ... count) a slide dropped at the point would go before
 - (NSSize)contentSize;                                         // what the strip needs, for a scroll view
+@property (nonatomic, retain) KPSlideShow *slideShow;           // a new show clears the selection
+@property (nonatomic, readonly, getter=isDragging) BOOL dragging;   // a slide is being dragged, now at dragPoint
+@property (nonatomic, readonly) NSPoint dragPoint;
+@end
+
+@class KPEaselView;
+
+// The slide show console's slides area (Picker.MHK), as the user guide's picture shows it: twelve numbered slide holders, four to a row (the
+// empty holders of script 5058, the slide's picture in each holder's well), the chosen holder framed green (5092 + slot) with the Load Picture
+// icon at its corner (the part of 5068 + slot the plain yellow frame 5080 + slot lacks), the holder under the pointer framed yellow, the
+// insertion line of a dragged slide (5046 + slot) and the Show Next Row arrows in the pill at the right (5060 up, 5063 down, 5067 and 5066 when
+// there is no row that way). It lies over the console in the console's own coordinates. Clicking an empty holder chooses it; its Load Picture
+// icon (or a double click) loads a picture into the first empty slide. The arrow keys move one holder (Up and Down a row), Command with them to
+// the first, last, leftmost and rightmost holders, as the guide lists.
+@interface KPLightboardView : KPSlideListView
+- (id)initWithConsole:(KPEaselView *)console slideShow:(KPSlideShow *)show;
+@property (nonatomic, copy) void (^loadHandler)(NSUInteger index);   // the Load Picture icon: index is the chosen slide, or count for an empty holder
+@property (nonatomic) NSInteger firstRow;                             // the top row shown (rows of four)
+@property (nonatomic, readonly) NSInteger rowCount;                   // every slide's row and a row with an empty holder, three at least
+- (void)chooseHolder:(NSInteger)holder;                               // as the arrow keys choose: a slide, or past the last the first empty holder
+- (NSInteger)holderAtPoint:(NSPoint)point;                            // the slide number (from 0) of the holder there, empty or not; -1 for none
+- (NSRect)loadPictureRect;                                            // the chosen holder's Load Picture icon, NSZeroRect when none shows
+- (NSRect)arrowRect:(BOOL)up;
+@property (nonatomic, readonly) NSInteger chosenEmpty;                // the empty holder chosen (count ... ), -1 when a slide or nothing is
 @end
