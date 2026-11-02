@@ -3691,7 +3691,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self strokeEffect:effects[_tool - KPToolGreyscale] from:a to:b];
         return;
     }
-    if (_tool == KPToolPencil && _texture) {     // the pencil's lead takes the paper's grain: a round 3 pixel line, grainy like the pencil's icon, whose cover follows the texture map's byte at each pixel
+    if (_tool == KPToolPencil && _texture) {     // the pencil's lead takes the paper's grain: a round line a quarter of the brush size across each side (3 pixels at the least), grainy like the pencil's icon, whose cover follows the texture map's byte at each pixel
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
         uint8_t *data = CGBitmapContextGetData(_paint);
@@ -3699,12 +3699,13 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
         [self beginEffectStroke];        // each pixel takes the lead once a stroke, so the width and the grain stay the same whatever the direction and the speed
         double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
-        long x0 = (long)floor(MIN(a.x, b.x) - 2), x1 = (long)ceil(MAX(a.x, b.x) + 2), y0 = (long)floor(MIN(a.y, b.y) - 2), y1 = (long)ceil(MAX(a.y, b.y) + 2);
+        double radius = MAX(1.5, _brushSize / 4.0);
+        long x0 = (long)floor(MIN(a.x, b.x) - radius - 1), x1 = (long)ceil(MAX(a.x, b.x) + radius + 1), y0 = (long)floor(MIN(a.y, b.y) - radius - 1), y1 = (long)ceil(MAX(a.y, b.y) + radius + 1);
         for (long y = MAX(0, y0); y <= MIN(h - 1, y1); y++)
             for (long x = MAX(0, x0); x <= MIN(w - 1, x1); x++) {
                 double t = len2 > 0 ? MIN(1.0, MAX(0.0, ((x - a.x) * dx + (y - a.y) * dy) / len2)) : 0;
                 double ex = x - (a.x + dx * t), ey = y - (a.y + dy * t);
-                if (ex * ex + ey * ey > 1.5 * 1.5) continue;
+                if (ex * ex + ey * ey > radius * radius) continue;
                 long row = h - 1 - y;
                 if (_touched[row * w + x]) continue;
                 _touched[row * w + x] = 1;
@@ -3729,7 +3730,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGFloat alpha = _tool == KPToolPencil ? 1.0 : 0.85;
         CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], alpha);
         if (_tool == KPToolPencil)
-            width = 2;
+            width = MAX(3.0, _brushSize / 2.0);
     }
     CGContextSetLineWidth(_paint, width);
     CGContextMoveToPoint(_paint, a.x, a.y);

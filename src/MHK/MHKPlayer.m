@@ -44,8 +44,11 @@ MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID)
         return NULL;
     // Scripts of the 3D scene libraries name cel set 1 in every script and use
     // 0x8001 for every cel; their cels are the 'tBMH' with the script's own id,
-    // taken in order. Those archives have no 'REGS' hot spots.
-    BOOL sequential = MHKArchiveResourceCount(archive, MHK_TYPE('R', 'E', 'G', 'S')) == 0
+    // taken in order. Those archives have no 'REGS' hot spots. The firehose's spray
+    // (Data/Eraser.MHK, script 3900) is the same with hot spots: it names a set
+    // (3600) the archive does not hold, and its cels are those of set 3900.
+    BOOL sequential = (MHKArchiveResourceCount(archive, MHK_TYPE('R', 'E', 'G', 'S')) == 0
+                       || !MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), script->celSet, NULL))
         && MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), scriptID, NULL) != NULL;
     uint16_t setID = sequential ? scriptID : script->celSet;
     size_t setLength;

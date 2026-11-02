@@ -23,6 +23,12 @@ typedef struct {
     CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
 } EaselButton;
 
+// The water over the page: a view above the canvas, the console's size, showing one frame at a time.
+@interface KPSprayView : NSView
+@property(assign) CGImageRef image;
+@property NSPoint at;
+@end
+
 @implementation KPEaselView {
     MHKArchive *_archive;
     CGImageRef _background;
@@ -511,6 +517,8 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
             b.base = b.normal;
             if (masked) { MHKPlayer *mp = MHKPlayerCreate(_tp, s[0]); if (mp) { b.mask = RenderFrame(mp, RestFrame(MHKPlayerFrameCount(mp)), 3); MHKPlayerFree(mp); } }
             b.normal = BrushImage(b.base, b.mask, _tint ?: [NSColor redColor]);
+            CGImageRelease(b.pressed);      // its pressed art is in the raw red: held down, the brush would leave the current colour
+            b.pressed = NULL;
             if (b.idleFrames || b.pressFrames) { FreeFrames(b.idleFrames, b.idleCount); FreeFrames(b.pressFrames, b.pressCount); b.idleFrames = b.pressFrames = NULL; b.idleCount = b.pressCount = 0; }
             LoadFrames(_tp, s[0], 2, &b.spinFrames, &b.spinCount);      // the tool turns over and lands upright (its last frame is the rest picture)
             if (masked && b.spinCount) { uint32_t n = 0; LoadFrames(_tp, s[0], 3, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
@@ -624,6 +632,45 @@ static void DrawImage(CGImageRef img, NSRect r)
         [self setNeedsDisplayInRect:b->rect];
     }
     if (!busy) { [_animTimer invalidate]; [_animTimer release]; _animTimer = nil; }
+}
+
+- (void)playFirehoseOver:(NSView *)page wash:(void (^)(void))wash
+{
+    void (^done)(void) = [[wash copy] autorelease];
+    MHKArchive *a = _resources ? MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"Data/Eraser.MHK"] fileSystemRepresentation]) : NULL;
+    MHKPlayer *p = a ? MHKPlayerCreate(a, 3900) : NULL;
+    if (!p || !page.superview) { if (p) MHKPlayerFree(p); if (a) MHKArchiveClose(a); if (done) done(); return; }
+    CGImageRef *frames = NULL;
+    uint32_t count = 0;
+    RenderAll(p, 0, &frames, &count);
+    CGPoint origin = MHKPlayerOrigin(p);
+    MHKPlayerFree(p);
+    MHKArchiveClose(a);
+    if (_sound && !getenv("KP3D_NOSOUND")) {      // the bubbling
+        static MHKArchive *sounds;
+        if (!sounds) sounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Tools/WackyBrushSounds.MHK"] fileSystemRepresentation]);
+        if (!_player) _player = [[KPSoundPlayer alloc] init];
+        if (sounds) [_player playSound:7433 fromArchive:sounds];
+    }
+    KPSprayView *spray = [[[KPSprayView alloc] initWithFrame:self.frame] autorelease];
+    NSRect hose = [self rectForMessage:266];      // the script's rectangle (-100, 500) is the firehose's top left: there its canister sits on the console's
+    spray.at = NSIsEmptyRect(hose) ? NSMakePoint(origin.x, origin.y) : hose.origin;
+    [page.superview addSubview:spray positioned:NSWindowAbove relativeTo:page];
+    __block uint32_t i = 0;
+    __block BOOL washed = NO;
+    [NSTimer scheduledTimerWithTimeInterval:0.09 repeats:YES block:^(NSTimer *t) {
+        if (i >= count) {
+            [t invalidate];
+            [spray removeFromSuperview];
+            FreeFrames(frames, count);
+            if (!washed && done) done();
+            return;
+        }
+        spray.image = frames[i];
+        [spray setNeedsDisplay:YES];
+        if (i == count / 2 && done) { washed = YES; done(); }      // the jet is over the middle of the page
+        i++;
+    }];
 }
 
 // One of the undo guy's moves (scripts 1095 to 1115 of Easel.MHK, each with a sound op), the way the original's guy reacts to an undo or redo.
@@ -755,4 +802,10 @@ static void DrawImage(CGImageRef img, NSRect r)
     [_player release]; [_lastSound release]; [pictureHandler release]; [messageHandler release];
     [super dealloc];
 }
+@end
+
+@implementation KPSprayView
+- (BOOL)isFlipped { return YES; }
+- (NSView *)hitTest:(NSPoint)p { return nil; }      // presses go through to the page and the console
+- (void)drawRect:(NSRect)dirty { DrawImage(self.image, NSMakeRect(self.at.x, self.at.y, 0, 0)); }
 @end

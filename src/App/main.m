@@ -654,16 +654,16 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     break;
                 }
                 case 244: if (me.slideView.stopHandler) me.slideView.stopHandler(); break;   // and its stop state
-                case 266: [me.canvas clear]; break;           // the firehose: the screen eraser
+                case 266: [me.easel playFirehoseOver:me.canvas wash:^{ [me.canvas clear]; }]; break;     // the firehose: its water sweeps the page clean
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
-                case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Mix, Eraser, Stamp, Text, Grab, Fill
+                case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Fill, Mix, Stamp, Text, Grab, Eraser
                 case 233: [me selectToolNamed:@"Brush"]; break;
-                case 234: [me selectToolNamed:@"Smear"]; break;
-                case 237: [me selectToolNamed:@"Eraser"]; break;
+                case 234: [me selectToolNamed:@"Fill"]; break;         // the purple bucket pouring
+                case 237: [me selectToolNamed:@"Smear"]; break;        // the mixer's two whisks
                 case 236: [me selectToolNamed:@"Stamp"]; break;
                 case 229: [me selectToolNamed:@"Text"]; break;
                 case 227: [me selectToolNamed:@"Cut box"]; break;
-                case 228: [me selectToolNamed:@"Fill"]; break;
+                case 228: [me selectToolNamed:@"Eraser"]; break;       // the pink eraser
                 case 302: [me undoPainting:nil]; break;       // the undo arrow of the blue pair at the left
                 case 303: [me redoPainting:nil]; break;       // and its redo arrow
                 case 300: [me toggleGlasses:nil]; break;      // the red-blue glasses: the 3D effect on or off
@@ -3374,6 +3374,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     picker.dropperHandler = ^{ [panel orderOut:nil]; [me armEyeDropper:nil]; };
     self.colorPickerWindow = w;
     [w makeKeyAndOrderFront:nil];
+    [picker playOpening];
 }
 
 - (void)armEyeDropper:(id)sender

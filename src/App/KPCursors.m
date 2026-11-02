@@ -34,10 +34,12 @@ static MHKArchive *Archive(NSString *resources)
     uint8_t px[32 * 32 * 4];
     for (int i = 0; i < 32 * 32; i++) {
         uint8_t a0 = front[i * 4], r = front[i * 4 + 1], g = front[i * 4 + 2], b = front[i * 4 + 3];
-        if (two) {      // the colours are in the second picture, on green, and the silhouette decides where the cursor is
+        if (two) {      // the first picture is the tool (a white silhouette for the chalk and crayon; the marker and the pencil drawn whole, the pencil's wood,
+                        // bands and eraser in their own colours), the second, on green, the part that takes the colour, laid over it
             const uint8_t *c = front + 32 * 32 * 4 + i * 4;
-            r = c[1]; g = c[2]; b = c[3];
-            if (r == 0 && g == 255 && b == 0) a0 = 0;
+            if (c[1] == 0 && c[2] == 255 && c[3] == 0) {
+                if (r > 40 && abs(r - g) < 16 && abs(g - b) < 16) a0 = 0;      // the bare silhouette (white, greyer on its smoothed edge): not part of the picture
+            } else { r = c[1]; g = c[2]; b = c[3]; }
             if (rgbColor && a0 && b >= r * 1.2 && b > 60) {      // the art's cyan: shade from its brightness, highlights lighter (as the console's brushes and splat)
                 double pr = r / 255.0, pg = g / 255.0, pb = b / 255.0;
                 double k = (0.3 * pr + 0.59 * pg + 0.11 * pb) / 0.55, shade = MIN(1.0, k), white = MIN(0.4, MAX(0.0, (k - 1.0) * 0.6));
@@ -62,7 +64,7 @@ static MHKArchive *Archive(NSString *resources)
     static NSDictionary *own;
     static NSSet *mixers, *shapes;
     if (!own) {
-        own = [@{@"Chalk": @10000, @"Crayon": @10001, @"Marker": @10002, @"Pencil": @10003, @"Eraser": @10004, @"Stamp": @10005, @"Fill": @10007,
+        own = [@{@"Chalk": @10000, @"Crayon": @10001, @"Marker": @10002, @"Pencil": @10003, @"Eraser": @10004, @"Stamp": @10029, @"Fill": @10007,      // 10005 is the pencil end eraser of the Eraser tray, not a stamp: no tCUR is a stamp, so the stamp is placed with the crosshair
                  @"Spray": @10017, @"Airbrush": @10017, @"Text": @10019, @"ABC": @10019, @"Cut box": @10013, @"Cut oval": @10013, @"Cut free": @10013, @"Dropper": @10006, @"Grab": @10009, @"Hand": @10008, @"Help": @10023, @"Microphone": @10021} retain];
         mixers = [[NSSet setWithObjects:@"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Mosaic", @"Smear", @"X-ray", @"Blur", @"Sepia",
                    @"Lighten", @"Darken", @"Strip", @"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Pointilize", @"Colorize", nil] retain];

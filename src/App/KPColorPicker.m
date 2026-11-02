@@ -2,6 +2,7 @@
 #include "../MHK/MHK.h"
 #include "../MHK/MHKImage.h"
 #include "../MHK/MHKPlayer.h"
+#import "KPSoundPlayer.h"
 
 static const int kScale = 2;
 static const int kCell = 11;
@@ -12,6 +13,12 @@ static const int kCell = 11;
     CGImageRef _picture;
     BOOL _splat;
     CGFloat _scale;
+    MHKArchive *_archive;        // the splat's: the opening's frames and its sound
+    CGImageRef *_openFrames;     // tSCR 1500, the splat growing out of the wheel; its rectangle starts _openLeft to the left of 1502's
+    uint32_t _openCount, _openIdx, _openSound;
+    CGFloat _openLeft;
+    NSTimer *_openTimer;
+    KPSoundPlayer *_player;
 }
 
 static NSColor *WheelColor(double x, double y, double cx, double cy, double radius)
@@ -68,6 +75,25 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
     if (!player) { MHKArchiveClose(a); return nil; }
     CGSize s = MHKPlayerSize(player);
     KPColorPicker *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, s.width * scale, s.height * scale)] autorelease];
+    MHKPlayer *open = MHKPlayerCreate(a, 1500);
+    if (open) {
+        uint32_t n = MHKPlayerFrameCount(open), cueFrame = 0, arg = 0;
+        CGSize os = MHKPlayerSize(open);
+        v->_openFrames = calloc(n + 1, sizeof(CGImageRef));
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        for (uint32_t f = 0; f < n; f++) {
+            CGContextRef c = CGBitmapContextCreate(NULL, (size_t)os.width, (size_t)os.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+            MHKPlayerDrawFrame(open, f, c);
+            v->_openFrames[f] = CGBitmapContextCreateImage(c);
+            CGContextRelease(c);
+        }
+        CGColorSpaceRelease(cs);
+        v->_openCount = n;
+        v->_openIdx = n;      // at rest until playOpening
+        v->_openLeft = MHKPlayerOrigin(player).x - MHKPlayerOrigin(open).x;
+        if (MHKPlayerSoundCue(open, &cueFrame, &arg)) v->_openSound = 1500 + arg;     // the pop (tWAV 1501)
+        MHKPlayerFree(open);
+    }
     v->_splat = YES;
     v->_scale = scale;
     v->_w = (size_t)s.width;
@@ -82,11 +108,38 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
     CGDataProviderRelease(prov);
     CGColorSpaceRelease(space);
     MHKPlayerFree(player);
-    MHKArchiveClose(a);
+    v->_archive = a;
     return v;
 }
 
-- (void)dealloc { CGImageRelease(_picture); free(_pixels); [_pickHandler release]; [_dropperHandler release]; [super dealloc]; }
+- (void)playOpening
+{
+    if (!_openCount) return;
+    _openIdx = 0;
+    if (_openSound && !getenv("KP3D_NOSOUND") && MHKArchiveResourceData(_archive, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)_openSound, NULL)) {
+        if (!_player) _player = [[KPSoundPlayer alloc] init];
+        [_player playSound:(uint16_t)_openSound fromArchive:_archive];
+    }
+    [_openTimer invalidate];
+    [_openTimer release];
+    _openTimer = [[NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(openTick) userInfo:nil repeats:YES] retain];     // tempo 30: ten frames a second
+    [self setNeedsDisplay:YES];
+}
+
+- (void)openTick
+{
+    if (++_openIdx >= _openCount) { [_openTimer invalidate]; [_openTimer release]; _openTimer = nil; }
+    [self setNeedsDisplay:YES];
+}
+
+- (void)dealloc
+{
+    [_openTimer invalidate]; [_openTimer release]; [_player release];
+    for (uint32_t i = 0; i < _openCount; i++) CGImageRelease(_openFrames[i]);
+    free(_openFrames);
+    if (_archive) MHKArchiveClose(_archive);
+    CGImageRelease(_picture); free(_pixels); [_pickHandler release]; [_dropperHandler release]; [super dealloc];
+}
 
 // The picture's own pixel position (top row first) of a point of the view, or NO outside it.
 - (BOOL)picturePixelAtPoint:(NSPoint)point x:(long *)ox y:(long *)oy
@@ -120,6 +173,12 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
     if (_splat) {
         CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
         CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
+        if (_openIdx < _openCount) {      // the opening: a frame of 1500, its top left _openLeft left of the picture's, at the same scale
+            CGImageRef f = _openFrames[_openIdx];
+            CGFloat w = CGImageGetWidth(f) * _scale, h = CGImageGetHeight(f) * _scale;
+            CGContextDrawImage(c, CGRectMake(-_openLeft * _scale, self.bounds.size.height - h, w, h), f);
+            return;
+        }
         CGContextDrawImage(c, NSRectToCGRect(self.bounds), _picture);
         return;
     }
