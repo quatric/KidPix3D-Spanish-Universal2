@@ -20,7 +20,8 @@ typedef struct {
     int seq;                                  // 0 at rest, 1 playing the pressed script, 2 playing the rest script back
     CGImageRef *spinFrames;                   // a brush of a tray: every frame of its script (the tool turning over), before it takes the colour
     uint32_t spinCount, spinIdx;              // spinIdx < spinCount while it turns
-    CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
+    CGImageRef mask, *spinMasks;
+    int row, helpTable;                       // its row of its MBTN table and that table's id: the keys of its spoken help (ExtendedHelp.plist)              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
 } EaselButton;
 
 // The water over the page: a view above the canvas, the console's size, showing one frame at a time.
@@ -51,6 +52,17 @@ typedef struct {
     CGImageRef *_guyFrames;
     uint32_t _guyCount, _guyIndex, _guyCue, _guySound;
     BOOL _guyPlaying;
+    NSArray *_guyScripts;    // the slide show's dog (Picker.MHK 5245, 5246); nil: the Paint Zone's guy (Easel.MHK 1095 to 1115)
+    NSRect _guyStage;        // non-empty for the dog: the rectangle every one of his frames is drawn in (his art reaches past his scripts' own)
+    // the slide show's kids in the dome: each plays its idle script, now and then one of its others, without end
+    CGImageRef *_kidFrames[2];
+    uint32_t _kidCount[2], _kidIndex[2];
+    NSRect _kidRect[2];
+    NSTimer *_kidTimer;
+    BOOL _helpMode;          // the "?" button's Help: resting on a button speaks what it does
+    NSInteger _helpButton;   // the button the pointer rests on, -1 none
+    NSTimer *_helpTimer;
+    MHKArchive *_helpSounds; // en.lproj/Data/EaselHelp.MHK
     int _lastTrayIndex;
     uint8_t *_splatPixels;   // tBMP 7000, the colour well's splat, 64 x 62 RGBA with its green key cleared
     CGImageRef _splat;       // the same tinted with the current colour
@@ -206,6 +218,45 @@ static void RenderAll(MHKPlayer *p, int key, CGImageRef **out, uint32_t *count)
     *out = calloc(n + 1, sizeof(CGImageRef));
     for (uint32_t f = 0; f < n; f++) (*out)[f] = RenderFrame(p, f, key);
     *count = n;
+}
+
+// The frames of a script drawn into `stage` (the console's coordinates, top left origin) wherever its art falls, so frames whose art passes the
+// script's own rectangle (above or left of it) are whole. *out has *count images, each stage's size.
+static void LoadFramesInStage(MHKArchive *a, uint16_t script, NSRect stage, CGImageRef **out, uint32_t *count)
+{
+    MHKPlayer *p = MHKPlayerCreate(a, script);
+    *out = NULL; *count = 0;
+    if (!p) return;
+    uint32_t n = MHKPlayerFrameCount(p);
+    CGPoint o = MHKPlayerOrigin(p);
+    *out = calloc(n + 1, sizeof(CGImageRef));
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    for (uint32_t f = 0; f < n; f++) {
+        CGContextRef c = CGBitmapContextCreate(NULL, (size_t)stage.size.width, (size_t)stage.size.height, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+        MHKPlayerDrawFrameAt(p, f, c, o.x - stage.origin.x, o.y - stage.origin.y, stage.size.height);
+        (*out)[f] = CGBitmapContextCreateImage(c);
+        CGContextRelease(c);
+    }
+    CGColorSpaceRelease(cs);
+    *count = n;
+    MHKPlayerFree(p);
+}
+
+// Where a script's art falls on the stage over all its frames (its rectangle's origin plus each frame's cels).
+static NSRect StageBounds(MHKArchive *a, uint16_t script)
+{
+    MHKPlayer *p = MHKPlayerCreate(a, script);
+    if (!p) return NSZeroRect;
+    CGPoint o = MHKPlayerOrigin(p);
+    NSRect all = NSZeroRect;
+    for (uint32_t f = 0; f < MHKPlayerFrameCount(p); f++) {
+        CGRect cb = MHKPlayerContentBounds(p, f);
+        if (CGRectIsNull(cb)) continue;
+        NSRect r = NSMakeRect(o.x + cb.origin.x, o.y + cb.origin.y, cb.size.width, cb.size.height);
+        all = NSIsEmptyRect(all) ? r : NSUnionRect(all, r);
+    }
+    MHKPlayerFree(p);
+    return NSIntegralRect(all);
 }
 
 static void LoadFrames(MHKArchive *a, uint16_t script, int key, CGImageRef **out, uint32_t *count)
@@ -409,12 +460,27 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         int arg0 = -1, arg1 = -1;
         b.message = s[6];
         b.toggle = s[4] == 2;
+        b.row = (int)(r / 32);
+        b.helpTable = tableID;
         MakeButtonArt(a, s, &b, &arg0, &arg1, NO);
         if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(backgroundID + arg1), &n) ? backgroundID + arg1 : 0;   // the sounds are numbered from the picture's id
         if (!b.normal) continue;
         v->_buttons[v->_count++] = b;
     }
     v->_hidden = [[NSMutableSet alloc] init];
+    if (backgroundID == 5000 && tableID == 888) {
+        // the dog in his helmet by the dome (5244 at rest, 5245 and 5246 his moves on an undo or redo), each frame in one rectangle
+        NSRect stage = NSZeroRect;
+        for (int s = 5244; s <= 5246; s++) { NSRect r = StageBounds(a, (uint16_t)s); if (!NSIsEmptyRect(r)) stage = NSIsEmptyRect(stage) ? r : NSUnionRect(stage, r); }
+        if (!NSIsEmptyRect(stage)) {
+            CGImageRef *rest = NULL; uint32_t rn = 0;
+            LoadFramesInStage(a, 5244, stage, &rest, &rn);
+            if (rn) { v->_guyIdle = CGImageRetain(rest[0]); v->_guyRect = stage; v->_guyStage = stage; v->_guyScripts = [@[@5245, @5246] retain]; }
+            FreeFrames(rest, rn);
+        }
+        [v startKid:0];
+        [v startKid:1];
+    }
     if (backgroundID == 1000 && tableID == 75) {
         [v->_hidden addObject:@244];      // the stop square sits under the play triangle until a show runs
         v->_guyIdle = FrameImage(a, 1094, &v->_guyRect, NULL);      // the undo guy over the pod's ball
@@ -506,6 +572,8 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.tray = YES;
         b.table = mbtn;
         b.position = (int)made;
+        b.row = (int)(r / 32);
+        b.helpTable = mbtn;
         // each brush's script pairs its picture with a cyan mask of the part that takes the colour: the Draw brushes' pictures are red there, the
         // Paint tray's brush and microphone and the Fill tray's bucket are not, so their mask is tinted over them (the spray can is a plain picture)
         BOOL masked = (mbtn == 18000 && made < 2) || (mbtn == 18300 && made == 0);
@@ -582,6 +650,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     DrawImage(_splat, NSMakeRect(43, 683, 64, 62));
     if (_guyPlaying && _guyIndex < _guyCount) DrawImage(_guyFrames[_guyIndex], _guyRect);
     else DrawImage(_guyIdle, _guyRect);
+    for (int k = 0; k < 2; k++) if (_kidCount[k] && _kidIndex[k] < _kidCount[k]) DrawImage(_kidFrames[k][_kidIndex[k]], _kidRect[k]);
     for (NSUInteger i = 0; i < _count; i++) {
         if ([_hidden containsObject:@(_buttons[i].message)]) continue;
         EaselButton *b = &_buttons[i];
@@ -673,15 +742,101 @@ static void DrawImage(CGImageRef img, NSRect r)
     }];
 }
 
+// Help (the "?" button): the clip a button's help id names. ExtendedHelp.plist gives each row of each MBTN table a help id, HelpSounds.strings each
+// help id a sound, and the sound is tWAV 20000 + that number of en.lproj/Data/EaselHelp.MHK.
+- (uint16_t)helpSoundForButton:(NSInteger)i
+{
+    static NSDictionary *rows, *sounds;
+    if (!rows && _resources) rows = [[NSDictionary dictionaryWithContentsOfFile:[_resources stringByAppendingPathComponent:@"ExtendedHelp.plist"]] retain];
+    if (!sounds && _resources) sounds = [[[NSString stringWithContentsOfFile:[_resources stringByAppendingPathComponent:@"en.lproj/HelpSounds.strings"] encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
+    NSArray *table = rows[[NSString stringWithFormat:@"%d", _buttons[i].helpTable]];
+    if (![table isKindOfClass:[NSArray class]] || _buttons[i].row >= (int)[table count]) return 0;
+    int help = [table[(NSUInteger)_buttons[i].row] intValue];
+    NSString *sound = help >= 0 ? sounds[[NSString stringWithFormat:@"%d", help]] : nil;
+    return sound ? (uint16_t)(20000 + [sound intValue]) : 0;
+}
+
+- (BOOL)helpMode { return _helpMode; }
+- (void)setHelpMode:(BOOL)on
+{
+    _helpMode = on;
+    [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil;
+    _helpButton = -1;
+    for (NSTrackingArea *t in [[self.trackingAreas copy] autorelease]) [self removeTrackingArea:t];
+    if (on) [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
+}
+
+- (BOOL)speakHelpForMessage:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message) return [self speakHelpForButton:(NSInteger)i];
+    return NO;
+}
+
+- (BOOL)speakHelpForButton:(NSInteger)i
+{
+    uint16_t sound = i >= 0 && i < (NSInteger)_count ? [self helpSoundForButton:i] : 0;
+    if (!sound || getenv("KP3D_NOSOUND")) return sound != 0;
+    if (!_helpSounds && _resources) _helpSounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/EaselHelp.MHK"] fileSystemRepresentation]);
+    if (!_helpSounds || !MHKArchiveResourceData(_helpSounds, MHK_TYPE('t', 'W', 'A', 'V'), sound, NULL)) return NO;
+    if (!_player) _player = [[KPSoundPlayer alloc] init];
+    [_player playSound:sound fromArchive:_helpSounds];
+    return YES;
+}
+
+- (void)mouseMoved:(NSEvent *)e
+{
+    if (!_helpMode) return;
+    NSInteger i = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
+    if (i == _helpButton) return;
+    _helpButton = i;
+    [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil;
+    if (i < 0) return;
+    _helpTimer = [[NSTimer scheduledTimerWithTimeInterval:0.6 repeats:NO block:^(NSTimer *t) { [self speakHelpForButton:_helpButton]; }] retain];     // a moment's rest, not a pass over it
+}
+
+// The kids of the slide show's dome: the girl (Picker.MHK 5248 idle, 5249 to 5255 her other moves) and the boy (5257 idle, 5258 to 5264). Each
+// script is drawn in the rectangle all of that kid's art covers; after an idle run, one time in three a random other move plays.
+- (void)startKid:(int)k
+{
+    static const int idle[2] = {5248, 5257}, first[2] = {5249, 5258}, others[2] = {7, 7};
+    if (NSIsEmptyRect(_kidRect[k])) {
+        NSRect all = NSZeroRect;
+        for (int s = idle[k]; s <= first[k] + others[k] - 1; s++) {
+            if (s > idle[k] && s < first[k]) continue;
+            NSRect r = StageBounds(_archive, (uint16_t)s);
+            if (!NSIsEmptyRect(r)) all = NSIsEmptyRect(all) ? r : NSUnionRect(all, r);
+        }
+        if (NSIsEmptyRect(all)) return;
+        _kidRect[k] = all;
+    }
+    BOOL other = _kidFrames[k] && arc4random_uniform(3) == 0;
+    uint16_t script = (uint16_t)(other ? first[k] + (int)arc4random_uniform((uint32_t)others[k]) : idle[k]);
+    FreeFrames(_kidFrames[k], _kidCount[k]);
+    LoadFramesInStage(_archive, script, _kidRect[k], &_kidFrames[k], &_kidCount[k]);
+    _kidIndex[k] = 0;
+    if (!_kidTimer && _kidCount[k]) _kidTimer = [[NSTimer scheduledTimerWithTimeInterval:0.09 target:self selector:@selector(kidTick) userInfo:nil repeats:YES] retain];
+}
+
+- (void)kidTick
+{
+    if (!self.window) return;      // nothing to show while the console is off screen
+    for (int k = 0; k < 2; k++) {
+        if (!_kidCount[k]) continue;
+        if (++_kidIndex[k] >= _kidCount[k]) [self startKid:k];
+        [self setNeedsDisplayInRect:_kidRect[k]];
+    }
+}
+
 // One of the undo guy's moves (scripts 1095 to 1115 of Easel.MHK, each with a sound op), the way the original's guy reacts to an undo or redo.
 - (void)playUndoGuy
 {
     if (!_guyIdle || _guyPlaying) return;
-    uint16_t script = (uint16_t)(1095 + arc4random_uniform(21));
+    uint16_t script = _guyScripts ? (uint16_t)[_guyScripts[arc4random_uniform((uint32_t)[_guyScripts count])] intValue] : (uint16_t)(1095 + arc4random_uniform(21));
     MHKPlayer *p = MHKPlayerCreate(_archive, script);
     if (!p) return;
     if (_guyFrames) { for (uint32_t i = 0; i < _guyCount; i++) CGImageRelease(_guyFrames[i]); free(_guyFrames); _guyFrames = NULL; }
-    LoadFrames(_archive, script, NO, &_guyFrames, &_guyCount);
+    if (!NSIsEmptyRect(_guyStage)) LoadFramesInStage(_archive, script, _guyStage, &_guyFrames, &_guyCount);
+    else LoadFrames(_archive, script, NO, &_guyFrames, &_guyCount);
     uint32_t frame = 0, arg = 0;
     _guySound = MHKPlayerSoundCue(p, &frame, &arg) && MHKArchiveResourceData(_archive, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(1000 + arg), NULL) ? 1000 + arg : 0;
     _guyCue = frame;
@@ -792,6 +947,10 @@ static void DrawImage(CGImageRef img, NSRect r)
 {
     [_animTimer invalidate]; [_animTimer release];
     for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); FreeFrames(_buttons[i].spinFrames, _buttons[i].spinCount); FreeFrames(_buttons[i].spinMasks, _buttons[i].spinCount); CGImageRelease(_buttons[i].mask); }
+    [_kidTimer invalidate]; [_kidTimer release]; [_guyScripts release];
+    [_helpTimer invalidate]; [_helpTimer release];
+    if (_helpSounds) MHKArchiveClose(_helpSounds);
+    for (int k = 0; k < 2; k++) FreeFrames(_kidFrames[k], _kidCount[k]);
     FreeFrames(_guyFrames, _guyCount); CGImageRelease(_guyIdle); CGImageRelease(_splat); free(_splatPixels); [_tint release]; [_hidden release];
     free(_buttons);
     CGImageRelease(_background);

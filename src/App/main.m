@@ -206,7 +206,8 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, copy) NSString *slideSoundtrackPath;           // the song of the slide show's Import soundtrack button, played while the show plays
 @property (nonatomic, retain) AVAudioPlayer *soundtrackPlayer;
 @property (nonatomic, assign) BOOL slideManualAdvance;      // Slide Show Timer… "Click to Advance": slides change on a click or key, not by their times
-@property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK), once opened
+@property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK) in the debug layout, once opened
+@property (nonatomic, retain) KPEaselView *slideConsoleView;       // the same console, made once: on the stage in place of the Paint Zone
 @property (nonatomic, retain) KPEaselView *easel;                 // the original's console art (Easel.MHK), when the resources are there
 @property (nonatomic, retain) KPSlideShowControls *slideControls;   // the floating Previous / Stop / Next panel over the player
 @property (nonatomic, retain) NSWindow *slideWindow;      // the Slide Show player
@@ -717,11 +718,10 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 case 303: [me redoPainting:nil]; break;       // and its redo arrow
                 case 300: [me toggleGlasses:nil]; break;      // the red-blue glasses: the 3D effect on or off
                 case 301: [me addSlide:nil]; break;           // Flipbook: a picture into the slide show
-                case 239: {                                   // Help: the user guide
-                    NSString *guide = [[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"];
-                    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:guide]];
+                case 239:                                     // Help ("Click this button to turn Help off and on"): resting on a button then speaks what it does
+                    me.easel.helpMode = !me.easel.helpMode;
+                    if (me.easel.helpMode) [me.easel speakHelpForMessage:239];
                     break;
-                }
             }
         };
     }
@@ -2295,6 +2295,12 @@ static id KPThumbnail(CGImageRef image)
     return YES;
 }
 
+- (void)openUserGuide:(id)sender
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    if (res) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"]]];
+}
+
 - (void)chooseTextFont:(NSMenuItem *)item
 {
     [self.canvas setTextFontName:item.representedObject];
@@ -2621,13 +2627,12 @@ static id KPThumbnail(CGImageRef image)
 {
     const char *res = getenv("KP3D_RESOURCES");
     if (!res) { [self playSlideShow:nil]; return; }
-    if (self.slideConsole) { [self.slideConsole makeKeyAndOrderFront:nil]; return; }
+    // in the shipped window the slide show is a screen of the stage, as the original swaps its Paint Zone for it; only the debug layout opens a window
+    KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
+    if (stage && self.slideConsoleView) { [stage showOverlay:self.slideConsoleView]; return; }
+    if (!stage && self.slideConsole) { [self.slideConsole makeKeyAndOrderFront:nil]; return; }
     KPEaselView *view = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
     if (!view) { [self playSlideShow:nil]; return; }
-    NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
-    w.title = @"Kid Pix 3D - Slide Show";
-    w.releasedWhenClosed = NO;
-    w.contentView = view;
     __block KPAppDelegate *me = self;
     view.messageHandler = ^(int message) {
         if (message == 1374) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"]]];
@@ -2646,6 +2651,12 @@ static id KPThumbnail(CGImageRef image)
         else if (message == 302) [me undoSlideEdit:nil];              // the blue pair at the left, as on the Paint Zone: undo and redo of the slide list
         else if (message == 303) [me redoSlideEdit:nil];
     };
+    self.slideConsoleView = view;
+    if (stage) { [stage showOverlay:view]; return; }
+    NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
+    w.title = @"Kid Pix 3D - Slide Show";
+    w.releasedWhenClosed = NO;
+    w.contentView = view;
     self.slideConsole = w;
     [w center];
     [w makeKeyAndOrderFront:nil];
@@ -2683,8 +2694,11 @@ static id KPThumbnail(CGImageRef image)
 
 - (void)hideSlideShowConsole:(id)sender
 {
+    KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
+    if (stage) [stage dismissOverlay];
     [self.slideConsole orderOut:nil];
     [[self.canvas window] makeKeyAndOrderFront:nil];
+    [self.window makeFirstResponder:self.canvas];
 }
 
 - (void)newSlideShow:(id)sender
@@ -3053,6 +3067,12 @@ static id KPThumbnail(CGImageRef image)
     [[edit addItemWithTitle:@"Eye Dropper" action:@selector(armEyeDropper:) keyEquivalent:@"i"] setTarget:self];
     [[edit addItemWithTitle:@"Alphabet Text\u2026" action:@selector(showAlphabetTextDialog:) keyEquivalent:@""] setTarget:self];
     [editItem setSubmenu:edit];
+    NSMenuItem *helpItem = [[[NSMenuItem alloc] init] autorelease];
+    [bar addItem:helpItem];
+    NSMenu *help = [[[NSMenu alloc] initWithTitle:@"Help"] autorelease];
+    [[help addItemWithTitle:@"Kid Pix User Guide" action:@selector(openUserGuide:) keyEquivalent:@"?"] setTarget:self];
+    [helpItem setSubmenu:help];
+    [NSApp setHelpMenu:help];
     [NSApp setMainMenu:bar];
 }
 
