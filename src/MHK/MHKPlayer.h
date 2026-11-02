@@ -26,6 +26,8 @@ int MHKPlayerSoundCue(const MHKPlayer *player, uint32_t *frame, uint32_t *arg);
 void MHKPlayerDrawFrameAt(const MHKPlayer *player, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height);
 // Only the first cel of each cel command: where a script pairs every picture with a colour mask (the brush icons of Tp.MHK), the picture alone.
 void MHKPlayerDrawFrameBase(const MHKPlayer *player, uint32_t index, CGContextRef context, CGFloat height);   // height: that of the context
+// The rest of each cel command (the colour masks of such a script): where the colour goes.
+void MHKPlayerDrawFrameMask(const MHKPlayer *player, uint32_t index, CGContextRef context, CGFloat height);
 CGRect MHKPlayerContentBounds(const MHKPlayer *player, uint32_t index);
 void MHKPlayerDrawFrame(const MHKPlayer *player, uint32_t index, CGContextRef context);
 

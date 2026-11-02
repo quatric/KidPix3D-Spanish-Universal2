@@ -144,10 +144,16 @@ void MHKPlayerDrawFrame(const MHKPlayer *p, uint32_t index, CGContextRef context
 }
 
 static void DrawFrameLimited(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t perCommand);
+static void DrawFrameRange(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t from, uint32_t perCommand);
 
 void MHKPlayerDrawFrameBase(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat height)
 {
     DrawFrameLimited(p, index, context, 0, 0, height, 1);
+}
+
+void MHKPlayerDrawFrameMask(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat height)
+{
+    DrawFrameRange(p, index, context, 0, 0, height, 1, 0xffffffff);
 }
 
 // The same with the script's top left at (dx, dy) from the top left of a context `height` high.
@@ -158,6 +164,12 @@ void MHKPlayerDrawFrameAt(const MHKPlayer *p, uint32_t index, CGContextRef conte
 
 static void DrawFrameLimited(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t perCommand)
 {
+    DrawFrameRange(p, index, context, dx, dy, height, 0, perCommand);
+}
+
+// The cels `from` to `from + perCommand - 1` of each cel command of the frame.
+static void DrawFrameRange(const MHKPlayer *p, uint32_t index, CGContextRef context, CGFloat dx, CGFloat dy, CGFloat height, uint32_t from, uint32_t perCommand)
+{
     if (index >= p->frameCount)
         return;
     CGSize size = CGSizeMake(0, height - dy);
@@ -165,7 +177,7 @@ static void DrawFrameLimited(const MHKPlayer *p, uint32_t index, CGContextRef co
         const MHKScriptCommand *command = &p->script->commands[c];
         if (command->op != MHKScriptCommandCels)
             continue;
-        for (uint32_t k = 0; k < command->itemCount && k < perCommand; k++) {
+        for (uint32_t k = from; k < command->itemCount && k - from < perCommand; k++) {
             const MHKScriptCel *ref = &p->script->cels[command->firstItem + k];
             uint32_t cel = p->sequential ? p->celOrdinals[c] + k + 1 : ref->cel;
             if (cel < 1 || cel > p->celCount || !p->cels[cel - 1])

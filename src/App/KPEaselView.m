@@ -18,6 +18,9 @@ typedef struct {
     int table;                                // the tray's MBTN id, and the position among that table's buttons
     int position;
     int seq;                                  // 0 at rest, 1 playing the pressed script, 2 playing the rest script back
+    CGImageRef *spinFrames;                   // a brush of a tray: every frame of its script (the tool turning over), before it takes the colour
+    uint32_t spinCount, spinIdx;              // spinIdx < spinCount while it turns
+    CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
 } EaselButton;
 
 @implementation KPEaselView {
@@ -152,10 +155,26 @@ static CGImageRef RecolouredImage(CGImageRef base, NSColor *color)
     return out;
 }
 
+// A brush in the colour: the red brushes recoloured, the masked ones with their mask layer tinted over the picture.
+static CGImageRef BrushImage(CGImageRef base, CGImageRef mask, NSColor *color)
+{
+    if (!mask) return RecolouredImage(base, color);
+    size_t w = MAX(CGImageGetWidth(base), CGImageGetWidth(mask)), h = MAX(CGImageGetHeight(base), CGImageGetHeight(mask));
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+    CGImageRef tint = TintedImage(mask, color);
+    CGContextDrawImage(c, CGRectMake(0, (CGFloat)h - CGImageGetHeight(base), CGImageGetWidth(base), CGImageGetHeight(base)), base);
+    CGContextDrawImage(c, CGRectMake(0, (CGFloat)h - CGImageGetHeight(mask), CGImageGetWidth(mask), CGImageGetHeight(mask)), tint);
+    CGImageRelease(tint);
+    CGImageRef out = CGBitmapContextCreateImage(c);
+    CGContextRelease(c); CGColorSpaceRelease(cs);
+    return out;
+}
+
 static uint32_t RestFrame(uint32_t count);
 static void FreeFrames(CGImageRef *f, uint32_t n) { for (uint32_t i = 0; f && i < n; i++) CGImageRelease(f[i]); free(f); }
 // One frame of an open player as an image the size of the script's rectangle.
-static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mode 0 as is, 1 green key cleared, 2 the picture layer of a picture-and-mask script
+static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mode 0 as is, 1 green key cleared, 2 the picture layer of a picture-and-mask script, 3 its mask layer, green key cleared
 {
     // the art of a script reaches past its rectangle (a button 83 x 29 has cels 108 x 44): the image is as big as the art, from the rectangle's top left
     CGSize s = MHKPlayerSize(p);
@@ -167,8 +186,9 @@ static CGImageRef RenderFrame(MHKPlayer *p, uint32_t frame, int mode)     // mod
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (mode == 2) MHKPlayerDrawFrameBase(p, f, c, (CGFloat)h);
+    else if (mode == 3) MHKPlayerDrawFrameMask(p, f, c, (CGFloat)h);
     else MHKPlayerDrawFrameAt(p, f, c, 0, 0, (CGFloat)h);
-    if (mode == 1) KeyGreen(c, w, h);
+    if (mode == 1 || mode == 3) KeyGreen(c, w, h);
     CGImageRef img = CGBitmapContextCreateImage(c);
     CGContextRelease(c); CGColorSpaceRelease(cs);
     return img;
@@ -332,6 +352,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     v->_drawingRect = NSZeroRect;
     [v setFrameSize:r.size];
     v->_dialogSize = r.size;
+    v.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];     // the fields the app lays over the art are white: in dark mode their text would be white too
     return v;
 }
 
@@ -437,7 +458,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     // drop the old tray
     NSUInteger keep = 0;
     for (NSUInteger i = 0; i < _count; i++) {
-        if (_buttons[i].tray) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); }
+        if (_buttons[i].tray) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); FreeFrames(_buttons[i].spinFrames, _buttons[i].spinCount); FreeFrames(_buttons[i].spinMasks, _buttons[i].spinCount); CGImageRelease(_buttons[i].mask); }
         else _buttons[keep++] = _buttons[i];
     }
     _count = keep;
@@ -479,14 +500,23 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.tray = YES;
         b.table = mbtn;
         b.position = (int)made;
-        BOOL brush = (mbtn == 18400 && made < 4) || mbtn == 18000;      // each brush's script pairs its red picture with a cyan mask of the part that takes the colour
+        // each brush's script pairs its picture with a cyan mask of the part that takes the colour: the Draw brushes' pictures are red there, the
+        // Paint tray's brush and microphone and the Fill tray's bucket are not, so their mask is tinted over them (the spray can is a plain picture)
+        BOOL masked = (mbtn == 18000 && made < 2) || (mbtn == 18300 && made == 0);
+        BOOL brush = (mbtn == 18400 && made < 4) || masked;
         MakeButtonArt(_tp, s, &b, &arg0, &arg1, brush ? 2 : 1);
         if (!b.normal) continue;
         if (getenv("KP3D_TRAYDEBUG")) NSLog(@"tray %d button %d message %d script %d rect %@", mbtn, b.position, b.message, s[0], NSStringFromRect(b.rect));
         if (brush) {
             b.base = b.normal;
-            b.normal = RecolouredImage(b.base, _tint ?: [NSColor redColor]);
+            if (masked) { MHKPlayer *mp = MHKPlayerCreate(_tp, s[0]); if (mp) { b.mask = RenderFrame(mp, RestFrame(MHKPlayerFrameCount(mp)), 3); MHKPlayerFree(mp); } }
+            b.normal = BrushImage(b.base, b.mask, _tint ?: [NSColor redColor]);
             if (b.idleFrames || b.pressFrames) { FreeFrames(b.idleFrames, b.idleCount); FreeFrames(b.pressFrames, b.pressCount); b.idleFrames = b.pressFrames = NULL; b.idleCount = b.pressCount = 0; }
+            LoadFrames(_tp, s[0], 2, &b.spinFrames, &b.spinCount);      // the tool turns over and lands upright (its last frame is the rest picture)
+            if (masked && b.spinCount) { uint32_t n = 0; LoadFrames(_tp, s[0], 3, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
+            if (b.spinCount < 4 || (masked && !b.spinMasks)) { FreeFrames(b.spinFrames, b.spinCount); FreeFrames(b.spinMasks, b.spinCount); b.spinFrames = b.spinMasks = NULL; b.spinCount = 0; }
+            b.spinIdx = 0;      // it turns as the tray comes up
+            if (b.spinCount) [self startAnimTimer];
         }
         _buttons[_count++] = b;
         made++;
@@ -553,6 +583,12 @@ static void DrawImage(CGImageRef img, NSRect r)
             else if (b->seq == 2 && b->idx < b->idleCount) img = b->idleFrames[b->idx];
             else if ((NSInteger)i == _down) img = b->pressFrames[b->pressCount - 1];
         }
+        if (b->spinFrames && b->spinIdx < b->spinCount) {
+            CGImageRef turn = BrushImage(b->spinFrames[b->spinIdx], b->spinMasks ? b->spinMasks[b->spinIdx] : NULL, _tint ?: [NSColor redColor]);
+            DrawImage(turn, b->rect);
+            CGImageRelease(turn);
+            continue;
+        }
         DrawImage(img, b->rect);
     }
 }
@@ -577,6 +613,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     }
     for (NSUInteger i = 0; i < _count; i++) {
         EaselButton *b = &_buttons[i];
+        if (b->spinFrames && b->spinIdx < b->spinCount) { b->spinIdx++; busy = YES; [self setNeedsDisplayInRect:b->rect]; }
         if (!b->idleFrames || !b->seq) continue;
         busy = YES;
         b->idx++;
@@ -625,7 +662,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     for (NSUInteger i = 0; i < _count; i++) {
         if (!_buttons[i].base) continue;
         CGImageRelease(_buttons[i].normal);
-        _buttons[i].normal = RecolouredImage(_buttons[i].base, color);
+        _buttons[i].normal = BrushImage(_buttons[i].base, _buttons[i].mask, color);
         [self setNeedsDisplayInRect:_buttons[i].rect];
     }
 }
@@ -669,6 +706,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
         if (_buttons[_down].idleFrames) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }
+        if (_buttons[_down].spinFrames) { _buttons[_down].spinIdx = 0; [self startAnimTimer]; }     // a brush turns over when it is picked
         [self setNeedsDisplayInRect:_buttons[_down].rect];
     }
     else if (pictureHandler) pictureHandler([self convertPoint:e.locationInWindow fromView:nil]);
@@ -706,7 +744,7 @@ static void DrawImage(CGImageRef img, NSRect r)
 - (void)dealloc
 {
     [_animTimer invalidate]; [_animTimer release];
-    for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); }
+    for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); FreeFrames(_buttons[i].spinFrames, _buttons[i].spinCount); FreeFrames(_buttons[i].spinMasks, _buttons[i].spinCount); CGImageRelease(_buttons[i].mask); }
     FreeFrames(_guyFrames, _guyCount); CGImageRelease(_guyIdle); CGImageRelease(_splat); free(_splatPixels); [_tint release]; [_hidden release];
     free(_buttons);
     CGImageRelease(_background);
