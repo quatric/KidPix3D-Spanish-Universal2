@@ -53,6 +53,7 @@ typedef struct {
     NSMutableDictionary *_labels;   // tray buttons' field words: message -> @[text, rect]
     NSArray *_options;              // the option row's pictures (CGImageRef), nil for none
     int _optionSlot, _optionArrow;  // the first cell's slot; the row arrow held (1 up, 2 down, 0 none)
+    NSArray *_optionNames;          // the row's names for the name field under it (a library tray's), nil for no field
     NSInteger _optionChosen, _optionRow;
     CGImageRef _optionArt[20];      // the cell rows (4), the red frames (7), the arrows (up, up held, down, down held, both dimmed) and the row number's box
     NSRect _optionArtRect[20];
@@ -754,8 +755,8 @@ static void DrawImage(CGImageRef img, NSRect r)
 }
 
 static NSRect KPOptionCell(int slot) { return NSMakeRect(434 + 63 * slot, 660, 56, 56); }
-static const NSRect KPOptionPanel = {{430, 625}, {495, 118}};      // the cells, the arrows and the row number, for redrawing
-enum { KPOptionRows = 0, KPOptionRed = 4, KPOptionUp = 11, KPOptionUpHeld, KPOptionDown, KPOptionDownHeld, KPOptionUpDim, KPOptionDownDim, KPOptionBox };
+static const NSRect KPOptionPanel = {{430, 625}, {495, 145}};      // the cells, the arrows, the row number and the name field, for redrawing
+enum { KPOptionRows = 0, KPOptionRed = 4, KPOptionUp = 11, KPOptionUpHeld, KPOptionDown, KPOptionDownHeld, KPOptionUpDim, KPOptionDownDim, KPOptionBox, KPOptionName };
 
 - (NSUInteger)optionCount { return [_options count]; }
 - (NSInteger)optionChosen { return _optionChosen; }
@@ -772,9 +773,9 @@ enum { KPOptionRows = 0, KPOptionRed = 4, KPOptionUp = 11, KPOptionUpHeld, KPOpt
 - (void)setOptions:(NSArray *)images firstSlot:(int)slot chosen:(NSInteger)chosen
 {
     if (!_options && ![images count]) return;
-    if (images && _tp && !_optionArt[KPOptionBox]) {
-        static const uint16_t scripts[20] = {18015, 18020, 18019, 18023, 18008, 18009, 18010, 18011, 18012, 18013, 18014, 18028, 18030, 18031, 18033, 18275, 18276, 18277};
-        for (int k = 0; k <= KPOptionBox; k++) _optionArt[k] = FrameImage(_tp, scripts[k], &_optionArtRect[k], NULL);
+    if (images && _tp && !_optionArt[KPOptionName]) {
+        static const uint16_t scripts[20] = {18015, 18020, 18019, 18023, 18008, 18009, 18010, 18011, 18012, 18013, 18014, 18028, 18030, 18031, 18033, 18275, 18276, 18277, 18037};
+        for (int k = 0; k <= KPOptionName; k++) _optionArt[k] = FrameImage(_tp, scripts[k], &_optionArtRect[k], NULL);
     }
     [_options release];
     _options = [images count] ? [images copy] : nil;
@@ -782,13 +783,24 @@ enum { KPOptionRows = 0, KPOptionRed = 4, KPOptionUp = 11, KPOptionUpHeld, KPOpt
     _optionChosen = chosen >= 0 && chosen < (NSInteger)[_options count] ? chosen : -1;
     _optionRow = _optionChosen >= 0 ? _optionChosen / [self optionsPerRow] : 0;
     _optionArrow = 0;
+    [_optionNames release];
+    _optionNames = nil;
     [self setNeedsDisplayInRect:KPOptionPanel];
 }
+
+- (NSArray *)optionNames { return _optionNames; }
+- (void)setOptionNames:(NSArray *)names
+{
+    [_optionNames release];
+    _optionNames = [names copy];
+    [self setNeedsDisplayInRect:KPOptionPanel];
+}
+- (NSString *)optionName { return _optionNames && _optionChosen >= 0 && _optionChosen < (NSInteger)[_optionNames count] ? _optionNames[(NSUInteger)_optionChosen] : nil; }
 
 // A picture scaled into a cell, its proportions kept.
 static void DrawImageIn(CGImageRef img, NSRect r)
 {
-    if (!img) return;
+    if (!img || (id)img == [NSNull null]) return;      // an item with no picture (a movie tool): its cell stays empty
     CGFloat iw = (CGFloat)CGImageGetWidth(img), ih = (CGFloat)CGImageGetHeight(img), k = MIN(r.size.width / iw, r.size.height / ih);
     NSRect f = NSMakeRect(NSMidX(r) - iw * k / 2, NSMidY(r) - ih * k / 2, iw * k, ih * k);
     CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
@@ -822,6 +834,17 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     NSString *number = [NSString stringWithFormat:@"%02ld", (long)(_optionRow + 1)];
     NSSize size = [number sizeWithAttributes:attrs];
     [number drawAtPoint:NSMakePoint(NSMidX(box) - size.width / 2, NSMidY(box) - size.height / 2) withAttributes:attrs];
+    if (!_optionNames) return;
+    DrawImage(_optionArt[KPOptionName], _optionArtRect[KPOptionName]);      // the name field under the row (the user guide's Object Name) with the chosen one's name
+    NSString *name = [self optionName];
+    if (![name length]) return;
+    NSRect field = NSInsetRect(NSMakeRect(_optionArtRect[KPOptionName].origin.x + 2, _optionArtRect[KPOptionName].origin.y + 15, 214, 32), 18, 6);      // the art's dark middle
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSDictionary *plain = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.6 green:0.8 blue:1 alpha:1], NSParagraphStyleAttributeName: centred};
+    CGFloat h = ceil([name sizeWithAttributes:plain].height);
+    [name drawInRect:NSMakeRect(field.origin.x, NSMidY(field) - h / 2, field.size.width, h) withAttributes:plain];
 }
 
 - (NSRect)rectForOption:(NSInteger)index
@@ -1282,6 +1305,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
 - (void)dealloc
 {
     [_labels release];
+    [_optionNames release];
     [_options release];
     [_optionHandler release];
     for (int k = 0; k < 20; k++) CGImageRelease(_optionArt[k]);

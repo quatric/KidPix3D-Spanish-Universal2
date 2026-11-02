@@ -93,6 +93,20 @@ int main(void)
             CHECK(cell.redComponent > 0.9 && cell.greenComponent < 0.2 && !(empty.redComponent > 0.9 && empty.greenComponent < 0.2), "the last row's two pictures are drawn, the cells after them stay empty");
             [v pressOption:1];
             CHECK(picked == 1 && v.optionChosen == 1 && v.optionRow == 0, "a press chooses and calls the handler, its row comes up");
+            NSMutableArray *names = [NSMutableArray array];
+            for (int k = 0; k < 12; k++) [names addObject:[NSString stringWithFormat:@"Item %d", k]];
+            v.optionNames = names;
+            CHECK([v.optionName isEqualToString:@"Item 1"], "the name field shows the chosen one's name");
+            NSBitmapImageRep *named = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+            [v cacheDisplayInRect:v.bounds toBitmapImageRep:named];
+            NSColor *field = [named colorAtX:600 y:745];
+            CHECK(field.brightnessComponent < 0.35, "the name field's dark art is drawn under the row");
+            [v setOptions:images firstSlot:0 chosen:-1];
+            CHECK(v.optionNames == nil && v.optionName == nil, "a new row clears the names");
+            NSMutableArray *gaps = [[images mutableCopy] autorelease];
+            gaps[0] = [NSNull null];
+            [v setOptions:gaps firstSlot:0 chosen:0];
+            [v cacheDisplayInRect:v.bounds toBitmapImageRep:named];      // an item with no picture leaves its cell empty
             [v showTrayTable:18300 backdrop:0];
             CHECK(v.optionCount == 0, "a new tray clears the row");
         }

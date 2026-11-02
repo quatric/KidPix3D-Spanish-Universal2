@@ -48,7 +48,6 @@ static int KPTestChooser(int put, const QDNavOptions *options, char *path, size_
 #import "KPSplash.h"
 #import <objc/runtime.h>
 #import "KPColorPicker.h"
-#import "KPTrayBrowser.h"
 #import "KPAlert.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreText/CoreText.h>
@@ -153,6 +152,10 @@ static void KPVoiceWanted(BOOL wanted)
 - (void)dealloc { [_names release]; [_returnHandler release]; [super dealloc]; }
 @end
 
+// The kinds of the easel's option row (a library tray's items, or a tool tray's options).
+enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps };
+static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
+
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
@@ -186,8 +189,10 @@ static void KPVoiceWanted(BOOL wanted)
 @property (nonatomic, assign) RLibraryList *pickerList;
 @property (nonatomic, retain) NSWindow *panelWindow;      // the toon panel on the QuickDraw shim (RLibraryPanel)
 @property (nonatomic, retain) KPLibraryPanelView *panelView;
-@property (nonatomic, retain) KPTrayBrowser *trayBrowser;      // the Backgrounds or Stickers tray's library browser, over the console
-@property (nonatomic, retain) NSArray *trayEntries;            // the browser's items: {library path, id} or {template path}
+@property (nonatomic) BOOL trayLibraryShown;                  // a library tray's row of items is up (Backgrounds, Stickers, Animations, Sounds & Movies)
+@property (nonatomic, retain) NSArray *trayCategories;         // its list of categories (one library each), the one shown, and that one's items: {library path, id} or {template path}
+@property (nonatomic) NSInteger trayCategory;
+@property (nonatomic, retain) NSArray *trayEntries;
 @property (nonatomic) int trayBrowserKind;                     // 0 backgrounds, 1 projects, 2 stickers, 3 flags, 4 stamps, 5 sounds, 6 movies, 7 3D toons, 8 regular toons
 @property (nonatomic, assign) RLibraryList *panelList;
 @property (nonatomic, assign) int panelKind;
@@ -711,6 +716,10 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 if (!ok) NSBeep();
                 return;
             }
+            if (message >= 18801 && message <= 18803 && me.easel.trayTable != 18700) {      // a library tray's list of categories: the field, and its arrows
+                if (message == 18801) [me showTrayLibraryMenu]; else [me stepTrayLibrary:message == 18802 ? -1 : 1];
+                return;
+            }
             if (me.easel.trayTable == 9384) {                  // the Backgrounds tray (the user guide's picture): tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
                 if (message == 200) [me showTrayBrowserKind:0];   // BACKGROUNDS: the Backgrounds libraries
                 else if (message == 201) [me showTrayBrowserKind:1];   // PROJECTS: the Idea Machine pages
@@ -727,7 +736,6 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             }
             if (me.easel.trayTable == 18902) {                 // the Animations tray: its 3D and Regular tabs, and the arrows beside the list of libraries
                 if (message == 302 || message == 303) [me showAnimationsTab:message == 302];
-                else if (message == 18802 || message == 18803) [me stepTrayLibrary:message == 18802 ? -1 : 1];
                 return;
             }
             if (me.easel.trayTable == 9385) {                  // the Stickers tray's tabs: STICKERS and FLAGS
@@ -785,7 +793,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [me showTextTrayLabels];
         };
         self.canvas.textChangeHandler = ^{ [me showTextTrayLabels]; };      // the size field follows the caret
-        self.easel.optionHandler = ^(NSInteger index) { [me chooseToolOption:index]; };
+        self.easel.optionHandler = ^(NSInteger index) { if (KPOptionsShown == KPOptionsLibrary) [me chooseTrayEntry:index]; else [me chooseToolOption:index]; };
         self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
             switch (message) {
                 case 222: [me.easel showTrayTable:9385 backdrop:0]; [me showTrayBrowserKind:2]; break;   // Stickers: its tray with the libraries (STICKERS and FLAGS tabs)
@@ -903,7 +911,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
             if ([m isEqualToString:@"p"]) {
                 KPTool was = self.canvas.tool;
@@ -921,11 +929,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 self.canvas.tool = was;
             }
             else if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]];
+            else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
             else if ([m intValue]) [self.easel pressMessage:[m intValue]];
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSBitmapImageRep *rep = [self.easel bitmapImageRepForCachingDisplayInRect:self.easel.bounds];
-            [self.easel cacheDisplayInRect:self.easel.bounds toBitmapImageRep:rep];
+            NSView *whole = [self.window contentView];      // the console and the page over it
+            NSBitmapImageRep *rep = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
+            [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:rep];
             [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_CONSOLESHOT")] atomically:YES];
             [NSApp terminate:nil];
         });
@@ -2159,8 +2169,8 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 
 - (void)dropTrayBrowser
 {
-    [self.trayBrowser removeFromSuperview];
-    self.trayBrowser = nil;
+    if (self.trayLibraryShown && KPOptionsShown == KPOptionsLibrary) { [self.easel setOptions:nil firstSlot:0 chosen:-1]; KPOptionsShown = KPOptionsNone; }
+    self.trayLibraryShown = NO;
     self.trayEntries = nil;
 }
 
@@ -2181,25 +2191,17 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 }
 
 // Kind 0 the Backgrounds libraries, 1 the Idea Machine projects, 2 the sticker libraries, 3 the flags, 4 the stamp libraries, 5 the sound
-// libraries, 6 the movie libraries, 7 the 3D toons, 8 the regular toons and the movie tools, in the tray's browser.
-static int KPTrayBrowserLayout(int kind) { return kind == 8 ? 5 : kind == 7 ? 4 : kind >= 5 ? 3 : kind == 4 ? 2 : kind >= 2 ? 1 : 0; }
+// libraries, 6 the movie libraries, 7 the 3D toons, 8 the regular toons and the movie tools, in the tray as the user guide's pictures show
+// them: the list of categories (one library each) in the field under the tabs with its arrows (Tp.MHK MBTN 18900 under the 3D animations'
+// short tabs, the lower 18901 under the others'), the chosen one's items in one row of cells after the panel's buttons with the row arrows and number at its end, and the
+// name field under the row.
+static int KPTrayLibrarySlot(int kind) { return kind <= 1 ? 1 : kind == 5 || kind == 6 ? 2 : 0; }      // the Backgrounds tray's Trash Can, Remove and Import column, the Sounds and Movies panels' two
 - (void)showTrayBrowserKind:(int)kind
 {
     if (!self.easel) { if (kind >= 7) [self showToonPanel:nil]; else if (kind == 5) [self playSound:nil]; else if (kind == 6) [self playMovie:nil]; else if (kind == 4) [self showStampPanel:nil]; else if (kind >= 2) [self showStickerPanel:nil]; else [self nextTemplate:nil]; return; }
-    if (self.trayBrowser && KPTrayBrowserLayout(self.trayBrowserKind) != KPTrayBrowserLayout(kind)) [self dropTrayBrowser];      // the other tray: its grid sits elsewhere
-    if (!self.trayBrowser) {
-        // the left panel under the tabs, and the right panel past its column of buttons (the Stickers tray has none; the Rubber Stamp tray's list box
-        // and its arrows are at the left, the Stamp Editor and the sizes before the grid; measured on the console's art)
-        int layout = KPTrayBrowserLayout(kind);
-        NSRect grid = layout >= 4 || layout == 1 ? NSMakeRect(424, 650, 442, 104) : layout >= 2 ? NSMakeRect(560, 650, 306, 104) : NSMakeRect(500, 650, 366, 104);
-        NSRect list = layout == 2 || layout == 4 ? NSMakeRect(150, 668, 175, 54) : layout == 5 ? NSMakeRect(161, 703, 153, 35) : NSMakeRect(142, 682, 236, 68);      // the Sounds & Movies tray's is under its two tabs too; the regular animations' sits lower
-        self.trayBrowser = [[[KPTrayBrowser alloc] initWithFrame:self.easel.bounds listRect:list gridRect:grid] autorelease];
-        [self.easel addSubview:self.trayBrowser];
-        __block KPAppDelegate *me = self;
-        self.trayBrowser.categoryHandler = ^(NSInteger c) { [me fillTrayBrowserCategory:c]; };
-        self.trayBrowser.itemHandler = ^(NSInteger i) { [me chooseTrayEntry:i]; };
-    }
+    if (NSIsEmptyRect([self.easel rectForMessage:18801])) [self.easel addTrayTable:18901 backdrop:0];      // the Backgrounds, Stickers and Sounds & Movies trays take the regular animations' list (the 3D one's covers their tabs' names)
     self.trayBrowserKind = kind;
+    self.trayLibraryShown = YES;
     NSMutableArray *names = [NSMutableArray array];
     if (kind == 1) [names addObject:@"Idea Machine"];
     else for (NSString *path in [self trayLibrariesOfKind:kind]) {
@@ -2207,8 +2209,7 @@ static int KPTrayBrowserLayout(int kind) { return kind == 8 ? 5 : kind == 7 ? 4 
         [names addObject:kind == 3 && [n hasPrefix:@"Flags - "] ? [n substringFromIndex:8] : kind == 7 && [n hasPrefix:@"3D "] ? [n substringFromIndex:3] : n];
     }
     if (kind == 8 && getenv("KP3D_RESOURCES")) [names addObject:@"Movie Tools"];      // the 20 animations of Data/Tools/Anims.MHK, which a press on the picture plays
-    self.trayBrowser.categories = names;
-    self.trayBrowser.selectedCategory = 0;
+    self.trayCategories = names;
     [self fillTrayBrowserCategory:0];
 }
 
@@ -2263,7 +2264,15 @@ static id KPThumbnail(CGImageRef image)
         if (a) MHKArchiveClose(a);
     }
     self.trayEntries = entries;
-    [self.trayBrowser setThumbnails:thumbs names:names];
+    self.trayCategory = category;
+    KPEaselView *e = self.easel;
+    NSString *title = category >= 0 && category < (NSInteger)[self.trayCategories count] ? self.trayCategories[(NSUInteger)category] : @"";
+    NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1]};
+    NSRect field = self.trayBrowserKind != 7 ? NSMakeRect(163, 708, 140, 28) : NSMakeRect(154, 683, 160, 28);      // the list's field: 18901's is lower and narrower than the 3D animations' 18900
+    [e setLabel:[[[NSAttributedString alloc] initWithString:title attributes:attrs] autorelease] inRect:field forMessage:18801];
+    KPOptionsShown = KPOptionsLibrary;
+    [e setOptions:thumbs firstSlot:KPTrayLibrarySlot(self.trayBrowserKind) chosen:-1];
+    e.optionNames = names;
 }
 
 - (void)chooseTrayEntry:(NSInteger)i
@@ -2311,19 +2320,36 @@ static id KPThumbnail(CGImageRef image)
 - (void)showAnimationsTab:(BOOL)threeD
 {
     [self dropTrayBrowser];
-    [self.easel showTrayTables:@[@18902, threeD ? @18900 : @18901] backdrop:0];
+    [self.easel showTrayTables:@[@18902, threeD ? @18900 : @18901] backdrop:0];      // the regular list's own field (18901, messages 18801 to 18803 too)
     [self showTrayBrowserKind:threeD ? 7 : 8];
 }
 
 // The previous or next library of the tray's list, round from the last to the first.
 - (void)stepTrayLibrary:(int)step
 {
-    NSInteger n = (NSInteger)[self.trayBrowser.categories count];
-    if (!n) return;
-    NSInteger c = ((self.trayBrowser.selectedCategory + step) % n + n) % n;
-    self.trayBrowser.selectedCategory = c;
-    [self fillTrayBrowserCategory:c];
+    NSInteger n = (NSInteger)[self.trayCategories count];
+    if (!n || !self.trayLibraryShown) { NSBeep(); return; }
+    [self fillTrayBrowserCategory:((self.trayCategory + step) % n + n) % n];
 }
+
+// A press on the list's field: its categories as a menu, the one shown checked.
+- (void)showTrayLibraryMenu
+{
+    if (![self.trayCategories count] || !self.trayLibraryShown) { NSBeep(); return; }
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Libraries"] autorelease];
+    for (NSUInteger k = 0; k < [self.trayCategories count]; k++) {
+        NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:self.trayCategories[k] action:@selector(chooseTrayLibrary:) keyEquivalent:@""] autorelease];
+        item.target = self;
+        item.tag = (NSInteger)k;
+        item.state = (NSInteger)k == self.trayCategory ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:item];
+    }
+    if (getenv("KP3D_CLICKTEST") || getenv("KP3D_SELFTEST")) { [self chooseTrayLibrary:[menu itemAtIndex:[menu numberOfItems] - 1]]; return; }
+    NSEvent *e = [NSApp currentEvent];
+    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+}
+
+- (void)chooseTrayLibrary:(NSMenuItem *)item { if (self.trayLibraryShown) [self fillTrayBrowserCategory:item.tag]; }
 
 - (BOOL)addLibrarySound:(NSArray *)entry
 {
@@ -3546,7 +3572,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
     if ([name isEqualToString:@"Text"]) { [self.easel showTrayTable:9383 backdrop:18039]; [self showTextTrayLabels]; }
     else if ([name hasPrefix:@"Cut "]) { [self.easel showTrayTable:926 backdrop:18045]; [self showGrabTrayButtons]; }
-    else if (self.canvas.tool == KPToolStamp && self.trayBrowser && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3)) {}      // a sticker chosen: its tray stays
+    else if (self.canvas.tool == KPToolStamp && self.trayLibraryShown && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3)) {}      // a sticker chosen: its tray stays
     else {
         NSArray *tables = KPToolTrayTables(name);
         if ([name isEqualToString:@"Eraser"] && self.canvas.roundEraser) tables = @[@18500, @18202, @18203];
@@ -3597,8 +3623,6 @@ static CGImageRef KPGradientSwatch(const uint8_t *data, size_t length, int index
 }
 
 // The option row's kinds, as showToolOptions put it up.
-enum { KPOptionsNone, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps };
-static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
 
 // The stamp libraries (Stamps/*.klb) as RStampPanel's sets, read once: their entries ({library path, tBMP id}) and the panel's remembered stamp per set.
 - (NSArray *)stampLibraries
@@ -3738,6 +3762,8 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     else if (voice && self.paintMode < 2) self.paintMode = 2;
     [e chooseTrayButton:self.paintMode == 1 ? 1 : 0 ofTable:18001];
     [e chooseTrayButton:self.paintMode == 3 ? 1 : 0 ofTable:18002];
+    if (self.trayLibraryShown && [@[@9384, @9385, @18902, @678] containsObject:@(e.trayTable)]) return;      // a library tray's row is up (a sticker chosen keeps it)
+    self.trayLibraryShown = NO;
     NSArray *tables = self.shownTrayTables ?: @[];
     int kind = KPOptionsNone;
     NSInteger chosen = -1;

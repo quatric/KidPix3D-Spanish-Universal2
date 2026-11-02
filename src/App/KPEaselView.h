@@ -52,6 +52,8 @@
 @property(nonatomic) NSInteger optionRow;                // the row shown, from 0
 - (NSRect)rectForOption:(NSInteger)index;                  // its cell while its row is shown, else NSZeroRect
 - (void)pressOption:(NSInteger)index;                      // a press on that option (for tests): its row comes up and it is chosen
+@property(nonatomic, copy) NSArray *optionNames;           // a library tray's: the items' names, the chosen one's shown in the name field under the row (Tp.MHK 18037); setOptions clears them
+@property(readonly) NSString *optionName;                 // the chosen one's name, nil for none
 - (NSUInteger)addTrayTable:(int)mbtn backdrop:(int)script;
 - (void)setSplatColor:(NSColor *)color;                    // the colour well's splat takes the current colour
 - (void)playUndoGuy;                                       // one of the undo guy's animations (Easel.MHK 1095 to 1115), as an undo or redo plays it
