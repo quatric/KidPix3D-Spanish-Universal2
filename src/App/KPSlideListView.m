@@ -198,8 +198,9 @@ static void DrawUpright(CGImageRef image, NSRect r)
     CGContextRestoreGState(c);
 }
 
-// The part of `image` (at `at`) that `under` (at `underAt`) does not already show: the Load Picture icon of the yellow holder with the icon.
-static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRect underAt, NSRect *rect)
+// The part of `image` (at `at`) inside `keep` (from its top left) that `under` (at `underAt`) does not already show: the Load Picture icon of the
+// yellow holder with the icon (its corner only: the two frames' antialiased edges differ a little all round).
+static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRect underAt, NSRect keep, NSRect *rect)
 {
     size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
@@ -213,8 +214,11 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     size_t x0 = w, y0 = h, x1 = 0, y1 = 0;
     for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) {      // the buffer's rows run top to bottom
         uint8_t *q = pa + (y * w + x) * 4, *u = pb + (y * w + x) * 4;
+        if (q[3] < 16) { q[0] = q[1] = q[2] = q[3] = 0; continue; }
         BOOL same = u[3] > 128 && abs(q[0] - u[0]) < 48 && abs(q[1] - u[1]) < 48 && abs(q[2] - u[2]) < 48;
-        if (same || q[3] < 16) { q[0] = q[1] = q[2] = q[3] = 0; continue; }
+        int r = q[0] * 255 / q[3], g = q[1] * 255 / q[3], bl = q[2] * 255 / q[3];
+        BOOL frame = u[3] > 0 && r > 180 && g > 120 && bl < 120;      // the yellow frame's own colours where the two frames' edges do not line up
+        if (same || frame || q[3] < 16 || !NSPointInRect(NSMakePoint(x, y), keep)) { q[0] = q[1] = q[2] = q[3] = 0; continue; }
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (y < y0) y0 = y;
@@ -253,7 +257,7 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     static const int arrows[4] = {5060, 5063, 5067, 5066};
     for (int i = 0; i < 4; i++) _arrows[i] = [console copyImageOfScript:arrows[i] rect:&_arrowRect[i]];
     CGImageRef withIcon = [console copyImageOfScript:5068 rect:&_iconRect];
-    if (withIcon && _art[5080 - kFirstArt]) _icon = ImageLess(withIcon, _iconRect, _art[5080 - kFirstArt], _artRect[5080 - kFirstArt], &_iconRect);
+    if (withIcon && _art[5080 - kFirstArt]) _icon = ImageLess(withIcon, _iconRect, _art[5080 - kFirstArt], _artRect[5080 - kFirstArt], NSMakeRect(0, 50, 70, 100), &_iconRect);
     CGImageRelease(withIcon);
     [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
     return self;
