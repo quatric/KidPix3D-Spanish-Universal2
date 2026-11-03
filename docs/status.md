@@ -9,7 +9,7 @@ object, document, export and slide show code, built as x86_64 + arm64 with `tool
 ## Settled from the binary
 Slide Show registry layout: `KPSlideShowRegistryParser`, `KPSlideParserDelegate` and `KPSlideOptionsParserDelegate` take every value from the
 text of child elements (`parser:didEndElement:value:topElement:`; the start handlers never read the attributes argument), so the
-shell's child-element layout is the original's. The slide parser keeps only `pageIndex`, `pageName` and `documentName`.
+shell's child-element layout is the original's. The slide parser keeps only `pageIndex`, `pageName` and `documentName`. Its options delegate (`FUN_001ddd6a`) keeps a page's `transitionName` and `transitionSound` (a name string), and matches `playSound`, `playSpeech`, `advanceType` and `advanceTime`: the original's transition, sound, audio and advance options are per slide, as the shell's now are. The shell's registry writes each page's own transition by name; it does not write `transitionSound`, as how the original turns that name back into a sound is not read.
 
 `tSTL` styled text: the 48 byte record is decoded (`docs/engine-port-plan.md`, "tSTL record fields"). The colour words are copied raw
 (`FUN_0018330e`), so on the original's i386 they are little-endian, which is what `QDTextEdit.c` reads and writes.
