@@ -3561,9 +3561,12 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
         else if (event == KPSlideControlNext) [view nextSlide];
         else if (event == KPSlideControlStop) { [view stop]; [controls.panel orderOut:nil]; [window removeChildWindow:controls.panel]; [window close]; }
     }];
-    NSInteger soundChoice = self.slideTransitionSound;
+    NSInteger showsSound = self.slideTransitionSound;
+    KPSlideShow *show = self.slideShow;      // kept by the block
     self.slideView.transitionHandler = ^(KPTransition kind, NSUInteger fromIndex) {      // the transition's sound: TransitionSounds.MHK's, else the cfg's [<Name>Snd]
         const char *root = getenv("KP3D_RESOURCES");
+        NSInteger own = [show count] ? [show transitionSoundAtIndex:(fromIndex + 1) % [show count]] : KPSlideShowsTransitionSound;      // the next slide's own, else the show's
+        NSInteger soundChoice = own == KPSlideShowsTransitionSound ? showsSound : own;
         if (soundChoice == -2 || !root || getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST")) return;
         NSInteger index = soundChoice;
         if (soundChoice == -3) index = (NSInteger)arc4random_uniform(30);
@@ -4407,7 +4410,8 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     NSArray *sounds = @[@"Transition's own", @"No sound", @"Random"];
     NSInteger soundTags[] = {-1, -2, -3};
     for (int k = 0; k < 3; k++) { [snd addItemWithTitle:sounds[k]]; snd.lastItem.tag = soundTags[k]; }
-    [snd selectItemWithTag:self.slideTransitionSound];
+    if (slide >= 0) { [snd insertItemWithTitle:@"Slide Show's Sound" atIndex:0]; [snd itemAtIndex:0].tag = KPSlideShowsTransitionSound; }
+    [snd selectItemWithTag:slide >= 0 ? [self.slideShow transitionSoundAtIndex:(NSUInteger)slide] : self.slideTransitionSound];
     [view addSubview:trans];
     [view addSubview:snd];
     __block KPAppDelegate *me = self;
@@ -4415,16 +4419,21 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     view.messageHandler = ^(int message) {
         if (message == 1395 || message == 1462) {
             NSInteger kind = trans.selectedItem.tag;
-            if (slide >= 0 && message == 1395) [me.slideShow setTransition:kind atIndex:(NSUInteger)slide];
-            else {
-                if (slide >= 0) [me.slideShow setTransitionForAllSlides:KPSlideShowsTransition];
+            NSInteger sound = snd.selectedItem.tag;
+            if (slide >= 0 && message == 1395) {
+                [me.slideShow setTransition:kind atIndex:(NSUInteger)slide];
+                [me.slideShow setTransitionSound:sound atIndex:(NSUInteger)slide];
+            } else {
+                if (slide >= 0) [me.slideShow setTransitionForAllSlides:KPSlideShowsTransition];      // clears the slides' own sounds too
                 if (kind != KPSlideShowsTransition) {
                     me.slideTransition = kind;
                     [KPPreferences setValue:@(kind) forTag:KPPrefTransition];
                 }
+                if (sound != KPSlideShowsTransitionSound) {
+                    me.slideTransitionSound = sound;
+                    [KPPreferences setValue:@(sound) forTag:KPPrefTransitionSound];
+                }
             }
-            me.slideTransitionSound = snd.selectedItem.tag;
-            [KPPreferences setValue:@(snd.selectedItem.tag) forTag:KPPrefTransitionSound];
             [me.lightboard setNeedsDisplay:YES];
             [win close];
         } else if (message == 1396) [win close];

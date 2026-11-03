@@ -32,6 +32,11 @@ enum { KPSlideShowsTransition = -100, KPSlideNoTransition = -1, KPSlideRandomTra
 - (NSInteger)transitionAtIndex:(NSUInteger)index;
 - (BOOL)setTransition:(NSInteger)kind atIndex:(NSUInteger)index;
 - (BOOL)setTransitionForAllSlides:(NSInteger)kind;             // one undo step; NO for an empty show
+// The sound of the transition into a slide: a place in the sound picker (0 ... 29, TransitionSounds.MHK tWAV 12000 + n), KPSlideTransitionsOwnSound
+// (the transition's own), KPSlideNoSound, KPSlideRandomSound, or KPSlideShowsTransitionSound (the default) for the show's. Saved as kTSN 1.
+enum { KPSlideShowsTransitionSound = -100, KPSlideTransitionsOwnSound = -1, KPSlideNoSound = -2, KPSlideRandomSound = -3 };
+- (NSInteger)transitionSoundAtIndex:(NSUInteger)index;
+- (BOOL)setTransitionSound:(NSInteger)sound atIndex:(NSUInteger)index;
 // How a slide gives way to the next (the guide's Advance to Next Slide): after its seconds (the default), on a mouse click, on a key, when its
 // text has been read (the shell keeps no text with a slide, so its seconds), or when its sound ends (its seconds when it has none). Saved as kADV 1.
 typedef NS_ENUM(NSInteger, KPSlideAdvance) { KPSlideAdvanceTimer, KPSlideAdvanceClick, KPSlideAdvanceKey, KPSlideAdvanceText, KPSlideAdvanceSound };

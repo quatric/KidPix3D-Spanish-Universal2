@@ -147,9 +147,12 @@ int main(void)
             CHECK([paced transitionAtIndex:1] == KPTransitionWindmill && [paced advanceAtIndex:1] == KPSlideAdvanceSound && [paced hasSoundAtIndex:1] && [paced secondsAtIndex:1] == 3);
             CHECK(![paced replacePageAtIndex:3 withImage:red] && ![paced replacePageAtIndex:0 withImage:NULL]);
             CHECK([paced undo] && [paced pageAtIndex:1] == green && [paced redo] && [paced pageAtIndex:1] == red);
+            CHECK([paced transitionSoundAtIndex:1] == KPSlideShowsTransitionSound && [paced setTransitionSound:7 atIndex:1] && [paced setTransitionSound:KPSlideNoSound atIndex:2] && ![paced setTransitionSound:30 atIndex:1] && ![paced setTransitionSound:-4 atIndex:1]);
             CHECK([paced saveToPath:pacedFile]);
             KPSlideShow *named = [KPSlideShow slideShowAtPath:pacedFile];
             CHECK(named && [[named nameAtIndex:0] isEqualToString:@"Our Trip"] && [named nameAtIndex:1] == nil && [[named nameAtIndex:2] isEqualToString:@"Café ☀︎"]);
+            CHECK([named transitionSoundAtIndex:0] == KPSlideShowsTransitionSound && [named transitionSoundAtIndex:1] == 7 && [named transitionSoundAtIndex:2] == KPSlideNoSound);
+            CHECK([named setTransitionForAllSlides:KPSlideShowsTransition] && [named transitionSoundAtIndex:1] == KPSlideShowsTransitionSound);   // the sounds go with the transitions
             NSString *reg = [dir stringByAppendingPathComponent:@"show_named.xml"];
             CHECK([paced saveRegistryToPath:reg transitionName:@"Fade"]);
             KPSlideShow *xmlNamed = [KPSlideShow slideShowFromRegistryAtPath:reg transitionName:NULL];

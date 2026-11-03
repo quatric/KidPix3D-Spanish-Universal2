@@ -188,12 +188,29 @@ static BOOL ValidTransition(NSInteger kind) { return kind == KPSlideShowsTransit
     return YES;
 }
 
+- (NSInteger)transitionSoundAtIndex:(NSUInteger)index
+{
+    NSNumber *sound = index < [_pages count] ? _pages[index][@"transitionSound"] : nil;
+    return sound ? [sound integerValue] : KPSlideShowsTransitionSound;
+}
+
+- (BOOL)setTransitionSound:(NSInteger)sound atIndex:(NSUInteger)index
+{
+    if (index >= [_pages count] || !(sound == KPSlideShowsTransitionSound || (sound >= KPSlideRandomSound && sound < 30))) return NO;
+    [self beginEdit];
+    NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
+    if (sound == KPSlideShowsTransitionSound) [page removeObjectForKey:@"transitionSound"];
+    else page[@"transitionSound"] = @(sound);
+    _pages[index] = page;
+    return YES;
+}
+
 - (BOOL)setTransitionForAllSlides:(NSInteger)kind
 {
     if (![_pages count] || !ValidTransition(kind)) return NO;
     [self beginEdit];
     _quiet++;
-    for (NSUInteger i = 0; i < [_pages count]; i++) [self setTransition:kind atIndex:i];
+    for (NSUInteger i = 0; i < [_pages count]; i++) { [self setTransition:kind atIndex:i]; [self setTransitionSound:KPSlideShowsTransitionSound atIndex:i]; }      // the sounds go with the transitions
     _quiet--;
     return YES;
 }
@@ -310,7 +327,8 @@ static NSData *PageResource(CGImageRef image)
 // kSLD (private): u16 slide count, then per slide a u32 of the seconds in milliseconds. kTRN (private, only when a slide has its own transition):
 // u16 slide count, then per slide an s16 of transitionAtIndex:. kADV (private, only when a slide does not advance by its time): u16 slide count,
 // then per slide a u16 of advanceAtIndex:. kAUD (private, only when a slide has its own audio options): u16 slide count, then per slide an
-// s16 of audioAtIndex:. kNAM (private, only when a slide has a name): u16 slide count, then per slide a u16 length and that many UTF-8 bytes.
+// s16 of audioAtIndex:. kTSN (private, only when a slide has its own transition sound): u16 slide count, then per slide an s16 of
+// transitionSoundAtIndex:. kNAM (private, only when a slide has a name): u16 slide count, then per slide a u16 length and that many UTF-8 bytes.
 - (BOOL)saveToPath:(NSString *)path
 {
     if (!path || ![_pages count]) return NO;
@@ -362,6 +380,16 @@ static NSData *PageResource(CGImageRef image)
         u[2 + i * 2] = (uint8_t)((uint16_t)audio >> 8); u[3 + i * 2] = (uint8_t)audio;
     }
     ok = ok && (!ownAudio || MHKWriterAdd(w, MHK_TYPE('k', 'A', 'U', 'D'), 1, [audios bytes], [audios length]) == 0);
+    BOOL ownSound = NO;
+    NSMutableData *sounds = [NSMutableData dataWithLength:2 + [_pages count] * 2];
+    uint8_t *q = [sounds mutableBytes];
+    q[0] = t[0]; q[1] = t[1];
+    for (NSUInteger i = 0; i < [_pages count]; i++) {
+        int16_t sound = (int16_t)[self transitionSoundAtIndex:i];
+        ownSound = ownSound || sound != KPSlideShowsTransitionSound;
+        q[2 + i * 2] = (uint8_t)((uint16_t)sound >> 8); q[3 + i * 2] = (uint8_t)sound;
+    }
+    ok = ok && (!ownSound || MHKWriterAdd(w, MHK_TYPE('k', 'T', 'S', 'N'), 1, [sounds bytes], [sounds length]) == 0);
     BOOL named = NO;
     NSMutableData *names = [NSMutableData dataWithBytes:t length:2];
     for (NSUInteger i = 0; i < [_pages count]; i++) {
@@ -413,6 +441,9 @@ static NSData *PageResource(CGImageRef image)
         size_t un = 0;
         const uint8_t *u = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'A', 'U', 'D'), 1, &un) : NULL;
         for (NSUInteger i = 0; u && i < [show count] && un >= 2 + (i + 1) * 2; i++) [show setAudio:(int16_t)(u[2 + i * 2] << 8 | u[3 + i * 2]) atIndex:i];
+        size_t qn = 0;
+        const uint8_t *q = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'T', 'S', 'N'), 1, &qn) : NULL;
+        for (NSUInteger i = 0; q && i < [show count] && qn >= 2 + (i + 1) * 2; i++) [show setTransitionSound:(int16_t)(q[2 + i * 2] << 8 | q[3 + i * 2]) atIndex:i];
         size_t nn = 0, at = 2;
         const uint8_t *names = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'N', 'A', 'M'), 1, &nn) : NULL;
         for (NSUInteger i = 0; names && i < [show count] && at + 2 <= nn; i++) {
