@@ -42,6 +42,8 @@ int main(void)
         NSBitmapImageRep *srep = [ss bitmapImageRepForCachingDisplayInRect:ss.bounds];
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
         CHECK([[srep colorAtX:500 y:300] blueComponent] > [[srep colorAtX:500 y:300] redComponent], "the blue screen of the slide show console");
+        [ss playArchiveSound:5003];
+        CHECK(getenv("KP3D_NOSOUND") || [[ss lastSoundName] isEqualToString:@"5003"], "the console plays its archive's sounds for the slides area and the tube");
         {   // the Edit Transitions switch's ON light at rest: dim (5032's last frame) or lit (5031's)
             [ss setMessage:1530 restScript:5032];
             [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];

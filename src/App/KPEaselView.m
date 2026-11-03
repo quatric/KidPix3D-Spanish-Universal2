@@ -1175,6 +1175,15 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     return -1;
 }
 
+- (void)playArchiveSound:(int)sound
+{
+    if (!_sound || !_archive || getenv("KP3D_NOSOUND")) return;
+    if (!_player) _player = [[KPSoundPlayer alloc] init];
+    [_lastSound release];
+    _lastSound = [[NSString stringWithFormat:@"%d", sound] retain];
+    [_player playSound:(uint16_t)sound fromArchive:_archive];
+}
+
 - (void)playSoundForButton:(NSUInteger)i
 {
     if (!_sound || !_buttons[i].pressSound || getenv("KP3D_NOSOUND")) return;

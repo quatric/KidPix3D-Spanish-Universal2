@@ -29,6 +29,7 @@
 - (void)pressMessage:(int)message;                       // a click on that button (for tests): sound, pressed art, then the handler
 - (NSString *)lastSoundName;                             // the tWAV id the last press played, for tests
 - (void)setSoundEnabled:(BOOL)enabled;
+- (void)playArchiveSound:(int)sound;                     // a tWAV of the console's archive (the slides area's and the tube's own sounds), unless sound is off
 // The tool tray at the bottom of the console: a button table of en.lproj/Data/Tools/Tp.MHK (MBTN 678, 926, 9383, 9384, 9385...) with the
 // tray's backdrop script (18039...) drawn first; the rects of both are console coordinates. Passing 0 for the table clears the tray.
 // Returns the number of buttons made (0 when Tp.MHK or the table is missing).

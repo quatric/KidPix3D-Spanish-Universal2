@@ -248,6 +248,7 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     NSRect _optionSheetRect[3], _optionPressedRect[3][kSlots];
     BOOL _editing;
     NSInteger _pressedSlide, _pressedOption;                     // the option button held down (-1 none)
+    KPEaselView *_console;                                       // not retained: it holds this view
     void (^_optionHandler)(NSUInteger, KPSlideOption);
     CGImageRef (^_transitionIcon)(NSInteger);
 }
@@ -259,6 +260,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
     NSRect area = NSMakeRect(128, 195, 604, 412);      // the slides area and the arrows' pill, in the console's coordinates
     if (!(self = [super initWithFrame:area slideShow:show])) return nil;
     [self setBoundsOrigin:area.origin];
+    _console = console;
     _hover = _chosenEmpty = -1;
     for (int i = 0; i < kArtCount; i++) _art[i] = [console copyImageOfScript:kFirstArt + i rect:&_artRect[i]];
     _holders = [console copyImageOfScript:5058 rect:&_holdersRect];
@@ -403,8 +405,9 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
 {
     [[self window] makeFirstResponder:self];
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
-    if (NSPointInRect(p, [self arrowRect:YES])) { self.firstRow = _firstRow - 1; return; }
-    if (NSPointInRect(p, [self arrowRect:NO])) { self.firstRow = _firstRow + 1; return; }
+    BOOL up = _firstRow > 0, down = _firstRow + kRowsShown < [self rowCount];
+    if (NSPointInRect(p, [self arrowRect:YES])) { if (up) [_console playArchiveSound:5003]; self.firstRow = _firstRow - 1; return; }      // the arrows' pressed scripts 5061 and 5064 play 5003
+    if (NSPointInRect(p, [self arrowRect:NO])) { if (down) [_console playArchiveSound:5003]; self.firstRow = _firstRow + 1; return; }
     NSUInteger count = [self.slideShow count];
     NSInteger slide, option;
     if ([self optionAtPoint:p slide:&slide option:&option]) {      // held pressed while the button is down and the pointer on it, acted on at release over it
@@ -552,6 +555,7 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     NSString *_currentPath;
     NSInteger _firstItem, _hover, _pressed;      // _pressed: an item, or -2 / -3 the left / right arrow
     void (^_openHandler)(NSString *);
+    KPEaselView *_console;                       // not retained: it holds this view
 }
 
 - (id)initWithConsole:(KPEaselView *)console
@@ -559,6 +563,7 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     NSRect area = NSMakeRect(185, 645, 620, 110);      // from the left arrow to the right one, in the console's coordinates
     if (!(self = [super initWithFrame:area])) return nil;
     [self setBoundsOrigin:area.origin];
+    _console = console;
     for (int k = 0; k < kTubeShown; k++) for (int s = 0; s < 3; s++) _item[k][s] = [console copyImageOfScript:5009 + 3 * k + s rect:&_itemRect[k][s]];
     for (int a = 0; a < 2; a++) for (int s = 0; s < 3; s++) _arrow[a][s] = [console copyImageOfScript:kTubeArrows[a][s] rect:&_arrowArt[a][s]];
     _hover = _pressed = -1;
@@ -622,6 +627,7 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     if (hit == -1) return;
     BOOL inside = YES;
     _pressed = hit;
+    [_console playArchiveSound:hit >= 0 ? 5003 : 5011];      // the scripts' own sounds: the pressed cartridges (5010 + 3k) 5003, the pressed arrows (5218, 5221) 5011
     [self display];
     for (NSEvent *e = event; [e type] != NSEventTypeLeftMouseUp; ) {      // pressed while the pointer stays on it, acted on at release over it
         e = [[self window] nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp];
@@ -632,8 +638,7 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     }
     _pressed = -1;
     if (!inside) { [self setNeedsDisplay:YES]; return; }
-    if (hit == -2) self.firstItem = _firstItem - 1;
-    else if (hit == -3) self.firstItem = _firstItem + 1;
+    if (hit < -1) { self.firstItem = _firstItem + (hit == -2 ? -1 : 1); [_console playArchiveSound:5014]; }      // the tube rolls: 5238 / 5239's 5014
     else if (_openHandler) _openHandler(_paths[(NSUInteger)hit]);
     [self setNeedsDisplay:YES];
 }
