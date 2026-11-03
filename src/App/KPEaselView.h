@@ -25,9 +25,13 @@
 - (BOOL)hasButtonAtPoint:(NSPoint)p;
 - (int)messageAtPoint:(NSPoint)p;                        // the message of the button on top there, -1 for none                     // an opaque spot of a button's art, in this view's coordinates
 - (NSRect)rectForMessage:(int)message;                   // NSZeroRect when there is none
-// The Flipbook button's (301) counter on the band of its can: "slides", or "current/slides" while a slide is being edited (the user guide's
-// "Loading Pictures"); nil shows none.
+// The Flipbook button's (301) counter on the band of its can, "current of slides" (the current slide is 0 unless one is being edited; the
+// user guide's "Loading Pictures"); nil shows none.
 @property (nonatomic, copy) NSString *flipbookCounter;
+// The page's name on the plate at the top of the console (nil, before the page has one, leaves the plate empty).
+@property (nonatomic, copy) NSString *pageName;
+// Called when the pointer comes over the colour wheel at the bottom left (the original's splat picker opens on the hover).
+@property (nonatomic, copy) void (^wheelHoverHandler)(void);
 - (CGImageRef)copyImageOfScript:(int)script rect:(NSRect *)rect;   // frame 0 of a script of the console's archive and where it lies (console coordinates); NULL when missing
 - (NSArray *)imagesOfScript:(int)script rect:(NSRect *)rect;      // every frame of a script (CGImages), where the first lies; empty when missing
 - (void)pressMessage:(int)message;                       // a click on that button (for tests): sound, pressed art, then the handler

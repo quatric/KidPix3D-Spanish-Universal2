@@ -366,10 +366,24 @@ int main(void)
         NSRect band = NSMakeRect(can.origin.x + 28, can.origin.y + 70, 38, 26);
         NSBitmapImageRep *(^shot)(void) = ^{ NSBitmapImageRep *r = [v bitmapImageRepForCachingDisplayInRect:band]; [v cacheDisplayInRect:band toBitmapImageRep:r]; return r; };
         NSData *bare = [shot() TIFFRepresentation];
-        v.flipbookCounter = @"3";
+        v.flipbookCounter = @"0 of 3";
         NSData *three = [shot() TIFFRepresentation];
-        v.flipbookCounter = @"2/3";
+        v.flipbookCounter = @"2 of 3";
         CHECK(![bare isEqualToData:three] && ![three isEqualToData:[shot() TIFFRepresentation]], "the Flipbook can shows its counter");
+        __block int wheelOpens = 0;
+        v.wheelHoverHandler = ^{ wheelOpens++; };
+        NSEvent *(^moveTo)(NSPoint) = ^(NSPoint p) { return [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:[v convertPoint:p toView:nil] modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0]; };
+        [v mouseMoved:moveTo(NSMakePoint(90, 700))];
+        [v mouseMoved:moveTo(NSMakePoint(92, 702))];
+        [v mouseMoved:moveTo(NSMakePoint(500, 300))];
+        [v mouseMoved:moveTo(NSMakePoint(90, 700))];
+        CHECK(wheelOpens == 2, "the pointer coming over the colour wheel opens the picker, once each time");
+        v.pageName = @"My Page";
+        NSRect plate = NSMakeRect(390, 18, 268, 32);
+        NSBitmapImageRep *named = [v bitmapImageRepForCachingDisplayInRect:plate]; [v cacheDisplayInRect:plate toBitmapImageRep:named];
+        v.pageName = nil;
+        NSBitmapImageRep *unnamed = [v bitmapImageRepForCachingDisplayInRect:plate]; [v cacheDisplayInRect:plate toBitmapImageRep:unnamed];
+        CHECK(![[named TIFFRepresentation] isEqualToData:[unnamed TIFFRepresentation]], "the page's name shows on the plate, and nothing before it has one");
     }
     puts(fails ? "kpeasel FAILED" : "kpeasel: all passed");
     return fails != 0;

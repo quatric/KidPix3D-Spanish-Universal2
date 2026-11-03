@@ -765,6 +765,13 @@ static NSArray *KPToolTrayTables(NSString *name)
 // The Slides list window's view while it is open; otherwise the console's slides area, so Trash, Delete and the undo pair act on its holders.
 - (KPSlideListView *)slideListView { return _slideListView && [self.slideListWindow isVisible] ? _slideListView : (self.lightboard ?: _slideListView); }
 
+// The page's name also goes on the plate at the top of the console; a page without one leaves it empty.
+- (void)setPictureName:(NSString *)name
+{
+    if (name != _pictureName) { [_pictureName release]; _pictureName = [name copy]; }
+    self.easel.pageName = name;
+}
+
 // A new or opened show also goes on the console's holders.
 - (void)setSlideShow:(KPSlideShow *)show
 {
@@ -773,12 +780,12 @@ static NSArray *KPToolTrayTables(NSString *name)
     [self updateFlipbookCounter];
 }
 
-// The Flipbook button's numbers: the slides of the show, after the slide being edited when the page came from one.
+// The Flipbook button's numbers, "current of slides" as the original writes them: the slide being edited (0 when the page is not one) of the show's.
 - (void)updateFlipbookCounter
 {
     NSUInteger n = self.slideShow.count;
     if (self.editedSlide > n) self.editedSlide = 0;
-    self.easel.flipbookCounter = self.editedSlide ? [NSString stringWithFormat:@"%lu/%lu", (unsigned long)self.editedSlide, (unsigned long)n] : [NSString stringWithFormat:@"%lu", (unsigned long)n];
+    self.easel.flipbookCounter = [NSString stringWithFormat:@"%lu of %lu", (unsigned long)self.editedSlide, (unsigned long)n];
 }
 
 static NSTimeInterval KPFullScreenPending;      // when the window said it will enter full screen, 0 once it has (a transition that never ends counts as failed after 3 seconds)
@@ -920,6 +927,10 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
         [self updateFlipbookCounter];
         __block KPAppDelegate *me = self;
+        self.easel.wheelHoverHandler = ^{      // the splat comes out when the pointer is over the wheel, as a press brings it too
+            KPStageView *stage = KPDialogStage();
+            if (stage ? ![stage showsDialog:me.colorPickerView] : ![me.colorPickerWindow isVisible]) [me showColorPicker:nil];
+        };
         self.easel.pictureHandler = ^(NSPoint p) {            // the colour wheel at the bottom left of the console has no button record
             if (NSPointInRect(p, NSMakeRect(36, 640, 114, 122))) [me showColorPicker:nil];
         };

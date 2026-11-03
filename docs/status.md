@@ -158,4 +158,7 @@ Start-up movie layering: the master 11000 is the props layer and is drawn last, 
   out it has a view of its own over the page (`KPStripView`): it draws the strip and hands the presses on it to the console.
 - The Flipbook button (301, Add to Slide Show) shows the user guide's numbers on the band of its can ("The last number on the Flipbook button
   shows how many slides there are in the current Slide Show, and the first — the number of the current slide if you are editing it"):
-  the slide count, or the edited slide over it ("2/5") after a slide was opened in the Paint Zone; a new picture or another show drops it.
+  "current of slides" in small dark grey letters, as the original's console shows it ("0 of 0"): the current slide is the one opened in the
+  Paint Zone, 0 otherwise; a new picture or another show drops it.
+- The plate at the top of the console shows the page's name once it has one (saved, opened, or a slide's), and nothing before.
+- The colour wheel's splat picker comes out when the pointer comes over the wheel, as well as on a press.

@@ -104,12 +104,13 @@ typedef struct {
     uint32_t _stripCount, _stripIndex;
     int _stripState;         // 0 rolled up, 1 unrolling, 2 out, 3 rolling back
     KPStripView *_stripView; // the strip's view over the page while it is not rolled up
+    BOOL _overWheel;         // the pointer is over the colour wheel
     int _stripPage, _stripChosen, _stripArrow;      // _stripArrow: the arrow held, 1071 or 1074, 0 none
     CGImageRef _stripCells, _stripRed[7], _stripUp[2], _stripDown[2], _swatches[21];
     NSTimer *_stripTimer;
     void (^_stripHandler)(int);
 }
-@synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect, flipbookCounter = _flipbookCounter;
+@synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect, flipbookCounter = _flipbookCounter, pageName = _pageName, wheelHoverHandler = _wheelHoverHandler;
 @synthesize trayTable = _trayTable;
 @synthesize lastTrayIndex = _lastTrayIndex;
 @synthesize lastTrayTable = _lastTrayTable;
@@ -849,7 +850,30 @@ static void DrawImage(CGImageRef img, NSRect r)
         [NSGraphicsContext restoreGraphicsState];
     }
     if (_flipbookCounter) [self drawFlipbookCounter];
+    if (_pageName.length) [self drawPageName];
     if (!_stripView) [self drawTextureStrip];
+}
+
+static const NSRect KPNamePlate = {{390, 18}, {268, 32}};      // the dark face of the plate at the top
+static const NSRect KPWheelRect = {{36, 640}, {114, 122}};      // the colour wheel at the bottom left
+
+- (void)setPageName:(NSString *)name
+{
+    if (name == _pageName || [name isEqualToString:_pageName]) return;
+    [_pageName release];
+    _pageName = [name copy];
+    [self setNeedsDisplayInRect:KPNamePlate];
+}
+
+- (void)drawPageName
+{
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSFont *font = [NSFont boldSystemFontOfSize:14];
+    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.45 green:0.8 blue:1 alpha:1], NSParagraphStyleAttributeName: centred};
+    CGFloat baseline = round(NSMidY(KPNamePlate) + font.capHeight / 2);
+    [_pageName drawWithRect:NSMakeRect(KPNamePlate.origin.x + 8, baseline - font.ascender, KPNamePlate.size.width - 16, font.ascender - font.descender) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine attributes:attrs];
 }
 
 - (void)setFlipbookCounter:(NSString *)text
@@ -860,7 +884,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     [self setNeedsDisplayInRect:[self rectForMessage:301]];
 }
 
-// The band under the can's glass is at (30...62, 68...98) of its art.
+// The band under the can's glass is at (30...62, 68...98) of its art; the original writes small dark grey words across it ("0 of 0").
 - (void)drawFlipbookCounter
 {
     NSRect can = [self rectForMessage:301];
@@ -868,9 +892,9 @@ static void DrawImage(CGImageRef img, NSRect r)
     NSRect band = NSMakeRect(can.origin.x + 28, can.origin.y + 70, 38, 26);
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
     centred.alignment = NSTextAlignmentCenter;
-    CGFloat size = [_flipbookCounter length] > 3 ? 11 : 15;
-    NSFont *font = [NSFont fontWithName:@"Arial Rounded MT Bold" size:size] ?: [NSFont boldSystemFontOfSize:size];
-    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.1 green:0.2 blue:0.45 alpha:1], NSParagraphStyleAttributeName: centred};
+    CGFloat size = [_flipbookCounter length] > 8 ? 9 : 11;
+    NSFont *font = [NSFont boldSystemFontOfSize:size];
+    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.22 alpha:1], NSParagraphStyleAttributeName: centred};
     CGFloat baseline = round(NSMidY(band) + font.capHeight / 2);
     [_flipbookCounter drawWithRect:NSMakeRect(band.origin.x - 6, baseline - font.ascender, band.size.width + 12, font.ascender - font.descender) options:NSStringDrawingUsesLineFragmentOrigin attributes:attrs];
 }
@@ -1151,6 +1175,7 @@ static NSRect HoverRect(const EaselButton *b)
 - (void)mouseExited:(NSEvent *)e
 {
     [self hoverButton:-1];
+    _overWheel = NO;
     if (_helpMode) { [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil; _helpButton = -1; }
 }
 
@@ -1280,8 +1305,12 @@ static NSRect HoverRect(const EaselButton *b)
 
 - (void)mouseMoved:(NSEvent *)e
 {
-    NSInteger i = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
+    NSPoint at = [self convertPoint:e.locationInWindow fromView:nil];
+    NSInteger i = [self buttonAtPoint:at];
     if (_down < 0) [self hoverButton:i];      // a held button keeps its pressed art
+    BOOL wheel = NSPointInRect(at, KPWheelRect) && !NSIsEmptyRect(_drawingRect);      // the Paint Zone's wheel (the slide show's console has none)
+    if (wheel && !_overWheel && !_helpMode && _down < 0 && _wheelHoverHandler) _wheelHoverHandler();
+    _overWheel = wheel;
     if (!_helpMode) return;
     if (i == _helpButton) return;
     _helpButton = i;
@@ -1619,6 +1648,8 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     [_stripView removeFromSuperview];
     [_stripView release];
     [_flipbookCounter release];
+    [_pageName release];
+    [_wheelHoverHandler release];
     [_voices release];
     [_lastVoice release];
     [_labels release];
