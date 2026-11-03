@@ -314,7 +314,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
 - (NSRect)optionRect:(KPSlideOption)option forSlide:(NSUInteger)index
 {
     NSInteger slot = (NSInteger)index - _firstRow * 4;
-    if (!_editing || option < 0 || option > 2 || index >= [self.slideShow count] || slot < 0 || slot >= kSlots || !_optionPressed[option][slot]) return NSZeroRect;
+    if (!_editing || option < 0 || option > 2 || index >= [self.slideShow count] || [self.slideShow isBlankAtIndex:index] || slot < 0 || slot >= kSlots || !_optionPressed[option][slot]) return NSZeroRect;
     return _optionPressedRect[option][slot];
 }
 
@@ -340,18 +340,22 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
     [super setSlideShow:show];
 }
 
+// A holder with no slide: past the last, or a blank slide between slides.
+- (BOOL)isEmptyHolder:(NSInteger)holder { return holder >= (NSInteger)[self.slideShow count] || [self.slideShow isBlankAtIndex:(NSUInteger)holder]; }
+
 - (void)setSelectedIndex:(NSInteger)index
 {
+    if (index >= 0 && [self.slideShow isBlankAtIndex:(NSUInteger)index]) { [self chooseHolder:index]; return; }      // a blank is an empty holder
     [super setSelectedIndex:index];
     if (self.selectedIndex >= 0) { _chosenEmpty = -1; [self showHolder:self.selectedIndex]; }
 }
 
-// A holder chosen by the keys: a slide, or an empty holder (up to the first empty one).
+// A holder chosen by the keys: a slide, or an empty holder (a blank between slides, or the first one after the last).
 - (void)chooseHolder:(NSInteger)holder
 {
     NSInteger count = (NSInteger)[self.slideShow count];
     holder = MAX(0, MIN(holder, count));
-    if (holder < count) { self.selectedIndex = holder; return; }
+    if (![self isEmptyHolder:holder]) { self.selectedIndex = holder; return; }
     [super setSelectedIndex:-1];
     _chosenEmpty = holder;
     [self showHolder:holder];
@@ -376,7 +380,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
 - (NSInteger)slideAtPoint:(NSPoint)p
 {
     NSInteger holder = [self holderAtPoint:p];
-    return holder >= 0 && holder < (NSInteger)[self.slideShow count] ? holder : -1;
+    return holder >= 0 && ![self isEmptyHolder:holder] ? holder : -1;
 }
 
 // The gap before the holder under the point, or after it past the holder's middle; slides only go between slides.
@@ -433,15 +437,16 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
         return;
     }
     if (NSPointInRect(p, [self loadPictureRect])) {
-        NSInteger at = self.selectedIndex >= 0 ? self.selectedIndex : (NSInteger)count;
+        NSInteger at = self.selectedIndex >= 0 ? self.selectedIndex : _chosenEmpty >= 0 ? _chosenEmpty : (NSInteger)count;
         if (_loadHandler) _loadHandler((NSUInteger)at);
         return;
     }
     NSInteger holder = [self holderAtPoint:p];
-    if (holder >= (NSInteger)count) {
-        [self chooseHolder:holder];
-        _chosenEmpty = holder;      // a click may choose any empty holder; the picture still goes into the first empty slide
-        if ([event clickCount] >= 2 && _loadHandler) _loadHandler(count);
+    if (holder >= 0 && [self isEmptyHolder:holder]) {
+        [super setSelectedIndex:-1];
+        _chosenEmpty = holder;      // a click may choose any empty holder: a picture loaded there leaves the holders before it blank
+        [self setNeedsDisplay:YES];
+        if ([event clickCount] >= 2 && _loadHandler) _loadHandler((NSUInteger)holder);
         return;
     }
     _chosenEmpty = -1;
@@ -495,7 +500,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
         NSRect well = HolderWell(slot);
         if (index == chosen) DrawUpright(_art[5092 + slot - kFirstArt], _artRect[5092 + slot - kFirstArt]);
         else if (index == _hover) DrawUpright(_art[5080 + slot - kFirstArt], _artRect[5080 + slot - kFirstArt]);
-        if (index < count) {
+        if (index < count) {      // a blank slide's holder stays empty
             CGImageRef page = [show pageAtIndex:(NSUInteger)index];
             if (page && CGImageGetWidth(page) && CGImageGetHeight(page)) {      // the page fitted to the well, centred
                 double k = MIN(well.size.width / CGImageGetWidth(page), well.size.height / CGImageGetHeight(page));
@@ -506,7 +511,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
         }
         [[NSString stringWithFormat:@"%02ld", (long)index + 1] drawAtPoint:NSMakePoint(well.origin.x, well.origin.y - 13) withAttributes:numberStyle];
         NSString *name = index < count ? [show nameAtIndex:(NSUInteger)index] : nil;      // the slide's name, as the original's holders show it; its time when it has none
-        NSString *caption = index >= count ? @"Empty Slide" : [NSString stringWithFormat:@"%@%@", name ?: [NSString stringWithFormat:@"%g s", [show secondsAtIndex:(NSUInteger)index]], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""];
+        NSString *caption = [self isEmptyHolder:index] ? @"Empty Slide" : [NSString stringWithFormat:@"%@%@", name ?: [NSString stringWithFormat:@"%g s", [show secondsAtIndex:(NSUInteger)index]], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""];
         [caption drawInRect:NSMakeRect(well.origin.x - 8, NSMaxY(well) + 5, well.size.width + 16, 13) withAttributes:captionStyle];
     }
     for (int slot = 0; _editing && slot < kSlots; slot++) {      // each slide's option buttons: the sheet's own, cut to the slot, or the slot's pressed one

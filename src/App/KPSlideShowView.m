@@ -1,5 +1,9 @@
 #import "KPSlideShowView.h"
 #import "KPSoundPlayer.h"
+#import <AVFoundation/AVFoundation.h>
+
+@interface KPSlideShowView () <AVSpeechSynthesizerDelegate>
+@end
 
 @implementation KPSlideShowView {
     KPSlideShow *_show;
@@ -17,17 +21,31 @@
     void (^_stopHandler)(void);
     void (^_transitionHandler)(KPTransition, NSUInteger);
     NSInteger _transitionFired;                 // the slide whose transition has been announced, -1 for none
+    BOOL _readsText, _readDone;                 // the show's Play Text; the current slide's words have been read
+    NSInteger _readingIndex, _lastTextIndex;    // the slide whose words are being read (-1 none), the last slide read
+    double _readDoneAt;                         // seconds into the slide when its reading ended
+    NSUInteger _textStartCount;
+    NSString *_voiceIdentifier;
+    NSString *(^_textFilter)(NSString *);
+    AVSpeechSynthesizer *_speech;
+    AVSpeechUtterance *_utterance;
 }
 
 - (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show
 {
-    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; _transitionFired = -1; _resolvedFor = -1; }
+    if ((self = [super initWithFrame:frame])) { _show = [[show slideShowWithoutBlanks] retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; _transitionFired = -1; _resolvedFor = -1; _readingIndex = _lastTextIndex = -1; }
     return self;
 }
 
 - (void)dealloc
 {
     [_timer invalidate];
+    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    _speech.delegate = nil;
+    [_speech release];
+    [_utterance release];
+    [_voiceIdentifier release];
+    [_textFilter release];
     [_soundPlayer release];
     [_show release];
     [_stopHandler release];
@@ -70,9 +88,59 @@
     return audio == KPSlideShowsAudio ? _soundEnabled : (audio & KPSlideAudioSound) != 0;
 }
 
-// Starts the current slide's sound, if it has one and it plays.
+// Whether the current slide's words are read: its own Play Text option, else the show's (readsText).
+- (BOOL)slideTextOn
+{
+    NSInteger audio = [_show audioAtIndex:_index];
+    return audio == KPSlideShowsAudio ? _readsText : (audio & KPSlideAudioText) != 0;
+}
+
+- (BOOL)readsText { return _readsText; }
+- (void)setReadsText:(BOOL)on { _readsText = on; }
+- (NSString *)voiceIdentifier { return _voiceIdentifier; }
+- (void)setVoiceIdentifier:(NSString *)voice { [_voiceIdentifier release]; _voiceIdentifier = [voice copy]; }
+- (NSString *(^)(NSString *))textFilter { return _textFilter; }
+- (void)setTextFilter:(NSString *(^)(NSString *))filter { [_textFilter release]; _textFilter = [filter copy]; }
+- (NSUInteger)textStartCount { return _textStartCount; }
+- (NSInteger)lastTextIndex { return _lastTextIndex; }
+- (BOOL)isReadingText { return _readingIndex == (NSInteger)_index && !_readDone; }
+
+// Reads the current slide's words, when it has some and they are read (the speech itself not with KP3D_NOSOUND; textReadingFinished then
+// ends the reading, as the speech's end does).
+- (void)startSlideText
+{
+    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+    _readingIndex = -1;
+    _readDone = NO;
+    NSString *text = [_show textAtIndex:_index];
+    if (![self slideTextOn] || ![text length]) return;
+    _readingIndex = (NSInteger)_index;
+    _lastTextIndex = (NSInteger)_index;
+    _textStartCount++;
+    if (getenv("KP3D_NOSOUND")) return;
+    if (!_speech) { _speech = [[AVSpeechSynthesizer alloc] init]; _speech.delegate = self; }
+    [_utterance release];
+    _utterance = [[AVSpeechUtterance speechUtteranceWithString:_textFilter ? _textFilter(text) : text] retain];
+    if (_voiceIdentifier) _utterance.voice = [AVSpeechSynthesisVoice voiceWithIdentifier:_voiceIdentifier];
+    [_speech speakUtterance:_utterance];
+}
+
+- (void)textReadingFinished
+{
+    if (_readingIndex != (NSInteger)_index || _readDone) return;
+    _readDone = YES;
+    _readDoneAt = _elapsed;
+}
+
+- (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer didFinishSpeechUtterance:(AVSpeechUtterance *)utterance
+{
+    if (utterance == _utterance) [self textReadingFinished];
+}
+
+// Starts the current slide's sound, if it has one and it plays, and the reading of its words.
 - (void)startSlideSound
 {
+    [self startSlideText];
     if (![self slideSoundOn] || ![_show hasSoundAtIndex:_index]) { [_soundPlayer stop]; return; }
     _soundStartCount++;
     _lastSoundIndex = (NSInteger)_index;
@@ -113,6 +181,11 @@
 {
     KPSlideAdvance advance = [self currentAdvance];
     if (advance == KPSlideAdvanceClick || advance == KPSlideAdvanceKey) return INFINITY;
+    if (advance == KPSlideAdvanceText && _readingIndex == (NSInteger)_index) {      // until its words have been read, then the transition out
+        if (!_readDone) return INFINITY;
+        [self resolveTransition];
+        return _readDoneAt + ([self hasNext] ? _kindSeconds : 0);
+    }
     double sound = advance == KPSlideAdvanceSound && [self slideSoundOn] ? [_show soundSecondsAtIndex:_index] : 0;
     return sound > 0 ? sound : [_show secondsAtIndex:_index];
 }
@@ -178,7 +251,7 @@
     _timer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 target:self selector:@selector(timerTick:) userInfo:nil repeats:YES];
 }
 
-- (void)stop { [_timer invalidate]; _timer = nil; [_soundPlayer stop]; }
+- (void)stop { [_timer invalidate]; _timer = nil; [_soundPlayer stop]; [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate]; }
 - (void)timerTick:(NSTimer *)timer { [self tickBy:1.0 / 30]; }
 
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
@@ -254,6 +327,7 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
 
 - (id)initWithSlideShow:(KPSlideShow *)show pageSize:(NSSize)size
 {
+    show = [show slideShowWithoutBlanks];      // the blank holders are not printed
     if (!(self = [super initWithFrame:NSMakeRect(0, 0, size.width, size.height * MAX([show count], 1))])) return nil;   // all the pages stacked
     _show = [show retain];
     _page = size;

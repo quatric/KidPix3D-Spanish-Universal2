@@ -1511,10 +1511,19 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             NSString *loadPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d-load-test.png"];
             NSBitmapImageRep *loadRep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:64 pixelsHigh:48 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0] autorelease];
             [[loadRep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:loadPath atomically:YES];
-            EXPECT([self loadPictureAtPath:loadPath intoSlide:9] && self.slideShow.count == 3);
+            EXPECT([self loadPictureAtPath:loadPath intoSlide:2] && self.slideShow.count == 3);
             CGImageRef replaced = [self.slideShow pageAtIndex:1];
             EXPECT([self loadPictureAtPath:loadPath intoSlide:1] && self.slideShow.count == 3 && [self.slideShow secondsAtIndex:1] == 7 && [self.slideShow pageAtIndex:1] != replaced);
             EXPECT(![self loadPictureAtPath:@"/nonexistent.png" intoSlide:0]);
+            // an empty holder past the next: the holders between are blank slides, empty on the console and skipped in play
+            EXPECT([self loadPictureAtPath:loadPath intoSlide:6] && self.slideShow.count == 7 && [self.slideShow isBlankAtIndex:3] && [self.slideShow isBlankAtIndex:5] && ![self.slideShow isBlankAtIndex:6]);
+            EXPECT(!self.lightboard || ([self.lightboard slideAtPoint:NSMakePoint(NSMidX([self.lightboard rectForSlide:4]), NSMidY([self.lightboard rectForSlide:4]))] == -1 && self.lightboard.selectedIndex == 6));
+            EXPECT([[self.slideShow slideShowWithoutBlanks] count] == 4);
+            EXPECT([self loadPictureAtPath:loadPath intoSlide:4] && ![self.slideShow isBlankAtIndex:4] && [self.slideShow isBlankAtIndex:3] && self.slideShow.count == 7);
+            [self.slideShow removePageAtIndex:6];
+            EXPECT(self.slideShow.count == 5);
+            [self.slideShow removePageAtIndex:4];
+            EXPECT(self.slideShow.count == 3);      // the blank before it went with it
             [self.slideShow removePageAtIndex:2];
             [[NSFileManager defaultManager] removeItemAtPath:loadPath error:NULL];
             // a tool well picks its tool
@@ -2893,16 +2902,23 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     return found;
 }
 
-- (void)readTextAloud
+// The words as they are said: each Say It This Way word (the "Pronunciations" default), whole and in any case, spelled the way it sounds.
+static NSString *KPSayItThisWay(NSString *text)
 {
-    NSString *text = [self.canvas textToReadAloud];
-    if (!text.length) { NSBeep(); return; }
     NSDictionary *say = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"Pronunciations"];
     for (NSString *word in say) {
         NSString *pattern = [NSString stringWithFormat:@"\\b%@\\b", [NSRegularExpression escapedPatternForString:word]];
         NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:NULL];
         if (re) text = [re stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, text.length) withTemplate:[NSRegularExpression escapedTemplateForString:say[word]]];
     }
+    return text;
+}
+
+- (void)readTextAloud
+{
+    NSString *text = [self.canvas textToReadAloud];
+    if (!text.length) { NSBeep(); return; }
+    text = KPSayItThisWay(text);
     if (getenv("KP3D_NOSOUND")) return;
     if (!KPReadAloudSynth) KPReadAloudSynth = [[AVSpeechSynthesizer alloc] init];
     [KPReadAloudSynth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
@@ -3026,6 +3042,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     CGImageRelease(page);
     if (!added) { NSBeep(); return; }
     if (self.pictureName) [self.slideShow setName:self.pictureName atIndex:[self.slideShow count] - 1];
+    [self.slideShow setText:[self.canvas textToReadAloud] atIndex:[self.slideShow count] - 1];     // for Play Text
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
     if (self.canvas.soundObjectCount) {   // the page's sounds, mixed, start with the slide
         NSMutableArray *sounds = [NSMutableArray array];
@@ -3303,6 +3320,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     CGImageRelease(page);
     if (!ok) { NSBeep(); return; }
     if (self.pictureName) [self.slideShow setName:self.pictureName atIndex:index];
+    [self.slideShow setText:[self.canvas textToReadAloud] atIndex:index];
     if (self.canvas.soundObjectCount) {
         NSMutableArray *sounds = [NSMutableArray array];
         for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
@@ -3445,14 +3463,12 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     if (!page) return NO;
     if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
     BOOL ok;
-    if (index < [self.slideShow count]) ok = [self.slideShow replacePageAtIndex:index withImage:page];      // its time, sound and options stay
-    else {
-        index = [self.slideShow count];
-        ok = [self.slideShow addPage:page seconds:[KPPreferences doubleForTag:KPPrefSlideInterval]];
-    }
+    if (index < [self.slideShow count] && ![self.slideShow isBlankAtIndex:index]) ok = [self.slideShow replacePageAtIndex:index withImage:page];      // its time, sound and options stay
+    else ok = [self.slideShow addPage:page seconds:[KPPreferences doubleForTag:KPPrefSlideInterval] atHolder:index];      // an empty holder: the ones before it left blank
     CGImageRelease(page);
     if (!ok) return NO;
     [self.slideShow setName:[[file lastPathComponent] stringByDeletingPathExtension] atIndex:index];
+    [self.slideShow setText:[v textToReadAloud] atIndex:index];
     self.lightboard.selectedIndex = (NSInteger)index;
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();
     return YES;
@@ -3550,6 +3566,9 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     self.slideView.transition = playKind < 0 ? KPTransitionFade : (KPTransition)playKind;
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.soundEnabled = [KPPreferences boolForTag:KPPrefSlideShowSounds];
+    self.slideView.readsText = [KPPreferences boolForTag:KPPrefSlideShowReadAloud];        // Play Text for the slides that keep the show's audio
+    self.slideView.voiceIdentifier = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    self.slideView.textFilter = ^NSString *(NSString *text) { return KPSayItThisWay(text); };
     self.slideView.manualAdvance = self.slideManualAdvance;
     NSArray *back = [KPPreferences valueForTag:KPPrefBackgroundColor];
     self.slideView.backgroundColor = [NSColor colorWithDeviceRed:[back[0] doubleValue] green:[back[1] doubleValue] blue:[back[2] doubleValue] alpha:1];

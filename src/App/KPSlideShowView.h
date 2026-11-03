@@ -6,7 +6,7 @@
 #import "KPTransition.h"
 
 @interface KPSlideShowView : NSView
-- (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show;
+- (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show;   // plays the show without its blank slides (a copy of it when it has some)
 @property (nonatomic, readonly) NSUInteger currentIndex;
 @property (nonatomic, readonly) double slideElapsed;          // seconds into the current slide
 @property (nonatomic, readonly) double fade;                  // 0 ... 1: how far the next slide has faded in over this one
@@ -27,6 +27,16 @@
 @property (nonatomic, assign) BOOL soundEnabled;
 @property (nonatomic, readonly) NSUInteger soundStartCount;
 @property (nonatomic, readonly) NSInteger lastSoundIndex;     // -1 before any
+// Slide words: a slide's words (KPSlideShow textAtIndex:) are read aloud when it comes on if its own Play Text is on, else when readsText (the
+// show's, default NO) is; in voiceIdentifier (nil: the system's), through textFilter (the Say It This Way pronunciations). A slide that gives way
+// when its text has been read waits for the reading's end (textReadingFinished, which the speech's end calls), then plays its transition out.
+@property (nonatomic, assign) BOOL readsText;
+@property (nonatomic, copy) NSString *voiceIdentifier;
+@property (nonatomic, copy) NSString *(^textFilter)(NSString *text);
+@property (nonatomic, readonly) NSUInteger textStartCount;
+@property (nonatomic, readonly) NSInteger lastTextIndex;      // -1 before any
+@property (nonatomic, readonly, getter=isReadingText) BOOL readingText;
+- (void)textReadingFinished;
 @property (nonatomic, retain) NSColor *backgroundColor;      // what shows round a fitted page (default black)
 @property (nonatomic, assign) BOOL loops;                     // after the last slide go back to the first (default NO)
 @property (nonatomic, assign) BOOL paused;

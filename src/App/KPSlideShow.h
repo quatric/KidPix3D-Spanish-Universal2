@@ -11,9 +11,19 @@
 - (BOOL)insertPage:(CGImageRef)image seconds:(double)seconds atIndex:(NSUInteger)index;
 - (BOOL)removePageAtIndex:(NSUInteger)index;
 - (BOOL)replacePageAtIndex:(NSUInteger)index withImage:(CGImageRef)image;   // a new picture for a slide; its time, sound, name and options stay
+// Blank slides: the console's holders between slides that have no picture (the user guide: "If you have blank slides between slides, the
+// slide show will skip them"). A blank counts as a slide here (its index is its holder's) with no picture (pageAtIndex: NULL) and 0 seconds;
+// none comes after the last picture. Putting a picture in a holder past the last fills the holders between with blanks; removing or moving
+// slides drops the blanks left at the end. Saved as a page with no tBMP and 0 seconds in kSLD; the registry's page index is the holder.
+- (BOOL)isBlankAtIndex:(NSUInteger)index;
+- (BOOL)addPage:(CGImageRef)image seconds:(double)seconds atHolder:(NSUInteger)holder;   // into a blank holder (taking the seconds), a holder past the last, or before a slide
+- (KPSlideShow *)slideShowWithoutBlanks;                     // what plays: the slides with pictures, sharing their images and options; self when there are no blanks
 // A slide's name (the picture's, shown under its holder on the console), nil for none. Saved as kNAM 1.
 - (NSString *)nameAtIndex:(NSUInteger)index;
 - (BOOL)setName:(NSString *)name atIndex:(NSUInteger)index;
+// A slide's words (its page's text objects when it was made), read aloud by Play Text, nil for none. Saved as kTXT 1.
+- (NSString *)textAtIndex:(NSUInteger)index;
+- (BOOL)setText:(NSString *)text atIndex:(NSUInteger)index;
 - (BOOL)movePageFromIndex:(NSUInteger)from toIndex:(NSUInteger)to;
 - (CGImageRef)pageAtIndex:(NSUInteger)index;                  // not retained
 - (double)secondsAtIndex:(NSUInteger)index;
@@ -38,7 +48,7 @@ enum { KPSlideShowsTransitionSound = -100, KPSlideTransitionsOwnSound = -1, KPSl
 - (NSInteger)transitionSoundAtIndex:(NSUInteger)index;
 - (BOOL)setTransitionSound:(NSInteger)sound atIndex:(NSUInteger)index;
 // How a slide gives way to the next (the guide's Advance to Next Slide): after its seconds (the default), on a mouse click, on a key, when its
-// text has been read (the shell keeps no text with a slide, so its seconds), or when its sound ends (its seconds when it has none). Saved as kADV 1.
+// text has been read (its seconds when it has none or Play Text is off), or when its sound ends (its seconds when it has none). Saved as kADV 1.
 typedef NS_ENUM(NSInteger, KPSlideAdvance) { KPSlideAdvanceTimer, KPSlideAdvanceClick, KPSlideAdvanceKey, KPSlideAdvanceText, KPSlideAdvanceSound };
 - (KPSlideAdvance)advanceAtIndex:(NSUInteger)index;
 - (BOOL)setAdvance:(KPSlideAdvance)advance atIndex:(NSUInteger)index;

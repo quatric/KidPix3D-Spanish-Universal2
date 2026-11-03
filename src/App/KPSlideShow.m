@@ -96,6 +96,32 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 
 - (BOOL)addPage:(CGImageRef)image seconds:(double)seconds { return [self insertPage:image seconds:seconds atIndex:[_pages count]]; }
 
+- (BOOL)isBlankAtIndex:(NSUInteger)index { return index < [_pages count] && !_pages[index][@"image"]; }
+
+- (BOOL)addPage:(CGImageRef)image seconds:(double)seconds atHolder:(NSUInteger)holder
+{
+    if (!image || holder >= 1000) return NO;
+    if (holder < [_pages count] && ![self isBlankAtIndex:holder]) return [self insertPage:image seconds:seconds atIndex:holder];
+    [self beginEdit];
+    _quiet++;
+    while ([_pages count] < holder) [_pages addObject:@{}];      // the holders between are blank
+    BOOL ok = holder < [_pages count] ? [self replacePageAtIndex:holder withImage:image] && [self setSeconds:seconds atIndex:holder] : [self addPage:image seconds:seconds];
+    _quiet--;
+    return ok;
+}
+
+// No blank holders after the last slide: they are only empty holders.
+- (void)trimBlanks { while ([_pages count] && !_pages.lastObject[@"image"]) [_pages removeLastObject]; }
+
+- (KPSlideShow *)slideShowWithoutBlanks
+{
+    if (![_pages filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"image == nil"]].count) return self;
+    KPSlideShow *shown = [[[KPSlideShow alloc] init] autorelease];
+    for (NSDictionary *p in _pages)
+        if (p[@"image"]) { CGImageRetain([p[@"image"] pointerValue]); [shown->_pages addObject:p]; }
+    return shown;
+}
+
 - (BOOL)replacePageAtIndex:(NSUInteger)index withImage:(CGImageRef)image
 {
     if (!image || index >= [_pages count]) return NO;
@@ -103,6 +129,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
     NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
     CGImageRef old = [page[@"image"] pointerValue];
     page[@"image"] = [NSValue valueWithPointer:CGImageRetain(image)];
+    if (!page[@"seconds"]) page[@"seconds"] = @3.0;      // a blank holder filled
     _pages[index] = page;
     CGImageRelease(old);
     return YES;
@@ -120,12 +147,25 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
     return YES;
 }
 
+- (NSString *)textAtIndex:(NSUInteger)index { return index < [_pages count] ? _pages[index][@"text"] : nil; }
+
+- (BOOL)setText:(NSString *)text atIndex:(NSUInteger)index
+{
+    if (index >= [_pages count]) return NO;
+    [self beginEdit];
+    NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
+    if ([text length]) page[@"text"] = [[text copy] autorelease]; else [page removeObjectForKey:@"text"];
+    _pages[index] = page;
+    return YES;
+}
+
 - (BOOL)removePageAtIndex:(NSUInteger)index
 {
     if (index >= [_pages count]) return NO;
     [self beginEdit];
     CGImageRelease([_pages[index][@"image"] pointerValue]);
     [_pages removeObjectAtIndex:index];
+    [self trimBlanks];
     return YES;
 }
 
@@ -136,6 +176,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
     id page = [[_pages[from] retain] autorelease];
     [_pages removeObjectAtIndex:from];
     [_pages insertObject:page atIndex:to];
+    [self trimBlanks];
     return YES;
 }
 
@@ -144,7 +185,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
     if (![_pages count]) return NO;
     [self beginEdit];
     _quiet++;
-    for (NSUInteger i = 0; i < [_pages count]; i++) [self setSeconds:seconds atIndex:i];
+    for (NSUInteger i = 0; i < [_pages count]; i++) if (![self isBlankAtIndex:i]) [self setSeconds:seconds atIndex:i];
     _quiet--;
     return YES;
 }
@@ -161,7 +202,7 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
 
 - (BOOL)setSeconds:(double)seconds atIndex:(NSUInteger)index
 {
-    if (index >= [_pages count]) return NO;
+    if (index >= [_pages count] || [self isBlankAtIndex:index]) return NO;
     [self beginEdit];
     NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
     page[@"seconds"] = @(Clamp(seconds));
@@ -328,7 +369,8 @@ static NSData *PageResource(CGImageRef image)
 // u16 slide count, then per slide an s16 of transitionAtIndex:. kADV (private, only when a slide does not advance by its time): u16 slide count,
 // then per slide a u16 of advanceAtIndex:. kAUD (private, only when a slide has its own audio options): u16 slide count, then per slide an
 // s16 of audioAtIndex:. kTSN (private, only when a slide has its own transition sound): u16 slide count, then per slide an s16 of
-// transitionSoundAtIndex:. kNAM (private, only when a slide has a name): u16 slide count, then per slide a u16 length and that many UTF-8 bytes.
+// transitionSoundAtIndex:. kNAM (private, only when a slide has a name) and kTXT (only when a slide has words): u16 slide
+// count, then per slide a u16 length and that many UTF-8 bytes.
 - (BOOL)saveToPath:(NSString *)path
 {
     if (!path || ![_pages count]) return NO;
@@ -338,6 +380,7 @@ static NSData *PageResource(CGImageRef image)
     uint8_t *t = [times mutableBytes];
     t[0] = (uint8_t)([_pages count] >> 8); t[1] = (uint8_t)[_pages count];
     for (NSUInteger i = 0; ok && i < [_pages count]; i++) {
+        if ([self isBlankAtIndex:i]) continue;      // a blank holder: no picture, 0 seconds
         NSData *res = PageResource([_pages[i][@"image"] pointerValue]);
         ok = res && MHKWriterAdd(w, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(i + 1), [res bytes], [res length]) == 0;
         if (ok && _pages[i][@"pcm"]) {
@@ -390,17 +433,19 @@ static NSData *PageResource(CGImageRef image)
         q[2 + i * 2] = (uint8_t)((uint16_t)sound >> 8); q[3 + i * 2] = (uint8_t)sound;
     }
     ok = ok && (!ownSound || MHKWriterAdd(w, MHK_TYPE('k', 'T', 'S', 'N'), 1, [sounds bytes], [sounds length]) == 0);
-    BOOL named = NO;
-    NSMutableData *names = [NSMutableData dataWithBytes:t length:2];
-    for (NSUInteger i = 0; i < [_pages count]; i++) {
-        NSData *utf8 = [[self nameAtIndex:i] dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
-        uint16_t n = (uint16_t)MIN([utf8 length], 0xffff);
-        uint8_t len[2] = {(uint8_t)(n >> 8), (uint8_t)n};
-        [names appendBytes:len length:2];
-        [names appendBytes:[utf8 bytes] length:n];
-        named = named || n;
+    for (int kind = 0; kind < 2; kind++) {      // kNAM the names, kTXT the words
+        BOOL any = NO;
+        NSMutableData *strings = [NSMutableData dataWithBytes:t length:2];
+        for (NSUInteger i = 0; i < [_pages count]; i++) {
+            NSData *utf8 = [(kind ? [self textAtIndex:i] : [self nameAtIndex:i]) dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
+            uint16_t n = (uint16_t)MIN([utf8 length], 0xffff);
+            uint8_t len[2] = {(uint8_t)(n >> 8), (uint8_t)n};
+            [strings appendBytes:len length:2];
+            [strings appendBytes:[utf8 bytes] length:n];
+            any = any || n;
+        }
+        ok = ok && (!any || MHKWriterAdd(w, kind ? MHK_TYPE('k', 'T', 'X', 'T') : MHK_TYPE('k', 'N', 'A', 'M'), 1, [strings bytes], [strings length]) == 0);
     }
-    ok = ok && (!named || MHKWriterAdd(w, MHK_TYPE('k', 'N', 'A', 'M'), 1, [names bytes], [names length]) == 0);
     ok = ok && MHKWriterAdd(w, MHK_TYPE('k', 'S', 'L', 'D'), 1, [times bytes], [times length]) == 0 && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
     return ok;
@@ -421,7 +466,8 @@ static NSData *PageResource(CGImageRef image)
             const uint8_t *page = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(i + 1), &len);
             CGImageRef image = page ? MHKImageCreate(page, len, NULL) : NULL;
             double seconds = ((uint32_t)t[2 + i * 4] << 24 | (uint32_t)t[3 + i * 4] << 16 | (uint32_t)t[4 + i * 4] << 8 | t[5 + i * 4]) / 1000.0;
-            if (!image || ![show addPage:image seconds:seconds]) { CGImageRelease(image); show = nil; break; }
+            if (!page && seconds == 0) continue;      // a blank holder, filled in by the next slide
+            if (!image || ![show addPage:image seconds:seconds atHolder:i]) { CGImageRelease(image); show = nil; break; }
             CGImageRelease(image);
             size_t wavLength = 0;
             const uint8_t *wav = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(i + 1), &wavLength);
@@ -444,15 +490,17 @@ static NSData *PageResource(CGImageRef image)
         size_t qn = 0;
         const uint8_t *q = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'T', 'S', 'N'), 1, &qn) : NULL;
         for (NSUInteger i = 0; q && i < [show count] && qn >= 2 + (i + 1) * 2; i++) [show setTransitionSound:(int16_t)(q[2 + i * 2] << 8 | q[3 + i * 2]) atIndex:i];
-        size_t nn = 0, at = 2;
-        const uint8_t *names = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'N', 'A', 'M'), 1, &nn) : NULL;
-        for (NSUInteger i = 0; names && i < [show count] && at + 2 <= nn; i++) {
-            size_t n = (size_t)(names[at] << 8 | names[at + 1]);
-            at += 2;
-            if (at + n > nn) break;
-            NSString *name = [[[NSString alloc] initWithBytes:names + at length:n encoding:NSUTF8StringEncoding] autorelease];
-            if (name) [show setName:name atIndex:i];
-            at += n;
+        for (int kind = 0; kind < 2; kind++) {      // kNAM the names, kTXT the words
+            size_t nn = 0, at = 2;
+            const uint8_t *strings = show ? MHKArchiveResourceData(a, kind ? MHK_TYPE('k', 'T', 'X', 'T') : MHK_TYPE('k', 'N', 'A', 'M'), 1, &nn) : NULL;
+            for (NSUInteger i = 0; strings && i < [show count] && at + 2 <= nn; i++) {
+                size_t n = (size_t)(strings[at] << 8 | strings[at + 1]);
+                at += 2;
+                if (at + n > nn) break;
+                NSString *string = [[[NSString alloc] initWithBytes:strings + at length:n encoding:NSUTF8StringEncoding] autorelease];
+                if (string) { if (kind) [show setText:string atIndex:i]; else [show setName:string atIndex:i]; }
+                at += n;
+            }
         }
     }
     MHKArchiveClose(a);
@@ -511,6 +559,8 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
 - (BOOL)exportMovieToPath:(NSString *)path reduced:(BOOL)reduced transition:(NSInteger)transition seconds:(double)transitionSeconds
 {
     if (!path || ![_pages count] || transition < 0 || transition >= KPTransitionCount) return NO;
+    KPSlideShow *shown = [self slideShowWithoutBlanks];      // the blank holders are skipped
+    if (shown != self) return [shown exportMovieToPath:path reduced:reduced transition:transition seconds:transitionSeconds];
     CGImageRef first = [self pageAtIndex:0];
     int w = (int)(reduced ? CGImageGetWidth(first) / 2 : CGImageGetWidth(first)) & ~1, h = (int)(reduced ? CGImageGetHeight(first) / 2 : CGImageGetHeight(first)) & ~1;
     if (w < 2 || h < 2) return NO;
@@ -606,6 +656,7 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
     [root addChild:[NSXMLElement elementWithName:@"creator" stringValue:@"Kid Pix 3D"]];
     NSXMLElement *slides = [NSXMLElement elementWithName:@"slides"];
     for (NSUInteger i = 0; i < [_pages count]; i++) {
+        if ([self isBlankAtIndex:i]) continue;      // a blank holder has no page: the index of the next says where it is
         NSString *name = [NSString stringWithFormat:@"Slide %lu.png", (unsigned long)i + 1];
         NSMutableData *png = [NSMutableData data];
         CGImageDestinationRef dest = CGImageDestinationCreateWithData((CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
@@ -645,6 +696,7 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
     NSString *dir = [path stringByDeletingLastPathComponent];
     KPSlideShow *show = [[[KPSlideShow alloc] init] autorelease];
     NSString *first = nil;      // the first page's transition, taken as the show's
+    BOOL seen = NO;
     for (NSXMLElement *page in [[slides objectAtIndex:0] elementsForName:@"page"]) {
         NSArray *names = [page elementsForName:@"documentName"], *times = [page elementsForName:@"advanceTime"];
         if (![names count]) return nil;
@@ -653,7 +705,10 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
         CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
         if (source) CFRelease(source);
         double seconds = [times count] ? [[[times objectAtIndex:0] stringValue] doubleValue] : 3;
-        BOOL ok = image && [show addPage:image seconds:seconds];
+        NSArray *indexes = [page elementsForName:@"index"];
+        NSInteger holder = [indexes count] ? [[[indexes objectAtIndex:0] stringValue] integerValue] : -1;
+        if (holder < (NSInteger)[show count]) holder = (NSInteger)[show count];      // no index, or one out of order: after the last
+        BOOL ok = image && [show addPage:image seconds:seconds atHolder:(NSUInteger)holder];
         CGImageRelease(image);
         if (!ok) return nil;
         NSArray *titles = [page elementsForName:@"name"];
@@ -661,7 +716,7 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
         if ([name length] && ![name isEqualToString:[NSString stringWithFormat:@"Slide %lu", (unsigned long)[show count]]]) [show setName:name atIndex:[show count] - 1];      // "Slide n" is what an unnamed slide is written as
         NSArray *t = [page elementsForName:@"transitionName"];
         NSString *named = [t count] && [[[t objectAtIndex:0] stringValue] length] ? [[t objectAtIndex:0] stringValue] : nil;
-        if ([show count] == 1) first = named;
+        if (!seen) { first = named; seen = YES; }
         else if (named && ![named isEqualToString:first])      // a page whose transition is not the first's has its own
             for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:named]) [show setTransition:k atIndex:[show count] - 1];
     }

@@ -25,7 +25,8 @@
 // icon at its corner (the part of 5068 + slot the plain yellow frame 5080 + slot lacks), the holder under the pointer framed yellow, the
 // insertion line of a dragged slide (5046 + slot) and the Show Next Row arrows in the pill at the right (5060 up, 5063 down, 5067 and 5066 when
 // there is no row that way). It lies over the console in the console's own coordinates. Clicking an empty holder chooses it; its Load Picture
-// icon (or a double click) loads a picture into the first empty slide. The arrow keys move one holder (Up and Down a row), Command with them to
+// icon (or a double click) loads a picture into it, the holders between the last slide and it becoming blank slides (shown as empty holders,
+// skipped in play). The arrow keys move one holder (Up and Down a row), Command with them to
 // the first, last, leftmost and rightmost holders, as the guide lists.
 // In Edit Transitions mode (the guide's "Customizing options buttons appear on each slide") every slide's holder carries the Transition Effect
 // Options arrow at its left (5131's arrows, pressed 5132 + slot), the Page Advance Options bar under the well (5105's bars, pressed 5106 + slot)
@@ -34,7 +35,7 @@ typedef NS_ENUM(NSInteger, KPSlideOption) { KPSlideOptionTransition, KPSlideOpti
 
 @interface KPLightboardView : KPSlideListView
 - (id)initWithConsole:(KPEaselView *)console slideShow:(KPSlideShow *)show;
-@property (nonatomic, copy) void (^loadHandler)(NSUInteger index);   // the Load Picture icon: index is the chosen slide, or count for an empty holder
+@property (nonatomic, copy) void (^loadHandler)(NSUInteger index);   // the Load Picture icon: index is the chosen holder, a slide or an empty one
 @property (nonatomic) NSInteger firstRow;                             // the top row shown (rows of four)
 @property (nonatomic, readonly) NSInteger rowCount;                   // every slide's row and a row with an empty holder, three at least
 - (void)chooseHolder:(NSInteger)holder;                               // as the arrow keys choose: a slide, or past the last the first empty holder

@@ -160,6 +160,70 @@ int main(void)
             [[NSFileManager defaultManager] removeItemAtPath:reg error:nil];
             [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"show_named Pages"] error:nil];
         }
+        {   // blank slides: the holders between a picture put past the last and the slides before it; saved, skipped in play, export and print
+            KPSlideShow *gaps = [[[KPSlideShow alloc] init] autorelease];
+            CHECK([gaps addPage:red seconds:1] && [gaps addPage:green seconds:2 atHolder:3] && gaps.count == 4);
+            CHECK(![gaps isBlankAtIndex:0] && [gaps isBlankAtIndex:1] && [gaps isBlankAtIndex:2] && ![gaps isBlankAtIndex:3] && ![gaps isBlankAtIndex:4]);
+            CHECK([gaps pageAtIndex:1] == NULL && [gaps secondsAtIndex:1] == 0 && ![gaps setSeconds:4 atIndex:1] && fabs([gaps totalSeconds] - 3) < 1e-9);
+            CHECK([gaps undo] && gaps.count == 1 && [gaps redo] && gaps.count == 4);      // one step
+            CHECK([gaps addPage:blue seconds:5 atHolder:1] && ![gaps isBlankAtIndex:1] && [gaps secondsAtIndex:1] == 5 && gaps.count == 4);   // into a blank
+            CHECK([gaps addPage:blue seconds:1 atHolder:0] && gaps.count == 5 && [gaps pageAtIndex:0] == blue && [gaps isBlankAtIndex:3]);     // before a slide
+            KPSlideShow *shown = [gaps slideShowWithoutBlanks];
+            CHECK(shown != gaps && shown.count == 4 && [shown pageAtIndex:3] == green && [shown secondsAtIndex:2] == 5 && [[KPSlideShow new] autorelease].slideShowWithoutBlanks.count == 0);
+            KPSlideShow *plain = [[[KPSlideShow alloc] init] autorelease];
+            [plain addPage:red seconds:1];
+            CHECK([plain slideShowWithoutBlanks] == plain);
+            NSString *gapFile = [dir stringByAppendingPathComponent:@"show_gaps.ksd"];
+            CHECK([gaps setName:@"Last" atIndex:4] && [gaps saveToPath:gapFile]);
+            KPSlideShow *gapBack = [KPSlideShow slideShowAtPath:gapFile];
+            CHECK(gapBack && gapBack.count == 5 && [gapBack isBlankAtIndex:3] && ![gapBack isBlankAtIndex:2] && [gapBack pageAtIndex:4] && [[gapBack nameAtIndex:4] isEqualToString:@"Last"] && [gapBack secondsAtIndex:4] == 2);
+            [[NSFileManager defaultManager] removeItemAtPath:gapFile error:nil];
+            NSString *gapReg = [dir stringByAppendingPathComponent:@"show_gaps.xml"];
+            CHECK([gaps saveRegistryToPath:gapReg transitionName:@"Fade"]);
+            KPSlideShow *gapXML = [KPSlideShow slideShowFromRegistryAtPath:gapReg transitionName:NULL];
+            CHECK(gapXML && gapXML.count == 5 && [gapXML isBlankAtIndex:3] && [[gapXML nameAtIndex:4] isEqualToString:@"Last"]);
+            [[NSFileManager defaultManager] removeItemAtPath:gapReg error:nil];
+            [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"show_gaps Pages"] error:nil];
+            KPSlideShowView *gv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 40, 40) slideShow:gaps] autorelease];
+            for (int i = 0; i < 71; i++) [gv tickBy:0.1];                                    // 1 + 1 + 5 seconds
+            CHECK(gv.currentIndex == 3 && [gaps pageAtIndex:4] == green);                      // the player's fourth slide is the show's fifth
+            NSString *gapMovie = [dir stringByAppendingPathComponent:@"show_gaps.mov"];
+            CHECK([gaps exportMovieToPath:gapMovie reduced:YES]);
+            [[NSFileManager defaultManager] removeItemAtPath:gapMovie error:nil];
+            CHECK([gaps removePageAtIndex:4] && gaps.count == 3);                              // the blank left at the end goes too
+            CHECK([gaps addPage:green seconds:1 atHolder:6] && [gaps movePageFromIndex:6 toIndex:0] && gaps.count == 4);   // moved off the end: no blanks after the last
+        }
+        {   // a slide's words: kept in the file; read when the slide's Play Text (or the show's) is on; When Text Reading Finishes waits for them
+            setenv("KP3D_NOSOUND", "1", 1);
+            KPSlideShow *said = [[[KPSlideShow alloc] init] autorelease];
+            for (int i = 0; i < 3; i++) [said addPage:(i == 1 ? green : red) seconds:1];
+            CHECK([said textAtIndex:0] == nil && [said setText:@"Hello there" atIndex:0] && [said setText:@"Bye" atIndex:1] && ![said setText:@"x" atIndex:3]);
+            CHECK([said setText:@"" atIndex:1] && [said textAtIndex:1] == nil && [said setText:@"Bye" atIndex:1]);
+            NSString *sayFile = [dir stringByAppendingPathComponent:@"show_said.ksd"];
+            CHECK([said saveToPath:sayFile]);
+            KPSlideShow *back = [KPSlideShow slideShowAtPath:sayFile];
+            CHECK(back && [[back textAtIndex:0] isEqualToString:@"Hello there"] && [[back textAtIndex:1] isEqualToString:@"Bye"] && [back textAtIndex:2] == nil);
+            [[NSFileManager defaultManager] removeItemAtPath:sayFile error:nil];
+            CHECK([said setAdvance:KPSlideAdvanceText atIndex:0] && [said setAudio:KPSlideAudioText atIndex:0]);
+            KPSlideShowView *tv = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 40, 40) slideShow:said] autorelease];
+            tv.textFilter = ^NSString *(NSString *t) { return [t uppercaseString]; };
+            [tv start];
+            CHECK(tv.textStartCount == 1 && tv.lastTextIndex == 0 && tv.readingText && isinf(tv.slideLength));   // its own Play Text
+            [tv tickBy:30];
+            CHECK(tv.currentIndex == 0);                                                    // still reading
+            [tv textReadingFinished];
+            CHECK(!tv.readingText && !isinf(tv.slideLength));
+            [tv tickBy:tv.slideLength + 0.01];
+            CHECK(tv.currentIndex == 1 && tv.textStartCount == 1);                          // slide 1 keeps the show's audio, which reads nothing
+            tv.readsText = YES;
+            [tv previousSlide]; [tv nextSlide];
+            CHECK(tv.textStartCount == 3 && tv.lastTextIndex == 1 && tv.readingText && !isinf(tv.slideLength));   // the show's Play Text; slide 1 keeps its timer
+            [tv stop];
+            CHECK([said setAudio:0 atIndex:0]);
+            [tv previousSlide];
+            CHECK(tv.textStartCount == 3 && !tv.readingText && !isinf(tv.slideLength));    // Play Text off: a text slide keeps its seconds
+            unsetenv("KP3D_NOSOUND");
+        }
         CHECK([paced setAdvanceForAllSlides:KPSlideAdvanceTimer] && [paced advanceAtIndex:0] == KPSlideAdvanceTimer && [paced undo] && [paced advanceAtIndex:0] == KPSlideAdvanceClick);
         [[NSFileManager defaultManager] removeItemAtPath:pacedFile error:nil];
         CHECK([KPSlideShow slideShowAtPath:@"/nonexistent/x.ksd"] == nil && [KPSlideShow slideShowAtPath:nil] == nil);
