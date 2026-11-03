@@ -338,6 +338,39 @@ int main(void)
         [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
         CHECK(hits == 2, "a press off the strip rolls it back and reaches what is under it");
     }
+    {   // with the page over the console (as in the app), the strip unrolls over the page: its own view lies above, takes the presses on it and
+        // shows the red frame there; and the Flipbook can shows its counter
+        KPEaselView *v = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+        NSView *box = [[[NSView alloc] initWithFrame:v.frame] autorelease];
+        NSWindow *w = [[[NSWindow alloc] initWithContentRect:v.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO] autorelease];
+        w.contentView = box;
+        [box addSubview:v];
+        NSRect pageRect = v.drawingRect;
+        NSBox *page = [[[NSBox alloc] initWithFrame:NSMakeRect(pageRect.origin.x, 768 - NSMaxY(pageRect), pageRect.size.width, pageRect.size.height)] autorelease];
+        page.boxType = NSBoxCustom; page.fillColor = [NSColor whiteColor]; page.borderWidth = 0;
+        [box addSubview:page];
+        __block int texture = -1;
+        [v toggleTexturePicker:9 chosen:^(int i) { texture = i; }];
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
+        NSPoint swatch = NSMakePoint(534 + 33, 768 - (546 + 33));      // the chosen cell, inside the page's rectangle
+        CHECK(NSPointInRect(swatch, page.frame) && [[box hitTest:swatch] class] != [NSBox class] && [box hitTest:swatch] != v, "the strip's own view is over the page");
+        NSBitmapImageRep *rep = [box bitmapImageRepForCachingDisplayInRect:box.bounds];
+        [box cacheDisplayInRect:box.bounds toBitmapImageRep:rep];
+        NSColor *chosen = [rep colorAtX:534 + 1 y:546 + 33];
+        CHECK([chosen redComponent] > 0.7 && [chosen greenComponent] < 0.2, "the strip is drawn over the page");
+        [[box hitTest:NSMakePoint(599 + 33, 768 - (546 + 33))] mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(599 + 33, 768 - (546 + 33)) modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        CHECK(texture == 10, "a press on a swatch over the page picks its texture");
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
+        CHECK(!v.texturePickerOpen && [[box subviews] count] == 2, "the strip rolls back and its view goes");
+        NSRect can = [v rectForMessage:301];
+        NSRect band = NSMakeRect(can.origin.x + 28, can.origin.y + 70, 38, 26);
+        NSBitmapImageRep *(^shot)(void) = ^{ NSBitmapImageRep *r = [v bitmapImageRepForCachingDisplayInRect:band]; [v cacheDisplayInRect:band toBitmapImageRep:r]; return r; };
+        NSData *bare = [shot() TIFFRepresentation];
+        v.flipbookCounter = @"3";
+        NSData *three = [shot() TIFFRepresentation];
+        v.flipbookCounter = @"2/3";
+        CHECK(![bare isEqualToData:three] && ![three isEqualToData:[shot() TIFFRepresentation]], "the Flipbook can shows its counter");
+    }
     puts(fails ? "kpeasel FAILED" : "kpeasel: all passed");
     return fails != 0;
 }

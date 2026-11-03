@@ -152,3 +152,10 @@ Start-up movie layering: the master 11000 is the props layer and is drawn last, 
 - The two-picture cursors (chalk, crayon, marker, pencil) read their first picture at +32, after its 8 byte size record (it was read at +40,
   which put the pencil's wood and outline two pixels left of its lead). A hot spot on the white silhouette's edge, which is not drawn, moves
   to the nearest pixel of the tool: the pencil's (2, 30) is (2, 28), the tip of its lead; the marker's (8, 30) is (8, 29).
+
+## The texture strip over the page, and the Flipbook counter
+- The Paper Texture Canister's strip (KPStripRect, 394...933 x 499...633) reaches over the page, which lies above the console, so while it is
+  out it has a view of its own over the page (`KPStripView`): it draws the strip and hands the presses on it to the console.
+- The Flipbook button (301, Add to Slide Show) shows the user guide's numbers on the band of its can ("The last number on the Flipbook button
+  shows how many slides there are in the current Slide Show, and the first — the number of the current slide if you are editing it"):
+  the slide count, or the edited slide over it ("2/5") after a slide was opened in the Paint Zone; a new picture or another show drops it.

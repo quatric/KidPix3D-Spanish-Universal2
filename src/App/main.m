@@ -240,6 +240,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) KPSlideListView *slideListView;    // the list window's, else the console's slides area
 @property (nonatomic, retain) KPLightboardView *lightboard;        // the slide show console's slides area: the slide holders on its big screen
 @property (nonatomic, retain) KPSlideShow *slideShow;   // the Slide Show being built (pages added from the canvas)
+@property (nonatomic, assign) NSUInteger editedSlide;    // 1 + the slide the page was opened from (the Flipbook counter's first number), 0 for none
 @property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
@@ -767,8 +768,17 @@ static NSArray *KPToolTrayTables(NSString *name)
 // A new or opened show also goes on the console's holders.
 - (void)setSlideShow:(KPSlideShow *)show
 {
-    if (show != _slideShow) { [_slideShow release]; _slideShow = [show retain]; }
+    if (show != _slideShow) { [_slideShow release]; _slideShow = [show retain]; self.editedSlide = 0; }
     self.lightboard.slideShow = show;
+    [self updateFlipbookCounter];
+}
+
+// The Flipbook button's numbers: the slides of the show, after the slide being edited when the page came from one.
+- (void)updateFlipbookCounter
+{
+    NSUInteger n = self.slideShow.count;
+    if (self.editedSlide > n) self.editedSlide = 0;
+    self.easel.flipbookCounter = self.editedSlide ? [NSString stringWithFormat:@"%lu/%lu", (unsigned long)self.editedSlide, (unsigned long)n] : [NSString stringWithFormat:@"%lu", (unsigned long)n];
 }
 
 static NSTimeInterval KPFullScreenPending;      // when the window said it will enter full screen, 0 once it has (a transition that never ends counts as failed after 3 seconds)
@@ -908,6 +918,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     [content addSubview:label];
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_NOEASEL")) {
         self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+        [self updateFlipbookCounter];
         __block KPAppDelegate *me = self;
         self.easel.pictureHandler = ^(NSPoint p) {            // the colour wheel at the bottom left of the console has no button record
             if (NSPointInRect(p, NSMakeRect(36, 640, 114, 122))) [me showColorPicker:nil];
@@ -1139,7 +1150,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
                     KPTool was = self.canvas.tool;
-                    NSColor *ink = self.canvas.color;
+                    NSColor *ink = [[self.canvas.color retain] autorelease];      // kept: the strokes below replace it
                     self.canvas.tool = KPToolPencil;
                     self.canvas.brushSize = 32;
                     NSArray *colors = @[[NSColor redColor], [NSColor orangeColor], [NSColor yellowColor], [NSColor greenColor], [NSColor blueColor], [NSColor purpleColor]];
@@ -3099,6 +3110,7 @@ static NSString *KPSayItThisWay(NSString *text)
     if (self.pictureName) [self.slideShow setName:self.pictureName atIndex:[self.slideShow count] - 1];
     [self.slideShow setText:[self.canvas textToReadAloud] atIndex:[self.slideShow count] - 1];     // for Play Text
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
+    [self updateFlipbookCounter];
     if (self.canvas.soundObjectCount) {   // the page's sounds, mixed, start with the slide
         NSMutableArray *sounds = [NSMutableArray array];
         for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
@@ -3422,6 +3434,8 @@ static NSString *KPSayItThisWay(NSString *text)
     CGImageRef page = [self.slideShow pageAtIndex:index];
     if (!page || ![self.canvas setPaintingFromImage:page]) { NSBeep(); return; }
     self.pictureName = [self.slideShow nameAtIndex:index];
+    self.editedSlide = index + 1;
+    [self updateFlipbookCounter];
 }
 
 // The slide show's own console (Picker.MHK): its art, the buttons' sounds, and the two buttons whose job is clear from the user guide's picture
@@ -3567,6 +3581,7 @@ static NSString *KPSayItThisWay(NSString *text)
     if (stage) [stage dismissOverlay];
     [self.slideConsole orderOut:nil];
     [[self.canvas window] makeKeyAndOrderFront:nil];
+    [self updateFlipbookCounter];      // slides added or removed on the slide show's console
     [self.window makeFirstResponder:self.canvas];
 }
 
@@ -4991,15 +5006,15 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 // Create New Picture: a page drawn on since its last save asks first (RDlgWarnings.AboutToCreateNew), as quitting does.
 - (void)createNewPicture:(id)sender
 {
-    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST")) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; return; }
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST")) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; self.editedSlide = 0; [self updateFlipbookCounter]; return; }
     NSInteger r = [self askToSave:@"Do you want to save your\npicture before\ncreating a new one?"];
     if (r == 2) return;
-    if (r == 1) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; return; }
+    if (r == 1) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; self.editedSlide = 0; [self updateFlipbookCounter]; return; }
     __block KPAppDelegate *me = self;
     [self askPageName:^(NSString *name) {
         if (!name) return;
         me.pendingSaveName = name;
-        if ([me savePictureAsked]) { [me.canvas clear]; me.savedChangeCount = me.canvas.changeCount; me.pictureName = nil; }
+        if ([me savePictureAsked]) { [me.canvas clear]; me.savedChangeCount = me.canvas.changeCount; me.pictureName = nil; me.editedSlide = 0; [me updateFlipbookCounter]; }
     }];
 }
 

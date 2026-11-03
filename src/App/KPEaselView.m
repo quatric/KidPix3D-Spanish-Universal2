@@ -42,6 +42,12 @@ typedef struct {
 @property NSPoint at;
 @end
 
+// The paper texture strip's own view, over the page (which lies over the console where the strip unrolls): it draws the strip and hands the
+// presses on it to the console.
+@interface KPStripView : NSView
+@property(assign) KPEaselView *easel;
+@end
+
 @implementation KPEaselView {
     MHKArchive *_archive;
     CGImageRef _background;
@@ -97,12 +103,13 @@ typedef struct {
     CGImageRef *_stripFrames;
     uint32_t _stripCount, _stripIndex;
     int _stripState;         // 0 rolled up, 1 unrolling, 2 out, 3 rolling back
+    KPStripView *_stripView; // the strip's view over the page while it is not rolled up
     int _stripPage, _stripChosen, _stripArrow;      // _stripArrow: the arrow held, 1071 or 1074, 0 none
     CGImageRef _stripCells, _stripRed[7], _stripUp[2], _stripDown[2], _swatches[21];
     NSTimer *_stripTimer;
     void (^_stripHandler)(int);
 }
-@synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect;
+@synthesize pictureHandler, messageHandler, trayHandler, drawingRect = _drawingRect, flipbookCounter = _flipbookCounter;
 @synthesize trayTable = _trayTable;
 @synthesize lastTrayIndex = _lastTrayIndex;
 @synthesize lastTrayTable = _lastTrayTable;
@@ -841,7 +848,31 @@ static void DrawImage(CGImageRef img, NSRect r)
         [text drawWithRect:NSMakeRect(r.origin.x + 3, top, r.size.width - 6, ceil(used.size.height)) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine];
         [NSGraphicsContext restoreGraphicsState];
     }
-    [self drawTextureStrip];
+    if (_flipbookCounter) [self drawFlipbookCounter];
+    if (!_stripView) [self drawTextureStrip];
+}
+
+- (void)setFlipbookCounter:(NSString *)text
+{
+    if (text == _flipbookCounter || [text isEqualToString:_flipbookCounter]) return;
+    [_flipbookCounter release];
+    _flipbookCounter = [text copy];
+    [self setNeedsDisplayInRect:[self rectForMessage:301]];
+}
+
+// The band under the can's glass is at (30...62, 68...98) of its art.
+- (void)drawFlipbookCounter
+{
+    NSRect can = [self rectForMessage:301];
+    if (NSIsEmptyRect(can)) return;
+    NSRect band = NSMakeRect(can.origin.x + 28, can.origin.y + 70, 38, 26);
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    CGFloat size = [_flipbookCounter length] > 3 ? 11 : 15;
+    NSFont *font = [NSFont fontWithName:@"Arial Rounded MT Bold" size:size] ?: [NSFont boldSystemFontOfSize:size];
+    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.1 green:0.2 blue:0.45 alpha:1], NSParagraphStyleAttributeName: centred};
+    CGFloat baseline = round(NSMidY(band) + font.capHeight / 2);
+    [_flipbookCounter drawWithRect:NSMakeRect(band.origin.x - 6, baseline - font.ascender, band.size.width + 12, font.ascender - font.descender) options:NSStringDrawingUsesLineFragmentOrigin attributes:attrs];
 }
 
 - (void)chooseMessage:(int)message among:(NSArray *)messages
@@ -1426,7 +1457,7 @@ static NSRect HoverRect(const EaselButton *b)
 
 - (void)mouseUp:(NSEvent *)e
 {
-    if (_stripArrow) { _stripArrow = 0; [self setNeedsDisplayInRect:KPStripRect]; }
+    if (_stripArrow) { _stripArrow = 0; [self stripNeedsDisplay]; }
     if (_optionArrow) { _optionArrow = 0; [self setNeedsDisplayInRect:KPOptionPanel]; }
     NSInteger was = _down;
     _down = -1;
@@ -1493,25 +1524,36 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     [self rollTextureStrip:YES];
 }
 
+- (void)stripNeedsDisplay
+{
+    [self setNeedsDisplayInRect:KPStripRect];
+    [_stripView setNeedsDisplayInRect:KPStripRect];
+}
+
 - (void)rollTextureStrip:(BOOL)out
 {
+    if (out && !_stripView && self.superview && self.window.contentView != self) {      // a console alone in its window has no page over it
+        _stripView = [[KPStripView alloc] initWithFrame:self.frame];
+        _stripView.easel = self;
+        [self.superview addSubview:_stripView positioned:NSWindowAbove relativeTo:nil];
+    }
     _stripState = out ? 1 : 3;
     if (out) _stripIndex = 0;
     [self setMessage:238 hidden:YES];        // the strip's own canister stands in for the button while it is out
     [_stripTimer invalidate]; [_stripTimer release];
     _stripTimer = [[NSTimer scheduledTimerWithTimeInterval:0.06 target:self selector:@selector(stripTick) userInfo:nil repeats:YES] retain];
-    [self setNeedsDisplayInRect:KPStripRect];
+    [self stripNeedsDisplay];
 }
 
 - (void)stripTick
 {
     if (_stripState == 1 && ++_stripIndex >= _stripCount - 1) { _stripIndex = _stripCount - 1; _stripState = 2; }
     else if (_stripState == 3) {
-        if (_stripIndex == 0) { _stripState = 0; [self setMessage:238 hidden:NO]; }
+        if (_stripIndex == 0) { _stripState = 0; [self setMessage:238 hidden:NO]; [_stripView removeFromSuperview]; [_stripView release]; _stripView = nil; }
         else _stripIndex--;
     }
     if (_stripState == 0 || _stripState == 2) { [_stripTimer invalidate]; [_stripTimer release]; _stripTimer = nil; }
-    [self setNeedsDisplayInRect:KPStripRect];
+    [self stripNeedsDisplay];
 }
 
 - (void)drawTextureStrip
@@ -1540,7 +1582,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
         int page = MAX(0, MIN(2, _stripPage + (up ? -1 : 1)));
         _stripArrow = up ? 1071 : 1074;
         if (page != _stripPage) { _stripPage = page; if (!getenv("KP3D_NOSOUND") && _sound) [self playSoundForMessage:238]; }
-        [self setNeedsDisplayInRect:KPStripRect];
+        [self stripNeedsDisplay];
         return YES;
     }
     for (int k = 0; k < 7; k++) if (NSPointInRect(p, KPStripCell(k)) && _stripPage * 7 + k < 21) { [self chooseTextureSwatch:_stripPage * 7 + k]; return YES; }
@@ -1553,7 +1595,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     if (index < 0 || index > 20) return;
     _stripChosen = index;
     _stripPage = index / 7;
-    [self setNeedsDisplayInRect:KPStripRect];
+    [self stripNeedsDisplay];
     if (_stripHandler) _stripHandler(index);
     if (_stripState) [self rollTextureStrip:NO];
 }
@@ -1574,6 +1616,9 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
 
 - (void)dealloc
 {
+    [_stripView removeFromSuperview];
+    [_stripView release];
+    [_flipbookCounter release];
     [_voices release];
     [_lastVoice release];
     [_labels release];
@@ -1602,6 +1647,22 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     [_player release]; [_lastSound release]; [pictureHandler release]; [messageHandler release];
     [super dealloc];
 }
+@end
+
+@interface KPEaselView (Strip)
+- (void)drawTextureStrip;
+@end
+
+@implementation KPStripView
+@synthesize easel;
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (NSView *)hitTest:(NSPoint)p { return NSPointInRect([self convertPoint:p fromView:self.superview], KPStripRect) ? self : nil; }
+- (void)drawRect:(NSRect)dirty { [easel drawTextureStrip]; }
+- (void)resetCursorRects { [self addCursorRect:KPStripRect cursor:[NSCursor arrowCursor]]; }      // over the page, the strip's and not the tool's
+- (void)mouseDown:(NSEvent *)e { [easel mouseDown:e]; }
+- (void)mouseDragged:(NSEvent *)e { [easel mouseDragged:e]; }
+- (void)mouseUp:(NSEvent *)e { [easel mouseUp:e]; }
 @end
 
 @implementation KPSprayView
