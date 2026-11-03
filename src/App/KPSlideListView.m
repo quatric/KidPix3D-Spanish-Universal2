@@ -484,6 +484,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
     centred.alignment = NSTextAlignmentCenter;
     NSDictionary *numberStyle = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.3 alpha:1]};
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
     NSDictionary *captionStyle = @{NSFontAttributeName: [NSFont systemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.25 alpha:1], NSParagraphStyleAttributeName: centred};
     CGContextRef cx = [[NSGraphicsContext currentContext] CGContext];
     for (int slot = 0; slot < kSlots; slot++) {
@@ -501,7 +502,8 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
             }
         }
         [[NSString stringWithFormat:@"%02ld", (long)index + 1] drawAtPoint:NSMakePoint(well.origin.x, well.origin.y - 13) withAttributes:numberStyle];
-        NSString *caption = index < count ? [NSString stringWithFormat:@"%g s%@", [show secondsAtIndex:(NSUInteger)index], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""] : @"Empty Slide";
+        NSString *name = index < count ? [show nameAtIndex:(NSUInteger)index] : nil;      // the slide's name, as the original's holders show it; its time when it has none
+        NSString *caption = index >= count ? @"Empty Slide" : [NSString stringWithFormat:@"%@%@", name ?: [NSString stringWithFormat:@"%g s", [show secondsAtIndex:(NSUInteger)index]], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""];
         [caption drawInRect:NSMakeRect(well.origin.x - 8, NSMaxY(well) + 5, well.size.width + 16, 13) withAttributes:captionStyle];
     }
     for (int slot = 0; _editing && slot < kSlots; slot++) {      // each slide's option buttons: the sheet's own, cut to the slot, or the slot's pressed one

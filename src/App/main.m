@@ -216,6 +216,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSWindow *backgroundDialog;      // the slide background colour dialog, while open
 @property (nonatomic, retain) NSWindow *nameDialog;            // the page name dialog, while open
 @property (nonatomic, copy) NSString *pendingSaveName;      // the name the page name dialog gave, for the next save panel
+@property (nonatomic, copy) NSString *pictureName;          // the page's name (its file's, once saved or opened; a slide's, opened from the Slide Show), nil for a new page: a slide made from it takes it
 @property (nonatomic, assign) NSUInteger savedChangeCount;  // the canvas's change count at the last save or open: anything else is unsaved
 @property (nonatomic, retain) NSWindow *transitionDialog;      // the transitions and sounds dialog, while open
 @property (nonatomic, retain) NSWindow *abcDialog;                // the Alphabet Text dialog, while open
@@ -2777,7 +2778,7 @@ static id KPThumbnail(CGImageRef image)
     NSString *file = [NSString stringWithUTF8String:path];
     BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];   // a document is the original's resource archive
     if (!(document ? [self.canvas openDocumentAtPath:file] : [self.canvas openPictureAtPath:file])) NSBeep();
-    else self.savedChangeCount = self.canvas.changeCount;
+    else { self.savedChangeCount = self.canvas.changeCount; self.pictureName = [[file lastPathComponent] stringByDeletingPathExtension]; }
 }
 
 - (void)savePicture:(id)sender { [self savePictureAsked]; }
@@ -2800,6 +2801,7 @@ static id KPThumbnail(CGImageRef image)
     BOOL document = [[[file pathExtension] lowercaseString] isEqualToString:@"kpx"];
     if (!(document ? [self.canvas saveDocumentToPath:file] : [self.canvas savePictureToPath:file])) { NSBeep(); return NO; }
     self.savedChangeCount = self.canvas.changeCount;
+    self.pictureName = [[file lastPathComponent] stringByDeletingPathExtension];
     return YES;
 }
 
@@ -3023,6 +3025,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     BOOL added = page && [self.slideShow addPage:page seconds:[KPPreferences doubleForTag:KPPrefSlideInterval]];
     CGImageRelease(page);
     if (!added) { NSBeep(); return; }
+    if (self.pictureName) [self.slideShow setName:self.pictureName atIndex:[self.slideShow count] - 1];
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();     // an open slide list grows with the show
     if (self.canvas.soundObjectCount) {   // the page's sounds, mixed, start with the slide
         NSMutableArray *sounds = [NSMutableArray array];
@@ -3295,14 +3298,11 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     NSInteger at = self.slideListView.selectedIndex;
     if (at < 0 || (NSUInteger)at >= [self.slideShow count]) { NSBeep(); return; }
     NSUInteger index = (NSUInteger)at;
-    double seconds = [self.slideShow secondsAtIndex:index];
-    NSData *sound = [[[self.slideShow soundSamplesAtIndex:index] retain] autorelease];
-    unsigned rate = [self.slideShow soundRateAtIndex:index];
     CGImageRef page = [self.canvas flattenedPictureWithToons:YES anaglyph:self.canvas.threeDGlasses];
-    BOOL ok = page && [self.slideShow insertPage:page seconds:seconds atIndex:index] && [self.slideShow removePageAtIndex:index + 1];
+    BOOL ok = page && [self.slideShow replacePageAtIndex:index withImage:page];      // its time, sound, name and options stay
     CGImageRelease(page);
     if (!ok) { NSBeep(); return; }
-    if ([sound length]) [self.slideShow setSoundSamples:[sound bytes] count:[sound length] / sizeof(int16_t) rate:rate atIndex:index];
+    if (self.pictureName) [self.slideShow setName:self.pictureName atIndex:index];
     if (self.canvas.soundObjectCount) {
         NSMutableArray *sounds = [NSMutableArray array];
         for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
@@ -3347,7 +3347,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
 - (void)openSlideInCanvas:(NSUInteger)index
 {
     CGImageRef page = [self.slideShow pageAtIndex:index];
-    if (!page || ![self.canvas setPaintingFromImage:page]) NSBeep();
+    if (!page || ![self.canvas setPaintingFromImage:page]) { NSBeep(); return; }
+    self.pictureName = [self.slideShow nameAtIndex:index];
 }
 
 // The slide show's own console (Picker.MHK): its art, the buttons' sounds, and the two buttons whose job is clear from the user guide's picture
@@ -3444,18 +3445,14 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     if (!page) return NO;
     if (!self.slideShow) self.slideShow = [[[KPSlideShow alloc] init] autorelease];
     BOOL ok;
-    if (index < [self.slideShow count]) {
-        double seconds = [self.slideShow secondsAtIndex:index];
-        NSData *sound = [[[self.slideShow soundSamplesAtIndex:index] retain] autorelease];
-        unsigned rate = [self.slideShow soundRateAtIndex:index];
-        ok = [self.slideShow insertPage:page seconds:seconds atIndex:index] && [self.slideShow removePageAtIndex:index + 1];
-        if (ok && [sound length]) [self.slideShow setSoundSamples:[sound bytes] count:[sound length] / sizeof(int16_t) rate:rate atIndex:index];
-    } else {
+    if (index < [self.slideShow count]) ok = [self.slideShow replacePageAtIndex:index withImage:page];      // its time, sound and options stay
+    else {
         index = [self.slideShow count];
         ok = [self.slideShow addPage:page seconds:[KPPreferences doubleForTag:KPPrefSlideInterval]];
     }
     CGImageRelease(page);
     if (!ok) return NO;
+    [self.slideShow setName:[[file lastPathComponent] stringByDeletingPathExtension] atIndex:index];
     self.lightboard.selectedIndex = (NSInteger)index;
     if (self.slideListView.changeHandler) self.slideListView.changeHandler();
     return YES;
@@ -3734,6 +3731,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     KPChooseFileDialog *d = [[KPChooseFileDialog alloc] initWithTitle:@"Idea Machine" searchDirectory:dir];
     if ([d runModal] == 1 && [d selectedFileURL]) {
         if (![self.canvas openDocumentAtPath:[[d selectedFileURL] path]]) NSBeep();
+        else self.pictureName = [[[d selectedFileURL] lastPathComponent] stringByDeletingPathExtension];
     }
     [d release];
 }
@@ -4854,15 +4852,15 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 // Create New Picture: a page drawn on since its last save asks first (RDlgWarnings.AboutToCreateNew), as quitting does.
 - (void)createNewPicture:(id)sender
 {
-    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST")) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; return; }
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST")) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; return; }
     NSInteger r = [self askToSave:@"Do you want to save your\npicture before\ncreating a new one?"];
     if (r == 2) return;
-    if (r == 1) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; return; }
+    if (r == 1) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; return; }
     __block KPAppDelegate *me = self;
     [self askPageName:^(NSString *name) {
         if (!name) return;
         me.pendingSaveName = name;
-        if ([me savePictureAsked]) { [me.canvas clear]; me.savedChangeCount = me.canvas.changeCount; }
+        if ([me savePictureAsked]) { [me.canvas clear]; me.savedChangeCount = me.canvas.changeCount; me.pictureName = nil; }
     }];
 }
 

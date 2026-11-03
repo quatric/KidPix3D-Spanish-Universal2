@@ -10,6 +10,10 @@
 - (BOOL)addPage:(CGImageRef)image seconds:(double)seconds;
 - (BOOL)insertPage:(CGImageRef)image seconds:(double)seconds atIndex:(NSUInteger)index;
 - (BOOL)removePageAtIndex:(NSUInteger)index;
+- (BOOL)replacePageAtIndex:(NSUInteger)index withImage:(CGImageRef)image;   // a new picture for a slide; its time, sound, name and options stay
+// A slide's name (the picture's, shown under its holder on the console), nil for none. Saved as kNAM 1.
+- (NSString *)nameAtIndex:(NSUInteger)index;
+- (BOOL)setName:(NSString *)name atIndex:(NSUInteger)index;
 - (BOOL)movePageFromIndex:(NSUInteger)from toIndex:(NSUInteger)to;
 - (CGImageRef)pageAtIndex:(NSUInteger)index;                  // not retained
 - (double)secondsAtIndex:(NSUInteger)index;

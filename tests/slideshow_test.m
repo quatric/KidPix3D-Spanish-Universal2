@@ -141,6 +141,22 @@ int main(void)
             CHECK([heard setAudio:0 atIndex:1] && fabs(player.slideLength - [heard secondsAtIndex:1]) < 1e-9);   // its sound off: its seconds
             CHECK([paced setAudioForAllSlides:KPSlideShowsAudio] && [paced audioAtIndex:2] == KPSlideShowsAudio && [paced undo] && [paced audioAtIndex:2] == KPSlideAudioText);
         }
+        {   // names, kept in the file and the registry; a new picture for a slide keeps everything else
+            CHECK([paced nameAtIndex:0] == nil && [paced setName:@"Our Trip" atIndex:0] && [paced setName:@"Café ☀︎" atIndex:2] && ![paced setName:@"x" atIndex:3]);
+            CHECK([paced setTransition:KPTransitionWindmill atIndex:1] && [paced replacePageAtIndex:1 withImage:red] && [paced pageAtIndex:1] == red);
+            CHECK([paced transitionAtIndex:1] == KPTransitionWindmill && [paced advanceAtIndex:1] == KPSlideAdvanceSound && [paced hasSoundAtIndex:1] && [paced secondsAtIndex:1] == 3);
+            CHECK(![paced replacePageAtIndex:3 withImage:red] && ![paced replacePageAtIndex:0 withImage:NULL]);
+            CHECK([paced undo] && [paced pageAtIndex:1] == green && [paced redo] && [paced pageAtIndex:1] == red);
+            CHECK([paced saveToPath:pacedFile]);
+            KPSlideShow *named = [KPSlideShow slideShowAtPath:pacedFile];
+            CHECK(named && [[named nameAtIndex:0] isEqualToString:@"Our Trip"] && [named nameAtIndex:1] == nil && [[named nameAtIndex:2] isEqualToString:@"Café ☀︎"]);
+            NSString *reg = [dir stringByAppendingPathComponent:@"show_named.xml"];
+            CHECK([paced saveRegistryToPath:reg transitionName:@"Fade"]);
+            KPSlideShow *xmlNamed = [KPSlideShow slideShowFromRegistryAtPath:reg transitionName:NULL];
+            CHECK(xmlNamed && [[xmlNamed nameAtIndex:0] isEqualToString:@"Our Trip"] && [xmlNamed nameAtIndex:1] == nil);
+            [[NSFileManager defaultManager] removeItemAtPath:reg error:nil];
+            [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"show_named Pages"] error:nil];
+        }
         CHECK([paced setAdvanceForAllSlides:KPSlideAdvanceTimer] && [paced advanceAtIndex:0] == KPSlideAdvanceTimer && [paced undo] && [paced advanceAtIndex:0] == KPSlideAdvanceClick);
         [[NSFileManager defaultManager] removeItemAtPath:pacedFile error:nil];
         CHECK([KPSlideShow slideShowAtPath:@"/nonexistent/x.ksd"] == nil && [KPSlideShow slideShowAtPath:nil] == nil);
