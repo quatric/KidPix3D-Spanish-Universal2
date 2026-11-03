@@ -4334,11 +4334,12 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     [w makeKeyAndOrderFront:nil];
 }
 
-// Advance to Next Slide (TimerSettings of the original): the seconds a slide stays (the arrows 1410 and 1412 step them), OK 1395 saves them as
-// the slide interval, "Apply to all slides" 1462 also sets every slide of the show; the other ways to advance are not supported by the player.
+// Advance to Next Slide (TimerSettings of the original): the seconds a slide stays (the arrows 1410 and 1412 step them) and the way it gives
+// way (the radio buttons 1407 to 1470); OK 1395 saves the seconds as the slide interval, "Apply to all slides" 1462 sets every slide of the show.
 - (void)showTimerSettings:(id)sender { [self showTimerSettingsForSlide:-1]; }
 
-// The same for one slide (a slide's Page Advance Options button in Edit Transitions mode): the box starts at that slide's seconds and OK sets them.
+// The same for one slide (a slide's Page Advance Options button in Edit Transitions mode): the box and the buttons start at that slide's
+// seconds and way, and OK sets them.
 - (void)showTimerSettingsForSlide:(NSInteger)slide
 {
     if (slide >= (NSInteger)[self.slideShow count]) slide = -1;
@@ -4356,14 +4357,22 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     field.drawsBackground = NO;
     field.focusRingType = NSFocusRingTypeNone;
     [view addSubview:field];
+    // the five ways to advance, top to bottom as the guide lists them: After [Number] Seconds, On Mouse Click, On Pressing Any Key, When Text
+    // Reading Finishes, When Music or Sound Ends
+    NSArray *ways = @[@1407, @1408, @1409, @1411, @1470];
+    [view chooseMessage:[ways[slide >= 0 ? (NSUInteger)[self.slideShow advanceAtIndex:(NSUInteger)slide] : 0] intValue] among:ways];
     __block KPAppDelegate *me = self;
     __block NSWindow *win = w;
+    __block KPEaselView *dialog = view;      // not retained by its own handler
     view.messageHandler = ^(int message) {
         double seconds = MAX(1.0, field.doubleValue);
-        if (message == 1410) field.stringValue = [NSString stringWithFormat:@"%g", seconds + 1];
+        KPSlideAdvance advance = KPSlideAdvanceTimer;
+        for (NSUInteger k = 0; k < [ways count]; k++) if ([dialog isMessageChosen:[ways[k] intValue]]) advance = (KPSlideAdvance)k;
+        if ([ways containsObject:@(message)]) [dialog chooseMessage:message among:ways];
+        else if (message == 1410) field.stringValue = [NSString stringWithFormat:@"%g", seconds + 1];
         else if (message == 1412) field.stringValue = [NSString stringWithFormat:@"%g", MAX(1.0, seconds - 1)];
-        else if (message == 1462) { [me.slideShow setSecondsForAllSlides:seconds]; [me.lightboard setNeedsDisplay:YES]; }
-        else if (message == 1395 && slide >= 0) { [me.slideShow setSeconds:seconds atIndex:(NSUInteger)slide]; [me.lightboard setNeedsDisplay:YES]; [win close]; }
+        else if (message == 1462) { [me.slideShow setSecondsForAllSlides:seconds]; [me.slideShow setAdvanceForAllSlides:advance]; [me.lightboard setNeedsDisplay:YES]; }
+        else if (message == 1395 && slide >= 0) { [me.slideShow setSeconds:seconds atIndex:(NSUInteger)slide]; [me.slideShow setAdvance:advance atIndex:(NSUInteger)slide]; [me.lightboard setNeedsDisplay:YES]; [win close]; }
         else if (message == 1395) { [KPPreferences setValue:@(seconds) forTag:KPPrefSlideInterval]; [win close]; }
         else if (message == 1396) [win close];
     };

@@ -28,6 +28,13 @@ enum { KPSlideShowsTransition = -100, KPSlideNoTransition = -1, KPSlideRandomTra
 - (NSInteger)transitionAtIndex:(NSUInteger)index;
 - (BOOL)setTransition:(NSInteger)kind atIndex:(NSUInteger)index;
 - (BOOL)setTransitionForAllSlides:(NSInteger)kind;             // one undo step; NO for an empty show
+// How a slide gives way to the next (the guide's Advance to Next Slide): after its seconds (the default), on a mouse click, on a key, when its
+// text has been read (the shell keeps no text with a slide, so its seconds), or when its sound ends (its seconds when it has none). Saved as kADV 1.
+typedef NS_ENUM(NSInteger, KPSlideAdvance) { KPSlideAdvanceTimer, KPSlideAdvanceClick, KPSlideAdvanceKey, KPSlideAdvanceText, KPSlideAdvanceSound };
+- (KPSlideAdvance)advanceAtIndex:(NSUInteger)index;
+- (BOOL)setAdvance:(KPSlideAdvance)advance atIndex:(NSUInteger)index;
+- (BOOL)setAdvanceForAllSlides:(KPSlideAdvance)advance;        // one undo step; NO for an empty show
+- (double)soundSecondsAtIndex:(NSUInteger)index;               // the slide's sound's length, 0 for none
 - (double)startSecondsAtIndex:(NSUInteger)index;              // when the slide comes on in the show
 @property (nonatomic, readonly) double totalSeconds;
 // Undo and redo of edits to the list (add, insert, remove, move, times, sounds), 20 deep; a new edit clears the redo states.

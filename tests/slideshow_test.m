@@ -102,6 +102,34 @@ int main(void)
         }
         CHECK([show setTransitionForAllSlides:KPSlideShowsTransition] && [show transitionAtIndex:1] == KPSlideShowsTransition && [show undo] && [show transitionAtIndex:1] == KPTransitionWindmill);
         CHECK([show setTransitionForAllSlides:KPSlideShowsTransition]);      // back to the show's for the checks below
+        // how each slide gives way: by its time, a click, a key, its sound's end; saved and opened, and how long the player keeps it
+        KPSlideShow *paced = [[[KPSlideShow alloc] init] autorelease];
+        NSString *pacedFile = [dir stringByAppendingPathComponent:@"show_paced.ksd"];
+        CHECK([paced addPage:red seconds:2] && [paced addPage:green seconds:3] && [paced addPage:blue seconds:2]);
+        CHECK([paced advanceAtIndex:0] == KPSlideAdvanceTimer && [paced setAdvance:KPSlideAdvanceClick atIndex:0] && [paced setAdvance:KPSlideAdvanceSound atIndex:1] && ![paced setAdvance:9 atIndex:1] && ![paced setAdvance:KPSlideAdvanceKey atIndex:3]);
+        {
+            int16_t tone[22050] = {0};
+            CHECK([paced setSoundSamples:tone count:22050 rate:22050 atIndex:1] && fabs([paced soundSecondsAtIndex:1] - 1) < 1e-6 && [paced soundSecondsAtIndex:2] == 0);
+            CHECK([paced saveToPath:pacedFile]);
+            KPSlideShow *ways = [KPSlideShow slideShowAtPath:pacedFile];
+            CHECK(ways && [ways advanceAtIndex:0] == KPSlideAdvanceClick && [ways advanceAtIndex:1] == KPSlideAdvanceSound && [ways advanceAtIndex:2] == KPSlideAdvanceTimer);
+            KPSlideShowView *player = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 64, 48) slideShow:ways] autorelease];
+            player.soundEnabled = NO;      // no sound out of the test; a slide waiting for its sound then keeps its time
+            CHECK(player.currentAdvance == KPSlideAdvanceClick && isinf(player.slideLength));
+            [player tickBy:30];
+            CHECK(player.currentIndex == 0);                                    // a slide waiting for a click does not move on by itself
+            [player nextSlide];
+            CHECK(player.currentAdvance == KPSlideAdvanceSound && fabs(player.slideLength - [ways secondsAtIndex:1]) < 1e-9);
+            player.soundEnabled = YES;
+            CHECK(fabs(player.slideLength - 1) < 1e-6);                         // its sound's length with sounds on
+            player.soundEnabled = NO;
+            [player tickBy:[ways secondsAtIndex:1] + 0.01];
+            CHECK(player.currentIndex == 2 && player.currentAdvance == KPSlideAdvanceTimer);
+            player.manualAdvance = YES;
+            CHECK(isinf(player.slideLength));                                   // Click to Advance: every slide waits
+        }
+        CHECK([paced setAdvanceForAllSlides:KPSlideAdvanceTimer] && [paced advanceAtIndex:0] == KPSlideAdvanceTimer && [paced undo] && [paced advanceAtIndex:0] == KPSlideAdvanceClick);
+        [[NSFileManager defaultManager] removeItemAtPath:pacedFile error:nil];
         CHECK([KPSlideShow slideShowAtPath:@"/nonexistent/x.ksd"] == nil && [KPSlideShow slideShowAtPath:nil] == nil);
         NSString *junk = [dir stringByAppendingPathComponent:@"show_junk.ksd"];
         [@"nope" writeToFile:junk atomically:YES encoding:NSUTF8StringEncoding error:nil];

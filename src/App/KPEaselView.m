@@ -513,6 +513,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.toggle = s[4] == 2;
         b.row = (int)(r / 32);
         b.helpTable = tableID;
+        b.chooses = s[3] != 0;      // a radio button of a dialog: chosen, it shows its pressed art (chooseMessage:among:)
         MakeButtonArt(a, s, &b, &arg0, &arg1, NO);
         if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(backgroundID + arg1), &n) ? backgroundID + arg1 : 0;   // the sounds are numbered from the picture's id
         if (!b.normal) continue;
@@ -751,6 +752,21 @@ static void DrawImage(CGImageRef img, NSRect r)
         [NSGraphicsContext restoreGraphicsState];
     }
     [self drawTextureStrip];
+}
+
+- (void)chooseMessage:(int)message among:(NSArray *)messages
+{
+    for (NSUInteger i = 0; i < _count; i++) {
+        if (_buttons[i].tray || ![messages containsObject:@(_buttons[i].message)]) continue;
+        BOOL now = _buttons[i].message == message;
+        if (now != _buttons[i].chosen) { _buttons[i].chosen = now; [self setNeedsDisplayInRect:_buttons[i].rect]; }
+    }
+}
+
+- (BOOL)isMessageChosen:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (!_buttons[i].tray && _buttons[i].message == message && _buttons[i].chosen) return YES;
+    return NO;
 }
 
 - (void)chooseTrayButton:(int)position ofTable:(int)table

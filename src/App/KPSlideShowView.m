@@ -97,12 +97,27 @@
 
 - (BOOL)hasNext { return _index + 1 < [_show count] || (_loops && [_show count] > 1); }
 
+// How the current slide gives way: Click to Advance makes every slide wait for a click or a key, else the slide's own way.
+- (KPSlideAdvance)currentAdvance { return _manual ? KPSlideAdvanceClick : [_show advanceAtIndex:_index]; }
+
+// How long the current slide stays: its seconds, its sound's length when it waits for its sound (and sounds play), for ever when it waits for a
+// click or a key.
+- (double)slideLength
+{
+    KPSlideAdvance advance = [self currentAdvance];
+    if (advance == KPSlideAdvanceClick || advance == KPSlideAdvanceKey) return INFINITY;
+    double sound = advance == KPSlideAdvanceSound && _soundEnabled ? [_show soundSecondsAtIndex:_index] : 0;
+    return sound > 0 ? sound : [_show secondsAtIndex:_index];
+}
+
 - (double)fade
 {
     if (![self hasNext] || _finished) return 0;
     [self resolveTransition];
-    double left = [_show secondsAtIndex:_index] - _elapsed;
-    double span = MIN(_kindSeconds, [_show secondsAtIndex:_index]);
+    double length = [self slideLength];
+    if (isinf(length)) return 0;
+    double left = length - _elapsed;
+    double span = MIN(_kindSeconds, length);
     return left >= span ? 0 : MAX(0, MIN(1, 1 - left / span));
 }
 
@@ -117,13 +132,13 @@
 {
     if (_paused || _finished || ![_show count] || seconds <= 0) return;
     if (!_soundStarted) { _soundStarted = YES; [self startSlideSound]; }
-    if (_manual) return;       // the show waits for a click or key
+    if (isinf([self slideLength])) return;       // the slide waits for a click or key
     _elapsed += seconds;
     [self announceTransition];
-    while (!_finished && _elapsed >= [_show secondsAtIndex:_index]) {
-        _elapsed -= [_show secondsAtIndex:_index];
-        if ([self hasNext]) { _index = (_index + 1) % [_show count]; _transitionFired = -1; [self startSlideSound]; }
-        else { _elapsed = [_show secondsAtIndex:_index]; [self finish]; }
+    for (double length = [self slideLength]; !_finished && !isinf(length) && _elapsed >= length; length = [self slideLength]) {
+        _elapsed -= length;
+        if ([self hasNext]) { _index = (_index + 1) % [_show count]; _transitionFired = -1; [self startSlideSound]; if (isinf([self slideLength])) _elapsed = 0; }
+        else { _elapsed = length; [self finish]; }
     }
     [self setNeedsDisplay:YES];
 }
@@ -163,7 +178,8 @@
 
 - (void)mouseDown:(NSEvent *)event
 {
-    if (!_manual) { [super mouseDown:event]; return; }
+    if ([self currentAdvance] != KPSlideAdvanceClick) { [super mouseDown:event]; return; }
+    if ([event clickCount] >= 2) { [self stop]; if (_stopHandler) _stopHandler(); return; }      // "A double-click will stop the Slide Show playing."
     if ([self hasNext]) [self nextSlide]; else [self finish];
 }
 
@@ -175,6 +191,7 @@
     else if (k == NSLeftArrowFunctionKey) [self previousSlide];
     else if (k == 'p' || k == 'P') _paused = !_paused;
     else if (k == 27) { [self stop]; if (_stopHandler) _stopHandler(); }
+    else if ([self currentAdvance] == KPSlideAdvanceKey || _manual) { if ([self hasNext]) [self nextSlide]; else [self finish]; }      // any key but Escape
     else [super keyDown:event];
 }
 

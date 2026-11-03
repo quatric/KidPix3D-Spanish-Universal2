@@ -52,6 +52,21 @@ int main(void)
             CHECK(lit > dim + 0.2, "the ON light lights with the switch on");
             [ss setMessage:1530 restScript:5032];
         }
+        {   // Advance to Next Slide's radio buttons: one chosen at a time, shown in its chosen art
+            KPEaselView *timer = [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TimerSettings"];
+            NSArray *ways = @[@1407, @1408, @1409, @1411, @1470];
+            CHECK(timer && !NSIsEmptyRect([timer rectForMessage:1470]), "the timer dialog has its five ways to advance");
+            NSRect clickRect = [timer rectForMessage:1408];
+            NSBitmapImageRep *trep = [timer bitmapImageRepForCachingDisplayInRect:timer.bounds];
+            [timer chooseMessage:1407 among:ways];
+            [timer cacheDisplayInRect:timer.bounds toBitmapImageRep:trep];
+            NSData *before = [[trep TIFFRepresentation] copy];
+            [timer chooseMessage:1408 among:ways];
+            CHECK([timer isMessageChosen:1408] && ![timer isMessageChosen:1407], "choosing a way unchooses the others");
+            [timer cacheDisplayInRect:timer.bounds toBitmapImageRep:trep];
+            CHECK(!NSIsEmptyRect(clickRect) && ![before isEqualToData:[trep TIFFRepresentation]], "the chosen way's art changes");
+            [before release];
+        }
         // the console's slides area: twelve holders four to a row, the chosen one with its Load Picture icon, rows past the third by the arrows
         KPSlideShow *show = [[[KPSlideShow alloc] init] autorelease];
         CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();

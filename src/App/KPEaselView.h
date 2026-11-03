@@ -43,6 +43,8 @@
 - (void)setLabel:(NSAttributedString *)text inRect:(NSRect)rect forMessage:(int)message;     // words drawn over a tray button's box (the font, size and voice fields), nil to clear; a new tray clears them all
 - (NSUInteger)showTrayTables:(NSArray *)tables backdrop:(int)script;     // several tables at once (the left and right panels of a tool's tray) over a backdrop script (0 none)
 - (void)chooseTrayButton:(int)position ofTable:(int)table;     // that table's button at `position` shows its chosen art (the lit size, the picked bucket), the table's others not; -1 none
+- (void)chooseMessage:(int)message among:(NSArray *)messages;   // of a dialog's radio buttons (those messages), that one shows its chosen art (MBTN word 3), the others not; 0 none
+- (BOOL)isMessageChosen:(int)message;
 // The option row of a tool tray's right panel (the user guide's Paint Style Options, Single Color Pattern Option, Mixer Effect Preview): the
 // pictures (CGImageRef) in the cells from `slot` on (0 at x 434 to 3 at x 623, the panel's sizes and mode buttons before them; 7 - slot cells a
 // row), the chosen one in its red frame, the row arrows and the row number at the panel's right end (Tp.MHK scripts 18015 to 18034, 18275 to

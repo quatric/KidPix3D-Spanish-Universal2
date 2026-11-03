@@ -16,6 +16,10 @@
 @property (nonatomic, assign) double transitionSeconds;
 // The transition out of the current slide: the next slide's own (KPSlideShow transitionAtIndex:), else `transition` for `transitionSeconds`.
 @property (nonatomic, readonly) KPTransition currentTransition;
+// How the current slide gives way (KPSlideShow advanceAtIndex:, every slide a click or key with manualAdvance), and how long it stays: its
+// seconds, its sound's length when it waits for the sound, INFINITY when it waits for a click or key (a double click then stops the show).
+@property (nonatomic, readonly) KPSlideAdvance currentAdvance;
+@property (nonatomic, readonly) double slideLength;
 // Called once as each transition begins, with the transition and the slide it leaves; the app plays the transition's start sound.
 @property (nonatomic, copy) void (^transitionHandler)(KPTransition kind, NSUInteger fromIndex);
 // Slide sounds: a slide's sound starts when the slide comes on (at start for the first, on each change after that). soundEnabled (default YES)
