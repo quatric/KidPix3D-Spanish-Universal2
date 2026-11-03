@@ -244,7 +244,14 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     NSRect _arrowRect[4];
     NSInteger _firstRow, _hover, _chosenEmpty;
     void (^_loadHandler)(NSUInteger);
+    CGImageRef _optionSheet[3], _optionPressed[3][kSlots];      // Edit Transitions: each option's buttons for all twelve holders, and each slot's pressed one
+    NSRect _optionSheetRect[3], _optionPressedRect[3][kSlots];
+    BOOL _editing;
+    NSInteger _pressedSlide, _pressedOption;                     // the option button held down (-1 none)
+    void (^_optionHandler)(NSUInteger, KPSlideOption);
 }
+
+static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132, 5106, 5119};      // by KPSlideOption
 
 - (id)initWithConsole:(KPEaselView *)console slideShow:(KPSlideShow *)show
 {
@@ -259,6 +266,11 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     CGImageRef withIcon = [console copyImageOfScript:5068 rect:&_iconRect];
     if (withIcon && _art[5080 - kFirstArt]) _icon = ImageLess(withIcon, _iconRect, _art[5080 - kFirstArt], _artRect[5080 - kFirstArt], NSMakeRect(0, 50, 70, 100), &_iconRect);
     CGImageRelease(withIcon);
+    for (int o = 0; o < 3; o++) {
+        _optionSheet[o] = [console copyImageOfScript:kOptionSheet[o] rect:&_optionSheetRect[o]];
+        for (int slot = 0; slot < kSlots; slot++) _optionPressed[o][slot] = [console copyImageOfScript:kOptionPressed[o] + slot rect:&_optionPressedRect[o][slot]];
+    }
+    _pressedSlide = _pressedOption = -1;
     [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
     return self;
 }
@@ -269,13 +281,44 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     for (int i = 0; i < 4; i++) CGImageRelease(_arrows[i]);
     CGImageRelease(_holders);
     CGImageRelease(_icon);
+    for (int o = 0; o < 3; o++) {
+        CGImageRelease(_optionSheet[o]);
+        for (int slot = 0; slot < kSlots; slot++) CGImageRelease(_optionPressed[o][slot]);
+    }
     [_loadHandler release];
+    [_optionHandler release];
     [super dealloc];
 }
 
 - (void (^)(NSUInteger))loadHandler { return _loadHandler; }
 - (void)setLoadHandler:(void (^)(NSUInteger))handler { [_loadHandler release]; _loadHandler = [handler copy]; }
 - (NSInteger)chosenEmpty { return _chosenEmpty; }
+- (void (^)(NSUInteger, KPSlideOption))optionHandler { return _optionHandler; }
+- (void)setOptionHandler:(void (^)(NSUInteger, KPSlideOption))handler { [_optionHandler release]; _optionHandler = [handler copy]; }
+- (BOOL)editingTransitions { return _editing; }
+- (void)setEditingTransitions:(BOOL)editing
+{
+    if (editing == _editing) return;
+    _editing = editing;
+    _pressedSlide = _pressedOption = -1;
+    [self setNeedsDisplay:YES];
+}
+
+// A slot's option button lies where its pressed art does (the sheet's buttons sit within a pixel or two of it).
+- (NSRect)optionRect:(KPSlideOption)option forSlide:(NSUInteger)index
+{
+    NSInteger slot = (NSInteger)index - _firstRow * 4;
+    if (!_editing || option < 0 || option > 2 || index >= [self.slideShow count] || slot < 0 || slot >= kSlots || !_optionPressed[option][slot]) return NSZeroRect;
+    return _optionPressedRect[option][slot];
+}
+
+- (BOOL)optionAtPoint:(NSPoint)p slide:(NSInteger *)slide option:(NSInteger *)option
+{
+    NSUInteger count = [self.slideShow count];
+    for (NSUInteger i = (NSUInteger)_firstRow * 4; i < count && i < (NSUInteger)(_firstRow * 4 + kSlots); i++)
+        for (int o = 0; o < 3; o++) if (NSPointInRect(p, [self optionRect:o forSlide:i])) { *slide = (NSInteger)i; *option = o; return YES; }
+    return NO;
+}
 - (NSInteger)firstRow { return _firstRow; }
 - (NSInteger)rowCount { return MAX(kRowsShown, (NSInteger)([self.slideShow count] + 1 + 3) / 4); }
 - (void)setFirstRow:(NSInteger)row
@@ -348,7 +391,7 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
 {
     NSInteger chosen = self.selectedIndex >= 0 ? self.selectedIndex : _chosenEmpty;
     NSInteger slot = chosen - _firstRow * 4;
-    if (!_icon || chosen < 0 || slot < 0 || slot >= kSlots) return NSZeroRect;
+    if (!_icon || _editing || chosen < 0 || slot < 0 || slot >= kSlots) return NSZeroRect;
     return NSOffsetRect(_iconRect, 120 * (slot % 4), 128 * (slot / 4));
 }
 
@@ -359,6 +402,29 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     if (NSPointInRect(p, [self arrowRect:YES])) { self.firstRow = _firstRow - 1; return; }
     if (NSPointInRect(p, [self arrowRect:NO])) { self.firstRow = _firstRow + 1; return; }
     NSUInteger count = [self.slideShow count];
+    NSInteger slide, option;
+    if ([self optionAtPoint:p slide:&slide option:&option]) {      // held pressed while the button is down and the pointer on it, acted on at release over it
+        NSRect r = [self optionRect:option forSlide:(NSUInteger)slide];
+        BOOL inside = YES;
+        _pressedSlide = slide; _pressedOption = option;
+        [self setNeedsDisplayInRect:r];
+        [self displayIfNeeded];
+        for (NSEvent *e = event; [e type] != NSEventTypeLeftMouseUp; ) {
+            e = [[self window] nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp];
+            if (!e) break;
+            inside = NSPointInRect([self convertPoint:[e locationInWindow] fromView:nil], r);
+            _pressedSlide = inside ? slide : -1;
+            [self setNeedsDisplayInRect:r];
+            [self displayIfNeeded];
+        }
+        _pressedSlide = _pressedOption = -1;
+        [self setNeedsDisplayInRect:r];
+        if (inside) {
+            self.selectedIndex = slide;
+            if (_optionHandler) _optionHandler((NSUInteger)slide, (KPSlideOption)option);
+        }
+        return;
+    }
     if (NSPointInRect(p, [self loadPictureRect])) {
         NSInteger at = self.selectedIndex >= 0 ? self.selectedIndex : (NSInteger)count;
         if (_loadHandler) _loadHandler((NSUInteger)at);
@@ -433,6 +499,19 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
         [[NSString stringWithFormat:@"%02ld", (long)index + 1] drawAtPoint:NSMakePoint(well.origin.x, well.origin.y - 13) withAttributes:numberStyle];
         NSString *caption = index < count ? [NSString stringWithFormat:@"%g s%@", [show secondsAtIndex:(NSUInteger)index], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""] : @"Empty Slide";
         [caption drawInRect:NSMakeRect(well.origin.x - 8, NSMaxY(well) + 5, well.size.width + 16, 13) withAttributes:captionStyle];
+    }
+    for (int slot = 0; _editing && slot < kSlots; slot++) {      // each slide's option buttons: the sheet's own, cut to the slot, or the slot's pressed one
+        NSInteger index = _firstRow * 4 + slot;
+        if (index >= count) break;
+        for (int o = 0; o < 3; o++) {
+            NSRect r = [self optionRect:o forSlide:(NSUInteger)index];
+            if (NSIsEmptyRect(r)) continue;
+            if (index == _pressedSlide && o == _pressedOption) { DrawUpright(_optionPressed[o][slot], _optionPressedRect[o][slot]); continue; }
+            CGContextSaveGState(cx);
+            CGContextClipToRect(cx, NSRectToCGRect(NSInsetRect(r, -3, -3)));
+            DrawUpright(_optionSheet[o], _optionSheetRect[o]);
+            CGContextRestoreGState(cx);
+        }
     }
     if (self.dragging) {
         NSInteger slot = (NSInteger)[self dropIndexForPoint:self.dragPoint] - _firstRow * 4;

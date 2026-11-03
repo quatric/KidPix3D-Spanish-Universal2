@@ -27,6 +27,11 @@
 // there is no row that way). It lies over the console in the console's own coordinates. Clicking an empty holder chooses it; its Load Picture
 // icon (or a double click) loads a picture into the first empty slide. The arrow keys move one holder (Up and Down a row), Command with them to
 // the first, last, leftmost and rightmost holders, as the guide lists.
+// In Edit Transitions mode (the guide's "Customizing options buttons appear on each slide") every slide's holder carries the Transition Effect
+// Options arrow at its left (5131's arrows, pressed 5132 + slot), the Page Advance Options bar under the well (5105's bars, pressed 5106 + slot)
+// and the Audio Options speaker at the bar's end (5118's, pressed 5119 + slot); a click on one calls optionHandler with the slide and which.
+typedef NS_ENUM(NSInteger, KPSlideOption) { KPSlideOptionTransition, KPSlideOptionAdvance, KPSlideOptionAudio };
+
 @interface KPLightboardView : KPSlideListView
 - (id)initWithConsole:(KPEaselView *)console slideShow:(KPSlideShow *)show;
 @property (nonatomic, copy) void (^loadHandler)(NSUInteger index);   // the Load Picture icon: index is the chosen slide, or count for an empty holder
@@ -37,4 +42,7 @@
 - (NSRect)loadPictureRect;                                            // the chosen holder's Load Picture icon, NSZeroRect when none shows
 - (NSRect)arrowRect:(BOOL)up;
 @property (nonatomic, readonly) NSInteger chosenEmpty;                // the empty holder chosen (count ... ), -1 when a slide or nothing is
+@property (nonatomic) BOOL editingTransitions;                        // the Edit Transitions switch is on: the slides show their option buttons
+@property (nonatomic, copy) void (^optionHandler)(NSUInteger index, KPSlideOption option);
+- (NSRect)optionRect:(KPSlideOption)option forSlide:(NSUInteger)index;   // that option button of a slide shown, NSZeroRect when the mode is off or the slide's row is not shown
 @end

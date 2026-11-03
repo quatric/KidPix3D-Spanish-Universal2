@@ -239,6 +239,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSArray *lastToonEntry;   // the toon last played: Place toon puts it on the page
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
+- (void)showTimerSettingsForSlide:(NSInteger)slide;     // -1 for the slide interval of new slides
 @end
 
 // The first large bitmap of the first background library under KP3D_LIBRARIES
@@ -1078,7 +1079,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1101,6 +1102,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
                 else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
                 else if ([m hasPrefix:@"l"]) [self.lightboard chooseHolder:[[m substringFromIndex:1] intValue]];      // a slide holder of the slide show console
+                else if ([m hasPrefix:@"x"]) [self.slideConsoleView pressMessage:[[m substringFromIndex:1] intValue]];      // a button of the slide show console
                 else if ([m intValue]) [self.easel pressMessage:[m intValue]];
             }
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -3297,10 +3299,11 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
         else if (message == 1373) [me saveSlideShow:nil];             // the orange Save button (a disk), as the guide's picture names it
         else if (message == 1372) [me printSlideShow:nil];            // the green Print button
         else if (message == 300) [me exportSlideShow:nil];            // the purple glasses: Export to 3D; the movie export is the shell's nearest (it has no anaglyph for slides)
-        else if (message == 1530 || message == 1371) [me showTransitionSettings:nil];   // the Edit Transitions switch (ON, and the switch itself): the transition options
+        else if (message == 1530) me.lightboard.editingTransitions = YES;      // the Edit Transitions switch: its ON light, its OFF light and the slider between
+        else if (message == 1531) me.lightboard.editingTransitions = NO;
+        else if (message == 1371) me.lightboard.editingTransitions = !me.lightboard.editingTransitions;
         else if (message == 1521) [me importSlideSoundtrack:nil];     // the music note left of the title: Import soundtrack
         else if (message == 1522) [me removeSlideSoundtrack:nil];     // and the one at its right: Remove soundtrack
-        else if (message == 1531) [me turnTransitionsOff:nil];        // the OFF side of the Edit Transitions switch: slides cut to the next
         else if (message == 302) [me undoSlideEdit:nil];              // the blue pair at the left, as on the Paint Zone: undo and redo of the slide list
         else if (message == 303) [me redoSlideEdit:nil];
     };
@@ -3311,6 +3314,11 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     __block KPLightboardView *shown = board;      // not retained by its own handler
     board.changeHandler = ^{ [shown setNeedsDisplay:YES]; };
     board.loadHandler = ^(NSUInteger index) { [me loadPictureIntoSlide:index]; };
+    board.optionHandler = ^(NSUInteger index, KPSlideOption option) {      // a slide's option buttons in Edit Transitions mode, each opening the guide's dialog
+        if (option == KPSlideOptionAdvance) [me showTimerSettingsForSlide:(NSInteger)index];
+        else if (option == KPSlideOptionTransition) [me showTransitionSettings:nil];      // the show has one transition and one sound, so these two set the show's
+        else [me showSlideShowOptions:nil];
+    };
     [view addSubview:board];
     self.lightboard = board;
     [self showSlideTitles];
@@ -3438,13 +3446,6 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
         self.slideListView.selectedIndex = MIN(self.slideListView.selectedIndex, (NSInteger)[self.slideShow count] - 1);
         if (self.slideListView.changeHandler) self.slideListView.changeHandler();
     }
-}
-
-// The Edit Transitions switch's OFF side: No Transition (-1), kept in the preference as the transitions dialog keeps it.
-- (void)turnTransitionsOff:(id)sender
-{
-    self.slideTransition = -1;
-    [KPPreferences setValue:@(-1) forTag:KPPrefTransition];
 }
 
 - (void)playSlideShow:(id)sender
@@ -4248,8 +4249,12 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 
 // Advance to Next Slide (TimerSettings of the original): the seconds a slide stays (the arrows 1410 and 1412 step them), OK 1395 saves them as
 // the slide interval, "Apply to all slides" 1462 also sets every slide of the show; the other ways to advance are not supported by the player.
-- (void)showTimerSettings:(id)sender
+- (void)showTimerSettings:(id)sender { [self showTimerSettingsForSlide:-1]; }
+
+// The same for one slide (a slide's Page Advance Options button in Edit Transitions mode): the box starts at that slide's seconds and OK sets them.
+- (void)showTimerSettingsForSlide:(NSInteger)slide
 {
+    if (slide >= (NSInteger)[self.slideShow count]) slide = -1;
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TimerSettings"] : nil;
     if (!view) { NSBeep(); return; }
@@ -4257,7 +4262,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     w.title = @"Slide Show Timer";
     w.releasedWhenClosed = NO;
     NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(199, 124, 35, 22)] autorelease];     // on the seconds box (script 17006)
-    field.stringValue = [NSString stringWithFormat:@"%g", [KPPreferences doubleForTag:KPPrefSlideInterval]];
+    field.stringValue = [NSString stringWithFormat:@"%g", slide >= 0 ? [self.slideShow secondsAtIndex:(NSUInteger)slide] : [KPPreferences doubleForTag:KPPrefSlideInterval]];
     field.textColor = NSColor.whiteColor;      // the box is navy
     field.alignment = NSTextAlignmentCenter;
     field.bordered = NO;
@@ -4270,7 +4275,8 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
         double seconds = MAX(1.0, field.doubleValue);
         if (message == 1410) field.stringValue = [NSString stringWithFormat:@"%g", seconds + 1];
         else if (message == 1412) field.stringValue = [NSString stringWithFormat:@"%g", MAX(1.0, seconds - 1)];
-        else if (message == 1462) [me.slideShow setSecondsForAllSlides:seconds];
+        else if (message == 1462) { [me.slideShow setSecondsForAllSlides:seconds]; [me.lightboard setNeedsDisplay:YES]; }
+        else if (message == 1395 && slide >= 0) { [me.slideShow setSeconds:seconds atIndex:(NSUInteger)slide]; [me.lightboard setNeedsDisplay:YES]; [win close]; }
         else if (message == 1395) { [KPPreferences setValue:@(seconds) forTag:KPPrefSlideInterval]; [win close]; }
         else if (message == 1396) [win close];
     };

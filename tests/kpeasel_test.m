@@ -72,6 +72,23 @@ int main(void)
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
         CHECK(!([[brep colorAtX:451 y:525] redComponent] > 0.9 && [[brep colorAtX:451 y:525] greenComponent] < 0.2), "an empty holder has no picture");
         CHECK([[brep colorAtX:211 y:525] redComponent] > 0.9, "the rows move up a row");
+        // Edit Transitions mode: each slide's transition arrow, page advance bar and audio speaker, none on empty holders
+        board.firstRow = 0;
+        CHECK(NSIsEmptyRect([board optionRect:KPSlideOptionAdvance forSlide:0]), "no option buttons with the switch off");
+        NSColor *barOff = [brep colorAtX:190 y:331];
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
+        barOff = [brep colorAtX:190 y:331];
+        board.editingTransitions = YES;
+        NSRect bar = [board optionRect:KPSlideOptionAdvance forSlide:0], speaker = [board optionRect:KPSlideOptionAudio forSlide:0], arrow = [board optionRect:KPSlideOptionTransition forSlide:0];
+        CHECK(NSPointInRect(NSMakePoint(190, 331), bar) && NSPointInRect(NSMakePoint(250, 331), speaker) && NSPointInRect(NSMakePoint(160, 270), arrow), "a slide's three option buttons where the art puts them");
+        CHECK(!NSIsEmptyRect([board optionRect:KPSlideOptionAudio forSlide:11]) && NSIsEmptyRect([board optionRect:KPSlideOptionAudio forSlide:14]), "every slide shown has them, an empty holder not");
+        CHECK(NSIsEmptyRect([board loadPictureRect]), "no Load Picture icon among the option buttons");
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
+        NSColor *barOn = [brep colorAtX:190 y:331], *speakerOn = [brep colorAtX:250 y:331];
+        CHECK([barOn redComponent] > 0.8 && [barOn greenComponent] > 0.6 && [barOn blueComponent] < 0.4 && !([barOff blueComponent] < 0.4 && [barOff redComponent] > 0.8), "the yellow page advance bar comes up with the mode");
+        CHECK([speakerOn greenComponent] > [speakerOn redComponent] && [speakerOn greenComponent] > [speakerOn blueComponent], "and the green audio speaker");
+        board.editingTransitions = NO;
+        CHECK(NSIsEmptyRect([board optionRect:KPSlideOptionAudio forSlide:0]), "the switch off takes them away");
         CGImageRelease(red);
         CGContextRelease(pc);
         CGColorSpaceRelease(cs);
