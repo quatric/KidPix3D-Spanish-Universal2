@@ -145,3 +145,10 @@ Start-up movie layering: the master 11000 is the props layer and is drawn last, 
   mixed and played once; a press or a key brings the console back. The debug layout, which has no stage, only plays the sounds with the stop
   square (244) up. `KP3D_PLAYTEST` places a 3D toon, presses Play and checks the console goes, the page animates and a press stops it
   (`KP3D_PLAYSHOT` saves a frame of it).
+
+## Paper textures and the pen cursors
+- The paper textures (TextureMaps.MHK, 720 x 542, the original's page) are stretched over the page: the shell's page bitmap is twice as
+  fine, so they were laid down at half their size and repeated across the page.
+- The two-picture cursors (chalk, crayon, marker, pencil) read their first picture at +32, after its 8 byte size record (it was read at +40,
+  which put the pencil's wood and outline two pixels left of its lead). A hot spot on the white silhouette's edge, which is not drawn, moves
+  to the nearest pixel of the tool: the pencil's (2, 30) is (2, 28), the tip of its lead; the marker's (8, 30) is (8, 29).

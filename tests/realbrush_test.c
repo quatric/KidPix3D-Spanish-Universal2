@@ -90,7 +90,8 @@ int main(void)
         KPRealBrushStamp(canvas, W, H, W * 4, keep, 4, 4, 0, 0, &s, red, zero, NULL);
         CHECK(keep[0] == 100);
     }
-    // texture: factor (coverage + t * textureBias) / (d + 254); a texture of 0 changes nothing but the denominator
+    // texture: factor (coverage + t * textureBias) / (d + 254); a texture of 0 changes nothing but the denominator. The texture is stretched
+    // over the picture: a 2 x 2 one over 16 x 16 pixels has its texels 8 pixels across
     {
         uint8_t tex[4] = {0, 254, 0, 254};   // 2 x 2
         KPRealBrushSettings ts = {0};
@@ -98,11 +99,13 @@ int main(void)
         fill(0);
         KPRealBrushSetTexture(tex, 2, 2, 0);
         KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 0, 0, &ts, red, zero, NULL);
-        CHECK(px(0, 0)[0] == 100 && px(1, 0)[0] == 200);        // t 0: 254 / 508 of the colour; t 254: 508 / 508
+        KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 8, 0, &ts, red, zero, NULL);
+        CHECK(px(0, 0)[0] == 100 && px(1, 0)[0] == 100 && px(8, 0)[0] == 200);      // t 0: 254 / 508 of the colour; t 254: 508 / 508
         fill(0);
         KPRealBrushSetTexture(tex, 2, 2, 1);                    // inverted: 255 - t
         KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 0, 0, &ts, red, zero, NULL);
-        CHECK(px(0, 0)[0] == 200 && px(1, 0)[0] >= 99 && px(1, 0)[0] <= 101);   // t 255 (clamped to 1) and t 1: 255 / 508
+        KPRealBrushStamp(canvas, W, H, W * 4, pad, 4, 4, 8, 0, &ts, red, zero, NULL);
+        CHECK(px(0, 0)[0] == 200 && px(8, 0)[0] >= 99 && px(8, 0)[0] <= 101);   // t 255 (clamped to 1) and t 1: 255 / 508
         KPRealBrushSetTexture(NULL, 0, 0, 0);
     }
     // settings from a config section, missing keys 0, keys case-insensitive

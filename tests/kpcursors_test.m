@@ -18,7 +18,7 @@ int main(void)
         CHECK([KPCursors cursorForToolNamed:@"Dropper" resourcesPath:r] != nil, "the dropper cursor decodes");
         CHECK([KPCursors cursorForToolNamed:@"Grab" resourcesPath:r] != nil && [KPCursors cursorForToolNamed:@"Help" resourcesPath:r] != nil, "the grab hand and help cursors decode");
         NSCursor *pencil = [KPCursors cursorWithID:10003 resourcesPath:r];
-        CHECK(pencil != nil && NSEqualPoints(pencil.hotSpot, NSMakePoint(2, 30)), "the two picture pencil, hot spot (2, 30)");
+        CHECK(pencil != nil && NSEqualPoints(pencil.hotSpot, NSMakePoint(2, 28)), "the two picture pencil, hot spot (2, 30) moved onto its lead (2, 28)");
         NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithData:[bucket.image TIFFRepresentation]];
         int opaque = 0;
         for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) if ([[rep colorAtX:x y:y] alphaComponent] > 0.5) opaque++;

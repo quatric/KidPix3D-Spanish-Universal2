@@ -60,13 +60,14 @@ static BOOL Bare(const uint8_t *front, int i)
     BOOL two = len == 8232;
     if (!two && len != 4124) return nil;
     int hx = (d[2] << 8) | d[3], hy = (d[4] << 8) | d[5];
-    const uint8_t *front = d + (two ? 40 : 28);
+    // each picture follows its own 8 byte record (32, 32, 128 bytes a row, 0x2005): the one picture's at +20, the two pictures' at +24 and +4128
+    const uint8_t *front = d + (two ? 32 : 28);
     uint8_t px[32 * 32 * 4];
     for (int i = 0; i < 32 * 32; i++) {
         uint8_t a0 = front[i * 4], r = front[i * 4 + 1], g = front[i * 4 + 2], b = front[i * 4 + 3];
         if (two) {      // the first picture is the tool (a white silhouette for the chalk and crayon; the marker and the pencil drawn whole, the pencil's wood,
                         // bands and eraser in their own colours), the second, on green, the part that takes the colour, laid over it
-            const uint8_t *c = front + 32 * 32 * 4 + i * 4;
+            const uint8_t *c = front + 32 * 32 * 4 + 8 + i * 4;
             BOOL bare = Bare(front, i);      // the bare silhouette (white, greyer on its smoothed edge): not part of the picture
             double under = bare ? 0 : a0 / 255.0;      // how much of the tool shows where the colour part does not
             // The colour part's edge is its cyan blended into the green key: the blue says how much of the art a pixel holds (the key has none, the
@@ -95,6 +96,16 @@ static BOOL Bare(const uint8_t *front, int i)
             continue;
         }
         px[i * 4] = (uint8_t)(r * a0 / 255); px[i * 4 + 1] = (uint8_t)(g * a0 / 255); px[i * 4 + 2] = (uint8_t)(b * a0 / 255); px[i * 4 + 3] = a0;
+    }
+    if (two && px[(hy * 32 + hx) * 4 + 3] <= 128) {
+        // the hot spot lies on the white silhouette's edge, which is not drawn: it moves to the nearest pixel of the tool, so the point drawn
+        // is the tip seen (the pencil's (2, 30) is two pixels under its lead, at (3, 28))
+        int best = INT_MAX, bx = hx, by = hy;
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+            int dd = (x - hx) * (x - hx) + (y - hy) * (y - hy);
+            if (px[(y * 32 + x) * 4 + 3] > 128 && dd < best) { best = dd; bx = x; by = y; }
+        }
+        if (best <= 16) { hx = bx; hy = by; }
     }
     NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:32 pixelsHigh:32 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
                                                                    colorSpaceName:NSDeviceRGBColorSpace bitmapFormat:0 bytesPerRow:128 bitsPerPixel:32] autorelease];

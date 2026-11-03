@@ -1,6 +1,6 @@
 // The original's cursors: the tCUR resources of Data/General.MHK. The colour ones start with "IC", a hot spot (x, y as big endian shorts at
 // +2 and +4) and 32 x 32 ARGB pixels from +28 (4124 bytes); the four 8232 byte ones (the chalks, markers and pencil) hold a 32 x 32 white
-// silhouette at +40 and the coloured picture on a green key behind it. The 1 bit ones (466 to 546 bytes) are not read.
+// silhouette at +32 and the coloured picture on a green key at +4136, each after an 8 byte record of its size. The 1 bit ones (466 to 546 bytes) are not read.
 #import <Cocoa/Cocoa.h>
 
 @interface KPCursors : NSObject

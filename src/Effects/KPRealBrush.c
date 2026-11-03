@@ -51,7 +51,9 @@ static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, uint8_
             uint8_t *p = pixels + (size_t)py * rowBytes + (size_t)px * 4;
             float f;
             if (gTexture) {
-                int t = gTexture[(size_t)(py % gTextureHeight) * gTextureWidth + (px % gTextureWidth)];
+                // the texture is the original's page size (720 x 542) and covers the page whatever its pixel size (the shell's page is twice as fine)
+                int tx = (int)((long)px * gTextureWidth / width) % gTextureWidth, ty = (int)((long)py * gTextureHeight / height) % gTextureHeight;
+                int t = gTexture[(size_t)ty * gTextureWidth + tx];
                 if (gTextureInvert) t = 255 - t;
                 f = ((float)(c == 255 ? 254 : c) + (float)t * (float)textureBias) / (denominator + 254.0f);
                 if (f > 1) f = 1;
