@@ -87,6 +87,22 @@ int main(void)
         NSColor *barOn = [brep colorAtX:190 y:331], *speakerOn = [brep colorAtX:250 y:331];
         CHECK([barOn redComponent] > 0.8 && [barOn greenComponent] > 0.6 && [barOn blueComponent] < 0.4 && !([barOff blueComponent] < 0.4 && [barOff redComponent] > 0.8), "the yellow page advance bar comes up with the mode");
         CHECK([speakerOn greenComponent] > [speakerOn redComponent] && [speakerOn greenComponent] > [speakerOn blueComponent], "and the green audio speaker");
+        {   // a slide's own transition shows its picture in the arrow's box; a slide on the show's transition keeps the plain box
+            CGContextRef ic = CGBitmapContextCreate(NULL, 29, 26, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGContextSetRGBFillColor(ic, 0, 0, 1, 1);
+            CGContextFillRect(ic, CGRectMake(0, 0, 29, 26));
+            __block CGImageRef blue = CGBitmapContextCreateImage(ic);
+            board.transitionIcon = ^CGImageRef(NSInteger kind) { return kind == 3 ? blue : NULL; };
+            [show setTransition:3 atIndex:1];
+            [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
+            NSColor *own = [brep colorAtX:275 y:270], *plain = [brep colorAtX:155 y:270];
+            CHECK([own blueComponent] > 0.8 && [own redComponent] < 0.2, "slide 2's own transition in its arrow's box");
+            CHECK(!([plain blueComponent] > 0.8 && [plain redComponent] < 0.2), "slide 1's box plain");
+            [show setTransition:KPSlideShowsTransition atIndex:1];
+            board.transitionIcon = nil;
+            CGImageRelease(blue);
+            CGContextRelease(ic);
+        }
         board.editingTransitions = NO;
         CHECK(NSIsEmptyRect([board optionRect:KPSlideOptionAudio forSlide:0]), "the switch off takes them away");
         // the Saved Slide Shows tube: four shows at a time between its arrows, the open one green

@@ -249,6 +249,7 @@ static CGImageRef ImageLess(CGImageRef image, NSRect at, CGImageRef under, NSRec
     BOOL _editing;
     NSInteger _pressedSlide, _pressedOption;                     // the option button held down (-1 none)
     void (^_optionHandler)(NSUInteger, KPSlideOption);
+    CGImageRef (^_transitionIcon)(NSInteger);
 }
 
 static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132, 5106, 5119};      // by KPSlideOption
@@ -287,6 +288,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
     }
     [_loadHandler release];
     [_optionHandler release];
+    [_transitionIcon release];
     [super dealloc];
 }
 
@@ -295,6 +297,8 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
 - (NSInteger)chosenEmpty { return _chosenEmpty; }
 - (void (^)(NSUInteger, KPSlideOption))optionHandler { return _optionHandler; }
 - (void)setOptionHandler:(void (^)(NSUInteger, KPSlideOption))handler { [_optionHandler release]; _optionHandler = [handler copy]; }
+- (CGImageRef (^)(NSInteger))transitionIcon { return _transitionIcon; }
+- (void)setTransitionIcon:(CGImageRef (^)(NSInteger))block { [_transitionIcon release]; _transitionIcon = [block copy]; [self setNeedsDisplay:YES]; }
 - (BOOL)editingTransitions { return _editing; }
 - (void)setEditingTransitions:(BOOL)editing
 {
@@ -511,6 +515,16 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
             CGContextClipToRect(cx, NSRectToCGRect(NSInsetRect(r, -3, -3)));
             DrawUpright(_optionSheet[o], _optionSheetRect[o]);
             CGContextRestoreGState(cx);
+            NSInteger own = o == KPSlideOptionTransition ? [show transitionAtIndex:(NSUInteger)index] : KPSlideShowsTransition;
+            CGImageRef icon = own != KPSlideShowsTransition && _transitionIcon ? _transitionIcon(own) : NULL;
+            if (icon && CGImageGetWidth(icon) && CGImageGetHeight(icon)) {      // in the arrow's dark-framed box (25 x 20, 5 and 10 into 5131's arrow), fitted
+                static const int arrowTop[3] = {250, 374, 503};
+                NSRect box = NSMakeRect(147 + 120 * (slot % 4), arrowTop[slot / 4] + 10, 25, 20);
+                double k = MIN(box.size.width / CGImageGetWidth(icon), box.size.height / CGImageGetHeight(icon));
+                NSSize s = NSMakeSize(round(CGImageGetWidth(icon) * k), round(CGImageGetHeight(icon) * k));
+                CGContextSetInterpolationQuality(cx, kCGInterpolationHigh);
+                DrawUpright(icon, NSMakeRect(NSMidX(box) - s.width / 2, NSMidY(box) - s.height / 2, s.width, s.height));
+            }
         }
     }
     if (self.dragging) {

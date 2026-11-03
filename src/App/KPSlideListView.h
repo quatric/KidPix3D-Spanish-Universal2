@@ -44,6 +44,7 @@ typedef NS_ENUM(NSInteger, KPSlideOption) { KPSlideOptionTransition, KPSlideOpti
 @property (nonatomic, readonly) NSInteger chosenEmpty;                // the empty holder chosen (count ... ), -1 when a slide or nothing is
 @property (nonatomic) BOOL editingTransitions;                        // the Edit Transitions switch is on: the slides show their option buttons
 @property (nonatomic, copy) void (^optionHandler)(NSUInteger index, KPSlideOption option);
+@property (nonatomic, copy) CGImageRef (^transitionIcon)(NSInteger kind);   // a slide's own transition's picture for its arrow's box (not retained), NULL for none
 - (NSRect)optionRect:(KPSlideOption)option forSlide:(NSUInteger)index;   // that option button of a slide shown, NSZeroRect when the mode is off or the slide's row is not shown
 @end
 

@@ -331,6 +331,29 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     {"Wipe Up", KPTransitionWipeUp}, {"Zoom", KPTransitionZoom}, {"No Transition", -1}, {"Random", -2},
     {"Vanish", KPTransitionVanish}, {"Marching Ants", KPTransitionMarchingAnts}, {"Firecracker", KPTransitionFirecracker}};
 
+// A transition's picture in the original's picker (GFXTransitions.MHK tBMP 7500 + its place in `picker`, No Transition and Random included),
+// kept once read; NULL for the shell's own transitions and without the original's Resources.
+static CGImageRef KPTransitionIcon(NSInteger kind)
+{
+    static NSMutableDictionary *icons;
+    if (!icons) icons = [[NSMutableDictionary alloc] init];
+    id known = icons[@(kind)];
+    if (known) return known == [NSNull null] ? NULL : (CGImageRef)known;
+    CGImageRef image = NULL;
+    const char *res = getenv("KP3D_RESOURCES");
+    MHKArchive *a = res ? MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Data/GFXTransitions.MHK"] fileSystemRepresentation]) : NULL;
+    for (NSUInteger k = 0; a && k < 32; k++) if (picker[k].kind == kind) {
+        size_t length = 0;
+        const uint8_t *data = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(7500 + k), &length);
+        image = data ? MHKImageCreate(data, length, NULL) : NULL;
+        break;
+    }
+    if (a) MHKArchiveClose(a);
+    icons[@(kind)] = image ? (id)image : [NSNull null];
+    CGImageRelease(image);
+    return image;
+}
+
 // The window's controls (button rows, the 81 tool strip, colour well, status label) are the port's test harness. The shipped look is the
 // original's console alone; KP3D_DEBUGUI=1 brings the controls back, and the self test, demo and click test modes need them.
 static BOOL KPDebugUI(void)
@@ -1084,7 +1107,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1108,6 +1131,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
                 else if ([m hasPrefix:@"l"]) [self.lightboard chooseHolder:[[m substringFromIndex:1] intValue]];      // a slide holder of the slide show console
                 else if ([m hasPrefix:@"x"]) [self.slideConsoleView pressMessage:[[m substringFromIndex:1] intValue]];      // a button of the slide show console
+                else if ([m hasPrefix:@"w"] && self.lightboard.selectedIndex >= 0) { [self.slideShow setTransition:[[m substringFromIndex:1] integerValue] atIndex:(NSUInteger)self.lightboard.selectedIndex]; [self.lightboard setNeedsDisplay:YES]; }      // the chosen slide's own transition
                 else if ([m intValue]) [self.easel pressMessage:[m intValue]];
             }
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -3357,6 +3381,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     __block KPLightboardView *shown = board;      // not retained by its own handler
     board.changeHandler = ^{ [shown setNeedsDisplay:YES]; };
     board.loadHandler = ^(NSUInteger index) { [me loadPictureIntoSlide:index]; };
+    board.transitionIcon = ^CGImageRef(NSInteger kind) { return KPTransitionIcon(kind); };
     board.optionHandler = ^(NSUInteger index, KPSlideOption option) {      // a slide's option buttons in Edit Transitions mode, each opening the guide's dialog
         if (option == KPSlideOptionAdvance) [me showTimerSettingsForSlide:(NSInteger)index];
         else if (option == KPSlideOptionTransition) [me showTransitionSettingsForSlide:(NSInteger)index];      // the transition into that slide
