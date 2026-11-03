@@ -57,6 +57,7 @@ typedef struct {
     NSInteger _down;      // index of the held button, -1 none
     NSInteger _hover;     // index of the button the pointer is over, -1 none
     NSMutableArray *_voices;     // players of the hover and turn sounds, which play over each other and the press sounds
+    NSMutableDictionary *_voiceFor;   // the player of each tWAV id playing: the engine plays one sound once at a time (FUN_00159c76 takes the slot that has it, FUN_00159059 stops it)
     NSString *_lastVoice;        // the tWAV id of the last of those, for tests
     BOOL _turnsHeard;            // the tools' turn sounds play once the console has come up (replayTrayTurn), not behind the opening and the login
     KPSoundPlayer *_player;
@@ -1121,14 +1122,22 @@ static NSRect HoverRect(const EaselButton *b)
     MHKArchive *a = tray ? _tp : _archive;
     if (!_sound || !a || !sound || getenv("KP3D_NOSOUND")) return;
     if (!_voices) _voices = [[NSMutableArray alloc] init];
+    if (!_voiceFor) _voiceFor = [[NSMutableDictionary alloc] init];
+    KPSoundPlayer *playing = _voiceFor[@(sound)];      // the same sound again starts over (a looping hover's sound longer than its loop)
+    if (playing) { [playing stop]; [_voices removeObjectIdenticalTo:playing]; [_voiceFor removeObjectForKey:@(sound)]; }
     KPSoundPlayer *voice = [[[KPSoundPlayer alloc] init] autorelease];
     NSTimeInterval length = [voice playSound:(uint16_t)sound fromArchive:a];
     if (length <= 0) return;
     [_voices addObject:voice];
+    _voiceFor[@(sound)] = voice;
     [_lastVoice release];
     _lastVoice = [[NSString stringWithFormat:@"%d", sound] retain];
     NSMutableArray *voices = _voices;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((length + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [voices removeObjectIdenticalTo:voice]; });
+    NSMutableDictionary *byId = _voiceFor;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((length + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [voices removeObjectIdenticalTo:voice];
+        if (byId[@(sound)] == voice) [byId removeObjectForKey:@(sound)];
+    });
 }
 
 // The pointer comes over button i (-1 none): the one it left goes back to rest, the new one starts its hover script from the first frame.
@@ -1348,7 +1357,14 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
 {
     if (NSIsEmptyRect(_kidRect[k])) {
         NSRect all = StageBounds(_archive, (uint16_t)KPDomeRest[k]);
-        _kidHot[k] = all;
+        // its hot spot is the sprite's rectangle after its first step, its first frame's cels (FUN_00073f94 takes it when the spot has none)
+        MHKPlayer *p = MHKPlayerCreate(_archive, (uint16_t)KPDomeRest[k]);
+        if (p) {
+            CGRect cb = MHKPlayerFrameCount(p) ? MHKPlayerContentBounds(p, 0) : CGRectNull;
+            CGPoint o = MHKPlayerOrigin(p);
+            if (!CGRectIsNull(cb)) _kidHot[k] = NSMakeRect(o.x + cb.origin.x, o.y + cb.origin.y, cb.size.width, cb.size.height);
+            MHKPlayerFree(p);
+        }
         if (k == 2) for (int s = 5245; s <= 5246; s++) { NSRect r = StageBounds(_archive, (uint16_t)s); if (!NSIsEmptyRect(r)) all = NSIsEmptyRect(all) ? r : NSUnionRect(all, r); }
         if (NSIsEmptyRect(all)) return;
         _kidRect[k] = all;
@@ -1721,6 +1737,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     [_pageName release];
     [_wheelHoverHandler release];
     [_voices release];
+    [_voiceFor release];
     [_lastVoice release];
     [_labels release];
     [_optionNames release];

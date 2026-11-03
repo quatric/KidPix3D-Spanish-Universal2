@@ -149,7 +149,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
     NSMutableArray *_movieEffects;   // the movie tool effects playing: player, frame, view point, when the frame is due to end
     MHKArchive *_movieAnims;         // Anims.MHK, where their sounds are
-    NSMutableArray *_movieVoices;    // their sounds playing
+    NSMutableDictionary *_movieVoices;   // their sounds: a player for each tWAV id
     NSTimer *_movieTimer;
     int _movieToolIndex;
     int _cutShapeIndex;
@@ -4093,12 +4093,17 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST") || !_movieAnims) return;
     uint16_t sounds[4];
     uint32_t n = MHKPlayerSoundsAtFrame([effect[@"player"] pointerValue], (uint32_t)[effect[@"frame"] intValue], sounds, 4);
+    // a voice of each sound, so one effect's sound does not cut another's; the same sound again starts over in its voice, as the engine's
+    // player takes the slot already playing that tWAV (FUN_00159c76, FUN_00159059); 16 slots, the oldest given up past them
+    if (!_movieVoices) _movieVoices = [[NSMutableDictionary alloc] init];
     for (uint32_t i = 0; i < n && i < 4; i++) {
-        KPSoundPlayer *voice = [[[KPSoundPlayer alloc] init] autorelease];      // a voice of its own, so one effect's sound does not cut another's
-        if (![voice playSound:sounds[i] fromArchive:_movieAnims]) continue;
-        if (!_movieVoices) _movieVoices = [[NSMutableArray alloc] init];
-        [_movieVoices addObject:voice];
-        if ([_movieVoices count] > 8) [_movieVoices removeObjectAtIndex:0];
+        KPSoundPlayer *voice = _movieVoices[@(sounds[i])];
+        if (!voice) {
+            if ([_movieVoices count] >= 16) [_movieVoices removeObjectForKey:[[_movieVoices allKeys] firstObject]];
+            voice = [[[KPSoundPlayer alloc] init] autorelease];
+            _movieVoices[@(sounds[i])] = voice;
+        }
+        [voice playSound:sounds[i] fromArchive:_movieAnims];      // playing stops what the voice had
     }
 }
 

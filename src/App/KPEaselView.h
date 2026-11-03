@@ -47,6 +47,7 @@
 - (NSRect)domeFigureRect:(int)figure;
 - (void)pointDomeAt:(NSPoint)point;
 - (BOOL)undoGuyPlaying;
+- (void)playUndoGuy;                                       // one of his moves, as on an undo or redo
 - (NSRect)undoGuyRect;
 - (NSString *)lastVoiceName;
 // The tray's tools turn over again with their sounds, as when the tray comes up (the console showing after the login).

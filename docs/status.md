@@ -219,3 +219,10 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
 - The slide show's undo guy is PickerUndo.MHK's sprite 5300 at (3, 256) (`FUN_00077a78`, flags 0xc00600): Undo (302), Redo (303) and
   message 260 play one of 5301 to 5320 at random (`FUN_00018659(0x14b5, 0x14c8)`), each with its own sound (argument + 5300). A sound op
   before a script's first frame end now plays with its first frame (5304, 5305, 5312 and 5315 cue theirs there; it had been skipped).
+- One sound plays once at a time: the engine's player has 16 slots and a tWAV already in one is stopped and started over in it
+  (`FUN_00159c76`, `FUN_00159059`). The console's hover and turn voices and the movie tools' voices now do the same; the slide show's
+  looping hover 5004 (0.7 seconds) cues a 1.0 second sound, which had piled up copies of itself.
+- The dome's hot spots are each figure's first frame (the sprite's rectangle after its first step, which `FUN_00073f94` takes), not the
+  union of all its frames.
+- Not done: the engine's slide show also plays the undo guy on message 260, which no console button sends (likely the Edit menu's Undo, not confirmed), and the
+  shell's Edit > Undo does not play him; the Paint Zone's guy's own code was not found.

@@ -1210,7 +1210,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1232,6 +1232,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
                 else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
                 else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
+                else if ([m isEqualToString:@"g"]) [(self.slideConsoleView.window ? self.slideConsoleView : self.easel) playUndoGuy];      // the console's undo guy makes a move
                 else if ([m hasPrefix:@"l"]) [self.lightboard chooseHolder:[[m substringFromIndex:1] intValue]];      // a slide holder of the slide show console
                 else if ([m hasPrefix:@"x"]) [self.slideConsoleView pressMessage:[[m substringFromIndex:1] intValue]];      // a button of the slide show console
                 else if ([m hasPrefix:@"w"] && self.lightboard.selectedIndex >= 0) { [self.slideShow setTransition:[[m substringFromIndex:1] integerValue] atIndex:(NSUInteger)self.lightboard.selectedIndex]; [self.lightboard setNeedsDisplay:YES]; }      // the chosen slide's own transition
