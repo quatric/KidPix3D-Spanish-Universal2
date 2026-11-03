@@ -360,8 +360,14 @@ static int CueSound(MHKArchive *a, uint16_t script, int base, uint32_t *frame)
 static void LoadHover(MHKArchive *a, const uint16_t *s, EaselButton *b, int key, BOOL masks, int soundBase)
 {
     if (!s[10]) return;
-    LoadFramesLead(a, s[10], key, b->lead, &b->hoverFrames, &b->hoverCount);
-    if (masks && b->hoverCount) { uint32_t n = 0; LoadFramesLead(a, s[10], 3, b->lead, &b->hoverMasks, &n); if (n != b->hoverCount) { FreeFrames(b->hoverMasks, n); b->hoverMasks = NULL; } }
+    // drawn at the rest art's place, so the hover script's rectangle is moved by how far it lies from the rest script's (the firehose's rest
+    // rectangle is the whole page its spray covers, its hover rectangle the hose alone)
+    NSRect r0 = NSZeroRect, r10 = NSZeroRect;
+    ScriptInfo(a, s[0], &r0, NULL);
+    ScriptInfo(a, s[10], &r10, NULL);
+    CGPoint lead = CGPointMake(b->lead.x - (r10.origin.x - r0.origin.x), b->lead.y - (r10.origin.y - r0.origin.y));
+    LoadFramesLead(a, s[10], key, lead, &b->hoverFrames, &b->hoverCount);
+    if (masks && b->hoverCount) { uint32_t n = 0; LoadFramesLead(a, s[10], 3, lead, &b->hoverMasks, &n); if (n != b->hoverCount) { FreeFrames(b->hoverMasks, n); b->hoverMasks = NULL; } }
     if (b->hoverCount < 2 || (masks && !b->hoverMasks)) { FreeFrames(b->hoverFrames, b->hoverCount); FreeFrames(b->hoverMasks, b->hoverCount); b->hoverFrames = b->hoverMasks = NULL; b->hoverCount = 0; return; }
     for (uint32_t f = 0; f < b->hoverCount; f++) {
         b->hoverSize.width = MAX(b->hoverSize.width, (CGFloat)CGImageGetWidth(b->hoverFrames[f]));

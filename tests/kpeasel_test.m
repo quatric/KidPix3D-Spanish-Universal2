@@ -255,6 +255,17 @@ int main(void)
         {   // the pointer over a button plays its record's s[10] script: the oval's bulge (Easel.MHK 1005, 4 frames, silent), the pencil's wiggle (Tp.MHK
             // 18062, 6 frames, with tWAV 18006 at its first frame); a tray press plays its pressed script's sound from 18000 (the pencil's 18061: 18005)
             CHECK([v hoverFrameCountForMessage:222] == 4, "a console oval has its 4-frame hover animation");
+            {   // the firehose's hover script has a rectangle of its own (the hose), not its rest script's (the page its spray covers): it wiggles in place
+                NSRect hose = [v rectForMessage:266], corner = NSMakeRect(NSMinX(hose), NSMinY(hose), 120, 120);
+                NSBitmapImageRep *a = [v bitmapImageRepForCachingDisplayInRect:corner];
+                [v cacheDisplayInRect:corner toBitmapImageRep:a];
+                [v hoverMessage:266];
+                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+                NSBitmapImageRep *b = [v bitmapImageRepForCachingDisplayInRect:corner];
+                [v cacheDisplayInRect:corner toBitmapImageRep:b];
+                [v hoverMessage:0];
+                CHECK([v hoverFrameCountForMessage:266] > 1 && [[a TIFFRepresentation] isEqualToData:[b TIFFRepresentation]], "the firehose's hover stays on the hose, off the page");
+            }
             [v showTrayTables:@[@18400, @18200] backdrop:0];
             CHECK([v hoverFrameCountForMessage:18400] == 6, "the pencil has its 6-frame hover animation");
             NSBitmapImageRep *rest = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
