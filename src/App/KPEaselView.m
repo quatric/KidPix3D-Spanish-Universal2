@@ -1115,6 +1115,26 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     [self.window invalidateCursorRectsForView:self];
 }
 
+- (void)setMessage:(int)message restScript:(int)script
+{
+    MHKPlayer *p = _archive ? MHKPlayerCreate(_archive, (uint16_t)script) : NULL;
+    if (!p) return;
+    uint32_t n = MHKPlayerFrameCount(p);
+    for (NSUInteger i = 0; i < _count; i++) {
+        EaselButton *b = &_buttons[i];
+        if (b->message != message) continue;
+        CGImageRef rest = RenderFrameLead(p, n ? n - 1 : 0, NO, b->lead);
+        if (!rest) continue;
+        CGImageRelease(b->normal);
+        b->normal = rest;
+        FreeFrames(b->idleFrames, b->idleCount); b->idleFrames = NULL; b->idleCount = 0;
+        FreeFrames(b->pressFrames, b->pressCount); b->pressFrames = NULL; b->pressCount = 0;
+        b->seq = 0;
+    }
+    MHKPlayerFree(p);
+    [self setNeedsDisplay:YES];
+}
+
 - (void)setMessage:(int)message hidden:(BOOL)hidden
 {
     if (hidden) [_hidden addObject:@(message)]; else [_hidden removeObject:@(message)];

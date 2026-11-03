@@ -42,6 +42,16 @@ int main(void)
         NSBitmapImageRep *srep = [ss bitmapImageRepForCachingDisplayInRect:ss.bounds];
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
         CHECK([[srep colorAtX:500 y:300] blueComponent] > [[srep colorAtX:500 y:300] redComponent], "the blue screen of the slide show console");
+        {   // the Edit Transitions switch's ON light at rest: dim (5032's last frame) or lit (5031's)
+            [ss setMessage:1530 restScript:5032];
+            [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
+            CGFloat dim = [[srep colorAtX:327 y:623] greenComponent];
+            [ss setMessage:1530 restScript:5031];
+            [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
+            CGFloat lit = [[srep colorAtX:327 y:623] greenComponent];
+            CHECK(lit > dim + 0.2, "the ON light lights with the switch on");
+            [ss setMessage:1530 restScript:5032];
+        }
         // the console's slides area: twelve holders four to a row, the chosen one with its Load Picture icon, rows past the third by the arrows
         KPSlideShow *show = [[[KPSlideShow alloc] init] autorelease];
         CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();

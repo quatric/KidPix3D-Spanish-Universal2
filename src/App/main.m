@@ -244,6 +244,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 - (void)showTimerSettingsForSlide:(NSInteger)slide;     // -1 for the slide interval of new slides
 - (void)showTransitionSettingsForSlide:(NSInteger)slide;     // -1 for the show's transition
 - (void)openSlideShowAtPath:(NSString *)path;
+- (void)showEditTransitionsSwitch;
 - (void)rememberSavedSlideShow:(NSString *)path;
 @end
 
@@ -3079,6 +3080,16 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [d setObject:all forKey:@"KidPixSavedSlideShows"];
 }
 
+// The Edit Transitions switch shows its side: ON lit (5031's last frame, the light coming on) or dim (5032's), OFF lit (5266's) or dim (5265's),
+// the slider's knob at the left (5268, sliding to ON) or the right (5269).
+- (void)showEditTransitionsSwitch
+{
+    BOOL on = self.lightboard.editingTransitions;
+    [self.slideConsoleView setMessage:1530 restScript:on ? 5031 : 5032];
+    [self.slideConsoleView setMessage:1531 restScript:on ? 5265 : 5266];
+    [self.slideConsoleView setMessage:1371 restScript:on ? 5268 : 5269];
+}
+
 // The console's two fields, as the user guide's picture fills them: the show's name on the title plate (1463, its dark face 286, 70, 205 x 53)
 // and the soundtrack's name, or No Sound, in the field between the music notes (323, 153, 146 x 32; drawn with the Import soundtrack button).
 - (void)showSlideTitles
@@ -3366,9 +3377,10 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
         else if (message == 1373) [me saveSlideShow:nil];             // the orange Save button (a disk), as the guide's picture names it
         else if (message == 1372) [me printSlideShow:nil];            // the green Print button
         else if (message == 300) [me exportSlideShow:nil];            // the purple glasses: Export to 3D; the movie export is the shell's nearest (it has no anaglyph for slides)
-        else if (message == 1530) me.lightboard.editingTransitions = YES;      // the Edit Transitions switch: its ON light, its OFF light and the slider between
-        else if (message == 1531) me.lightboard.editingTransitions = NO;
-        else if (message == 1371) me.lightboard.editingTransitions = !me.lightboard.editingTransitions;
+        else if (message == 1530 || message == 1531 || message == 1371) {      // the Edit Transitions switch: its ON light, its OFF light and the slider between
+            me.lightboard.editingTransitions = message == 1371 ? !me.lightboard.editingTransitions : message == 1530;
+            [me showEditTransitionsSwitch];
+        }
         else if (message == 1521) [me importSlideSoundtrack:nil];     // the music note left of the title: Import soundtrack
         else if (message == 1522) [me removeSlideSoundtrack:nil];     // and the one at its right: Remove soundtrack
         else if (message == 302) [me undoSlideEdit:nil];              // the blue pair at the left, as on the Paint Zone: undo and redo of the slide list
@@ -3395,6 +3407,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [view addSubview:tube];
     self.savedShowsTube = tube;
     [self showSlideTitles];
+    [self showEditTransitionsSwitch];
     if (stage) { [stage showOverlay:view]; [self.window makeFirstResponder:board]; return; }
     NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Kid Pix 3D - Slide Show";
