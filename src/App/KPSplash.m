@@ -45,9 +45,6 @@
 - (BOOL)canBecomeKeyWindow { return YES; }
 @end
 
-@interface KPSplash () <AVSpeechSynthesizerDelegate>
-@end
-
 @implementation KPSplash {
     MHKArchive *_archive;
     MHKPlayer *_player;
@@ -61,12 +58,10 @@
     MHKArchive *_movieArchive;      // Data/StartupMovie.MHK, played after the card
     NSArray *_stages;               // per stage: an array of {player, animated, start tick}
     MHKPlayer *_master;
-    NSUInteger _tick, _movieTicks;
+    NSUInteger _tick, _movieTicks, _masterStart, _masterEnd;
     BOOL _movieRunning;
     NSString *_resources;
-    AVSpeechSynthesizer *_speech;
-    NSTimer *_speechWatchdog;
-    int _phase;                     // 0 the card, 1 the spoken countdown, 2 the movie
+    int _phase;                     // 0 the card, 2 the movie
 }
 @synthesize completion, currentFrame = _index, fullScreen = _fullScreen;
 
@@ -148,60 +143,30 @@
 - (void)stepFrame
 {
     if (_closed) return;
-    if (_index + 1 >= self.frameCount) { if (![self beginCountdown]) [self close]; return; }
+    if (_index + 1 >= self.frameCount) { if (![self beginStartupMovie]) [self close]; return; }
     _index++;
     [self drawCurrentFrame];
     [self playSoundIfCued];
 }
 
-// After the card the original speaks a countdown, with the card still up: "Sequence start. 10 9 8 7 6 5 4 3 2 1 0. Ignition." (text to speech, a
-// second a number); then the start-up movie plays and the window closes for the login. A click or key moves on to the next of the three.
-- (BOOL)beginCountdown
-{
-    if (getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) return NO;
-    if (getenv("KP3D_NOSOUND") || getenv("KP3D_NOSPEECH")) return [self beginStartupMovie];
-    [_timer invalidate]; [_timer release]; _timer = nil;
-    _phase = 1;
-    _speech = [[AVSpeechSynthesizer alloc] init];
-    _speech.delegate = self;
-    AVSpeechSynthesisVoice *voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"en-US"];
-    NSMutableArray *lines = [NSMutableArray arrayWithObject:@"Sequence start."];
-    for (int n = 10; n >= 0; n--) [lines addObject:[NSString stringWithFormat:@"%d", n]];
-    [lines addObject:@"Ignition."];
-    for (NSString *line in lines) {
-        AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:line];
-        u.voice = voice;
-        u.rate = 0.42;
-        u.postUtteranceDelay = [line hasPrefix:@"Seq"] ? 0.5 : 0.35;
-        [_speech speakUtterance:u];
-    }
-    _speechWatchdog = [[NSTimer scheduledTimerWithTimeInterval:30 target:self selector:@selector(speechFinished) userInfo:nil repeats:NO] retain];   // no voice, no countdown
-    return YES;
-}
-
-- (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer didFinishSpeechUtterance:(AVSpeechUtterance *)utterance
-{
-    if ([utterance.speechString isEqualToString:@"Ignition."]) [self speechFinished];
-}
-
-- (void)speechFinished
-{
-    if (_phase != 1 || _closed) return;
-    if (![self beginStartupMovie]) [self close];
-}
-
-// A click or key: the card and the countdown give way to the movie, the movie to what follows.
+// A click or key: the card gives way to the movie, the movie to what follows. (The original speaks a countdown between them, "Sequence
+// start. 10 ... 0. Ignition.", which is left out.)
 - (void)skip
 {
     if (_phase >= 2 || getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) { [self close]; return; }
     if (![self beginStartupMovie]) [self close];
 }
 
-// The start-up movie (Data/StartupMovie.MHK): tSCR 11000 is the 267 frame master of tool props and the sprites 11001 to 11012 are
-// chained by the original's page object (FUN_00087134, 11 steps, each sprite's completion starting the next): 11002, 11005, 11004
-// (the logo), then 11007 and 11011 with the still props and the small sprites, 11008 and 11009, and 11012. The animated chain adds up
-// to 264 frames, the master's length, so the master is the clock; tempo 100 is played at 10 frames a second, which puts the end near
-// the 30.6 second tWAV 11000 (the original's rate is not in any code read). Each sprite holds its last frame.
+// The start-up movie (Data/StartupMovie.MHK): tSCR 11000 is the 267 frame master of the mixer and the microphone (and the cans that light
+// up) and the sprites 11001 to 11012 are chained by the original's page object (FUN_00087134, 11 steps, each sprite's completion starting
+// the next): 11002 (the saucer), 11005 (the monitor and props flying together), 11004 (the logo), then 11007 (the logo imploding into the
+// stage) with the still props (11006 the monitor, 11010 the tools) and the small sprites (11003 the saucer, 11001 the children), then 11011
+// (the firefly, whose cels carry the finished stage behind it, so it comes once the stage is there), 11012 (the fireworks), and last 11008
+// (the whole scene shrinking away, the firefly on the monitor, drawn alone) with 11009 (the saucer leaving). The master starts with the logo,
+// once the props have landed (its mixer and microphone are where 11005 leaves them); tempo 100 is played at 10 frames a second, which puts
+// the master's end near the end of the 30.6 second tWAV 11000 (the original's rate is not in any code read). A frame with no cels keeps the
+// frame before it on screen and each sprite holds its last frame, the first three until the still props take their place and everything
+// until the scene shrinks away.
 - (BOOL)beginStartupMovie
 {
     if (getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) return NO;
@@ -211,7 +176,7 @@
     _master = MHKPlayerCreate(_movieArchive, 11000);
     if (!_master) { MHKArchiveClose(_movieArchive); _movieArchive = NULL; return NO; }
     // ids of each stage; a negative id is a sprite that does not hold the chain up (still props or a small sprite beside it)
-    int plan[][8] = { {11002}, {11005}, {11004}, {11007, 11011, -11006, -11010, -11003, -11001}, {11008, 11009}, {11012} };
+    int plan[][8] = { {11002}, {11005}, {11004}, {11007, -11006, -11010, -11003, -11001}, {11011}, {11012}, {11008, 11009} };
     NSMutableArray *stages = [NSMutableArray array];
     NSUInteger start = 0;
     for (size_t i = 0; i < sizeof(plan) / sizeof(plan[0]); i++) {
@@ -222,17 +187,20 @@
             MHKPlayer *p = MHKPlayerCreate(_movieArchive, (uint16_t)abs(plan[i][k]));
             if (!p) continue;
             if (chain && MHKPlayerFrameCount(p) > longest) longest = MHKPlayerFrameCount(p);
-            [stage addObject:@{@"p": [NSValue valueWithPointer:p], @"start": @(start)}];
+            [stage addObject:[NSMutableDictionary dictionaryWithDictionary:@{@"p": [NSValue valueWithPointer:p], @"start": @(start)}]];
         }
         [stages addObject:stage];
+        if (i == 2) _masterStart = start;
+        if (i == 3) for (NSUInteger k = 0; k < 3; k++) for (NSMutableDictionary *d in stages[k]) d[@"end"] = @(start);   // the stills take over
+        if (i == 6) {      // the shrinking scene is all of it
+            for (NSUInteger k = 0; k < i; k++) for (NSMutableDictionary *d in stages[k]) if (!d[@"end"]) d[@"end"] = @(start);
+            _masterEnd = start;
+        }
         start += longest;
     }
     _stages = [stages retain];
     _movieTicks = start;
     _phase = 2;
-    [_speechWatchdog invalidate]; [_speechWatchdog release]; _speechWatchdog = nil;
-    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-    _speech.delegate = nil;
     if (_sound) [_sound stop];       // the card's sound
     [_timer invalidate]; [_timer release]; _timer = nil;
     if (!getenv("KP3D_NOSOUND")) {
@@ -257,7 +225,14 @@
     return YES;
 }
 
-// The stage at tick: the master's frame, then every sprite of a started stage at its frame (the last one held), over the dark blue of the sky.
+// The frame on screen at frame index of a script: the last one up to it with cels (an empty frame changes nothing), -1 for none yet.
+static int64_t KPShownFrame(const MHKPlayer *p, uint32_t index)
+{
+    for (int64_t f = MIN(index, MHKPlayerFrameCount(p) - 1); f >= 0; f--) if (!CGRectIsNull(MHKPlayerContentBounds(p, (uint32_t)f))) return f;
+    return -1;
+}
+
+// The stage at tick: every sprite of a started stage at its frame (the last one held, until its end), then the master's, over the dark blue of the sky.
 - (CGImageRef)copyMovieImageAtTick:(NSUInteger)tick
 {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
@@ -266,18 +241,18 @@
     for (NSArray *stage in _stages)
         for (NSDictionary *d in stage) {
             NSUInteger start = [d[@"start"] unsignedIntegerValue];
-            if (tick < start) continue;
+            if (tick < start || (d[@"end"] && tick >= [d[@"end"] unsignedIntegerValue])) continue;
             MHKPlayer *p = [d[@"p"] pointerValue];
-            uint32_t n = MHKPlayerFrameCount(p);
-            if (!n) continue;
+            if (!MHKPlayerFrameCount(p)) continue;
+            int64_t f = KPShownFrame(p, (uint32_t)MIN(tick - start, (NSUInteger)UINT32_MAX));
             CGPoint o = MHKPlayerOrigin(p);
-            MHKPlayerDrawFrameAt(p, (uint32_t)MIN(tick - start, (NSUInteger)n - 1), c, o.x, o.y, 768);
+            if (f >= 0) MHKPlayerDrawFrameAt(p, (uint32_t)f, c, o.x, o.y, 768);
         }
     // the master is the props layer (mixer, brush, pencil, scissors, the cans that light up): in front of the monitor and the sprites, at its
     // rectangle's origin (0, 20), where its tools line up with the still props of 11010
-    uint32_t mf = MHKPlayerFrameCount(_master);
     CGPoint mo = MHKPlayerOrigin(_master);
-    MHKPlayerDrawFrameAt(_master, (uint32_t)MIN(tick, mf - 1), c, mo.x, mo.y, 768);
+    int64_t mf = tick >= _masterStart && tick < _masterEnd && MHKPlayerFrameCount(_master) ? KPShownFrame(_master, (uint32_t)MIN(tick - _masterStart, (NSUInteger)UINT32_MAX)) : -1;
+    if (mf >= 0) MHKPlayerDrawFrameAt(_master, (uint32_t)mf, c, mo.x, mo.y, 768);
     CGImageRef img = CGBitmapContextCreateImage(c);
     CGContextRelease(c); CGColorSpaceRelease(cs);
     return img;
@@ -304,9 +279,6 @@
 {
     if (_closed) return;
     _closed = YES;
-    [_speechWatchdog invalidate]; [_speechWatchdog release]; _speechWatchdog = nil;
-    _speech.delegate = nil;
-    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     [_timer invalidate];
     [_timer release]; _timer = nil;
     [_sound stop];      // a click past the movie must not leave its soundtrack playing over the login
@@ -326,7 +298,6 @@
     if (_master) MHKPlayerFree(_master);
     if (_movieArchive) MHKArchiveClose(_movieArchive);
     [_resources release];
-    [_speech release];
     if (_player) MHKPlayerFree(_player);
     if (_archive) MHKArchiveClose(_archive);
     [completion release];

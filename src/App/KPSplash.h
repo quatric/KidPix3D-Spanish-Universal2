@@ -15,7 +15,6 @@
 - (BOOL)beginStartupMovie;                        // after the card: the start-up movie in the same window (NO when it is skipped or missing)
 - (CGImageRef)copyMovieImageAtTick:(NSUInteger)tick;   // the movie's stage at a tick (10 a second); the caller releases it
 - (NSUInteger)startupMovieTicks;
-- (BOOL)beginCountdown;                           // after the card: the spoken countdown, then the movie (the movie at once when speech is off)
-- (void)skip;                                     // a click or key: on to the next of card, countdown, movie, then close
+- (void)skip;                                     // a click or key: on from the card to the movie, then close
 - (void)close;
 @end
