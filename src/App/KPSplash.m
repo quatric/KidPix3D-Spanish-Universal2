@@ -123,21 +123,27 @@
     [_window makeKeyAndOrderFront:nil];
     [_window makeFirstResponder:_view];
     [self playSoundIfCued];
-    // The script's tempo is 90 and says nothing about the time a frame stays; at 30 frames a second the card went by too fast, so it
-    // runs at tempo / 6 (15 frames a second, the 72 frames in 4.8 seconds). KP3D_SPLASH_FPS sets another rate.
-    uint32_t tempo = MHKPlayerTempo(_player);
-    double fps = (tempo ? tempo : 90) / 6.0;
-    if (getenv("KP3D_SPLASH_FPS") && atof(getenv("KP3D_SPLASH_FPS")) > 0) fps = atof(getenv("KP3D_SPLASH_FPS"));
-    _timer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / fps target:self selector:@selector(stepFrame) userInfo:nil repeats:YES] retain];
+    [self scheduleFrame];
+}
+
+// Each frame stays the milliseconds its script's op 4 gives (90 for Splash.MHK's 1001: the 72 frames in 6.5 seconds), the engine's sprite
+// timing (MHKPlayerFrameDelay). KP3D_SPLASH_FPS sets another rate.
+- (void)scheduleFrame
+{
+    double seconds = MHKPlayerFrameDelay(_player, (uint32_t)_index) / 1000.0;
+    if (getenv("KP3D_SPLASH_FPS") && atof(getenv("KP3D_SPLASH_FPS")) > 0) seconds = 1.0 / atof(getenv("KP3D_SPLASH_FPS"));
+    [_timer invalidate]; [_timer release];
+    _timer = [[NSTimer scheduledTimerWithTimeInterval:seconds target:self selector:@selector(stepFrame) userInfo:nil repeats:NO] retain];
 }
 
 // The script's sound op sits in a frame of its own (frame 26 in Splash.MHK), so the sound starts there, not with the card.
 - (void)playSoundIfCued
 {
-    uint32_t frame = 0, arg = 0;
-    if (getenv("KP3D_NOSOUND") || !MHKPlayerSoundCue(_player, &frame, &arg) || frame != _index) return;
+    uint16_t sounds[4];
+    uint32_t n = MHKPlayerSoundsAtFrame(_player, (uint32_t)_index, sounds, 4);
+    if (getenv("KP3D_NOSOUND") || !n) return;
     if (!_sound) _sound = [[KPSoundPlayer alloc] init];
-    [_sound playSound:(uint16_t)(1000 + arg) fromArchive:_archive];
+    [_sound playSound:sounds[0] fromArchive:_archive];
 }
 
 - (void)stepFrame
@@ -147,6 +153,7 @@
     _index++;
     [self drawCurrentFrame];
     [self playSoundIfCued];
+    [self scheduleFrame];
 }
 
 // A click or key: the card gives way to the movie, the movie to what follows. (The original speaks a countdown between them, "Sequence
@@ -163,8 +170,8 @@
 // stage) with the still props (11006 the monitor, 11010 the tools) and the small sprites (11003 the saucer, 11001 the children), then 11011
 // (the firefly, whose cels carry the finished stage behind it, so it comes once the stage is there), 11012 (the fireworks), and last 11008
 // (the whole scene shrinking away, the firefly on the monitor, drawn alone) with 11009 (the saucer leaving). The master starts with the logo,
-// once the props have landed (its mixer and microphone are where 11005 leaves them); tempo 100 is played at 10 frames a second, which puts
-// the master's end near the end of the 30.6 second tWAV 11000 (the original's rate is not in any code read). A frame with no cels keeps the
+// once the props have landed (its mixer and microphone are where 11005 leaves them); tempo 100 is 100 ms a frame (the engine's sprite
+// clock is in milliseconds), which puts the master's end near the end of the 30.6 second tWAV 11000. A frame with no cels keeps the
 // frame before it on screen and each sprite holds its last frame, the first three until the still props take their place and everything
 // until the scene shrinks away.
 - (BOOL)beginStartupMovie
@@ -210,7 +217,8 @@
     }
     _tick = 0;
     _movieRunning = YES;
-    double fps = getenv("KP3D_STARTUP_FPS") && atof(getenv("KP3D_STARTUP_FPS")) > 0 ? atof(getenv("KP3D_STARTUP_FPS")) : 10.0;
+    double fps = 1000.0 / MHKPlayerFrameDelay(_master, 0);      // every script of the movie asks for 100 ms a frame
+    if (getenv("KP3D_STARTUP_FPS") && atof(getenv("KP3D_STARTUP_FPS")) > 0) fps = atof(getenv("KP3D_STARTUP_FPS"));
     NSSize stage = NSMakeSize(1024, 768);
     if (!_fullScreen) { NSRect f = [_window frameRectForContentRect:NSMakeRect(0, 0, stage.width, stage.height)]; f.origin = _window.frame.origin; [_window setFrame:f display:YES]; [_view setFrame:NSMakeRect(0, 0, stage.width, stage.height)]; }
     _view.letterbox = YES;

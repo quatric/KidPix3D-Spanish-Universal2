@@ -355,11 +355,13 @@ int main(void)
             CHECK([v addMovieEffectAtViewPoint:NSMakePoint(200, 100)]);
             CHECK(v.movieEffectCount == 1);
             CHECK([[v paintColorAtPoint:NSMakePoint(200, 130)] alphaComponent] == 0);
-            for (int i = 0; i < 200 && v.movieEffectCount; i++) [v tickMovieEffects];
+            CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();      // a tenth of a second a step, the scripts' 100 ms (66 for some sets)
+            for (int i = 0; i < 200 && v.movieEffectCount; i++) [v tickMovieEffectsAt:t0 + 0.1 * (i + 1)];
             CHECK(v.movieEffectCount == 0);
             for (int index = 1; index <= 20; index++) { v.movieToolIndex = index; CHECK([v addMovieEffectAtViewPoint:NSMakePoint(100, 50)]); }
             CHECK(v.movieEffectCount == 20);
-            for (int i = 0; i < 2000 && v.movieEffectCount; i++) [v tickMovieEffects];
+            t0 = CFAbsoluteTimeGetCurrent();
+            for (int i = 0; i < 2000 && v.movieEffectCount; i++) [v tickMovieEffectsAt:t0 + 0.1 * (i + 1)];
             CHECK(v.movieEffectCount == 0);
             v.movieToolIndex = 3;
             v.tool = KPToolBrush;

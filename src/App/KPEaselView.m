@@ -345,27 +345,29 @@ static void ScriptInfo(MHKArchive *a, uint16_t script, NSRect *rect, int *soundA
     MHKScript *m = data ? MHKScriptCreate(data, n) : NULL;
     if (!m) return;
     if (rect) *rect = NSMakeRect(m->left, m->top, m->right - m->left, m->bottom - m->top);
+    // the tWAV of its first sound op: the argument + the script's cel set word, as the engine's sprite step adds them (FUN_00161d4b)
     if (soundArg) for (uint32_t i = 0; i < m->commandCount; i++)
-        if (m->commands[i].op == 3 && m->commands[i].itemCount) *soundArg = m->args[m->commands[i].firstItem];
+        if (m->commands[i].op == 3 && m->commands[i].itemCount) { *soundArg = m->args[m->commands[i].firstItem] + m->celSet; break; }
     MHKScriptFree(m);
 }
 
-// The tWAV a script's sound op names (its argument + base, the archive's sound numbering) when the archive has it, and the frame it plays at; 0 for none.
-static int CueSound(MHKArchive *a, uint16_t script, int base, uint32_t *frame)
+// The tWAV a script's first sound op names (its argument + the script's cel set word) when the archive has it, and the frame it plays at; 0 for none.
+static int CueSound(MHKArchive *a, uint16_t script, uint32_t *frame)
 {
     MHKPlayer *p = script ? MHKPlayerCreate(a, script) : NULL;
     if (!p) return 0;
     uint32_t f = 0, arg = 0;
     int ok = MHKPlayerSoundCue(p, &f, &arg);
+    int sound = (int)(uint16_t)(MHKPlayerSoundBase(p) + arg);
     MHKPlayerFree(p);
-    if (!ok || !MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(base + (int)arg), NULL)) return 0;
+    if (!ok || !MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)sound, NULL)) return 0;
     if (frame) *frame = f;
-    return base + (int)arg;
+    return sound;
 }
 
 // A button's hover animation (its record's s[10]) drawn from its lead, and its sound; a script of one frame is no animation. `masks`: the brushes'
 // cyan mask layer per frame as well.
-static void LoadHover(MHKArchive *a, const uint16_t *s, EaselButton *b, int key, BOOL masks, int soundBase)
+static void LoadHover(MHKArchive *a, const uint16_t *s, EaselButton *b, int key, BOOL masks)
 {
     if (!s[10]) return;
     // drawn at the rest art's place, so the hover script's rectangle is moved by how far it lies from the rest script's (the firehose's rest
@@ -381,7 +383,7 @@ static void LoadHover(MHKArchive *a, const uint16_t *s, EaselButton *b, int key,
         b->hoverSize.width = MAX(b->hoverSize.width, (CGFloat)CGImageGetWidth(b->hoverFrames[f]));
         b->hoverSize.height = MAX(b->hoverSize.height, (CGFloat)CGImageGetHeight(b->hoverFrames[f]));
     }
-    b->hoverSound = CueSound(a, s[10], soundBase, &b->hoverCue);
+    b->hoverSound = CueSound(a, s[10], &b->hoverCue);
 }
 
 static void FreeButton(EaselButton *b)
@@ -582,9 +584,9 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.helpTable = tableID;
         b.chooses = s[3] != 0;      // a radio button of a dialog: chosen, it shows its pressed art (chooseMessage:among:)
         MakeButtonArt(a, s, &b, &arg0, &arg1, NO);
-        if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(backgroundID + arg1), &n) ? backgroundID + arg1 : 0;   // the sounds are numbered from the picture's id
+        if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)arg1, &n) ? arg1 : 0;   // the pressed script's sound
         if (!b.normal) continue;
-        LoadHover(a, s, &b, NO, NO, backgroundID);
+        LoadHover(a, s, &b, NO, NO);
         v->_buttons[v->_count++] = b;
     }
     v->_hidden = [[NSMutableSet alloc] init];
@@ -706,9 +708,9 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         BOOL brush = (mbtn == 18400 && made < 4) || masked;
         MakeButtonArt(_tp, s, &b, &arg0, &arg1, brush ? 2 : 1);
         if (!b.normal) continue;
-        // Tp.MHK's sounds are numbered from 18000: the pressed script's sound plays on the press, the hover script's when the pointer comes over it
-        if (arg1 >= 0 && MHKArchiveResourceData(_tp, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(18000 + arg1), NULL)) b.pressSound = 18000 + arg1;
-        LoadHover(_tp, s, &b, brush ? 2 : 1, masked, 18000);
+        // the pressed script's sound plays on the press, the hover script's when the pointer comes over it
+        if (arg1 >= 0 && MHKArchiveResourceData(_tp, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)arg1, NULL)) b.pressSound = arg1;
+        LoadHover(_tp, s, &b, brush ? 2 : 1, masked);
         if (getenv("KP3D_TRAYDEBUG")) NSLog(@"tray %d button %d message %d script %d rect %@", mbtn, b.position, b.message, s[0], NSStringFromRect(b.rect));
         if (brush) {
             b.base = b.normal;
@@ -721,7 +723,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
             if (masked && b.spinCount) { uint32_t n = 0; LoadFramesLead(_tp, s[0], 3, b.lead, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
             if (b.spinCount < 4 || (masked && !b.spinMasks)) { FreeFrames(b.spinFrames, b.spinCount); FreeFrames(b.spinMasks, b.spinCount); b.spinFrames = b.spinMasks = NULL; b.spinCount = 0; }
             b.spinIdx = 0;      // it turns as the tray comes up, with its rest script's sound
-            if (b.spinCount) { b.turnSound = CueSound(_tp, s[0], 18000, &b.turnCue); b.turnSounds = YES; [self startAnimTimer]; }
+            if (b.spinCount) { b.turnSound = CueSound(_tp, s[0], &b.turnCue); b.turnSounds = YES; [self startAnimTimer]; }
         }
         _buttons[_count++] = b;
         made++;
@@ -1074,7 +1076,10 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
         if (!NSPointInRect(p, r)) continue;
         _optionArrow = a;
         NSInteger row = _optionRow + (a == 1 ? -1 : 1);
-        if (row >= 0 && row < [self optionRowCount]) { _optionRow = row; if (!getenv("KP3D_NOSOUND") && _sound) [self playSoundForMessage:238]; }
+        if (row >= 0 && row < [self optionRowCount]) {      // the page turning: the sound the held arrow's own script cues
+            _optionRow = row;
+            [self playVoice:CueSound(_tp, a == 1 ? 18029 : 18032, NULL) tray:YES];
+        }
         [self setNeedsDisplayInRect:KPOptionPanel];
         return YES;
     }
@@ -1178,10 +1183,20 @@ static NSRect HoverRect(const EaselButton *b)
     if (_helpMode) { [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil; _helpButton = -1; }
 }
 
-// The firehose: pressing plays its extend script, releasing plays the retract script back to rest (about ten frames a second).
+// The milliseconds a frame of a script stays (its op 4, as the engine's sprite step reads it); every script the console animates, in
+// Easel.MHK, Picker.MHK and Tp.MHK, asks for 100 but two of Tp.MHK's the console does not play.
+static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
+{
+    MHKPlayer *p = a ? MHKPlayerCreate(a, script) : NULL;
+    NSTimeInterval t = (p ? MHKPlayerFrameDelay(p, 0) : 100) / 1000.0;
+    if (p) MHKPlayerFree(p);
+    return t;
+}
+
+// The firehose: pressing plays its extend script, releasing plays the retract script back to rest (the scripts' 100 ms a frame).
 - (void)startAnimTimer
 {
-    if (!_animTimer) _animTimer = [[NSTimer scheduledTimerWithTimeInterval:0.09 target:self selector:@selector(animTick) userInfo:nil repeats:YES] retain];
+    if (!_animTimer) _animTimer = [[NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(animTick) userInfo:nil repeats:YES] retain];
 }
 
 - (void)animTick
@@ -1228,6 +1243,7 @@ static NSRect HoverRect(const EaselButton *b)
     void (^done)(void) = [[wash copy] autorelease];
     MHKArchive *a = _resources ? MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"Data/Eraser.MHK"] fileSystemRepresentation]) : NULL;
     MHKPlayer *p = a ? MHKPlayerCreate(a, 3900) : NULL;
+    NSTimeInterval delay = p ? MHKPlayerFrameDelay(p, 0) / 1000.0 : 0.1;
     if (!p || !page.superview) { if (p) MHKPlayerFree(p); if (a) MHKArchiveClose(a); if (done) done(); return; }
     CGImageRef *frames = NULL;
     uint32_t count = 0;
@@ -1247,7 +1263,7 @@ static NSRect HoverRect(const EaselButton *b)
     [page.superview addSubview:spray positioned:NSWindowAbove relativeTo:page];
     __block uint32_t i = 0;
     __block BOOL washed = NO;
-    [NSTimer scheduledTimerWithTimeInterval:0.09 repeats:YES block:^(NSTimer *t) {
+    [NSTimer scheduledTimerWithTimeInterval:delay repeats:YES block:^(NSTimer *t) {
         if (i >= count) {
             [t invalidate];
             [spray removeFromSuperview];
@@ -1338,7 +1354,7 @@ static NSRect HoverRect(const EaselButton *b)
     FreeFrames(_kidFrames[k], _kidCount[k]);
     LoadFramesInStage(_archive, script, _kidRect[k], &_kidFrames[k], &_kidCount[k]);
     _kidIndex[k] = 0;
-    if (!_kidTimer && _kidCount[k]) _kidTimer = [[NSTimer scheduledTimerWithTimeInterval:0.09 target:self selector:@selector(kidTick) userInfo:nil repeats:YES] retain];
+    if (!_kidTimer && _kidCount[k]) _kidTimer = [[NSTimer scheduledTimerWithTimeInterval:FrameSeconds(_archive, script) target:self selector:@selector(kidTick) userInfo:nil repeats:YES] retain];
 }
 
 - (void)kidTick
@@ -1361,10 +1377,10 @@ static NSRect HoverRect(const EaselButton *b)
     if (_guyFrames) { for (uint32_t i = 0; i < _guyCount; i++) CGImageRelease(_guyFrames[i]); free(_guyFrames); _guyFrames = NULL; }
     if (!NSIsEmptyRect(_guyStage)) LoadFramesInStage(_archive, script, _guyStage, &_guyFrames, &_guyCount);
     else LoadFrames(_archive, script, NO, &_guyFrames, &_guyCount);
-    uint32_t frame = 0, arg = 0;
-    _guySound = MHKPlayerSoundCue(p, &frame, &arg) && MHKArchiveResourceData(_archive, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(1000 + arg), NULL) ? 1000 + arg : 0;
-    _guyCue = frame;
     MHKPlayerFree(p);
+    uint32_t frame = 0;
+    _guySound = CueSound(_archive, script, &frame);
+    _guyCue = frame;
     _guyIndex = 0;
     _guyPlaying = _guyCount > 0;
     [self startAnimTimer];
@@ -1569,7 +1585,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     if (out) _stripIndex = 0;
     [self setMessage:238 hidden:YES];        // the strip's own canister stands in for the button while it is out
     [_stripTimer invalidate]; [_stripTimer release];
-    _stripTimer = [[NSTimer scheduledTimerWithTimeInterval:0.06 target:self selector:@selector(stripTick) userInfo:nil repeats:YES] retain];
+    _stripTimer = [[NSTimer scheduledTimerWithTimeInterval:FrameSeconds(_archive, 1055) target:self selector:@selector(stripTick) userInfo:nil repeats:YES] retain];
     [self stripNeedsDisplay];
 }
 
@@ -1609,7 +1625,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
         BOOL up = NSPointInRect(p, KPStripUp);
         int page = MAX(0, MIN(2, _stripPage + (up ? -1 : 1)));
         _stripArrow = up ? 1071 : 1074;
-        if (page != _stripPage) { _stripPage = page; if (!getenv("KP3D_NOSOUND") && _sound) [self playSoundForMessage:238]; }
+        if (page != _stripPage) { _stripPage = page; [self playVoice:CueSound(_archive, up ? 1072 : 1075, NULL) tray:NO]; }    // the pressed arrow's own sound (1030)
         [self stripNeedsDisplay];
         return YES;
     }

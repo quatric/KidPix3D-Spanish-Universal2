@@ -102,23 +102,26 @@ size_t MHKSoundDecode(const uint8_t *data, size_t length, int16_t **samples, uns
                 pcm[i] = i * 2 + 1 < bodyLength ? (int16_t)be16(body + i * 2) : 0;
         }
     } else if (encoding == 1) {
-        int predictor = 0, index = 0;
+        // IMA ADPCM, high nibble first; a stereo sound alternates the channels nibble by nibble (the high one left, the low one right),
+        // each with its own predictor and step (one shared state turned the stereo music of the Sounds libraries to noise)
+        int predictor[2] = {0, 0}, index[2] = {0, 0};
         size_t out = 0;
         for (size_t b = 0; b < bodyLength && out < total; b++)
             for (int half = 0; half < 2 && out < total; half++) {
                 unsigned nibble = half == 0 ? body[b] >> 4 : body[b] & 15;
-                int step = stepTable[index];
+                int c = channels == 2 ? half : 0;
+                int step = stepTable[index[c]];
                 int diff = step >> 3;
                 if (nibble & 1) diff += step >> 2;
                 if (nibble & 2) diff += step >> 1;
                 if (nibble & 4) diff += step;
-                predictor += (nibble & 8) ? -diff : diff;
-                if (predictor > 32767) predictor = 32767;
-                if (predictor < -32768) predictor = -32768;
-                index += indexTable[nibble & 7];
-                if (index < 0) index = 0;
-                if (index > 88) index = 88;
-                pcm[out++] = (int16_t)predictor;
+                predictor[c] += (nibble & 8) ? -diff : diff;
+                if (predictor[c] > 32767) predictor[c] = 32767;
+                if (predictor[c] < -32768) predictor[c] = -32768;
+                index[c] += indexTable[nibble & 7];
+                if (index[c] < 0) index[c] = 0;
+                if (index[c] > 88) index[c] = 88;
+                pcm[out++] = (int16_t)predictor[c];
             }
         // Some files hold slightly fewer samples than their header declares.
         total = out;

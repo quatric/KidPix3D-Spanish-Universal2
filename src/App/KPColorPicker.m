@@ -15,7 +15,7 @@ static const int kCell = 11;
     CGFloat _scale;
     MHKArchive *_archive;        // the splat's: the opening's frames and its sound
     CGImageRef *_openFrames;     // tSCR 1500, the splat growing out of the wheel; its rectangle starts _openLeft to the left of 1502's
-    uint32_t _openCount, _openIdx, _openSound;
+    uint32_t _openCount, _openIdx, _openSound, _openDelay;   // _openDelay: the milliseconds a frame of the opening stays
     CGFloat _openLeft;
     NSTimer *_openTimer;
     KPSoundPlayer *_player;
@@ -91,7 +91,8 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
         v->_openCount = n;
         v->_openIdx = n;      // at rest until playOpening
         v->_openLeft = MHKPlayerOrigin(player).x - MHKPlayerOrigin(open).x;
-        if (MHKPlayerSoundCue(open, &cueFrame, &arg)) v->_openSound = 1500 + arg;     // the pop (tWAV 1501)
+        if (MHKPlayerSoundCue(open, &cueFrame, &arg)) v->_openSound = MHKPlayerSoundBase(open) + arg;     // the pop (tWAV 1501: the argument + the script's cel set)
+        v->_openDelay = MHKPlayerFrameDelay(open, 0);
         MHKPlayerFree(open);
     }
     v->_splat = YES;
@@ -122,7 +123,7 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
     }
     [_openTimer invalidate];
     [_openTimer release];
-    _openTimer = [[NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(openTick) userInfo:nil repeats:YES] retain];     // tempo 30: ten frames a second
+    _openTimer = [[NSTimer scheduledTimerWithTimeInterval:(_openDelay ? _openDelay : 100) / 1000.0 target:self selector:@selector(openTick) userInfo:nil repeats:YES] retain];     // the script's op 4: 30 ms a frame
     [self setNeedsDisplay:YES];
 }
 

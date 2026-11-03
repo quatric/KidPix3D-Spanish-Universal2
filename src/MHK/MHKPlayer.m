@@ -12,6 +12,10 @@ struct MHKPlayer {
     uint32_t tempo;
     uint32_t soundFrame, soundArg;   // the first sound op (3): the frame it sits in and its argument
     int hasSound;
+    uint32_t *delays;      // per frame, the milliseconds it stays: the op 4 value in force when its frame end is reached (100 before any)
+    uint32_t *cueFrames;   // every sound op: the frame it starts with and its tWAV (argument + the script's cel set word)
+    uint16_t *cueSounds;
+    uint32_t cueCount;
     BOOL sequential;       // cel references name the library, not a cel: the n-th reference is cel n
     uint32_t *celOrdinals; // per command, how many cel references come before it
 };
@@ -79,17 +83,31 @@ MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID)
             ordinal += script->commands[i].itemCount;
     }
     p->frameStarts = calloc(script->commandCount + 1, sizeof(uint32_t));
-    uint32_t start = 0;
+    p->delays = calloc(script->commandCount + 1, sizeof(uint32_t));
+    p->cueFrames = calloc(script->commandCount + 1, sizeof(uint32_t));
+    p->cueSounds = calloc(script->commandCount + 1, sizeof(uint16_t));
+    // As the engine's sprite step (FUN_00161d4b) reads them: op 4 sets the sprite's delay in milliseconds (the clock is Microseconds / 1000,
+    // FUN_0023e2ac), the sprite starting at 100 (FUN_00161700); op 3 plays tWAV argument + the script's second word (its cel set) on the channel
+    // of its second argument, when the step reaches it, so in the frame that follows the last frame end.
+    uint32_t start = 0, delay = 100;
     for (uint32_t i = 0; i < script->commandCount; i++) {
         if (script->commands[i].op == MHKScriptCommandFrame) {
+            p->delays[p->frameCount] = delay;
             p->frameStarts[p->frameCount++] = start;
             start = i + 1;
         } else if (script->commands[i].op == 4 && script->commands[i].itemCount)
-            p->tempo = script->args[script->commands[i].firstItem];
-        else if (script->commands[i].op == 3 && script->commands[i].itemCount && !p->hasSound) {
-            p->hasSound = 1;
-            p->soundFrame = p->frameCount;
-            p->soundArg = script->args[script->commands[i].firstItem];
+            p->tempo = delay = script->args[script->commands[i].firstItem];
+        else if (script->commands[i].op == 3 && script->commands[i].itemCount) {
+            uint32_t arg = script->args[script->commands[i].firstItem];
+            if (!p->hasSound) {
+                p->hasSound = 1;
+                p->soundFrame = p->frameCount;
+                p->soundArg = arg;
+            }
+            if ((uint16_t)(arg + script->celSet)) {      // a sound id of 0 plays nothing
+                p->cueFrames[p->cueCount] = p->frameCount;
+                p->cueSounds[p->cueCount++] = (uint16_t)(arg + script->celSet);
+            }
         }
     }
     p->frameStarts[p->frameCount] = script->commandCount;
@@ -107,6 +125,9 @@ void MHKPlayerFree(MHKPlayer *p)
     free(p->hotY);
     free(p->frameStarts);
     free(p->celOrdinals);
+    free(p->delays);
+    free(p->cueFrames);
+    free(p->cueSounds);
     MHKScriptFree(p->script);
     free(p);
 }
@@ -137,6 +158,28 @@ int MHKPlayerSoundCue(const MHKPlayer *p, uint32_t *frame, uint32_t *arg)
 uint32_t MHKPlayerTempo(const MHKPlayer *p)
 {
     return p->tempo;
+}
+
+uint32_t MHKPlayerFrameDelay(const MHKPlayer *p, uint32_t index)
+{
+    if (!p->frameCount) return 100;
+    return p->delays[index < p->frameCount ? index : p->frameCount - 1];
+}
+
+uint32_t MHKPlayerSoundsAtFrame(const MHKPlayer *p, uint32_t frame, uint16_t *sounds, uint32_t capacity)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < p->cueCount; i++)
+        if (p->cueFrames[i] == frame) {
+            if (n < capacity) sounds[n] = p->cueSounds[i];
+            n++;
+        }
+    return n;
+}
+
+uint16_t MHKPlayerSoundBase(const MHKPlayer *p)
+{
+    return p->script->celSet;
 }
 
 // The context has its origin at the lower left; the script's rectangle has its

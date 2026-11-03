@@ -147,7 +147,9 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     KPToolSound *_toolSound;    // the tool sounds, created on first use
     NSString *_textFontName;    // the font the font button chose (PostScript name), nil for the default: new text boxes start in it
     CGPoint _soundLast;         // the bitmap point of the last pointer event of the stroke, for the direction sounds
-    NSMutableArray *_movieEffects;   // the movie tool effects playing: player, frame, view point
+    NSMutableArray *_movieEffects;   // the movie tool effects playing: player, frame, view point, when the frame is due to end
+    MHKArchive *_movieAnims;         // Anims.MHK, where their sounds are
+    NSMutableArray *_movieVoices;    // their sounds playing
     NSTimer *_movieTimer;
     int _movieToolIndex;
     int _cutShapeIndex;
@@ -283,6 +285,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [_movieTimer invalidate];
     for (NSMutableDictionary *effect in _movieEffects) MHKPlayerFree([effect[@"player"] pointerValue]);
     [_movieEffects release];
+    [_movieVoices release];
     CGContextRelease(_paint);
     [_threeDTimer invalidate];
     [_threeDObjects release];
@@ -4043,8 +4046,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 // The movie tools: Data/Tools/Anims.MHK holds 20 animations (tBMH cel sets 24000, 24100, ... 25900); each has many tSCR variants with ids from
 // its set's number up, which place the same cels along different paths (rectangles 93 x 163 and the like, the balloons of 24000 inflate at the
-// bottom and float away, ending on empty frames). A press plays one variant at the pointer, its bottom centre on the click, at 12 frames a
-// second (the shell's guess: the script's tempo op reads 100) with the variant's tWAV when it has one.
+// bottom and float away, ending on empty frames). A press plays one variant at the pointer, its bottom centre on the click, each frame for the
+// milliseconds of its script's op 4, with the sounds its op 3s cue at their frames.
 - (int)movieToolIndex { return _movieToolIndex; }
 - (void)setMovieToolIndex:(int)index { _movieToolIndex = index >= 0 && index <= 20 ? index : 0; }
 - (NSUInteger)movieEffectCount { return [_movieEffects count]; }
@@ -4073,41 +4076,62 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     MHKPlayer *player = MHKPlayerCreate(anims, script);
     if (!player || !MHKPlayerFrameCount(player)) { if (player) MHKPlayerFree(player); return NO; }
     if (!_movieEffects) _movieEffects = [[NSMutableArray alloc] init];
-    [_movieEffects addObject:[NSMutableDictionary dictionaryWithObjectsAndKeys:[NSValue valueWithPointer:player], @"player", @0, @"frame",
-                              [NSValue valueWithPoint:point], @"point", nil]];
-    if (!_movieTimer) _movieTimer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / 12 target:self selector:@selector(tickMovieEffects) userInfo:nil repeats:YES] retain];
-    if (!getenv("KP3D_NOSOUND") && !getenv("KP3D_CLICKTEST")) {
-        size_t length = 0;
-        const uint8_t *wav = MHKArchiveResourceData(anims, MHK_TYPE('t', 'W', 'A', 'V'), script, &length);
-        if (!wav) wav = MHKArchiveResourceData(anims, MHK_TYPE('t', 'W', 'A', 'V'), base, &length);
-        int16_t *samples = NULL;
-        unsigned rate = 0;
-        size_t samplesCount = wav ? MHKSoundDecode(wav, length, &samples, &rate) : 0;
-        if (samplesCount && rate) {
-            if (!_soundPlayer) _soundPlayer = [[KPSoundPlayer alloc] init];
-            [_soundPlayer playSamples:samples count:samplesCount rate:rate];
-        }
-        free(samples);
-    }
+    _movieAnims = anims;
+    NSMutableDictionary *effect = [NSMutableDictionary dictionaryWithObjectsAndKeys:[NSValue valueWithPointer:player], @"player", @0, @"frame",
+                                   [NSValue valueWithPoint:point], @"point", @(CFAbsoluteTimeGetCurrent() + MHKPlayerFrameDelay(player, 0) / 1000.0), @"due", nil];
+    [_movieEffects addObject:effect];
+    [self playMovieEffectCues:effect];
+    if (!_movieTimer) _movieTimer = [[NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(tickMovieEffects) userInfo:nil repeats:YES] retain];
     [self setNeedsDisplay:YES];
     return YES;
 }
 
+// The sounds a variant starts with the frame it is on: each sound op's tWAV (its argument + the set's number; a balloon's pops come at the
+// frames they burst on, and a few variants cue two or three sounds as they go).
+- (void)playMovieEffectCues:(NSDictionary *)effect
+{
+    if (getenv("KP3D_NOSOUND") || getenv("KP3D_CLICKTEST") || !_movieAnims) return;
+    uint16_t sounds[4];
+    uint32_t n = MHKPlayerSoundsAtFrame([effect[@"player"] pointerValue], (uint32_t)[effect[@"frame"] intValue], sounds, 4);
+    for (uint32_t i = 0; i < n && i < 4; i++) {
+        KPSoundPlayer *voice = [[[KPSoundPlayer alloc] init] autorelease];      // a voice of its own, so one effect's sound does not cut another's
+        if (![voice playSound:sounds[i] fromArchive:_movieAnims]) continue;
+        if (!_movieVoices) _movieVoices = [[NSMutableArray alloc] init];
+        [_movieVoices addObject:voice];
+        if ([_movieVoices count] > 8) [_movieVoices removeObjectAtIndex:0];
+    }
+}
+
+// Each effect steps on its own clock, its frames staying as long as its script's op 4 asks (100 ms, 66 for some sets), as the engine's sprites do.
 - (void)tickMovieEffects
 {
+    [self tickMovieEffectsAt:CFAbsoluteTimeGetCurrent()];
+}
+
+- (void)tickMovieEffectsAt:(CFAbsoluteTime)now
+{
+    BOOL changed = NO;
     for (NSInteger i = (NSInteger)[_movieEffects count] - 1; i >= 0; i--) {
         NSMutableDictionary *effect = _movieEffects[i];
         MHKPlayer *player = [effect[@"player"] pointerValue];
-        int frame = [effect[@"frame"] intValue] + 1;
-        if ((uint32_t)frame >= MHKPlayerFrameCount(player)) {
+        CFAbsoluteTime due = [effect[@"due"] doubleValue];
+        int frame = [effect[@"frame"] intValue];
+        BOOL gone = NO;
+        while (now >= due) {
+            if ((uint32_t)++frame >= MHKPlayerFrameCount(player)) { gone = YES; break; }
+            effect[@"frame"] = @(frame);
+            [self playMovieEffectCues:effect];
+            due += MHKPlayerFrameDelay(player, (uint32_t)frame) / 1000.0;
+            changed = YES;
+        }
+        if (gone) {
             MHKPlayerFree(player);
             [_movieEffects removeObjectAtIndex:(NSUInteger)i];
-        } else {
-            effect[@"frame"] = @(frame);
-        }
+            changed = YES;
+        } else effect[@"due"] = @(due);
     }
-    if (![_movieEffects count]) { [_movieTimer invalidate]; [_movieTimer release]; _movieTimer = nil; }
-    [self setNeedsDisplay:YES];
+    if (![_movieEffects count]) { [_movieTimer invalidate]; [_movieTimer release]; _movieTimer = nil; }      // the voices play out
+    if (changed) [self setNeedsDisplay:YES];
 }
 
 - (void)drawMovieEffects

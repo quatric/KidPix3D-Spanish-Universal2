@@ -667,7 +667,7 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     [_rollTimer invalidate];
     _rolling = way;
     _rollFrame = 0;
-    _rollTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 12 target:self selector:@selector(rollTick:) userInfo:nil repeats:YES];
+    _rollTimer = [NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(rollTick:) userInfo:nil repeats:YES];      // 5240 / 5241 ask for 100 ms a frame (op 4)
     [self setNeedsDisplay:YES];
 }
 

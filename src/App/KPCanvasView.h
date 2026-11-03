@@ -200,7 +200,7 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 @property (nonatomic, assign) BOOL exportReducedSize;
 // The movie tools (Data/Tools/Anims.MHK, 20 animations): while movieToolIndex is 1...20 a press plays a random variant of that animation
 // at the pointer, over the picture and gone again at its end (the effects leave no pixels); 0 is off, and choosing a tool turns it off.
-// `addMovieEffectAtViewPoint:` is the press, `tickMovieEffects` one frame (a 12 a second timer calls it), `movieEffectCount` those playing.
+// `addMovieEffectAtViewPoint:` is the press, `tickMovieEffects` steps them to now (a 60 a second timer calls it; each frame stays its script's op 4 milliseconds), `tickMovieEffectsAt:` to a given CFAbsoluteTime, `movieEffectCount` those playing.
 @property (nonatomic, assign) int movieToolIndex;
 // The cut shapes of Data/Tools/CutRgns.MHK (MRGN 13004...13013, `MHKRegion`): with cutShapeIndex 1...10 the Cut square and Cut circle tools
 // lift the dragged box through that shape scaled to the box instead of the box or the ellipse; 0 is the plain cut.
@@ -208,6 +208,7 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 @property (nonatomic, readonly) NSUInteger movieEffectCount;
 - (BOOL)addMovieEffectAtViewPoint:(NSPoint)point;
 - (void)tickMovieEffects;
+- (void)tickMovieEffectsAt:(CFAbsoluteTime)now;
 // A QuickTime movie of the page with its placed toons animating: `frames` frames (1...600) at the toons' 12 a second, H.264 in a .mov
 // (QDMovieWriter), the picture sized down to even dimensions; NO when there is nothing to animate or the movie cannot be written.
 // The toons' frame counter is put back afterwards.

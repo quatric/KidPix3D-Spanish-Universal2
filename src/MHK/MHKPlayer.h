@@ -20,6 +20,12 @@ CGPoint MHKPlayerOrigin(const MHKPlayer *player);
 uint32_t MHKPlayerFrameCount(const MHKPlayer *player);
 // Ticks per second the script asks for (from its tempo op), or 0 when it has none.
 uint32_t MHKPlayerTempo(const MHKPlayer *player);
+// Milliseconds frame index (0 based) stays before the next, as the engine times a sprite: the op 4 value in force (100 before any).
+uint32_t MHKPlayerFrameDelay(const MHKPlayer *player, uint32_t index);
+// The tWAVs the script starts as it shows frame index (every op 3 since the frame before), up to capacity; returns how many there are.
+uint32_t MHKPlayerSoundsAtFrame(const MHKPlayer *player, uint32_t frame, uint16_t *sounds, uint32_t capacity);
+// What a sound op's argument is added to: the script's second word, its cel set (1000 in Easel.MHK, 18000 in Tp.MHK, 5000 in Picker.MHK).
+uint16_t MHKPlayerSoundBase(const MHKPlayer *player);
 // The script's first sound op (3): 1 and the frame it starts in and its argument (the sound's id is the argument + 1000 in Splash.MHK), else 0.
 int MHKPlayerSoundCue(const MHKPlayer *player, uint32_t *frame, uint32_t *arg);
 // Draws frame index (0 based) with its cels placed by their hot spots.
