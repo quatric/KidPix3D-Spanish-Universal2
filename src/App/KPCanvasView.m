@@ -3801,8 +3801,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         CGFloat alpha = _tool == KPToolPencil ? 1.0 : 0.85;
         CGContextSetRGBStrokeColor(_paint, [rgb redComponent], [rgb greenComponent], [rgb blueComponent], alpha);
-        if (_tool == KPToolPencil) {      // the lead: a solid round line half the brush size across (3 pixels at the least)
-            width = MAX(3.0, _brushSize / 2.0);
+        if (_tool == KPToolPencil) {      // the lead: a solid round line the brush size across (3 pixels at the least)
+            width = MAX(3.0, _brushSize);
             CGContextSetLineCap(_paint, kCGLineCapRound);
             CGContextSetLineJoin(_paint, kCGLineJoinRound);
         }
