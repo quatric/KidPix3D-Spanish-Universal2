@@ -29,6 +29,7 @@ typedef struct {
     // FUN_00072c66 starts it as a sprite, the leave handler FUN_000724f6 takes it down), its sound op at its frame
     CGImageRef *hoverFrames, *hoverMasks;
     uint32_t hoverCount, hoverIdx, hoverCue;
+    BOOL hoverLoops;      // the record's word 11: the hover script starts over at its end for as long as the pointer stays (FUN_00072084, FUN_00072c66)
     int hoverSound;                           // tWAV id, 0 none
     NSSize hoverSize;                         // what its frames cover from the rectangle's origin
     int turnSound;                            // a tray tool: the sound of its rest script (s[0]) at frame turnCue, played as it turns over when the tray comes up
@@ -83,13 +84,18 @@ typedef struct {
     CGImageRef *_guyFrames;
     uint32_t _guyCount, _guyIndex, _guyCue, _guySound;
     BOOL _guyPlaying;
-    NSArray *_guyScripts;    // the slide show's dog (Picker.MHK 5245, 5246); nil: the Paint Zone's guy (Easel.MHK 1095 to 1115)
-    NSRect _guyStage;        // non-empty for the dog: the rectangle every one of his frames is drawn in (his art reaches past his scripts' own)
-    // the slide show's kids in the dome: each plays its idle script, now and then one of its others, without end
-    CGImageRef *_kidFrames[2];
-    uint32_t _kidCount[2], _kidIndex[2];
-    NSRect _kidRect[2];
-    NSTimer *_kidTimer;
+    MHKArchive *_guyArchive; // where the guy's scripts and sounds are: PickerUndo.MHK for the slide show's (5300 at rest, 5301 to 5320 his moves); NULL: _archive
+    uint16_t _guyFirst, _guyMoves;      // his moves: _guyFirst and the _guyMoves - 1 after it (1095 to 1115 for the Paint Zone's)
+    // the slide show's dome (FUN_0007e2f6, FUN_0007bc12): the girl, the boy and the dog stand at the first frame of 5248, 5257 and 5244 (their
+    // sprites start paused and play once, flags 0x4c08000); one plays when the pointer comes over it (the hot spots of FUN_00077a78 send
+    // 0x5b3, 0x5b4, 0x5b2) or when the 'TOut' timer picks it, every 3 to 7 seconds: the girl 5248, the boy 5257, the dog 5245 or 5246.
+    // A played script leaves its last frame up.
+    CGImageRef *_kidFrames[3];
+    uint32_t _kidCount[3], _kidIndex[3];
+    BOOL _kidPlaying[3];
+    NSRect _kidRect[3], _kidHot[3];
+    int _kidOver;            // the one the pointer is over, -1 none
+    NSTimer *_kidTimer, *_domeTimer;
     BOOL _helpMode;          // the "?" button's Help: resting on a button speaks what it does
     NSInteger _helpButton;   // the button the pointer rests on, -1 none
     NSTimer *_helpTimer;
@@ -384,6 +390,7 @@ static void LoadHover(MHKArchive *a, const uint16_t *s, EaselButton *b, int key,
         b->hoverSize.height = MAX(b->hoverSize.height, (CGFloat)CGImageGetHeight(b->hoverFrames[f]));
     }
     b->hoverSound = CueSound(a, s[10], &b->hoverCue);
+    b->hoverLoops = s[11] != 0;      // 0 makes its sprite play once (flags 0x800031); the console's all loop, the trays' play once
 }
 
 static void FreeButton(EaselButton *b)
@@ -591,17 +598,13 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     }
     v->_hidden = [[NSMutableSet alloc] init];
     if (backgroundID == 5000 && tableID == 888) {
-        // the dog in his helmet by the dome (5244 at rest, 5245 and 5246 his moves on an undo or redo), each frame in one rectangle
-        NSRect stage = NSZeroRect;
-        for (int s = 5244; s <= 5246; s++) { NSRect r = StageBounds(a, (uint16_t)s); if (!NSIsEmptyRect(r)) stage = NSIsEmptyRect(stage) ? r : NSUnionRect(stage, r); }
-        if (!NSIsEmptyRect(stage)) {
-            CGImageRef *rest = NULL; uint32_t rn = 0;
-            LoadFramesInStage(a, 5244, stage, &rest, &rn);
-            if (rn) { v->_guyIdle = CGImageRetain(rest[0]); v->_guyRect = stage; v->_guyStage = stage; v->_guyScripts = [@[@5245, @5246] retain]; }
-            FreeFrames(rest, rn);
-        }
-        [v startKid:0];
-        [v startKid:1];
+        // the undo guy of PickerUndo.MHK (sprite 5300, FUN_00077a78), who plays one of 5301 to 5320 at random on an undo or redo
+        // (messages 302, 303 and 260 in FUN_0007bc12)
+        v->_guyArchive = MHKArchiveOpen([[resources stringByAppendingPathComponent:@"en.lproj/Data/PickerUndo.MHK"] fileSystemRepresentation]);
+        if (v->_guyArchive) { v->_guyIdle = FrameImage(v->_guyArchive, 5300, &v->_guyRect, NULL); v->_guyFirst = 5301; v->_guyMoves = 20; }
+        v->_kidOver = -1;
+        for (int k = 0; k < 3; k++) [v restKid:k];
+        [v armDomeTimer];
     }
     if (backgroundID == 1000 && tableID == 75) {
         [v->_hidden addObject:@244];      // the stop square sits under the play triangle until a show runs
@@ -811,7 +814,7 @@ static void DrawImage(CGImageRef img, NSRect r)
     DrawImage(_splat, NSMakeRect(43, 683, 64, 62));
     if (_guyPlaying && _guyIndex < _guyCount) DrawImage(_guyFrames[_guyIndex], _guyRect);
     else DrawImage(_guyIdle, _guyRect);
-    for (int k = 0; k < 2; k++) if (_kidCount[k] && _kidIndex[k] < _kidCount[k]) DrawImage(_kidFrames[k][_kidIndex[k]], _kidRect[k]);
+    for (int k = 0; k < 3; k++) if (_kidCount[k] && _kidIndex[k] < _kidCount[k]) DrawImage(_kidFrames[k][_kidIndex[k]], _kidRect[k]);
     for (NSUInteger i = 0; i < _count; i++) {
         if ([self hidesButton:i]) continue;
         EaselButton *b = &_buttons[i];
@@ -1167,6 +1170,11 @@ static NSRect HoverRect(const EaselButton *b)
     for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message && ![self hidesButton:i]) return (int)_buttons[i].hoverCount;
     return 0;
 }
+- (int)hoverFrameForMessage:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message && ![self hidesButton:i]) return (int)_buttons[i].hoverIdx;
+    return 0;
+}
 - (NSString *)lastVoiceName { return _lastVoice; }
 
 - (void)updateTrackingAreas
@@ -1180,6 +1188,7 @@ static NSRect HoverRect(const EaselButton *b)
 {
     [self hoverButton:-1];
     _overWheel = NO;
+    _kidOver = -1;
     if (_helpMode) { [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil; _helpButton = -1; }
 }
 
@@ -1204,10 +1213,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     BOOL busy = _guyPlaying;
     if (_guyPlaying) {
         _guyIndex++;
-        if (_guyIndex == _guyCue && _guySound && _sound && !getenv("KP3D_NOSOUND")) {
-            if (!_player) _player = [[KPSoundPlayer alloc] init];
-            [_player playSound:(uint16_t)_guySound fromArchive:_archive];
-        }
+        if (_guyIndex == _guyCue) [self playGuySound];
         if (_guyIndex >= _guyCount) _guyPlaying = NO;
         [self setNeedsDisplayInRect:_guyRect];
     }
@@ -1220,8 +1226,8 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
             busy = YES;
             [self setNeedsDisplayInRect:b->rect];
         }
-        if ((NSInteger)i == _hover && b->hoverCount && b->hoverIdx + 1 < b->hoverCount) {
-            b->hoverIdx++;
+        if ((NSInteger)i == _hover && b->hoverCount && (b->hoverIdx + 1 < b->hoverCount || b->hoverLoops)) {
+            b->hoverIdx = b->hoverIdx + 1 < b->hoverCount ? b->hoverIdx + 1 : 0;     // a looping sprite goes from its last frame straight to its first
             if (b->hoverSound && b->hoverIdx == b->hoverCue) [self playVoice:b->hoverSound tray:b->tray];
             busy = YES;
             [self setNeedsDisplayInRect:HoverRect(b)];
@@ -1323,6 +1329,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     NSPoint at = [self convertPoint:e.locationInWindow fromView:nil];
     NSInteger i = [self buttonAtPoint:at];
     if (_down < 0) [self hoverButton:i];      // a held button keeps its pressed art
+    if (_kidCount[0] || _kidCount[1] || _kidCount[2]) [self trackDomeAt:at];
     BOOL wheel = NSPointInRect(at, KPWheelRect) && !NSIsEmptyRect(_drawingRect);      // the Paint Zone's wheel (the slide show's console has none)
     if (wheel && !_overWheel && !_helpMode && _down < 0 && _wheelHoverHandler) _wheelHoverHandler();
     _overWheel = wheel;
@@ -1334,56 +1341,104 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     _helpTimer = [[NSTimer scheduledTimerWithTimeInterval:0.6 repeats:NO block:^(NSTimer *t) { [self speakHelpForButton:_helpButton]; }] retain];     // a moment's rest, not a pass over it
 }
 
-// The kids of the slide show's dome: the girl (Picker.MHK 5248 idle, 5249 to 5255 her other moves) and the boy (5257 idle, 5258 to 5264). Each
-// script is drawn in the rectangle all of that kid's art covers; after an idle run, one time in three a random other move plays.
-- (void)startKid:(int)k
+// The dome's girl (0), boy (1) and dog (2): each drawn in the rectangle all of its art covers, at rest on its rest script's first frame.
+static const int KPDomeRest[3] = {5248, 5257, 5244};
+
+- (void)restKid:(int)k
 {
-    static const int idle[2] = {5248, 5257}, first[2] = {5249, 5258}, others[2] = {7, 7};
     if (NSIsEmptyRect(_kidRect[k])) {
-        NSRect all = NSZeroRect;
-        for (int s = idle[k]; s <= first[k] + others[k] - 1; s++) {
-            if (s > idle[k] && s < first[k]) continue;
-            NSRect r = StageBounds(_archive, (uint16_t)s);
-            if (!NSIsEmptyRect(r)) all = NSIsEmptyRect(all) ? r : NSUnionRect(all, r);
-        }
+        NSRect all = StageBounds(_archive, (uint16_t)KPDomeRest[k]);
+        _kidHot[k] = all;
+        if (k == 2) for (int s = 5245; s <= 5246; s++) { NSRect r = StageBounds(_archive, (uint16_t)s); if (!NSIsEmptyRect(r)) all = NSIsEmptyRect(all) ? r : NSUnionRect(all, r); }
         if (NSIsEmptyRect(all)) return;
         _kidRect[k] = all;
     }
-    BOOL other = _kidFrames[k] && arc4random_uniform(3) == 0;
-    uint16_t script = (uint16_t)(other ? first[k] + (int)arc4random_uniform((uint32_t)others[k]) : idle[k]);
+    FreeFrames(_kidFrames[k], _kidCount[k]);
+    LoadFramesInStage(_archive, (uint16_t)KPDomeRest[k], _kidRect[k], &_kidFrames[k], &_kidCount[k]);
+    _kidIndex[k] = 0;
+    _kidPlaying[k] = NO;
+    [self setNeedsDisplayInRect:_kidRect[k]];
+}
+
+// One of them plays its script once (FUN_00160eae on its sprite); one already playing goes on.
+- (void)playKid:(int)k
+{
+    if (k < 0 || k > 2 || _kidPlaying[k] || NSIsEmptyRect(_kidRect[k])) return;
+    uint16_t script = (uint16_t)(k == 2 ? 5245 + (int)arc4random_uniform(2) : KPDomeRest[k]);
     FreeFrames(_kidFrames[k], _kidCount[k]);
     LoadFramesInStage(_archive, script, _kidRect[k], &_kidFrames[k], &_kidCount[k]);
     _kidIndex[k] = 0;
-    if (!_kidTimer && _kidCount[k]) _kidTimer = [[NSTimer scheduledTimerWithTimeInterval:FrameSeconds(_archive, script) target:self selector:@selector(kidTick) userInfo:nil repeats:YES] retain];
+    _kidPlaying[k] = _kidCount[k] > 1;
+    if (!_kidTimer && _kidPlaying[k]) _kidTimer = [[NSTimer scheduledTimerWithTimeInterval:FrameSeconds(_archive, script) target:self selector:@selector(kidTick) userInfo:nil repeats:YES] retain];
+    [self setNeedsDisplayInRect:_kidRect[k]];
 }
 
 - (void)kidTick
 {
-    if (!self.window) return;      // nothing to show while the console is off screen
-    for (int k = 0; k < 2; k++) {
-        if (!_kidCount[k]) continue;
-        if (++_kidIndex[k] >= _kidCount[k]) [self startKid:k];
+    BOOL busy = NO;
+    for (int k = 0; k < 3; k++) {
+        if (!_kidPlaying[k]) continue;
+        if (_kidIndex[k] + 1 < _kidCount[k]) { _kidIndex[k]++; busy = YES; }
+        else _kidPlaying[k] = NO;      // the sprite stops at its end (0x800000), its last frame left up
         [self setNeedsDisplayInRect:_kidRect[k]];
     }
+    if (!busy) { [_kidTimer invalidate]; [_kidTimer release]; _kidTimer = nil; }
+}
+
+// The 'TOut' timer: 3 to 7 seconds (FUN_0014ddac(.., 3000, 7000)), then one of the three at random (FUN_00018659(0, 2)).
+- (void)armDomeTimer
+{
+    [_domeTimer invalidate]; [_domeTimer release];
+    __block KPEaselView *me = self;      // not retained: dealloc stops the timer
+    _domeTimer = [[NSTimer scheduledTimerWithTimeInterval:(3000 + arc4random_uniform(4001)) / 1000.0 repeats:NO block:^(NSTimer *t) { [me domeTimeout]; }] retain];
+}
+
+- (void)domeTimeout
+{
+    if (self.window) [self playKid:(int)arc4random_uniform(3)];
+    [self armDomeTimer];
+}
+
+- (BOOL)domeFigurePlaying:(int)k { return k >= 0 && k < 3 && _kidPlaying[k]; }
+- (NSRect)domeFigureRect:(int)k { return k >= 0 && k < 3 ? _kidHot[k] : NSZeroRect; }
+- (void)pointDomeAt:(NSPoint)p { [self trackDomeAt:p]; }
+- (BOOL)undoGuyPlaying { return _guyPlaying; }
+- (NSRect)undoGuyRect { return _guyRect; }
+
+// The pointer coming over the girl, the boy or the dog plays that one.
+- (void)trackDomeAt:(NSPoint)at
+{
+    int over = -1;
+    for (int k = 0; k < 3; k++) if (!NSIsEmptyRect(_kidHot[k]) && NSPointInRect(at, _kidHot[k])) over = k;
+    if (over != _kidOver && over >= 0) [self playKid:over];
+    _kidOver = over;
 }
 
 // One of the undo guy's moves (scripts 1095 to 1115 of Easel.MHK, each with a sound op), the way the original's guy reacts to an undo or redo.
 - (void)playUndoGuy
 {
     if (!_guyIdle || _guyPlaying) return;
-    uint16_t script = _guyScripts ? (uint16_t)[_guyScripts[arc4random_uniform((uint32_t)[_guyScripts count])] intValue] : (uint16_t)(1095 + arc4random_uniform(21));
-    MHKPlayer *p = MHKPlayerCreate(_archive, script);
+    MHKArchive *a = _guyArchive ? _guyArchive : _archive;
+    uint16_t script = _guyMoves ? (uint16_t)(_guyFirst + arc4random_uniform(_guyMoves)) : (uint16_t)(1095 + arc4random_uniform(21));
+    MHKPlayer *p = MHKPlayerCreate(a, script);
     if (!p) return;
     if (_guyFrames) { for (uint32_t i = 0; i < _guyCount; i++) CGImageRelease(_guyFrames[i]); free(_guyFrames); _guyFrames = NULL; }
-    if (!NSIsEmptyRect(_guyStage)) LoadFramesInStage(_archive, script, _guyStage, &_guyFrames, &_guyCount);
-    else LoadFrames(_archive, script, NO, &_guyFrames, &_guyCount);
+    LoadFrames(a, script, NO, &_guyFrames, &_guyCount);
     MHKPlayerFree(p);
     uint32_t frame = 0;
-    _guySound = CueSound(_archive, script, &frame);
+    _guySound = CueSound(a, script, &frame);
     _guyCue = frame;
     _guyIndex = 0;
     _guyPlaying = _guyCount > 0;
+    if (_guyPlaying && _guyCue == 0) [self playGuySound];      // a sound op before the first frame end plays with the first frame
     [self startAnimTimer];
+}
+
+- (void)playGuySound
+{
+    if (!_guySound || !_sound || getenv("KP3D_NOSOUND")) return;
+    if (!_player) _player = [[KPSoundPlayer alloc] init];
+    [_player playSound:(uint16_t)_guySound fromArchive:_guyArchive ? _guyArchive : _archive];
 }
 
 // The colour well's splat and the tray's brushes in the current colour.
@@ -1679,10 +1734,10 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     for (int k = 0; k < 2; k++) { CGImageRelease(_stripUp[k]); CGImageRelease(_stripDown[k]); }
     for (int k = 0; k < 21; k++) CGImageRelease(_swatches[k]);
     for (NSUInteger i = 0; i < _count; i++) FreeButton(&_buttons[i]);
-    [_kidTimer invalidate]; [_kidTimer release]; [_guyScripts release];
+    [_kidTimer invalidate]; [_kidTimer release]; [_domeTimer invalidate]; [_domeTimer release]; if (_guyArchive) MHKArchiveClose(_guyArchive);
     [_helpTimer invalidate]; [_helpTimer release];
     if (_helpSounds) MHKArchiveClose(_helpSounds);
-    for (int k = 0; k < 2; k++) FreeFrames(_kidFrames[k], _kidCount[k]);
+    for (int k = 0; k < 3; k++) FreeFrames(_kidFrames[k], _kidCount[k]);
     FreeFrames(_guyFrames, _guyCount); CGImageRelease(_guyIdle); CGImageRelease(_splat); free(_splatPixels); [_tint release]; [_hidden release];
     free(_buttons);
     CGImageRelease(_background);

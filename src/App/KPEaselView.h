@@ -36,11 +36,18 @@
 - (NSArray *)imagesOfScript:(int)script rect:(NSRect *)rect;      // every frame of a script (CGImages), where the first lies; empty when missing
 - (void)pressMessage:(int)message;                       // a click on that button (for tests): sound, pressed art, then the handler
 - (NSString *)lastSoundName;                             // the tWAV id the last press played, for tests
-// The pointer over a button: its record's s[10] script plays once from its first frame (with its sound op) and holds its last frame until the
-// pointer leaves; the tray tools' are drawn in the current colour. For tests: hoverMessage: puts the pointer over that button (0 none),
+// The pointer over a button: its record's s[10] script plays from its first frame (with its sound op), starting over at its end while the
+// record's s[11] is set (the console's buttons) and else holding its last frame (the trays'), until the pointer leaves; the tray tools' are drawn in the current colour. For tests: hoverMessage: puts the pointer over that button (0 none),
 // lastVoiceName is the tWAV id of the last hover or turn sound.
 - (void)hoverMessage:(int)message;
 - (int)hoverFrameCountForMessage:(int)message;            // 0 when that button has no hover animation
+- (int)hoverFrameForMessage:(int)message;                 // the hover frame that button shows now
+// The slide show's dome, for tests: whether the girl (0), boy (1) or dog (2) is playing, the pointer at a console point, and the undo guy.
+- (BOOL)domeFigurePlaying:(int)figure;
+- (NSRect)domeFigureRect:(int)figure;
+- (void)pointDomeAt:(NSPoint)point;
+- (BOOL)undoGuyPlaying;
+- (NSRect)undoGuyRect;
 - (NSString *)lastVoiceName;
 // The tray's tools turn over again with their sounds, as when the tray comes up (the console showing after the login).
 - (void)replayTrayTurn;

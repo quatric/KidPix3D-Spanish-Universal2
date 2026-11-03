@@ -199,6 +199,23 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
 - The texture strip's arrows play their pressed scripts' sound (1072 and 1075 cue tWAV 1030), not the strip button's.
 - Checked and kept: the cels' `REGS` hot spots. Against each script's own rectangle, the cel union with the hot spots subtracted fits
   better in 1,356 scripts of Easel, Tp, Picker and Anims and worse in 38.
-- Not yet followed: op 9 (a callback to the sprite's owner with its second argument), op 0xb (hold the end until the sprite's sounds are
-  done; only EaselHelp 20001 and 20002 have it), op 0xf, and looping: a sprite starts again from its first command at its end unless its
-  flags (0x800000) say it stops.
+- Ops 9 and 0xf (a callback to the sprite's owner, a stored word) occur in no script of the original's archives, so there is nothing of
+  theirs to play. Op 0xb (hold the end until the sprite's sounds are done) is only in EaselHelp 20001 and 20002, which the shell does not play.
+
+## Looping, and the slide show's dome and undo guy, as the engine sets them up
+- A sprite created without flag 0x800000 starts over from its first command at its end; with it, it stops there and its last frame stays
+  up (0x100000 clear: once its sounds are done). 0x400000 or 0x200000 start it paused after its first step, so it shows its first frame.
+  Console buttons are 0xc08000 (`FUN_00033ba8`).
+- A button's hover animation (`FUN_00072084`) takes the record's word 11 as its loop: 0 creates the sprite with 0x800031 (once), else it
+  loops (`FUN_00072c66`). The Paint Zone console's 25 hovers all loop (MBTN 75), the trays' all play once (Tp.MHK), the slide show
+  console's are mixed (MBTN 888: 18 loop, 8 once). The shell had held every hover on its last frame. The firehose's looping hover cues tWAV
+  1029, 0.6 seconds, the length of its six frames. The pointer leaving ends the hover at once (`FUN_000724f6`) unless word 12 is set
+  (the firehose 294, the slide show's 1364 and 1381 to 1392; what those do is not read, and the shell ends those too).
+- The slide show's dome (`FUN_0007e2f6`, `FUN_0007bc12`, `FUN_00077a78`): the girl (5248), the boy (5257) and the dog (5244) are sprites
+  created 0x4c08000, so they stand on their first frame. Hot spots over them send 0x5b3, 0x5b4 and 0x5b2 when the pointer comes over them
+  (the pointer tracker `FUN_00074788` starts them), and the 'TOut' timer, every 3 to 7 seconds, picks one of the three; either way the girl
+  plays 5248 once, the boy 5257, the dog 5245 or 5246. The shell had looped both kids without a break, mixing in 5249 to 5264, which no
+  code found plays, and had the dog stand in for the undo guy.
+- The slide show's undo guy is PickerUndo.MHK's sprite 5300 at (3, 256) (`FUN_00077a78`, flags 0xc00600): Undo (302), Redo (303) and
+  message 260 play one of 5301 to 5320 at random (`FUN_00018659(0x14b5, 0x14c8)`), each with its own sound (argument + 5300). A sound op
+  before a script's first frame end now plays with its first frame (5304, 5305, 5312 and 5315 cue theirs there; it had been skipped).

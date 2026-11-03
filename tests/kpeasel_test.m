@@ -29,6 +29,15 @@ int main(void)
         CHECK([c redComponent] > 0.95 && [c greenComponent] > 0.95 && [c blueComponent] > 0.95, "the drawing area is white");
         NSColor *edge = [rep colorAtX:500 y:40];
         CHECK([edge alphaComponent] > 0.9, "the console art covers the window");
+        {   // a console button's hover animation starts over at its end (its record's word 11), a tray tool's holds its last frame
+            KPEaselView *hv = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:res]];
+            int n = [hv hoverFrameCountForMessage:222];
+            CHECK(n == 4, "the first console button has a four frame hover");
+            [hv hoverMessage:222];
+            for (int i = 0; i < n; i++) [hv performSelector:@selector(animTick)];
+            CHECK([hv hoverFrameForMessage:222] == 0, "after its last frame it is back at its first");
+            [hv hoverMessage:0];
+        }
         // the slide show console of Picker.MHK
         KPEaselView *ss = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
         CHECK(ss != nil && ss.buttonCount >= 16, "Picker.MHK's buttons load");
@@ -44,6 +53,19 @@ int main(void)
         CHECK([[srep colorAtX:500 y:300] blueComponent] > [[srep colorAtX:500 y:300] redComponent], "the blue screen of the slide show console");
         [ss playArchiveSound:5003];
         CHECK(getenv("KP3D_NOSOUND") || [[ss lastSoundName] isEqualToString:@"5003"], "the console plays its archive's sounds for the slides area and the tube");
+        {   // the dome (FUN_0007bc12): the girl, boy and dog stand still until the pointer comes over one, which plays once and stops
+            for (int k = 0; k < 3; k++) CHECK(![ss domeFigurePlaying:k] && !NSIsEmptyRect([ss domeFigureRect:k]), "the dome's figures are at rest");
+            NSRect girl = [ss domeFigureRect:0];
+            [ss pointDomeAt:NSMakePoint(NSMidX(girl), NSMidY(girl))];
+            CHECK([ss domeFigurePlaying:0] && ![ss domeFigurePlaying:1], "the pointer over the girl plays her");
+            for (int i = 0; i < 100 && [ss domeFigurePlaying:0]; i++) [ss performSelector:@selector(kidTick)];
+            CHECK(![ss domeFigurePlaying:0], "she plays her 60 frames once and stops");
+            // the slide show's undo guy is PickerUndo.MHK's (5300 at rest, 3, 256 to 81, 338), not the dog
+            NSRect guy = [ss undoGuyRect];
+            CHECK(guy.origin.x == 3 && guy.origin.y == 256 && guy.size.width > 0, "the slide show's undo guy is PickerUndo 5300, at its script's place");
+            [ss performSelector:@selector(playUndoGuy)];      // what the release on Undo (302) or Redo (303) does
+            CHECK([ss undoGuyPlaying], "an undo plays one of his moves");
+        }
         {   // the Edit Transitions switch's ON light at rest: dim (5032's last frame) or lit (5031's)
             [ss setMessage:1530 restScript:5032];
             [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
