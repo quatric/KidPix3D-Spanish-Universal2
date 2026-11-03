@@ -28,6 +28,7 @@
 + (NSString *)sectionForTool:(KPTool)tool custom:(int)custom
 {
     switch (tool) {
+    case KPToolPencil: return @"CircleSnd";       // the original's pencil is its RCircle tool (beside RChalk, RCrayon and RMarker; RPencilPanel is the Draw tray)
     case KPToolMarker: return @"MarkerSnd";
     case KPToolCrayon: return @"CrayonSnd";
     case KPToolChalk: return @"ChalkSnd";

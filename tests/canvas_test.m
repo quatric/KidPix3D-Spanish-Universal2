@@ -1905,7 +1905,11 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7380'"]].count == 1);
             [log removeAllObjects];
-            v.tool = KPToolPencil;                                                         // a tool without sounds says nothing
+            v.tool = KPToolPencil;                                                         // the pencil is the original's RCircle: CircleSnd's start
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([[KPToolSound sectionForTool:KPToolPencil custom:0] isEqualToString:@"CircleSnd"] && [log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7286'"]].count == 1);
+            [log removeAllObjects];
+            v.tool = KPToolDarken;                                                         // a tool without sounds says nothing
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log count] == 0);
             CHECK([KPToolSound sectionForTool:KPToolCustomBrush custom:3] != nil && [[KPToolSound sectionForTool:KPToolCustomBrush custom:3] isEqualToString:@"CustomBrush3Snd"] && [KPToolSound sectionForTool:KPToolCustomBrush custom:0] == nil);
