@@ -523,3 +523,139 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
 }
 
 @end
+
+enum { kTubeShown = 4 };
+static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};      // left, right: at rest, pressed, dimmed
+
+@implementation KPSavedShowsTube {
+    CGImageRef _item[kTubeShown][3];      // at rest, pressed or open, under the pointer
+    NSRect _itemRect[kTubeShown][3];
+    CGImageRef _arrow[2][3];
+    NSRect _arrowArt[2][3];
+    NSArray *_paths;
+    NSString *_currentPath;
+    NSInteger _firstItem, _hover, _pressed;      // _pressed: an item, or -2 / -3 the left / right arrow
+    void (^_openHandler)(NSString *);
+}
+
+- (id)initWithConsole:(KPEaselView *)console
+{
+    NSRect area = NSMakeRect(185, 645, 620, 110);      // from the left arrow to the right one, in the console's coordinates
+    if (!(self = [super initWithFrame:area])) return nil;
+    [self setBoundsOrigin:area.origin];
+    for (int k = 0; k < kTubeShown; k++) for (int s = 0; s < 3; s++) _item[k][s] = [console copyImageOfScript:5009 + 3 * k + s rect:&_itemRect[k][s]];
+    for (int a = 0; a < 2; a++) for (int s = 0; s < 3; s++) _arrow[a][s] = [console copyImageOfScript:kTubeArrows[a][s] rect:&_arrowArt[a][s]];
+    _hover = _pressed = -1;
+    [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
+    return self;
+}
+
+- (void)dealloc
+{
+    for (int k = 0; k < kTubeShown; k++) for (int s = 0; s < 3; s++) CGImageRelease(_item[k][s]);
+    for (int a = 0; a < 2; a++) for (int s = 0; s < 3; s++) CGImageRelease(_arrow[a][s]);
+    [_paths release];
+    [_currentPath release];
+    [_openHandler release];
+    [super dealloc];
+}
+
+- (BOOL)isFlipped { return YES; }
+- (NSArray *)paths { return _paths; }
+- (void)setPaths:(NSArray *)paths { [_paths release]; _paths = [paths copy]; self.firstItem = _firstItem; [self setNeedsDisplay:YES]; }
+- (NSString *)currentPath { return _currentPath; }
+- (void)setCurrentPath:(NSString *)path
+{
+    [_currentPath release];
+    _currentPath = [path copy];
+    NSUInteger at = path ? [_paths indexOfObject:path] : NSNotFound;
+    if (at != NSNotFound && ((NSInteger)at < _firstItem || (NSInteger)at >= _firstItem + kTubeShown)) self.firstItem = (NSInteger)at - kTubeShown + 1;
+    [self setNeedsDisplay:YES];
+}
+- (void (^)(NSString *))openHandler { return _openHandler; }
+- (void)setOpenHandler:(void (^)(NSString *))handler { [_openHandler release]; _openHandler = [handler copy]; }
+- (NSInteger)firstItem { return _firstItem; }
+- (void)setFirstItem:(NSInteger)first
+{
+    _firstItem = MAX(0, MIN(first, (NSInteger)[_paths count] - kTubeShown));
+    [self setNeedsDisplay:YES];
+}
+
+- (NSRect)rectForItem:(NSUInteger)index
+{
+    NSInteger k = (NSInteger)index - _firstItem;
+    if (index >= [_paths count] || k < 0 || k >= kTubeShown) return NSZeroRect;
+    return _itemRect[k][0];
+}
+
+- (NSInteger)itemAtPoint:(NSPoint)p
+{
+    for (NSInteger i = _firstItem; i < _firstItem + kTubeShown && i < (NSInteger)[_paths count]; i++) if (NSPointInRect(p, [self rectForItem:(NSUInteger)i])) return i;
+    return -1;
+}
+
+- (NSRect)arrowRect:(BOOL)left { return _arrowArt[left ? 0 : 1][0]; }
+- (BOOL)canMove:(BOOL)left { return left ? _firstItem > 0 : _firstItem + kTubeShown < (NSInteger)[_paths count]; }
+
+- (void)mouseDown:(NSEvent *)event
+{
+    NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
+    NSInteger hit = [self itemAtPoint:p];
+    NSRect r = hit >= 0 ? [self rectForItem:(NSUInteger)hit] : NSZeroRect;
+    for (int a = 0; hit < 0 && a < 2; a++) if (NSPointInRect(p, [self arrowRect:a == 0]) && [self canMove:a == 0]) { hit = -2 - a; r = [self arrowRect:a == 0]; }
+    if (hit == -1) return;
+    BOOL inside = YES;
+    _pressed = hit;
+    [self display];
+    for (NSEvent *e = event; [e type] != NSEventTypeLeftMouseUp; ) {      // pressed while the pointer stays on it, acted on at release over it
+        e = [[self window] nextEventMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp];
+        if (!e) break;
+        inside = NSPointInRect([self convertPoint:[e locationInWindow] fromView:nil], r);
+        _pressed = inside ? hit : -1;
+        [self display];
+    }
+    _pressed = -1;
+    if (!inside) { [self setNeedsDisplay:YES]; return; }
+    if (hit == -2) self.firstItem = _firstItem - 1;
+    else if (hit == -3) self.firstItem = _firstItem + 1;
+    else if (_openHandler) _openHandler(_paths[(NSUInteger)hit]);
+    [self setNeedsDisplay:YES];
+}
+
+- (void)mouseMoved:(NSEvent *)event
+{
+    NSInteger h = [self itemAtPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+    if (h != _hover) { _hover = h; [self setNeedsDisplay:YES]; }
+}
+
+- (void)mouseExited:(NSEvent *)event { if (_hover >= 0) { _hover = -1; [self setNeedsDisplay:YES]; } }
+
+- (void)scrollWheel:(NSEvent *)event
+{
+    CGFloat d = fabs(event.scrollingDeltaX) > fabs(event.scrollingDeltaY) ? event.scrollingDeltaX : event.scrollingDeltaY;
+    if (fabs(d) >= 0.5) self.firstItem = _firstItem + (d < 0 ? 1 : -1);
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+    for (int a = 0; a < 2; a++) {
+        int s = ![self canMove:a == 0] ? 2 : _pressed == -2 - a ? 1 : 0;
+        DrawUpright(_arrow[a][s], _arrowArt[a][s]);
+    }
+    NSFont *font = [NSFont fontWithName:@"Lucida Grande" size:11] ?: [NSFont systemFontOfSize:11];
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSDictionary *style = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.15 alpha:1], NSParagraphStyleAttributeName: centred};
+    for (int k = 0; k < kTubeShown; k++) {
+        NSInteger i = _firstItem + k;
+        if (i >= (NSInteger)[_paths count]) break;
+        NSString *path = _paths[(NSUInteger)i];
+        int s = i == _pressed || (_pressed < 0 && [path isEqualToString:_currentPath]) ? 1 : i == _hover ? 2 : 0;
+        DrawUpright(_item[k][s], _itemRect[k][s]);
+        NSRect bar = NSMakeRect(_itemRect[k][s].origin.x + 4, _itemRect[k][s].origin.y + 63, _itemRect[k][s].size.width - 8, 16);      // the name bar: rows 61 to 80 of the art
+        [[[path lastPathComponent] stringByDeletingPathExtension] drawInRect:bar withAttributes:style];
+    }
+}
+
+@end

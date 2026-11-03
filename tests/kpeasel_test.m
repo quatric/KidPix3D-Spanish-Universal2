@@ -89,6 +89,26 @@ int main(void)
         CHECK([speakerOn greenComponent] > [speakerOn redComponent] && [speakerOn greenComponent] > [speakerOn blueComponent], "and the green audio speaker");
         board.editingTransitions = NO;
         CHECK(NSIsEmptyRect([board optionRect:KPSlideOptionAudio forSlide:0]), "the switch off takes them away");
+        // the Saved Slide Shows tube: four shows at a time between its arrows, the open one green
+        KPSavedShowsTube *tube = [[[KPSavedShowsTube alloc] initWithConsole:ss] autorelease];
+        [ss addSubview:tube];
+        NSMutableArray *saved = [NSMutableArray array];
+        for (int i = 0; i < 6; i++) [saved addObject:[NSString stringWithFormat:@"/tmp/Show %d.ksd", i]];
+        tube.paths = saved;
+        CHECK(NSEqualPoints([tube rectForItem:0].origin, NSMakePoint(287, 653)) && [tube rectForItem:0].size.width >= 91 && [tube rectForItem:3].origin.x == 593 && NSIsEmptyRect([tube rectForItem:4]), "four shows at a time in the tube's slots");
+        CHECK([tube itemAtPoint:NSMakePoint(440, 690)] == 1 && [tube itemAtPoint:NSMakePoint(240, 690)] == -1, "a show under the pointer");
+        CHECK(NSPointInRect(NSMakePoint(205, 690), [tube arrowRect:YES]) && NSPointInRect(NSMakePoint(780, 690), [tube arrowRect:NO]), "the arrows at the tube's ends");
+        tube.firstItem = 9;
+        CHECK(tube.firstItem == 2 && [tube itemAtPoint:NSMakePoint(330, 690)] == 2, "the tube stops at the last four");
+        tube.firstItem = 0;
+        tube.currentPath = saved[5];
+        CHECK(tube.firstItem == 2, "the open show is brought into the tube");
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
+        NSColor *open = [brep colorAtX:635 y:690], *rest = [brep colorAtX:330 y:690];
+        CHECK([open greenComponent] > [open blueComponent] + 0.1 && [open greenComponent] > [open redComponent], "the open show's cartridge is green");
+        CHECK(!([rest greenComponent] > [rest blueComponent] + 0.1 && [rest greenComponent] > [rest redComponent]), "the others grey");
+        tube.paths = @[];
+        CHECK(tube.firstItem == 0 && [tube itemAtPoint:NSMakePoint(330, 690)] == -1, "an empty tube");
         CGImageRelease(red);
         CGContextRelease(pc);
         CGColorSpaceRelease(cs);

@@ -46,3 +46,18 @@ typedef NS_ENUM(NSInteger, KPSlideOption) { KPSlideOptionTransition, KPSlideOpti
 @property (nonatomic, copy) void (^optionHandler)(NSUInteger index, KPSlideOption option);
 - (NSRect)optionRect:(KPSlideOption)option forSlide:(NSUInteger)index;   // that option button of a slide shown, NSZeroRect when the mode is off or the slide's row is not shown
 @end
+
+// The Saved Slide Shows tube at the bottom of the slide show console (the original's list of FUN_0007b5f4 on the class of FUN_00029246: items
+// from script 5009, the list's frame 5239's): four shows at a time at 287 + 102k, 653, each a cartridge with its name on the bar under it in
+// Lucida Grande 11, grey at rest (5009 + 3k), green for the open show and while pressed (5010 + 3k), yellow under the pointer (5011 + 3k); the
+// arrows at the ends (left 5217, pressed 5218, dimmed 5224; right 5220, 5221, 5223) move it a show. A click calls openHandler with the path.
+@interface KPSavedShowsTube : NSView
+- (id)initWithConsole:(KPEaselView *)console;
+@property (nonatomic, copy) NSArray *paths;                    // the shows, oldest first
+@property (nonatomic, copy) NSString *currentPath;             // the open show's, framed green
+@property (nonatomic) NSInteger firstItem;                     // the leftmost shown
+@property (nonatomic, copy) void (^openHandler)(NSString *path);
+- (NSRect)rectForItem:(NSUInteger)index;                       // NSZeroRect when not shown
+- (NSInteger)itemAtPoint:(NSPoint)point;                       // -1 for none
+- (NSRect)arrowRect:(BOOL)left;
+@end

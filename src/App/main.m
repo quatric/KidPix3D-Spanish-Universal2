@@ -223,6 +223,8 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSView *colorPickerView;           // and the picker itself, inside the window on the stage
 @property (nonatomic, copy) NSString *slideSoundtrackPath;           // the song of the slide show's Import soundtrack button, played while the show plays
 @property (nonatomic, copy) NSString *slideShowTitle;                // the show's name (its file's), on the console's title plate
+@property (nonatomic, copy) NSString *slideShowPath;                 // the file the show was saved to or opened from, nil for a new or imported one
+@property (nonatomic, retain) KPSavedShowsTube *savedShowsTube;      // the slide show console's Saved Slide Shows tube
 @property (nonatomic, retain) AVAudioPlayer *soundtrackPlayer;
 @property (nonatomic, assign) BOOL slideManualAdvance;      // Slide Show Timer… "Click to Advance": slides change on a click or key, not by their times
 @property (nonatomic, retain) NSWindow *slideConsole;              // the slide show's console window (Picker.MHK) in the debug layout, once opened
@@ -240,6 +242,8 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 - (void)showTimerSettingsForSlide:(NSInteger)slide;     // -1 for the slide interval of new slides
+- (void)openSlideShowAtPath:(NSString *)path;
+- (void)rememberSavedSlideShow:(NSString *)path;
 @end
 
 // The first large bitmap of the first background library under KP3D_LIBRARIES
@@ -3022,7 +3026,32 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     if (!path) return;
     if (![self.slideShow saveToPath:path]) { NSBeep(); return; }
     self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension];
+    self.slideShowPath = path;
+    [self rememberSavedSlideShow:path];
     [self showSlideTitles];
+}
+
+// The Saved Slide Shows tube "shows only those Slide Shows which were saved by the current Kid Pix user" (user guide): each user's saved shows
+// are kept in the KidPixSavedSlideShows default (user name -> paths, oldest first; "" with no user), and the tube lists those still on disk.
+- (NSString *)slideShowUser { return [[NSUserDefaults standardUserDefaults] stringForKey:@"KidPixCurrentUser"] ?: @""; }
+
+- (NSArray *)savedSlideShowPaths
+{
+    NSArray *all = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"KidPixSavedSlideShows"][[self slideShowUser]];
+    NSMutableArray *kept = [NSMutableArray array];
+    for (id path in all) if ([path isKindOfClass:[NSString class]] && [[NSFileManager defaultManager] fileExistsAtPath:path]) [kept addObject:path];
+    return kept;
+}
+
+- (void)rememberSavedSlideShow:(NSString *)path
+{
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSMutableDictionary *all = [[[d dictionaryForKey:@"KidPixSavedSlideShows"] mutableCopy] autorelease] ?: [NSMutableDictionary dictionary];
+    NSMutableArray *mine = [[[self savedSlideShowPaths] mutableCopy] autorelease];
+    [mine removeObject:path];
+    [mine addObject:path];
+    all[[self slideShowUser]] = mine;
+    [d setObject:all forKey:@"KidPixSavedSlideShows"];
 }
 
 // The console's two fields, as the user guide's picture fills them: the show's name on the title plate (1463, its dark face 286, 70, 205 x 53)
@@ -3031,6 +3060,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
 {
     KPEaselView *console = self.slideConsoleView;
     if (!console) return;
+    self.savedShowsTube.paths = [self savedSlideShowPaths];
+    self.savedShowsTube.currentPath = self.slideShowPath;
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
     centred.alignment = NSTextAlignmentCenter;
     centred.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -3046,9 +3077,19 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
 - (void)openSlideShow:(id)sender
 {
     NSString *path = [self slideShowPathFor:NO title:"Open Slide Show" name:"" extension:"ksd"];
-    if (!path) return;
+    if (path) [self openSlideShowAtPath:path];
+}
+
+- (void)openSlideShowAtPath:(NSString *)path
+{
     KPSlideShow *show = [KPSlideShow slideShowAtPath:path];
-    if (show) { [self.slideListWindow close]; self.slideListView = nil; self.slideShow = show; self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension]; [self showSlideTitles]; } else NSBeep();     // a list of the old show goes
+    if (!show) { NSBeep(); return; }
+    [self.slideListWindow close];      // a list of the old show goes
+    self.slideListView = nil;
+    self.slideShow = show;
+    self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension];
+    self.slideShowPath = path;
+    [self showSlideTitles];
 }
 
 // File > Play Slide Show: a window that plays the show (Space and the arrows move, P pauses, Escape or the end closes it).
@@ -3086,6 +3127,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     self.slideListView = nil;
     self.slideShow = show;
     self.slideShowTitle = [[path lastPathComponent] stringByDeletingPathExtension];
+    self.slideShowPath = nil;
     [self showSlideTitles];
     for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:transition]) self.slideTransition = k;
 }
@@ -3321,6 +3363,10 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     };
     [view addSubview:board];
     self.lightboard = board;
+    KPSavedShowsTube *tube = [[[KPSavedShowsTube alloc] initWithConsole:view] autorelease];
+    tube.openHandler = ^(NSString *path) { [me openSlideShowAtPath:path]; };
+    [view addSubview:tube];
+    self.savedShowsTube = tube;
     [self showSlideTitles];
     if (stage) { [stage showOverlay:view]; [self.window makeFirstResponder:board]; return; }
     NSWindow *w = [[[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
@@ -3423,6 +3469,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     self.slideListView = nil;
     self.slideShow = [[[KPSlideShow alloc] init] autorelease];
     self.slideShowTitle = nil;
+    self.slideShowPath = nil;
     [self showSlideTitles];
 }
 
@@ -4565,6 +4612,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
             if (chosen.length && ![source.names containsObject:chosen]) [source.names addObject:chosen];     // a new name typed and Done: it joins the list
             if (chosen.length) [d setObject:chosen forKey:@"KidPixCurrentUser"];
             [d setObject:source.names forKey:@"KidPixUsers"];
+            [me showSlideTitles];      // the Saved Slide Shows tube lists the new user's shows
             finish();
             return;
         } else if (message == 1502) {      // the table's fourth button reads Quit: on the stage it leaves Kid Pix, as in the original; the debug panel only closes
