@@ -162,3 +162,18 @@ Start-up movie layering: the master 11000 is the props layer and is drawn last, 
   Paint Zone, 0 otherwise; a new picture or another show drops it.
 - The plate at the top of the console shows the page's name once it has one (saved, opened, or a slide's), and nothing before.
 - The colour wheel's splat picker comes out when the pointer comes over the wheel, as well as on a press.
+
+## The spray can's rows, the gallery's pictures and names, the voice dot, the stamp editor
+- The spray can (the bunny can) brings up its two modes (Tp.MHK 18003: 18007 Paint Shapes, 18008 Moving Paints), each with its option row:
+  Paint Shapes the 15 sets of Cyclic.MHK (`[Cyclic]` of KPD3.cfg; tBMH 24000 + 100 n: balloons, cones, bugs, candy, eggs, eyes, hearts,
+  jacks, hashes, footballs, holly, flowers, stars, dollars, potatoes), whose pick makes the stamp lay a random shape of the set at each step
+  (the engine's CyclicBitmap, `stampCels`); Moving Paints the 20 animations of Anims.MHK (`[RSprayPanel]`), whose pick plays that animation
+  where the page is pressed (the movie tools). Each set's largest cel is its picture.
+- The Realistic Paint pictures (Icons.MHK 3500 to 3519) are 8-bit greys, their pads' coverage (white on black): they are shown dark on white,
+  as paint on the paper. The other pictures (3520 on) are 32-bit colour and shown as they are.
+- The Text and Grab trays have no option row: the last tray's row no longer stays up behind theirs.
+- A library tray's name field under the row comes up with the first pick, not before.
+- The voice brush's dot (FUN_00123c7c) is sized in the original page's pixels: on the shell's finer page it and its scatter are scaled up
+  by the page's pixel scale (a quiet voice laid a hairline of one-pixel dots).
+- The Stamp Editor paints the stamp's own 32 x 32 pixels, each an 8 point cell of a light grid: the pencil one pixel, the brush 3 x 3, the
+  eraser 5 x 5, along the line's pixels, without smoothing (it had fitted the stamp into a 128 pixel bitmap and painted smoothed lines).

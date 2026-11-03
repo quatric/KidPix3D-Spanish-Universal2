@@ -154,7 +154,7 @@ static void KPVoiceWanted(BOOL wanted)
 @end
 
 // The kinds of the easel's option row (a library tray's items, or a tool tray's options).
-enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps };
+enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps, KPOptionsPaintShapes, KPOptionsMovingPaints };
 static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
@@ -164,6 +164,8 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, assign) NSUInteger stampIndex;
 @property (nonatomic, assign) RStampSets *stampSets;   // one set per Stamps/*.klb, a remembered stamp each (RStampPanel slot 24)
 @property (nonatomic, assign) int customBrush;
+@property (nonatomic, assign) int sprayMode;            // the spray can's option row (18003): 0 Paint Shapes, 1 Moving Paints
+@property (nonatomic, assign) int sprayShape;           // the Paint Shapes set in use (1 to 15, Cyclic.MHK tBMH 24000 + 100 (n - 1)), 0 none
 @property (nonatomic, assign) int paintMode;            // the Paint tray's option row: 0 Realistic Paint, 1 Wacky Paint, 2 Sound Art with voice and mouse, 3 voice only
 @property (nonatomic, assign) int fillKind;             // the Fill tray's bucket: 0 single colour (solid or a one-colour pattern), 1 blend of colours, 2 multicolour pattern
 @property (nonatomic, copy) NSArray *shownTrayTables;           // the tool tray's tables as toolChanged last put them up
@@ -722,6 +724,41 @@ static NSArray *KPWackyPaintTools(void)
 }
 static int KPWackyPaintIcon(NSUInteger i) { return 20 + (int)i + (i >= 3); }      // the engine's index of the wacky row's tool i (23 is Poly)
 
+// The cels of the spray can's set k: Paint Shapes' Cyclic.MHK (15 sets) or Moving Paints' Anims.MHK (20; only its largest cel), tBMH 24000 + 100 k,
+// the empty ones left out; kept once read, nil without the resources.
+static NSArray *KPSprayCels(BOOL moving, int k)
+{
+    static NSMutableDictionary *sets;
+    if (!sets) sets = [[NSMutableDictionary alloc] init];
+    NSNumber *key = @(moving * 100 + k);
+    if (sets[key]) return sets[key];
+    const char *res = getenv("KP3D_RESOURCES");
+    if (!res || k < 0) return nil;
+    NSString *file = moving ? @"Data/Tools/Anims.MHK" : @"en.lproj/Data/Tools/Cyclic.MHK";
+    MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:file] fileSystemRepresentation]);
+    size_t n = 0;
+    const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'H'), (uint16_t)(24000 + 100 * k), &n) : NULL;
+    NSMutableArray *cels = [NSMutableArray array];
+    if (d) {
+        size_t cap = 1024;
+        CGImageRef *out = calloc(cap, sizeof(CGImageRef));
+        size_t count = MIN(MHKImageCreateCels(d, n, NULL, out, cap), cap);
+        CGImageRef best = NULL;      // Moving Paints keeps only its largest cel, the row's picture (the canvas plays the animation from the archive)
+        for (size_t i = 0; i < count; i++) {
+            if (out[i] && CGImageGetWidth(out[i]) > 1 && CGImageGetHeight(out[i]) > 1) {
+                if (!moving) [cels addObject:(id)out[i]];
+                else if (!best || CGImageGetWidth(out[i]) * CGImageGetHeight(out[i]) > CGImageGetWidth(best) * CGImageGetHeight(best)) best = out[i];
+            }
+        }
+        if (best) [cels addObject:(id)best];
+        for (size_t i = 0; i < count; i++) CGImageRelease(out[i]);
+        free(out);
+    }
+    if (a) MHKArchiveClose(a);
+    sets[key] = cels;
+    return cels;
+}
+
 // A tool's picture of en.lproj/Data/Tools/Icons.MHK (tBMP 3500 + the engine's tool index), kept once read; NULL when the archive has none.
 static CGImageRef KPToolIcon(int tool)
 {
@@ -734,6 +771,22 @@ static CGImageRef KPToolIcon(int tool)
     size_t n = 0;
     const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3500 + tool), &n) : NULL;
     CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
+    if (img && n > 8 && ((d[6] << 8) | d[7]) == 0x0002) {
+        // the Realistic Paint brushes' pictures (3500 to 3519) are 8-bit greys, their pads' coverage (white paint on black): shown as paint on
+        // the paper, dark on white, as the other pictures of the row are; read as they are they come out inverted
+        size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(cs);
+        if (c) {
+            CGContextDrawImage(c, CGRectMake(0, 0, w, h), img);
+            uint8_t *px = CGBitmapContextGetData(c);
+            for (size_t i = 0; i < w * h; i++) for (int k = 0; k < 3; k++) px[i * 4 + k] = (uint8_t)(px[i * 4 + 3] - px[i * 4 + k]);
+            CGImageRelease(img);
+            img = CGBitmapContextCreateImage(c);
+            CGContextRelease(c);
+        }
+    }
     if (a) MHKArchiveClose(a);
     icons[@(tool)] = img ? (id)img : [NSNull null];
     CGImageRelease(img);
@@ -750,7 +803,7 @@ static NSArray *KPToolTrayTables(NSString *name)
         NSMutableDictionary *d = [NSMutableDictionary dictionary];
         for (NSString *n in @[@"Pencil", @"Crayon", @"Marker", @"Chalk", @"Line", @"Curve", @"Box", @"Oval", @"Poly", @"Poly line", @"Poly fill", @"Square", @"Circle"]) d[n] = @[@18400, @18200];      // and the line thickness
         for (NSString *n in KPPaintBrushTools()) d[n] = @[@18000, @18001, @18200];      // the brush's Realistic and Wacky Paint options beside it
-        d[@"Airbrush"] = @[@18000, @18200];      // its Paint Shapes and Moving Paints options (18003) are not known
+        d[@"Airbrush"] = @[@18000, @18003, @18200];      // the spray can: its Paint Shapes and Moving Paints buttons, then the sizes
         for (NSString *n in [KPMegaMixerTools() arrayByAddingObjectsFromArray:KPMixerWandTools()]) d[n] = @[@18600, @18200];      // and the mixer effect size
         d[@"Eraser"] = @[@18500, @18201, @18203];      // Big and Mini Eraser, the square sizes (18202 the round ones), the eraser shape
         for (NSString *n in @[@"Fill", @"Gradient", @"Pattern"]) d[n] = @[@18300];
@@ -946,6 +999,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     return;
                 case 18001: me.paintMode = index == 0 ? 0 : 1; [me showToolOptions]; return;     // Show Realistic Paint options, Show Wacky Paint options: the option row
                 case 18002: me.paintMode = index == 0 ? 2 : 3; [me showToolOptions]; return;     // Paint with voice and mouse, Paint only with voice (without mouse)
+                case 18003: me.sprayMode = index == 0 ? 0 : 1; [me showToolOptions]; return;     // the spray can's Paint Shapes and Moving Paints: their option rows
                 case 18200: case 18201: case 18202: if (index < 3) me.canvas.brushSize = (double[]){8, 18, 32}[index]; [me showToolOptions]; return;      // the three sizes, small to large (a stamp is three brush sizes wide)
                 case 18600: [me chooseMixer:index == 1]; return;     // Mega Mixer, Mixer Wand: that mixer's last effect and its row of previews
                 case 18500: options = @[@"Eraser", @"Eraser"]; break;
@@ -4110,8 +4164,9 @@ static NSString *KPSayItThisWay(NSString *text)
     if (!(self.canvas.tool == KPToolStamp && self.trayBrowserKind >= 2 && self.trayBrowserKind <= 4)) [self dropTrayBrowser];     // a sticker or stamp chosen keeps its tray up
     if (getenv("KP3D_RESOURCES") && !self.canvas.grabCursor) self.canvas.grabCursor = [KPCursors cursorForToolNamed:@"Grab" resourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
-    if ([name isEqualToString:@"Text"]) { [self.easel showTrayTable:9383 backdrop:18039]; [self showTextTrayLabels]; }
-    else if ([name hasPrefix:@"Cut "]) { [self.easel showTrayTable:926 backdrop:18045]; [self showGrabTrayButtons]; }
+    // the Text and Grab trays have no option row: the last tray's tables go, so its row does not stay up behind theirs
+    if ([name isEqualToString:@"Text"]) { self.shownTrayTables = nil; [self.easel showTrayTable:9383 backdrop:18039]; [self showTextTrayLabels]; }
+    else if ([name hasPrefix:@"Cut "]) { self.shownTrayTables = nil; [self.easel showTrayTable:926 backdrop:18045]; [self showGrabTrayButtons]; }
     else if (self.canvas.tool == KPToolStamp && self.trayLibraryShown && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3)) {}      // a sticker chosen: its tray stays
     else {
         NSArray *tables = KPToolTrayTables(name);
@@ -4258,6 +4313,14 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
         for (int n = 0; n < 16; n++) { CGImageRef i = KPToolIcon(4 + n); if (i) [images addObject:(id)i]; }
     } else if (kind == KPOptionsWacky) {
         for (NSUInteger n = 0; n < [KPWackyPaintTools() count]; n++) { CGImageRef i = KPToolIcon(KPWackyPaintIcon(n)); if (i) [images addObject:(id)i]; }
+    } else if (kind == KPOptionsPaintShapes || kind == KPOptionsMovingPaints) {      // each set's largest cel stands for it
+        for (int k = 0; k < (kind == KPOptionsPaintShapes ? 15 : 20); k++) {
+            NSArray *cels = KPSprayCels(kind == KPOptionsMovingPaints, k);
+            CGImageRef best = NULL;
+            for (id c in cels) if (!best || CGImageGetWidth((CGImageRef)c) * CGImageGetHeight((CGImageRef)c) > CGImageGetWidth(best) * CGImageGetHeight(best)) best = (CGImageRef)c;
+            if (!best) break;
+            [images addObject:(id)best];
+        }
     } else if (kind == KPOptionsVoice || kind == KPOptionsTouchless) {
         for (int n = 0; n < 10; n++) { CGImageRef i = (kind == KPOptionsTouchless ? KPToolIcon(57 + n) : NULL) ?: KPToolIcon(47 + n); if (i) [images addObject:(id)i]; }     // the touchless ones past 3558 are not in the install: their voice brush's picture stands in
     } else {
@@ -4302,6 +4365,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     else if (voice && self.paintMode < 2) self.paintMode = 2;
     [e chooseTrayButton:self.paintMode == 1 ? 1 : 0 ofTable:18001];
     [e chooseTrayButton:self.paintMode == 3 ? 1 : 0 ofTable:18002];
+    [e chooseTrayButton:self.sprayMode ofTable:18003];
     if (self.trayLibraryShown && [@[@9384, @9385, @18902, @678] containsObject:@(e.trayTable)]) return;      // a library tray's row is up (a sticker chosen keeps it)
     self.trayLibraryShown = NO;
     NSArray *tables = self.shownTrayTables ?: @[];
@@ -4315,6 +4379,9 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
         if (kind == KPOptionsWacky) chosen = (NSInteger)[KPWackyPaintTools() indexOfObject:name];
         else if (tool == KPToolCustomBrush && !voice) chosen = 3 + self.customBrush - 1;
         else chosen = (NSInteger)[KPRealisticPaintTools() indexOfObject:name];
+    } else if ([tables containsObject:@18003]) {
+        kind = self.sprayMode ? KPOptionsMovingPaints : KPOptionsPaintShapes;
+        chosen = kind == KPOptionsMovingPaints ? self.canvas.movieToolIndex - 1 : (tool == KPToolStamp && self.sprayShape ? self.sprayShape - 1 : -1);
     } else if (e.trayTable == 18700) {
         kind = KPOptionsStamps;
         [self stampLibraries];
@@ -4355,7 +4422,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
         rows[key] = images;
         if (mixer) KPMixerPreviewChange = self.canvas.changeCount;
     }
-    int slot = mixer ? 1 : kind == KPOptionsStamps ? 2 : kind >= KPOptionsSingleFill ? 0 : 2;      // the Mixer tray's row starts after its sizes, the Fill tray's at the panel's left, the Paint and Stamp trays' after their sizes and mode or editor buttons
+    int slot = mixer ? 1 : kind == KPOptionsStamps || kind >= KPOptionsPaintShapes ? 2 : kind >= KPOptionsSingleFill ? 0 : 2;      // the Mixer tray's row starts after its sizes, the Fill tray's at the panel's left, the Paint and Stamp trays' after their sizes and mode or editor buttons
     if (kind == KPOptionsShown && set == KPOptionsShownSet && e.optionCount == [images count]) {      // the same row: only the choice moves (its row comes up if it is not shown)
         if (e.optionChosen != chosen) { NSInteger row = e.optionRow; [e setOptions:images firstSlot:slot chosen:chosen]; if (chosen < 0) e.optionRow = row; }
         return;
@@ -4397,6 +4464,20 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
             else { self.customBrush = (int)index - 3; [self nextCustomBrush:nil]; }      // the stepper goes one on: start one before
             break;
         case KPOptionsWacky: if (index < (NSInteger)[KPWackyPaintTools() count]) [self selectToolNamed:KPWackyPaintTools()[(NSUInteger)index]]; break;
+        case KPOptionsPaintShapes: {      // the spray can lays that set's shapes, a random one each time (the stamp tool with the set's cels)
+            NSArray *cels = KPSprayCels(NO, (int)index);
+            if (![cels count]) break;
+            if (self.canvas.tool != KPToolAirbrush && self.canvas.tool != KPToolStamp) [self selectToolNamed:@"Airbrush"];
+            self.canvas.movieToolIndex = 0;
+            self.canvas.tool = KPToolStamp;
+            self.canvas.stampCels = cels;
+            self.sprayShape = (int)index + 1;
+            break;
+        }
+        case KPOptionsMovingPaints:       // a press plays that animation (Anims.MHK) where it is
+            if (self.canvas.tool != KPToolAirbrush && self.canvas.tool != KPToolStamp) [self selectToolNamed:@"Airbrush"];
+            self.canvas.movieToolIndex = (int)index + 1;
+            break;
         case KPOptionsVoice: case KPOptionsTouchless: {
             NSMenuItem *item = [[[NSMenuItem alloc] init] autorelease];
             item.tag = (KPOptionsShown == KPOptionsTouchless ? 100 : 0) + index + 1;

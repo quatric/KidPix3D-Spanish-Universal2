@@ -120,6 +120,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     uint8_t *_snapshot;
     uint8_t *_touched;
     CGImageRef _stamp;
+    NSArray *_stampCels;
     NSPoint _lineStart;
     int _effectAlternate;
     // Spiral (RSpiral, FUN_001391e8 / FUN_0013996e): the pen circles the click point on a growing radius.
@@ -136,7 +137,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     KPRealBrushSettings _custom;
     int _voiceAmplitudeBias;
     int _voiceFrequencyBias;
-    uint8_t _voiceDotPad[25 * 25];
+    uint8_t _voiceDotPad[100 * 100];     // the voice dot, at most 25 page pixels across, in bitmap pixels (up to 4 a page pixel)
     BOOL _customReady;
     int _customPadWidth, _customPadHeight;
     uint8_t *_customPads[3];      // working copies of the pad at the three size indexes (dry-out wears them down)
@@ -274,6 +275,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     CGImageRelease(_stamp);
+    [_stampCels release];
     if (_gradientBase) CGImageRelease(_gradientBase);
     [_movieTimer invalidate];
     for (NSMutableDictionary *effect in _movieEffects) MHKPlayerFree([effect[@"player"] pointerValue]);
@@ -1372,8 +1374,17 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
 
 - (CGImageRef)copyStampImage { return _stamp ? CGImageRetain(_stamp) : NULL; }
 
+- (NSArray *)stampCels { return _stampCels; }
+- (void)setStampCels:(NSArray *)cels
+{
+    if (cels == _stampCels) return;
+    [_stampCels release];
+    _stampCels = [cels count] ? [cels copy] : nil;
+}
+
 - (void)setStampImage:(CGImageRef)image
 {
+    self.stampCels = nil;
     CGImageRelease(_stamp);
     _stamp = NULL;
     if (!image)
@@ -2149,10 +2160,14 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     double pitch = (level > 0 && _voicePitchBin >= 0) ? _voicePitchBin * 10.0 * _voiceFrequencyBias / 100.0 : 0;
     int range = MAX((int)((pitch + 100.0) / 100.0), 1);
     int half = MIN((int)(random() % range) + 1, sizeIndex * 4);
-    int side = 2 * half + 1;
+    // the engine's sizes are the original page's pixels: the shell's page is finer, so the dot and its scatter are scaled up to its pixels
+    // (drawn as they are, a quiet voice laid a hairline of one-pixel dots)
+    int k = MAX(1, MIN(4, (int)lround(_pixelSize.width / MAX(1.0, self.bounds.size.width))));
+    int side = (2 * half + 1) * k;
+    double r0 = (half + 0.5) * k, c0 = (side - 1) / 2.0;
     for (int y = 0; y < side; y++)
         for (int x = 0; x < side; x++) {
-            double ox = (x - half) / (half + 0.5), oy = (y - half) / (half + 0.5);
+            double ox = (x - c0) / r0, oy = (y - c0) / r0;
             _voiceDotPad[y * side + x] = (ox * ox + oy * oy <= 1) ? 255 : 0;
         }
     int radius = MIN((int)level * sizeIndex, _custom.oscillation);
@@ -2160,8 +2175,8 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     if (level > 0 && radius > 0) {
         int r = (int)(random() % radius);
         double angle = (random() % 360) * 0.017453292;
-        *dx = (int)(cos(angle) * r);
-        *dy = (int)(sin(angle) * r);
+        *dx = (int)(cos(angle) * r) * k;
+        *dy = (int)(sin(angle) * r) * k;
     }
     *pad = _voiceDotPad;
     *width = *height = side;
@@ -3725,8 +3740,16 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     }
     if (_tool == KPToolStamp) {
-        // The stamp is drawn about brushSize * 3 pixels wide, centred on the end of the segment.
-        if (_stamp) {
+        // The stamp is drawn about brushSize * 3 pixels wide, centred on the end of the segment; a Paint Shapes cel at its own size (the
+        // page's points), a random one of the set each time (RCyclic: the next frame is random).
+        if ([_stampCels count]) {
+            CGImageRef cel = (CGImageRef)_stampCels[arc4random_uniform((uint32_t)[_stampCels count])];
+            CGFloat k = _pixelSize.width / MAX(1, self.bounds.size.width);
+            CGFloat w = CGImageGetWidth(cel) * k, h = CGImageGetHeight(cel) * k;
+            CGContextSetInterpolationQuality(_paint, kCGInterpolationHigh);
+            CGContextDrawImage(_paint, CGRectMake(b.x - w / 2, b.y - h / 2, w, h), cel);
+            [self setNeedsDisplay:YES];
+        } else if (_stamp) {
             CGFloat scale = _brushSize * 3 / (CGFloat)CGImageGetWidth(_stamp);
             CGFloat w = CGImageGetWidth(_stamp) * scale, h = CGImageGetHeight(_stamp) * scale;
             CGContextSetInterpolationQuality(_paint, kCGInterpolationNone);
@@ -4236,8 +4259,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self strokeFrom:_lineStart to:p];
     }
     if (_tool == KPToolStamp) {
-        // A drag leaves a trail of stamps, one every few brush widths.
-        CGFloat spacing = _brushSize * 2;
+        // A drag leaves a trail of stamps, one every few brush widths (the Paint Shapes every shape's width or so).
+        CGFloat spacing = [_stampCels count] ? 40 : _brushSize * 2;
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }

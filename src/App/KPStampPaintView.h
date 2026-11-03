@@ -1,5 +1,5 @@
-// The picture of the Stamp Editor: a 128 by 128 bitmap shown at twice its size and painted with the pencil, the brush or the eraser, turned a quarter,
-// flipped, and put back as it was loaded (one undo step is kept).
+// The picture of the Stamp Editor: the stamp's 32 by 32 pixels, each a cell of a grid (8 points across in the 256 point view), painted a whole pixel
+// at a time with the pencil (one), the brush (3 by 3) or the eraser (5 by 5), turned a quarter, flipped, and put back as it was loaded (one undo step is kept).
 #import <Cocoa/Cocoa.h>
 
 typedef NS_ENUM(NSInteger, KPStampPaintTool) { KPStampPaintPencil, KPStampPaintBrush, KPStampPaintEraser };

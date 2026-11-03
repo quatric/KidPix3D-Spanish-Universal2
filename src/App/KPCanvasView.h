@@ -256,6 +256,9 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // becomes transparent; white inside the artwork stays.
 - (void)setStampImage:(CGImageRef)image;
 - (CGImageRef)copyStampImage;                    // the stamp as set (transparent edges), the caller releases it; NULL before any
+// The spray can's Paint Shapes (Cyclic.MHK, the engine's CyclicBitmap tool): a set of pictures (CGImageRef) of which the stamp tool lays a
+// random one at each stamp, at the picture's own size; nil for the plain stamp (a new stamp picture clears it).
+@property (nonatomic, copy) NSArray *stampCels;
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize;
 - (void)clear;
 // Draws a stroke segment from one point to the next, in view coordinates.

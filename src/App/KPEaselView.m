@@ -1034,10 +1034,9 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
     NSString *number = [NSString stringWithFormat:@"%02ld", (long)(_optionRow + 1)];
     NSSize size = [number sizeWithAttributes:attrs];
     [number drawAtPoint:NSMakePoint(NSMidX(box) - size.width / 2, NSMidY(box) - size.height / 2) withAttributes:attrs];
-    if (!_optionNames) return;
+    NSString *name = _optionNames ? [self optionName] : nil;
+    if (![name length]) return;      // the name field comes up with the first pick
     DrawImage(_optionArt[KPOptionName], _optionArtRect[KPOptionName]);      // the name field under the row (the user guide's Object Name) with the chosen one's name
-    NSString *name = [self optionName];
-    if (![name length]) return;
     if (NSIsEmptyRect(_nameField)) _nameField = DarkInside(_optionArt[KPOptionName], _optionArtRect[KPOptionName]);
     NSRect field = NSInsetRect(_nameField, 8, 0);
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];

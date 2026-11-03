@@ -1,6 +1,6 @@
 #import "KPStampPaintView.h"
 
-enum { N = 128 };
+enum { N = 32 };      // a stamp's own size (the libraries' stamps are 32 x 32): the editor paints its pixels, each a cell of the grid
 
 @implementation KPStampPaintView {
     uint8_t *_px;
@@ -18,9 +18,10 @@ enum { N = 128 };
         CGColorSpaceRelease(space);
         CGContextSetRGBFillColor(_cx, 1, 1, 1, 1);
         CGContextFillRect(_cx, CGRectMake(0, 0, N, N));
-        if (image) {
+        if (image) {      // a 32 x 32 stamp pixel for pixel; another size fitted in
             double w = CGImageGetWidth(image), h = CGImageGetHeight(image), s = MIN(N / w, N / h);
-            CGContextDrawImage(_cx, CGRectMake((N - w * s) / 2, (N - h * s) / 2, w * s, h * s), image);
+            CGContextSetInterpolationQuality(_cx, w == N && h == N ? kCGInterpolationNone : kCGInterpolationHigh);
+            CGContextDrawImage(_cx, CGRectMake(floor((N - w * s) / 2), floor((N - h * s) / 2), round(w * s), round(h * s)), image);
         }
         CGContextTranslateCTM(_cx, 0, N);
         CGContextScaleCTM(_cx, 1, -1);                  // the painting calls take points from the top left
@@ -56,21 +57,43 @@ enum { N = 128 };
     CGContextDrawImage(g, self.bounds, image);
     CGContextRestoreGState(g);
     CGImageRelease(image);
+    // the grid between the pixels
+    CGFloat cw = self.bounds.size.width / N, ch = self.bounds.size.height / N;
+    CGContextSetRGBStrokeColor(g, 0, 0, 0, 0.12);
+    CGContextSetLineWidth(g, 1);
+    for (int i = 1; i < N; i++) {
+        CGContextMoveToPoint(g, round(i * cw) + 0.5, 0); CGContextAddLineToPoint(g, round(i * cw) + 0.5, self.bounds.size.height);
+        CGContextMoveToPoint(g, 0, round(i * ch) + 0.5); CGContextAddLineToPoint(g, self.bounds.size.width, round(i * ch) + 0.5);
+    }
+    CGContextStrokePath(g);
+}
+
+// Whole pixels: the pencil one, the brush a 3 by 3 square, the eraser a 5 by 5 one, laid at every pixel of the line between the two.
+- (void)dabAt:(int)x :(int)y colour:(uint32_t)c
+{
+    int r = _tool == KPStampPaintPencil ? 0 : _tool == KPStampPaintBrush ? 1 : 2;
+    uint32_t *p = (uint32_t *)_px;
+    for (int yy = y - r; yy <= y + r; yy++)
+        for (int xx = x - r; xx <= x + r; xx++)
+            if (xx >= 0 && yy >= 0 && xx < N && yy < N) p[yy * N + xx] = c;
 }
 
 - (void)paintFrom:(NSPoint)a to:(NSPoint)b
 {
-    CGContextSaveGState(_cx);
     BOOL eraser = _tool == KPStampPaintEraser;
     NSColor *c = [(eraser ? [NSColor whiteColor] : _color) colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-    CGContextSetShouldAntialias(_cx, _tool == KPStampPaintBrush);
-    CGContextSetRGBStrokeColor(_cx, c.redComponent, c.greenComponent, c.blueComponent, 1);
-    CGContextSetLineWidth(_cx, _tool == KPStampPaintPencil ? 1.5 : eraser ? 10 : 6);
-    CGContextSetLineCap(_cx, kCGLineCapRound);
-    CGContextMoveToPoint(_cx, a.x, a.y);
-    CGContextAddLineToPoint(_cx, b.x, b.y);
-    CGContextStrokePath(_cx);
-    CGContextRestoreGState(_cx);
+    uint8_t rgba[4] = {(uint8_t)lround(c.redComponent * 255), (uint8_t)lround(c.greenComponent * 255), (uint8_t)lround(c.blueComponent * 255), 255};
+    uint32_t colour;
+    memcpy(&colour, rgba, 4);
+    int x0 = (int)floor(a.x), y0 = (int)floor(a.y), x1 = (int)floor(b.x), y1 = (int)floor(b.y);
+    int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (;;) {      // Bresenham: every pixel the line crosses
+        [self dabAt:x0 :y0 colour:colour];
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+    }
     [self changed];
 }
 
@@ -80,7 +103,7 @@ enum { N = 128 };
     return NSMakePoint(p.x * N / self.bounds.size.width, p.y * N / self.bounds.size.height);
 }
 
-- (void)mouseDown:(NSEvent *)e { [self saveUndo]; _last = [self pixelAt:e]; [self paintFrom:_last to:NSMakePoint(_last.x + 0.01, _last.y)]; }
+- (void)mouseDown:(NSEvent *)e { [self saveUndo]; _last = [self pixelAt:e]; [self paintFrom:_last to:_last]; }
 - (void)mouseDragged:(NSEvent *)e { NSPoint p = [self pixelAt:e]; [self paintFrom:_last to:p]; _last = p; }
 
 - (void)transform:(BOOL)turn
