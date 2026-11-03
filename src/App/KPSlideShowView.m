@@ -6,8 +6,9 @@
     NSUInteger _index;
     double _elapsed;
     BOOL _paused, _finished, _loops, _manual;
-    KPTransition _transition;
-    double _transitionSeconds;
+    KPTransition _transition, _kind;            // the show's, and the one out of the current slide (the next slide's own, else the show's)
+    double _transitionSeconds, _kindSeconds;
+    NSInteger _resolvedFor;                     // the slide _kind was worked out for, -1 for none
     BOOL _soundEnabled, _soundStarted;
     NSUInteger _soundStartCount;
     NSInteger _lastSoundIndex;
@@ -20,7 +21,7 @@
 
 - (id)initWithFrame:(NSRect)frame slideShow:(KPSlideShow *)show
 {
-    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; _transitionFired = -1; }
+    if ((self = [super initWithFrame:frame])) { _show = [show retain]; _transitionSeconds = 0.4; _soundEnabled = YES; _lastSoundIndex = -1; _transitionFired = -1; _resolvedFor = -1; }
     return self;
 }
 
@@ -39,9 +40,24 @@
 - (NSUInteger)currentIndex { return _index; }
 - (double)slideElapsed { return _elapsed; }
 - (KPTransition)transition { return _transition; }
-- (void)setTransition:(KPTransition)kind { _transition = kind; }
+- (void)setTransition:(KPTransition)kind { _transition = kind; _resolvedFor = -1; }
 - (double)transitionSeconds { return _transitionSeconds; }
-- (void)setTransitionSeconds:(double)seconds { _transitionSeconds = MAX(0.1, MIN(3, seconds)); }
+- (void)setTransitionSeconds:(double)seconds { _transitionSeconds = MAX(0.1, MIN(3, seconds)); _resolvedFor = -1; }
+
+// The transition out of the current slide is the one into the next: its own (No Transition the shortest cut there is, Random one picked each
+// time the slide is reached, a transition for 0.4 seconds if it is the fade, else 1), or the show's.
+- (void)resolveTransition
+{
+    if (_resolvedFor == (NSInteger)_index || ![_show count]) return;
+    _resolvedFor = (NSInteger)_index;
+    NSInteger own = [_show transitionAtIndex:(_index + 1) % [_show count]];
+    if (own == KPSlideRandomTransition) own = (NSInteger)arc4random_uniform(KPTransitionCount);
+    if (own == KPSlideShowsTransition) { _kind = _transition; _kindSeconds = _transitionSeconds; }
+    else if (own < 0) { _kind = KPTransitionFade; _kindSeconds = 0.1; }
+    else { _kind = (KPTransition)own; _kindSeconds = own == KPTransitionFade ? 0.4 : 1.0; }
+}
+
+- (KPTransition)currentTransition { [self resolveTransition]; return _kind; }
 - (BOOL)soundEnabled { return _soundEnabled; }
 - (void)setSoundEnabled:(BOOL)on { _soundEnabled = on; if (!on) [_soundPlayer stop]; }
 - (NSUInteger)soundStartCount { return _soundStartCount; }
@@ -66,7 +82,7 @@
 {
     if (_transitionFired == (NSInteger)_index || [self fade] <= 0) return;
     _transitionFired = (NSInteger)_index;
-    if (_transitionHandler) _transitionHandler(_transition, _index);
+    if (_transitionHandler) _transitionHandler([self currentTransition], _index);
 }
 
 - (BOOL)loops { return _loops; }
@@ -84,8 +100,9 @@
 - (double)fade
 {
     if (![self hasNext] || _finished) return 0;
+    [self resolveTransition];
     double left = [_show secondsAtIndex:_index] - _elapsed;
-    double span = MIN(_transitionSeconds, [_show secondsAtIndex:_index]);
+    double span = MIN(_kindSeconds, [_show secondsAtIndex:_index]);
     return left >= span ? 0 : MAX(0, MIN(1, 1 - left / span));
 }
 
@@ -180,7 +197,7 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
     double fade = [self fade];
     if (fade <= 0) return;
     NSUInteger next = (_index + 1) % [_show count];
-    if (_transition == KPTransitionFade) { DrawFitted(cx, [_show pageAtIndex:next], bounds, (CGFloat)fade); return; }
+    if (_kind == KPTransitionFade) { DrawFitted(cx, [_show pageAtIndex:next], bounds, (CGFloat)fade); return; }
     // the next slide shows through where the outgoing one has been cleared: draw it, then the outgoing one with the transition applied
     DrawFitted(cx, [_show pageAtIndex:next], bounds, 1);
     long w = (long)bounds.size.width, h = (long)bounds.size.height;
@@ -195,7 +212,7 @@ static void DrawFitted(CGContextRef cx, CGImageRef image, NSRect bounds, CGFloat
         CGContextFillRect(source, CGRectMake(0, 0, w, h));                                    // the outgoing slide keeps its black letterbox
         DrawFitted(source, [_show pageAtIndex:_index], NSMakeRect(0, 0, w, h), 1);
         // the memory rows of a bitmap context run from the top, as the transitions' snapshots do
-        KPTransitionApply(_transition, fade, CGBitmapContextGetData(source), CGBitmapContextGetData(result), w, h, CGBitmapContextGetBytesPerRow(source));
+        KPTransitionApply(_kind, fade, CGBitmapContextGetData(source), CGBitmapContextGetData(result), w, h, CGBitmapContextGetBytesPerRow(source));
         CGImageRef over = CGBitmapContextCreateImage(result);
         CGContextDrawImage(cx, bounds, over);
         CGImageRelease(over);

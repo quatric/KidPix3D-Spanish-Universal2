@@ -75,6 +75,33 @@ int main(void)
         CHECK(px[2] > 240 && px[0] < 20);                      // the first page is blue
         Pixel([back pageAtIndex:1], 5, 5, px);
         CHECK(px[0] > 240 && px[2] < 20);                      // then red
+        CHECK([back transitionAtIndex:1] == KPSlideShowsTransition && [back transitionAtIndex:9] == KPSlideShowsTransition);   // no kTRN: every slide the show's
+        // a slide's own transition: set, undone, saved and opened, and what the player plays out of the slide before it
+        CHECK([show setTransition:KPTransitionWindmill atIndex:1] && [show transitionAtIndex:1] == KPTransitionWindmill && [show transitionAtIndex:2] == KPSlideShowsTransition);
+        CHECK(![show setTransition:99 atIndex:1] && ![show setTransition:KPTransitionFade atIndex:3] && [show setTransition:KPSlideNoTransition atIndex:2]);
+        CHECK([show undo] && [show transitionAtIndex:2] == KPSlideShowsTransition && [show redo] && [show transitionAtIndex:2] == KPSlideNoTransition);
+        CHECK([show saveToPath:file]);
+        back = [KPSlideShow slideShowAtPath:file];
+        CHECK(back && [back transitionAtIndex:0] == KPSlideShowsTransition && [back transitionAtIndex:1] == KPTransitionWindmill && [back transitionAtIndex:2] == KPSlideNoTransition && !back.canUndo);
+        {
+            KPSlideShowView *player = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 64, 48) slideShow:back] autorelease];
+            player.transition = KPTransitionWipeRight;
+            CHECK(player.currentTransition == KPTransitionWindmill);              // out of slide 0 into slide 1: slide 1's own
+            [player nextSlide];
+            CHECK(player.currentTransition == KPTransitionFade);                  // into slide 2, No Transition: the shortest cut
+            [player nextSlide];
+            CHECK(player.currentTransition == KPTransitionWipeRight || back.count < 3);   // the last slide: nothing comes after unless it loops
+        }
+        {
+            NSString *reg = [dir stringByAppendingPathComponent:@"show_own.xml"], *tn = nil;
+            CHECK([show saveRegistryToPath:reg transitionName:@"Fade"]);
+            KPSlideShow *xmlBack = [KPSlideShow slideShowFromRegistryAtPath:reg transitionName:&tn];
+            CHECK(xmlBack && [tn isEqualToString:@"Fade"] && [xmlBack transitionAtIndex:1] == KPTransitionWindmill && [xmlBack transitionAtIndex:2] == KPSlideShowsTransition);
+            [[NSFileManager defaultManager] removeItemAtPath:reg error:nil];
+            [[NSFileManager defaultManager] removeItemAtPath:[dir stringByAppendingPathComponent:@"show_own Pages"] error:nil];
+        }
+        CHECK([show setTransitionForAllSlides:KPSlideShowsTransition] && [show transitionAtIndex:1] == KPSlideShowsTransition && [show undo] && [show transitionAtIndex:1] == KPTransitionWindmill);
+        CHECK([show setTransitionForAllSlides:KPSlideShowsTransition]);      // back to the show's for the checks below
         CHECK([KPSlideShow slideShowAtPath:@"/nonexistent/x.ksd"] == nil && [KPSlideShow slideShowAtPath:nil] == nil);
         NSString *junk = [dir stringByAppendingPathComponent:@"show_junk.ksd"];
         [@"nope" writeToFile:junk atomically:YES encoding:NSUTF8StringEncoding error:nil];

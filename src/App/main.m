@@ -242,6 +242,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSWindow *movieWindow;
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 - (void)showTimerSettingsForSlide:(NSInteger)slide;     // -1 for the slide interval of new slides
+- (void)showTransitionSettingsForSlide:(NSInteger)slide;     // -1 for the show's transition
 - (void)openSlideShowAtPath:(NSString *)path;
 - (void)rememberSavedSlideShow:(NSString *)path;
 @end
@@ -3358,7 +3359,8 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     board.loadHandler = ^(NSUInteger index) { [me loadPictureIntoSlide:index]; };
     board.optionHandler = ^(NSUInteger index, KPSlideOption option) {      // a slide's option buttons in Edit Transitions mode, each opening the guide's dialog
         if (option == KPSlideOptionAdvance) [me showTimerSettingsForSlide:(NSInteger)index];
-        else if (option == KPSlideOptionTransition) [me showTransitionSettings:nil];      // the show has one transition and one sound, so these two set the show's
+        else if (option == KPSlideOptionTransition) [me showTransitionSettingsForSlide:(NSInteger)index];      // the transition into that slide
+        // the show has one pair of audio switches, so the speaker sets the show's
         else [me showSlideShowOptions:nil];
     };
     [view addSubview:board];
@@ -4336,8 +4338,13 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 // Transitions and Sounds (TransSound of the original): the transition the slide show uses and the sound it plays with it; the original's picture
 // grids are replaced by two pop-up menus laid over its Transition and Sound fields. OK 1395 and "Apply to all slides" 1462 keep the choice,
 // Cancel 1396 closes; Preview 1433 is not supported.
-- (void)showTransitionSettings:(id)sender
+- (void)showTransitionSettings:(id)sender { [self showTransitionSettingsForSlide:-1]; }
+
+// The same for the transition into one slide (its Transition Effect Options arrow in Edit Transitions mode): the list starts with the show's own
+// and shows the slide's choice; OK sets the slide's, "Apply to all slides" makes the choice the show's and clears every slide's own.
+- (void)showTransitionSettingsForSlide:(NSInteger)slide
 {
+    if (slide >= (NSInteger)[self.slideShow count]) slide = -1;
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"TransSound"] : nil;
     if (!view) { NSBeep(); return; }
@@ -4347,9 +4354,10 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     NSPopUpButton *trans = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 95, 215, 28) pullsDown:NO] autorelease];
     NSInteger kinds[] = {-1, -2};
     NSArray *special = @[@"No Transition", @"Random"];
+    if (slide >= 0) { [trans addItemWithTitle:@"Slide Show's Transition"]; trans.lastItem.tag = KPSlideShowsTransition; }
     for (int k = 0; k < 2; k++) { [trans addItemWithTitle:special[k]]; trans.lastItem.tag = kinds[k]; }
     for (NSInteger k = 0; k < KPTransitionCount; k++) { [trans addItemWithTitle:KPTransitionName((KPTransition)k)]; trans.lastItem.tag = k; }
-    [trans selectItemWithTag:self.slideTransition];
+    [trans selectItemWithTag:slide >= 0 ? [self.slideShow transitionAtIndex:(NSUInteger)slide] : self.slideTransition];
     NSPopUpButton *snd = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 216, 215, 28) pullsDown:NO] autorelease];
     NSArray *sounds = @[@"Transition's own", @"No sound", @"Random"];
     NSInteger soundTags[] = {-1, -2, -3};
@@ -4361,10 +4369,18 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     __block NSWindow *win = w;
     view.messageHandler = ^(int message) {
         if (message == 1395 || message == 1462) {
-            me.slideTransition = trans.selectedItem.tag;
+            NSInteger kind = trans.selectedItem.tag;
+            if (slide >= 0 && message == 1395) [me.slideShow setTransition:kind atIndex:(NSUInteger)slide];
+            else {
+                if (slide >= 0) [me.slideShow setTransitionForAllSlides:KPSlideShowsTransition];
+                if (kind != KPSlideShowsTransition) {
+                    me.slideTransition = kind;
+                    [KPPreferences setValue:@(kind) forTag:KPPrefTransition];
+                }
+            }
             me.slideTransitionSound = snd.selectedItem.tag;
-            [KPPreferences setValue:@(trans.selectedItem.tag) forTag:KPPrefTransition];
             [KPPreferences setValue:@(snd.selectedItem.tag) forTag:KPPrefTransitionSound];
+            [me.lightboard setNeedsDisplay:YES];
             [win close];
         } else if (message == 1396) [win close];
     };

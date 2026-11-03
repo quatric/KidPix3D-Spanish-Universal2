@@ -145,6 +145,35 @@ static double Clamp(double s) { return MAX(0.5, MIN(60.0, s)); }
     return YES;
 }
 
+static BOOL ValidTransition(NSInteger kind) { return kind == KPSlideShowsTransition || kind == KPSlideNoTransition || kind == KPSlideRandomTransition || (kind >= 0 && kind < KPTransitionCount); }
+
+- (NSInteger)transitionAtIndex:(NSUInteger)index
+{
+    NSNumber *kind = index < [_pages count] ? _pages[index][@"transition"] : nil;
+    return kind ? [kind integerValue] : KPSlideShowsTransition;
+}
+
+- (BOOL)setTransition:(NSInteger)kind atIndex:(NSUInteger)index
+{
+    if (index >= [_pages count] || !ValidTransition(kind)) return NO;
+    [self beginEdit];
+    NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
+    if (kind == KPSlideShowsTransition) [page removeObjectForKey:@"transition"];
+    else page[@"transition"] = @(kind);
+    _pages[index] = page;
+    return YES;
+}
+
+- (BOOL)setTransitionForAllSlides:(NSInteger)kind
+{
+    if (![_pages count] || !ValidTransition(kind)) return NO;
+    [self beginEdit];
+    _quiet++;
+    for (NSUInteger i = 0; i < [_pages count]; i++) [self setTransition:kind atIndex:i];
+    _quiet--;
+    return YES;
+}
+
 - (BOOL)setSoundSamples:(const int16_t *)samples count:(size_t)count rate:(unsigned)rate atIndex:(NSUInteger)index
 {
     if (index >= [_pages count]) return NO;
@@ -192,7 +221,8 @@ static NSData *PageResource(CGImageRef image)
     return out;
 }
 
-// kSLD (private): u16 slide count, then per slide a u32 of the seconds in milliseconds.
+// kSLD (private): u16 slide count, then per slide a u32 of the seconds in milliseconds. kTRN (private, only when a slide has its own transition):
+// u16 slide count, then per slide an s16 of transitionAtIndex:.
 - (BOOL)saveToPath:(NSString *)path
 {
     if (!path || ![_pages count]) return NO;
@@ -214,6 +244,16 @@ static NSData *PageResource(CGImageRef image)
         uint32_t ms = (uint32_t)([_pages[i][@"seconds"] doubleValue] * 1000 + 0.5);
         t[2 + i * 4] = (uint8_t)(ms >> 24); t[3 + i * 4] = (uint8_t)(ms >> 16); t[4 + i * 4] = (uint8_t)(ms >> 8); t[5 + i * 4] = (uint8_t)ms;
     }
+    BOOL own = NO;
+    NSMutableData *kinds = [NSMutableData dataWithLength:2 + [_pages count] * 2];
+    uint8_t *k = [kinds mutableBytes];
+    k[0] = t[0]; k[1] = t[1];
+    for (NSUInteger i = 0; i < [_pages count]; i++) {
+        int16_t kind = (int16_t)[self transitionAtIndex:i];
+        own = own || kind != KPSlideShowsTransition;
+        k[2 + i * 2] = (uint8_t)((uint16_t)kind >> 8); k[3 + i * 2] = (uint8_t)kind;
+    }
+    ok = ok && (!own || MHKWriterAdd(w, MHK_TYPE('k', 'T', 'R', 'N'), 1, [kinds bytes], [kinds length]) == 0);
     ok = ok && MHKWriterAdd(w, MHK_TYPE('k', 'S', 'L', 'D'), 1, [times bytes], [times length]) == 0 && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
     return ok;
@@ -245,6 +285,9 @@ static NSData *PageResource(CGImageRef image)
             free(samples);
         }
         if (show && ![show count]) show = nil;
+        size_t kn = 0;
+        const uint8_t *k = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'T', 'R', 'N'), 1, &kn) : NULL;
+        for (NSUInteger i = 0; k && i < [show count] && kn >= 2 + (i + 1) * 2; i++) [show setTransition:(int16_t)(k[2 + i * 2] << 8 | k[3 + i * 2]) atIndex:i];
     }
     MHKArchiveClose(a);
     [show forgetEdits];     // loading is not an edit
@@ -317,12 +360,17 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
         CGImageRef image = [_pages[i][@"image"] pointerValue];
         CGImageRef next = i + 1 < [_pages count] ? [_pages[i + 1][@"image"] pointerValue] : NULL;
         double seconds = [_pages[i][@"seconds"] doubleValue];
-        double span = next ? MIN(transitionSeconds, seconds - 0.05) : 0;         // the transition frames come out of the slide's own time
+        NSInteger kind = transition, own = next ? [self transitionAtIndex:i + 1] : KPSlideShowsTransition;      // the next slide's own transition, else the show's
+        double length = transitionSeconds;
+        if (own == KPSlideRandomTransition) own = (NSInteger)arc4random_uniform(KPTransitionCount);
+        if (own == KPSlideNoTransition) length = 0;
+        else if (own >= 0) { kind = own; length = transitionSeconds > 0 ? transitionSeconds : own == KPTransitionFade ? 0.4 : 1.0; }
+        double span = next ? MIN(length, seconds - 0.05) : 0;         // the transition frames come out of the slide's own time
         int steps = span >= 0.1 ? (int)(span * 12 + 0.5) : 0;
         int32_t holdTicks = (int32_t)((seconds - (steps ? steps / 12.0 : 0)) * 600 + 0.5);
         ok = ComposeFrame(QDGetGWorldPixMap(world), w, h, image, NULL, 0, 0) && QDMovieWriterAddFrame(writer, world, MAX(holdTicks, 1)) == QDMovieNoErr;
         for (int k = 0; ok && k < steps; k++)
-            ok = ComposeFrame(QDGetGWorldPixMap(world), w, h, image, next, transition, (k + 1.0) / (steps + 1.0)) && QDMovieWriterAddFrame(writer, world, 50) == QDMovieNoErr;
+            ok = ComposeFrame(QDGetGWorldPixMap(world), w, h, image, next, kind, (k + 1.0) / (steps + 1.0)) && QDMovieWriterAddFrame(writer, world, 50) == QDMovieNoErr;
     }
     if (writer) ok = (QDMovieWriterFinish(writer) == QDMovieNoErr) && ok;
     if (soundFile) [[NSFileManager defaultManager] removeItemAtPath:soundFile error:nil];
@@ -404,7 +452,8 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
         [page addChild:[NSXMLElement elementWithName:@"index" stringValue:[NSString stringWithFormat:@"%lu", (unsigned long)i]]];
         [page addChild:[NSXMLElement elementWithName:@"name" stringValue:[NSString stringWithFormat:@"Slide %lu", (unsigned long)i + 1]]];
         [page addChild:[NSXMLElement elementWithName:@"documentName" stringValue:[folderName stringByAppendingPathComponent:name]]];
-        [page addChild:[NSXMLElement elementWithName:@"transitionName" stringValue:transition ?: @""]];
+        NSInteger own = [self transitionAtIndex:i];      // a slide's own transition by its name, else the show's
+        [page addChild:[NSXMLElement elementWithName:@"transitionName" stringValue:own >= 0 ? KPTransitionName((KPTransition)own) : transition ?: @""]];
         [page addChild:[NSXMLElement elementWithName:@"advanceType" stringValue:@"timer"]];
         [page addChild:[NSXMLElement elementWithName:@"advanceTime" stringValue:[NSString stringWithFormat:@"%g", [self secondsAtIndex:i]]]];
         [slides addChild:page];
@@ -429,6 +478,7 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
     if (![slides count]) return nil;
     NSString *dir = [path stringByDeletingLastPathComponent];
     KPSlideShow *show = [[[KPSlideShow alloc] init] autorelease];
+    NSString *first = nil;      // the first page's transition, taken as the show's
     for (NSXMLElement *page in [[slides objectAtIndex:0] elementsForName:@"page"]) {
         NSArray *names = [page elementsForName:@"documentName"], *times = [page elementsForName:@"advanceTime"];
         if (![names count]) return nil;
@@ -440,11 +490,13 @@ static BOOL ComposeFrame(QDPixMap *pm, long w, long h, CGImageRef image, CGImage
         BOOL ok = image && [show addPage:image seconds:seconds];
         CGImageRelease(image);
         if (!ok) return nil;
-        if (transition && [show count] == 1) {
-            NSArray *t = [page elementsForName:@"transitionName"];
-            *transition = [t count] && [[[t objectAtIndex:0] stringValue] length] ? [[t objectAtIndex:0] stringValue] : nil;
-        }
+        NSArray *t = [page elementsForName:@"transitionName"];
+        NSString *named = [t count] && [[[t objectAtIndex:0] stringValue] length] ? [[t objectAtIndex:0] stringValue] : nil;
+        if ([show count] == 1) first = named;
+        else if (named && ![named isEqualToString:first])      // a page whose transition is not the first's has its own
+            for (NSInteger k = 0; k < KPTransitionCount; k++) if ([KPTransitionName((KPTransition)k) isEqualToString:named]) [show setTransition:k atIndex:[show count] - 1];
     }
+    if (transition) *transition = first;
     [show forgetEdits];
     return [show count] ? show : nil;
 }

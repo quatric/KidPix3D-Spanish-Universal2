@@ -22,6 +22,12 @@
 - (BOOL)hasSoundAtIndex:(NSUInteger)index;
 - (NSData *)soundSamplesAtIndex:(NSUInteger)index;            // native int16
 - (unsigned)soundRateAtIndex:(NSUInteger)index;
+// The transition into a slide (the guide's Transition Effect Options arrow "changes the transition into that slide"): a KPTransition number,
+// KPSlideNoTransition, KPSlideRandomTransition, or KPSlideShowsTransition (the default) for the show's own. Saved as kTRN 1.
+enum { KPSlideShowsTransition = -100, KPSlideNoTransition = -1, KPSlideRandomTransition = -2 };
+- (NSInteger)transitionAtIndex:(NSUInteger)index;
+- (BOOL)setTransition:(NSInteger)kind atIndex:(NSUInteger)index;
+- (BOOL)setTransitionForAllSlides:(NSInteger)kind;             // one undo step; NO for an empty show
 - (double)startSecondsAtIndex:(NSUInteger)index;              // when the slide comes on in the show
 @property (nonatomic, readonly) double totalSeconds;
 // Undo and redo of edits to the list (add, insert, remove, move, times, sounds), 20 deep; a new edit clears the redo states.
