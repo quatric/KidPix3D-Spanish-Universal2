@@ -128,6 +128,19 @@ int main(void)
             player.manualAdvance = YES;
             CHECK(isinf(player.slideLength));                                   // Click to Advance: every slide waits
         }
+        {   // a slide's own audio options: its Play Sound decides, whatever the show's
+            CHECK([paced audioAtIndex:1] == KPSlideShowsAudio && [paced setAudio:KPSlideAudioSound atIndex:1] && [paced setAudio:KPSlideAudioText atIndex:2] && ![paced setAudio:9 atIndex:1] && ![paced setAudio:0 atIndex:3]);
+            CHECK([paced saveToPath:pacedFile]);
+            KPSlideShow *heard = [KPSlideShow slideShowAtPath:pacedFile];
+            CHECK(heard && [heard audioAtIndex:0] == KPSlideShowsAudio && [heard audioAtIndex:1] == KPSlideAudioSound && [heard audioAtIndex:2] == KPSlideAudioText);
+            KPSlideShowView *player = [[[KPSlideShowView alloc] initWithFrame:NSMakeRect(0, 0, 64, 48) slideShow:heard] autorelease];
+            player.soundEnabled = NO;
+            [player nextSlide];      // slide 1 waits for its sound and plays it though the show's sounds are off
+            CHECK(fabs(player.slideLength - 1) < 1e-6 && player.lastSoundIndex == 1);
+            [player stop];
+            CHECK([heard setAudio:0 atIndex:1] && fabs(player.slideLength - [heard secondsAtIndex:1]) < 1e-9);   // its sound off: its seconds
+            CHECK([paced setAudioForAllSlides:KPSlideShowsAudio] && [paced audioAtIndex:2] == KPSlideShowsAudio && [paced undo] && [paced audioAtIndex:2] == KPSlideAudioText);
+        }
         CHECK([paced setAdvanceForAllSlides:KPSlideAdvanceTimer] && [paced advanceAtIndex:0] == KPSlideAdvanceTimer && [paced undo] && [paced advanceAtIndex:0] == KPSlideAdvanceClick);
         [[NSFileManager defaultManager] removeItemAtPath:pacedFile error:nil];
         CHECK([KPSlideShow slideShowAtPath:@"/nonexistent/x.ksd"] == nil && [KPSlideShow slideShowAtPath:nil] == nil);

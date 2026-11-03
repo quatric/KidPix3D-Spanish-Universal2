@@ -243,6 +243,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) AVURLAsset *movieAsset;
 - (void)showTimerSettingsForSlide:(NSInteger)slide;     // -1 for the slide interval of new slides
 - (void)showTransitionSettingsForSlide:(NSInteger)slide;     // -1 for the show's transition
+- (void)showSlideShowOptionsForSlide:(NSInteger)slide;       // -1 for the show's audio options
 - (void)openSlideShowAtPath:(NSString *)path;
 - (void)showEditTransitionsSwitch;
 - (void)rememberSavedSlideShow:(NSString *)path;
@@ -3397,8 +3398,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     board.optionHandler = ^(NSUInteger index, KPSlideOption option) {      // a slide's option buttons in Edit Transitions mode, each opening the guide's dialog
         if (option == KPSlideOptionAdvance) [me showTimerSettingsForSlide:(NSInteger)index];
         else if (option == KPSlideOptionTransition) [me showTransitionSettingsForSlide:(NSInteger)index];      // the transition into that slide
-        // the show has one pair of audio switches, so the speaker sets the show's
-        else [me showSlideShowOptions:nil];
+        else [me showSlideShowOptionsForSlide:(NSInteger)index];      // that slide's Play Sound and Play Text
     };
     [view addSubview:board];
     self.lightboard = board;
@@ -4703,8 +4703,13 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 // Slide Show options (SlideShow of the original, which draws two stacked cards): Play Sound (1415) and Play Text (1416) are check boxes, shown here
 // by a tick laid over each, kept as the Slide Show Sounds and Read Aloud preferences by OK (1395); Cancel (1396) closes. "Apply to all slides" (1462)
 // is the same as OK, as the show's choices are show-wide.
-- (void)showSlideShowOptions:(id)sender
+- (void)showSlideShowOptions:(id)sender { [self showSlideShowOptionsForSlide:-1]; }
+
+// The same for one slide (its Audio Options speaker in Edit Transitions mode): the boxes start at the slide's own options (else the show's),
+// OK gives the slide its own, "Apply to all slides" makes them the show's and clears every slide's own.
+- (void)showSlideShowOptionsForSlide:(NSInteger)slide
 {
+    if (slide >= (NSInteger)[self.slideShow count]) slide = -1;
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"SlideShow"] : nil;
     if (!view) { NSBeep(); return; }
@@ -4715,8 +4720,9 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     NSRect spots[2] = {NSMakeRect(228, 204, 22, 22), NSMakeRect(398, 204, 22, 22)};
     int tags[2] = {KPPrefSlideShowSounds, KPPrefSlideShowReadAloud};
     BOOL init[2];
+    NSInteger own = slide >= 0 ? [self.slideShow audioAtIndex:(NSUInteger)slide] : KPSlideShowsAudio;
     for (int k = 0; k < 2; k++) {
-        init[k] = [KPPreferences boolForTag:tags[k]];
+        init[k] = own == KPSlideShowsAudio ? [KPPreferences boolForTag:tags[k]] : (own & (k ? KPSlideAudioText : KPSlideAudioSound)) != 0;
         ticks[k] = [[[NSTextField alloc] initWithFrame:spots[k]] autorelease];
         ticks[k].editable = NO;
         ticks[k].bordered = NO;
@@ -4730,10 +4736,15 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     __block NSTextField *t0 = ticks[0], *t1 = ticks[1];
     __block BOOL on0 = init[0], on1 = init[1];
     __block NSWindow *win = w;
+    __block KPAppDelegate *me = self;
     view.messageHandler = ^(int message) {
         if (message == 1415) { on0 = !on0; t0.stringValue = on0 ? @"\u2713" : @""; }
         else if (message == 1416) { on1 = !on1; t1.stringValue = on1 ? @"\u2713" : @""; }
-        else if (message == 1395 || message == 1462) {
+        else if (message == 1395 && slide >= 0) {
+            [me.slideShow setAudio:(on0 ? KPSlideAudioSound : 0) | (on1 ? KPSlideAudioText : 0) atIndex:(NSUInteger)slide];
+            [win close];
+        } else if (message == 1395 || message == 1462) {
+            if (slide >= 0) [me.slideShow setAudioForAllSlides:KPSlideShowsAudio];
             [KPPreferences setValue:@(on0) forTag:KPPrefSlideShowSounds];
             [KPPreferences setValue:@(on1) forTag:KPPrefSlideShowReadAloud];
             [win close];

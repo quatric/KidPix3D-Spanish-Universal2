@@ -35,6 +35,12 @@ typedef NS_ENUM(NSInteger, KPSlideAdvance) { KPSlideAdvanceTimer, KPSlideAdvance
 - (BOOL)setAdvance:(KPSlideAdvance)advance atIndex:(NSUInteger)index;
 - (BOOL)setAdvanceForAllSlides:(KPSlideAdvance)advance;        // one undo step; NO for an empty show
 - (double)soundSecondsAtIndex:(NSUInteger)index;               // the slide's sound's length, 0 for none
+// A slide's audio options (the guide's Audio Options: Play Sound, Play Text): KPSlideShowsAudio (the default) for the show's own, else a mask
+// of KPSlideAudioSound and KPSlideAudioText. Saved as kAUD 1.
+enum { KPSlideShowsAudio = -1, KPSlideAudioSound = 1, KPSlideAudioText = 2 };
+- (NSInteger)audioAtIndex:(NSUInteger)index;
+- (BOOL)setAudio:(NSInteger)audio atIndex:(NSUInteger)index;
+- (BOOL)setAudioForAllSlides:(NSInteger)audio;                 // one undo step; NO for an empty show
 - (double)startSecondsAtIndex:(NSUInteger)index;              // when the slide comes on in the show
 @property (nonatomic, readonly) double totalSeconds;
 // Undo and redo of edits to the list (add, insert, remove, move, times, sounds), 20 deep; a new edit clears the redo states.

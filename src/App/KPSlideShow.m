@@ -201,6 +201,35 @@ static BOOL ValidTransition(NSInteger kind) { return kind == KPSlideShowsTransit
     return YES;
 }
 
+static BOOL ValidAudio(NSInteger audio) { return audio == KPSlideShowsAudio || (audio >= 0 && audio <= (KPSlideAudioSound | KPSlideAudioText)); }
+
+- (NSInteger)audioAtIndex:(NSUInteger)index
+{
+    NSNumber *audio = index < [_pages count] ? _pages[index][@"audio"] : nil;
+    return audio ? [audio integerValue] : KPSlideShowsAudio;
+}
+
+- (BOOL)setAudio:(NSInteger)audio atIndex:(NSUInteger)index
+{
+    if (index >= [_pages count] || !ValidAudio(audio)) return NO;
+    [self beginEdit];
+    NSMutableDictionary *page = [NSMutableDictionary dictionaryWithDictionary:_pages[index]];
+    if (audio == KPSlideShowsAudio) [page removeObjectForKey:@"audio"];
+    else page[@"audio"] = @(audio);
+    _pages[index] = page;
+    return YES;
+}
+
+- (BOOL)setAudioForAllSlides:(NSInteger)audio
+{
+    if (![_pages count] || !ValidAudio(audio)) return NO;
+    [self beginEdit];
+    _quiet++;
+    for (NSUInteger i = 0; i < [_pages count]; i++) [self setAudio:audio atIndex:i];
+    _quiet--;
+    return YES;
+}
+
 - (double)soundSecondsAtIndex:(NSUInteger)index
 {
     unsigned rate = [self soundRateAtIndex:index];
@@ -256,7 +285,8 @@ static NSData *PageResource(CGImageRef image)
 
 // kSLD (private): u16 slide count, then per slide a u32 of the seconds in milliseconds. kTRN (private, only when a slide has its own transition):
 // u16 slide count, then per slide an s16 of transitionAtIndex:. kADV (private, only when a slide does not advance by its time): u16 slide count,
-// then per slide a u16 of advanceAtIndex:.
+// then per slide a u16 of advanceAtIndex:. kAUD (private, only when a slide has its own audio options): u16 slide count, then per slide an
+// s16 of audioAtIndex:.
 - (BOOL)saveToPath:(NSString *)path
 {
     if (!path || ![_pages count]) return NO;
@@ -298,6 +328,16 @@ static NSData *PageResource(CGImageRef image)
         v[2 + i * 2] = (uint8_t)(advance >> 8); v[3 + i * 2] = (uint8_t)advance;
     }
     ok = ok && (!waits || MHKWriterAdd(w, MHK_TYPE('k', 'A', 'D', 'V'), 1, [advances bytes], [advances length]) == 0);
+    BOOL ownAudio = NO;
+    NSMutableData *audios = [NSMutableData dataWithLength:2 + [_pages count] * 2];
+    uint8_t *u = [audios mutableBytes];
+    u[0] = t[0]; u[1] = t[1];
+    for (NSUInteger i = 0; i < [_pages count]; i++) {
+        int16_t audio = (int16_t)[self audioAtIndex:i];
+        ownAudio = ownAudio || audio != KPSlideShowsAudio;
+        u[2 + i * 2] = (uint8_t)((uint16_t)audio >> 8); u[3 + i * 2] = (uint8_t)audio;
+    }
+    ok = ok && (!ownAudio || MHKWriterAdd(w, MHK_TYPE('k', 'A', 'U', 'D'), 1, [audios bytes], [audios length]) == 0);
     ok = ok && MHKWriterAdd(w, MHK_TYPE('k', 'S', 'L', 'D'), 1, [times bytes], [times length]) == 0 && MHKWriterSave(w, [path fileSystemRepresentation]) == 0;
     MHKWriterFree(w);
     return ok;
@@ -335,6 +375,9 @@ static NSData *PageResource(CGImageRef image)
         size_t vn = 0;
         const uint8_t *v = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'A', 'D', 'V'), 1, &vn) : NULL;
         for (NSUInteger i = 0; v && i < [show count] && vn >= 2 + (i + 1) * 2; i++) [show setAdvance:(KPSlideAdvance)(v[2 + i * 2] << 8 | v[3 + i * 2]) atIndex:i];
+        size_t un = 0;
+        const uint8_t *u = show ? MHKArchiveResourceData(a, MHK_TYPE('k', 'A', 'U', 'D'), 1, &un) : NULL;
+        for (NSUInteger i = 0; u && i < [show count] && un >= 2 + (i + 1) * 2; i++) [show setAudio:(int16_t)(u[2 + i * 2] << 8 | u[3 + i * 2]) atIndex:i];
     }
     MHKArchiveClose(a);
     [show forgetEdits];     // loading is not an edit

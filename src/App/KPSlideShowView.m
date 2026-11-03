@@ -63,10 +63,17 @@
 - (NSUInteger)soundStartCount { return _soundStartCount; }
 - (NSInteger)lastSoundIndex { return _lastSoundIndex; }
 
-// Starts the current slide's sound, if it has one.
+// Whether the current slide's sound plays: its own Play Sound option, else the show's (soundEnabled).
+- (BOOL)slideSoundOn
+{
+    NSInteger audio = [_show audioAtIndex:_index];
+    return audio == KPSlideShowsAudio ? _soundEnabled : (audio & KPSlideAudioSound) != 0;
+}
+
+// Starts the current slide's sound, if it has one and it plays.
 - (void)startSlideSound
 {
-    if (!_soundEnabled || ![_show hasSoundAtIndex:_index]) { [_soundPlayer stop]; return; }
+    if (![self slideSoundOn] || ![_show hasSoundAtIndex:_index]) { [_soundPlayer stop]; return; }
     _soundStartCount++;
     _lastSoundIndex = (NSInteger)_index;
     if (!_soundPlayer) _soundPlayer = [[KPSoundPlayer alloc] init];
@@ -106,7 +113,7 @@
 {
     KPSlideAdvance advance = [self currentAdvance];
     if (advance == KPSlideAdvanceClick || advance == KPSlideAdvanceKey) return INFINITY;
-    double sound = advance == KPSlideAdvanceSound && _soundEnabled ? [_show soundSecondsAtIndex:_index] : 0;
+    double sound = advance == KPSlideAdvanceSound && [self slideSoundOn] ? [_show soundSecondsAtIndex:_index] : 0;
     return sound > 0 ? sound : [_show secondsAtIndex:_index];
 }
 
