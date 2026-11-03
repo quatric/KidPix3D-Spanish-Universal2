@@ -1088,7 +1088,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         splash = [[KPSplash splashWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]] retain];
         __block KPAppDelegate *me = self;
         if (shipped) splash.fullScreen = YES;                   // the card covers the screen while the window goes full screen behind it
-        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; if (shipped && ![KPPreferences boolForTag:KPPrefLoginless]) [me showLoginDialog:nil];
+        splash.completion = ^{ [NSApp activateIgnoringOtherApps:YES]; [me.window makeKeyAndOrderFront:nil]; [me.window makeFirstResponder:me.canvas]; if (shipped && ![KPPreferences boolForTag:KPPrefLoginless]) [me showLoginDialog:nil]; else [me.easel replayTrayTurn];
             if (getenv("KP3D_FLOWSHOT")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{    // KP3D_FLOWSHOT=file.png: the window when the opening has run, then quit
                 NSView *cv = [me.window contentView];
                 NSLog(@"flowshot: full screen %d, window %@, style %lx, behaviour %lx, active %d, key %d", (me.window.styleMask & NSWindowStyleMaskFullScreen) != 0, NSStringFromRect(me.window.frame), (unsigned long)me.window.styleMask, (unsigned long)me.window.collectionBehavior, [NSApp isActive], [me.window isKeyWindow]);
@@ -1099,7 +1099,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             });
         };    // then the login box, unless the Loginless preference is on
         [splash show];
-    }
+    } else [self.easel replayTrayTurn];      // no opening: the console is up now
     if (getenv("KP3D_LOGINSHOT")) {      // KP3D_LOGINSHOT=file.png: opens the login screen, saves the window as a PNG a moment later and quits
         [self showLoginDialog:nil];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -2503,8 +2503,11 @@ static id KPThumbnail(CGImageRef image)
     self.trayCategory = category;
     KPEaselView *e = self.easel;
     NSString *title = category >= 0 && category < (NSInteger)[self.trayCategories count] ? self.trayCategories[(NSUInteger)category] : @"";
-    NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1]};
-    NSRect field = self.trayBrowserKind != 7 ? NSMakeRect(163, 708, 140, 28) : NSMakeRect(154, 683, 160, 28);      // the list's field: 18901's is lower and narrower than the 3D animations' 18900
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1], NSParagraphStyleAttributeName: centred};
+    NSRect field = self.trayBrowserKind != 7 ? NSMakeRect(165, 708, 155, 28) : NSMakeRect(157, 683, 170, 28);      // the list's field: 18901's is lower and narrower than the 3D animations' 18900
     [e setLabel:[[[NSAttributedString alloc] initWithString:title attributes:attrs] autorelease] inRect:field forMessage:18801];
     KPOptionsShown = KPOptionsLibrary;
     [e setOptions:thumbs firstSlot:KPTrayLibrarySlot(self.trayBrowserKind) chosen:-1];
@@ -4206,8 +4209,11 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     if (kind == KPOptionsStamps) {      // the library's name in the field beside its arrows
         NSArray *sets = [self stampLibraries];
         NSString *title = set < (int)[sets count] ? [[[sets[(NSUInteger)set] firstObject][0] lastPathComponent] stringByDeletingPathExtension] : @"";
-        NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1]};
-        [e setLabel:[[[NSAttributedString alloc] initWithString:title ?: @"" attributes:attrs] autorelease] inRect:NSMakeRect(154, 683, 160, 28) forMessage:18702];
+        NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+        centred.alignment = NSTextAlignmentCenter;
+        centred.lineBreakMode = NSLineBreakByTruncatingTail;
+        NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1], NSParagraphStyleAttributeName: centred};
+        [e setLabel:[[[NSAttributedString alloc] initWithString:title ?: @"" attributes:attrs] autorelease] inRect:NSMakeRect(157, 683, 170, 28) forMessage:18702];      // centred in the field's light inside
     }
     static NSMutableDictionary *rows;      // each kind's pictures, made once
     if (!rows) rows = [[NSMutableDictionary alloc] init];
@@ -4688,6 +4694,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     void (^finish)(void) = ^{
         if (stage) { [stage dismissOverlay]; [me.window makeFirstResponder:me.canvas]; }
         else [win close];
+        [me.easel replayTrayTurn];      // the console comes up: its tray's tools turn over into place with their sounds
     };
     view.messageHandler = ^(int message) {
         NSString *name = [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
@@ -4715,6 +4722,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     field.delegate = source;
     __block KPEaselView *login = view;      // not retained: the source belongs to the view
     source.returnHandler = ^{ if (login.messageHandler) login.messageHandler(1603); };     // Return is Done
+    if (getenv("KP3D_AUTOLOGIN")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (login.messageHandler) login.messageHandler(1603); });     // KP3D_AUTOLOGIN: Done a second after it opens (for tests)
     if (stage) {
         [stage showOverlay:view];
         [self.window makeFirstResponder:field];

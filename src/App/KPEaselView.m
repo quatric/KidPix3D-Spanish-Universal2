@@ -25,6 +25,15 @@ typedef struct {
     CGPoint lead;                             // how far its art reaches left of and above its script's rectangle (0 or less): every frame is drawn from there
     BOOL chooses, chosen;                     // it has a chosen state's art (s[3], the same script as its pressed art), and shows it
     int group;                                // the Sounds & Movies tray (678): its panel (s[14]: 1 the sound buttons, 2 the open recorder, 3 the movie buttons, 0 the tabs)
+    // the pointer over it: the record's s[10] script plays once and holds its last frame until the pointer leaves (the original's enter handler
+    // FUN_00072c66 starts it as a sprite, the leave handler FUN_000724f6 takes it down), its sound op at its frame
+    CGImageRef *hoverFrames, *hoverMasks;
+    uint32_t hoverCount, hoverIdx, hoverCue;
+    int hoverSound;                           // tWAV id, 0 none
+    NSSize hoverSize;                         // what its frames cover from the rectangle's origin
+    int turnSound;                            // a tray tool: the sound of its rest script (s[0]) at frame turnCue, played as it turns over when the tray comes up
+    uint32_t turnCue;
+    BOOL turnSounds;
 } EaselButton;
 
 // The water over the page: a view above the canvas, the console's size, showing one frame at a time.
@@ -39,6 +48,10 @@ typedef struct {
     EaselButton *_buttons;
     NSUInteger _count;
     NSInteger _down;      // index of the held button, -1 none
+    NSInteger _hover;     // index of the button the pointer is over, -1 none
+    NSMutableArray *_voices;     // players of the hover and turn sounds, which play over each other and the press sounds
+    NSString *_lastVoice;        // the tWAV id of the last of those, for tests
+    BOOL _turnsHeard;            // the tools' turn sounds play once the console has come up (replayTrayTurn), not behind the opening and the login
     KPSoundPlayer *_player;
     NSString *_lastSound;
     BOOL _sound;
@@ -54,6 +67,7 @@ typedef struct {
     NSArray *_options;              // the option row's pictures (CGImageRef), nil for none
     int _optionSlot, _optionArrow;  // the first cell's slot; the row arrow held (1 up, 2 down, 0 none)
     NSArray *_optionNames;          // the row's names for the name field under it (a library tray's), nil for no field
+    NSRect _nameField;              // the name field's dark inside (measured from its art), console coordinates; empty until measured
     NSInteger _optionChosen, _optionRow;
     CGImageRef _optionArt[20];      // the cell rows (4), the red frames (7), the arrows (up, up held, down, down held, both dimmed) and the row number's box
     NSRect _optionArtRect[20];
@@ -328,6 +342,42 @@ static void ScriptInfo(MHKArchive *a, uint16_t script, NSRect *rect, int *soundA
     MHKScriptFree(m);
 }
 
+// The tWAV a script's sound op names (its argument + base, the archive's sound numbering) when the archive has it, and the frame it plays at; 0 for none.
+static int CueSound(MHKArchive *a, uint16_t script, int base, uint32_t *frame)
+{
+    MHKPlayer *p = script ? MHKPlayerCreate(a, script) : NULL;
+    if (!p) return 0;
+    uint32_t f = 0, arg = 0;
+    int ok = MHKPlayerSoundCue(p, &f, &arg);
+    MHKPlayerFree(p);
+    if (!ok || !MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(base + (int)arg), NULL)) return 0;
+    if (frame) *frame = f;
+    return base + (int)arg;
+}
+
+// A button's hover animation (its record's s[10]) drawn from its lead, and its sound; a script of one frame is no animation. `masks`: the brushes'
+// cyan mask layer per frame as well.
+static void LoadHover(MHKArchive *a, const uint16_t *s, EaselButton *b, int key, BOOL masks, int soundBase)
+{
+    if (!s[10]) return;
+    LoadFramesLead(a, s[10], key, b->lead, &b->hoverFrames, &b->hoverCount);
+    if (masks && b->hoverCount) { uint32_t n = 0; LoadFramesLead(a, s[10], 3, b->lead, &b->hoverMasks, &n); if (n != b->hoverCount) { FreeFrames(b->hoverMasks, n); b->hoverMasks = NULL; } }
+    if (b->hoverCount < 2 || (masks && !b->hoverMasks)) { FreeFrames(b->hoverFrames, b->hoverCount); FreeFrames(b->hoverMasks, b->hoverCount); b->hoverFrames = b->hoverMasks = NULL; b->hoverCount = 0; return; }
+    for (uint32_t f = 0; f < b->hoverCount; f++) {
+        b->hoverSize.width = MAX(b->hoverSize.width, (CGFloat)CGImageGetWidth(b->hoverFrames[f]));
+        b->hoverSize.height = MAX(b->hoverSize.height, (CGFloat)CGImageGetHeight(b->hoverFrames[f]));
+    }
+    b->hoverSound = CueSound(a, s[10], soundBase, &b->hoverCue);
+}
+
+static void FreeButton(EaselButton *b)
+{
+    CGImageRelease(b->normal); CGImageRelease(b->pressed); CGImageRelease(b->base); CGImageRelease(b->mask);
+    FreeFrames(b->idleFrames, b->idleCount); FreeFrames(b->pressFrames, b->pressCount);
+    FreeFrames(b->spinFrames, b->spinCount); FreeFrames(b->spinMasks, b->spinCount);
+    FreeFrames(b->hoverFrames, b->hoverCount); FreeFrames(b->hoverMasks, b->hoverCount);
+}
+
 // Fills the images of a button from its record: the rest frame, the pressed art and, for a long script, every frame to animate (one player a script).
 static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int *arg0, int *arg1, int key)
 {
@@ -338,6 +388,8 @@ static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int 
     ScriptInfo(a, s[0], &b->rect, arg0);
     b->lead = ArtLead(p0);      // both scripts drawn from the same corner, so the pressed art lands where the rest art is
     if (p1) { CGPoint l1 = ArtLead(p1); b->lead = CGPointMake(MIN(b->lead.x, l1.x), MIN(b->lead.y, l1.y)); }
+    MHKPlayer *p10 = s[10] ? MHKPlayerCreate(a, s[10]) : NULL;      // the hover script, drawn from the same corner
+    if (p10) { CGPoint l = ArtLead(p10); b->lead = CGPointMake(MIN(b->lead.x, l.x), MIN(b->lead.y, l.y)); MHKPlayerFree(p10); }
     b->normal = RenderFrameLead(p0, RestFrame(nc), key, b->lead);
     if (!b->normal) { MHKPlayerFree(p0); if (p1) MHKPlayerFree(p1); return; }
     b->rect.origin.x += b->lead.x;
@@ -472,6 +524,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     KPEaselView *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 1024, 768)] autorelease];
     v->_archive = a;
     v->_down = -1;
+    v->_hover = -1;
     v->_resources = [resources copy];
     v->_sound = YES;
     size_t n = 0;
@@ -517,6 +570,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         MakeButtonArt(a, s, &b, &arg0, &arg1, NO);
         if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(backgroundID + arg1), &n) ? backgroundID + arg1 : 0;   // the sounds are numbered from the picture's id
         if (!b.normal) continue;
+        LoadHover(a, s, &b, NO, NO, backgroundID);
         v->_buttons[v->_count++] = b;
     }
     v->_hidden = [[NSMutableSet alloc] init];
@@ -582,7 +636,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     // drop the old tray
     NSUInteger keep = 0;
     for (NSUInteger i = 0; i < _count; i++) {
-        if (_buttons[i].tray) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); FreeFrames(_buttons[i].spinFrames, _buttons[i].spinCount); FreeFrames(_buttons[i].spinMasks, _buttons[i].spinCount); CGImageRelease(_buttons[i].mask); }
+        if (_buttons[i].tray) FreeButton(&_buttons[i]);
         else _buttons[keep++] = _buttons[i];
     }
     _count = keep;
@@ -593,6 +647,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     [_labels removeAllObjects];
     [self setOptions:nil firstSlot:0 chosen:-1];
     _down = -1;
+    _hover = -1;
     if (!mbtn) { [self setNeedsDisplay:YES]; [self.window invalidateCursorRectsForView:self]; return 0; }
     return [self addTrayTable:mbtn backdrop:script];
 }
@@ -637,6 +692,9 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         BOOL brush = (mbtn == 18400 && made < 4) || masked;
         MakeButtonArt(_tp, s, &b, &arg0, &arg1, brush ? 2 : 1);
         if (!b.normal) continue;
+        // Tp.MHK's sounds are numbered from 18000: the pressed script's sound plays on the press, the hover script's when the pointer comes over it
+        if (arg1 >= 0 && MHKArchiveResourceData(_tp, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)(18000 + arg1), NULL)) b.pressSound = 18000 + arg1;
+        LoadHover(_tp, s, &b, brush ? 2 : 1, masked, 18000);
         if (getenv("KP3D_TRAYDEBUG")) NSLog(@"tray %d button %d message %d script %d rect %@", mbtn, b.position, b.message, s[0], NSStringFromRect(b.rect));
         if (brush) {
             b.base = b.normal;
@@ -648,8 +706,8 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
             LoadFramesLead(_tp, s[0], 2, b.lead, &b.spinFrames, &b.spinCount);      // the tool turns over and lands upright (its last frame is the rest picture)
             if (masked && b.spinCount) { uint32_t n = 0; LoadFramesLead(_tp, s[0], 3, b.lead, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
             if (b.spinCount < 4 || (masked && !b.spinMasks)) { FreeFrames(b.spinFrames, b.spinCount); FreeFrames(b.spinMasks, b.spinCount); b.spinFrames = b.spinMasks = NULL; b.spinCount = 0; }
-            b.spinIdx = 0;      // it turns as the tray comes up
-            if (b.spinCount) [self startAnimTimer];
+            b.spinIdx = 0;      // it turns as the tray comes up, with its rest script's sound
+            if (b.spinCount) { b.turnSound = CueSound(_tp, s[0], 18000, &b.turnCue); b.turnSounds = YES; [self startAnimTimer]; }
         }
         _buttons[_count++] = b;
         made++;
@@ -753,6 +811,12 @@ static void DrawImage(CGImageRef img, NSRect r)
             CGImageRelease(turn);
             continue;
         }
+        if ([self showsHover:i]) {
+            CGImageRef frame = b->hoverFrames[MIN(b->hoverIdx, b->hoverCount - 1)];
+            if (b->base) { CGImageRef tinted = BrushImage(frame, b->hoverMasks ? b->hoverMasks[MIN(b->hoverIdx, b->hoverCount - 1)] : NULL, _tint ?: [NSColor redColor]); DrawImage(tinted, b->rect); CGImageRelease(tinted); }
+            else DrawImage(frame, b->rect);
+            continue;
+        }
         DrawImage(img, b->rect);
     }
     [self drawOptions];
@@ -763,9 +827,12 @@ static void DrawImage(CGImageRef img, NSRect r)
         NSAttributedString *text = _labels[m][0];
         NSRect r = [_labels[m][1] rectValue];
         NSRect used = [text boundingRectWithSize:NSMakeSize(r.size.width - 6, r.size.height) options:NSStringDrawingUsesLineFragmentOrigin];
+        NSFont *font = [text length] ? [text attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] : nil;
+        CGFloat top = NSMidY(r) - ceil(used.size.height) / 2;
+        if (font && used.size.height < font.ascender - font.descender + font.leading + 2) top = round(NSMidY(r) + font.capHeight / 2) - font.ascender;      // one line: its capitals centred
         [NSGraphicsContext saveGraphicsState];
         NSRectClip(r);
-        [text drawWithRect:NSMakeRect(r.origin.x + 3, NSMidY(r) - ceil(used.size.height) / 2, r.size.width - 6, ceil(used.size.height)) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine];
+        [text drawWithRect:NSMakeRect(r.origin.x + 3, top, r.size.width - 6, ceil(used.size.height)) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingTruncatesLastVisibleLine];
         [NSGraphicsContext restoreGraphicsState];
     }
     [self drawTextureStrip];
@@ -853,6 +920,37 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     CGContextRestoreGState(c);
 }
 
+// The dark inside of a field's art (the name field under the option row), where it is drawn: the run of dark pixels along the art's middle row
+// and, at the middle of that run, its middle column.
+static NSRect DarkInside(CGImageRef art, NSRect at)
+{
+    if (!art) return NSZeroRect;
+    size_t w = CGImageGetWidth(art), h = CGImageGetHeight(art);
+    uint8_t *px = calloc(w * h, 4);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(px, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), art);      // rows top to bottom in the buffer
+    #define DARK(x, y) (px[((y) * w + (x)) * 4 + 3] > 200 && px[((y) * w + (x)) * 4] + px[((y) * w + (x)) * 4 + 1] + px[((y) * w + (x)) * 4 + 2] < 150)
+    size_t y = h / 2, x0 = 0, x1 = 0, best = 0;
+    for (size_t x = 0; x < w;) {      // the longest dark run on the middle row
+        if (!DARK(x, y)) { x++; continue; }
+        size_t e = x;
+        while (e + 1 < w && DARK(e + 1, y)) e++;
+        if (e - x + 1 > best) { best = e - x + 1; x0 = x; x1 = e; }
+        x = e + 1;
+    }
+    NSRect r = NSZeroRect;
+    if (best) {
+        size_t cx = (x0 + x1) / 2, y0 = y, y1 = y;
+        while (y0 > 0 && DARK(cx, y0 - 1)) y0--;
+        while (y1 + 1 < h && DARK(cx, y1 + 1)) y1++;
+        r = NSMakeRect(at.origin.x + x0, at.origin.y + y0, x1 - x0 + 1, y1 - y0 + 1);
+    }
+    #undef DARK
+    CGContextRelease(c); CGColorSpaceRelease(cs); free(px);
+    return r;
+}
+
 - (void)drawOptions
 {
     if (!_options) return;
@@ -879,13 +977,16 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     DrawImage(_optionArt[KPOptionName], _optionArtRect[KPOptionName]);      // the name field under the row (the user guide's Object Name) with the chosen one's name
     NSString *name = [self optionName];
     if (![name length]) return;
-    NSRect field = NSInsetRect(NSMakeRect(_optionArtRect[KPOptionName].origin.x + 2, _optionArtRect[KPOptionName].origin.y + 15, 214, 32), 18, 6);      // the art's dark middle
+    if (NSIsEmptyRect(_nameField)) _nameField = DarkInside(_optionArt[KPOptionName], _optionArtRect[KPOptionName]);
+    NSRect field = NSInsetRect(_nameField, 8, 0);
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
     centred.alignment = NSTextAlignmentCenter;
     centred.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSDictionary *plain = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.6 green:0.8 blue:1 alpha:1], NSParagraphStyleAttributeName: centred};
-    CGFloat h = ceil([name sizeWithAttributes:plain].height);
-    [name drawInRect:NSMakeRect(field.origin.x, NSMidY(field) - h / 2, field.size.width, h) withAttributes:plain];
+    NSFont *font = [NSFont boldSystemFontOfSize:13];
+    NSDictionary *plain = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.6 green:0.8 blue:1 alpha:1], NSParagraphStyleAttributeName: centred};
+    // the capitals' height centred in the field: the line's top is the baseline less the ascender (the view is flipped)
+    CGFloat baseline = round(NSMidY(field) + font.capHeight / 2);
+    [name drawInRect:NSMakeRect(field.origin.x, baseline - font.ascender, field.size.width, ceil(font.ascender - font.descender)) withAttributes:plain];
 }
 
 - (NSRect)rectForOption:(NSInteger)index
@@ -934,6 +1035,88 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     [self setNeedsDisplayInRect:rect];
 }
 
+static NSRect HoverRect(const EaselButton *b)
+{
+    return NSUnionRect(b->rect, NSMakeRect(b->rect.origin.x, b->rect.origin.y, b->hoverSize.width, b->hoverSize.height));
+}
+
+// The hover art shows on the button under the pointer while it is neither held, turning, playing its press nor showing its chosen art.
+- (BOOL)showsHover:(NSUInteger)i
+{
+    const EaselButton *b = &_buttons[i];
+    return (NSInteger)i == _hover && b->hoverCount && (NSInteger)i != _down && !(b->spinFrames && b->spinIdx < b->spinCount) && !b->seq && !(b->chosen && b->chooses && b->pressed);
+}
+
+// A sound over the others (a hover or a tool turning over): each gets a player of its own, kept until it ends.
+- (void)playVoice:(int)sound tray:(BOOL)tray
+{
+    MHKArchive *a = tray ? _tp : _archive;
+    if (!_sound || !a || !sound || getenv("KP3D_NOSOUND")) return;
+    if (!_voices) _voices = [[NSMutableArray alloc] init];
+    KPSoundPlayer *voice = [[[KPSoundPlayer alloc] init] autorelease];
+    NSTimeInterval length = [voice playSound:(uint16_t)sound fromArchive:a];
+    if (length <= 0) return;
+    [_voices addObject:voice];
+    [_lastVoice release];
+    _lastVoice = [[NSString stringWithFormat:@"%d", sound] retain];
+    NSMutableArray *voices = _voices;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((length + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [voices removeObjectIdenticalTo:voice]; });
+}
+
+// The pointer comes over button i (-1 none): the one it left goes back to rest, the new one starts its hover script from the first frame.
+- (void)hoverButton:(NSInteger)i
+{
+    if (i == _hover) return;
+    if (_hover >= 0 && _hover < (NSInteger)_count) { _buttons[_hover].hoverIdx = 0; [self setNeedsDisplayInRect:HoverRect(&_buttons[_hover])]; }
+    _hover = i;
+    if (i < 0 || !_buttons[i].hoverCount) return;
+    _buttons[i].hoverIdx = 0;
+    if (_buttons[i].hoverSound && !_buttons[i].hoverCue) [self playVoice:_buttons[i].hoverSound tray:_buttons[i].tray];
+    [self setNeedsDisplayInRect:HoverRect(&_buttons[i])];
+    [self startAnimTimer];
+}
+
+- (void)replayTrayTurn
+{
+    _turnsHeard = YES;
+    BOOL any = NO;
+    for (NSUInteger i = 0; i < _count; i++) {
+        EaselButton *b = &_buttons[i];
+        if (!b->tray || !b->spinCount) continue;
+        b->spinIdx = 0;
+        b->turnSounds = YES;
+        any = YES;
+        [self setNeedsDisplayInRect:b->rect];
+    }
+    if (any) [self startAnimTimer];
+}
+
+- (void)hoverMessage:(int)message
+{
+    NSInteger found = -1;
+    for (NSUInteger i = 0; i < _count && found < 0; i++) if (_buttons[i].message == message && ![self hidesButton:i]) found = (NSInteger)i;
+    [self hoverButton:found];
+}
+- (int)hoverFrameCountForMessage:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message && ![self hidesButton:i]) return (int)_buttons[i].hoverCount;
+    return 0;
+}
+- (NSString *)lastVoiceName { return _lastVoice; }
+
+- (void)updateTrackingAreas
+{
+    for (NSTrackingArea *t in [[self.trackingAreas copy] autorelease]) [self removeTrackingArea:t];
+    [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
+    [super updateTrackingAreas];
+}
+
+- (void)mouseExited:(NSEvent *)e
+{
+    [self hoverButton:-1];
+    if (_helpMode) { [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil; _helpButton = -1; }
+}
+
 // The firehose: pressing plays its extend script, releasing plays the retract script back to rest (about ten frames a second).
 - (void)startAnimTimer
 {
@@ -954,7 +1137,19 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     }
     for (NSUInteger i = 0; i < _count; i++) {
         EaselButton *b = &_buttons[i];
-        if (b->spinFrames && b->spinIdx < b->spinCount) { b->spinIdx++; busy = YES; [self setNeedsDisplayInRect:b->rect]; }
+        if (b->spinFrames && b->spinIdx < b->spinCount) {
+            if (b->turnSounds && _turnsHeard && b->turnSound && b->spinIdx == b->turnCue) [self playVoice:b->turnSound tray:b->tray];     // the frame shown since the last tick
+            b->spinIdx++;
+            if (b->spinIdx >= b->spinCount) b->turnSounds = NO;
+            busy = YES;
+            [self setNeedsDisplayInRect:b->rect];
+        }
+        if ((NSInteger)i == _hover && b->hoverCount && b->hoverIdx + 1 < b->hoverCount) {
+            b->hoverIdx++;
+            if (b->hoverSound && b->hoverIdx == b->hoverCue) [self playVoice:b->hoverSound tray:b->tray];
+            busy = YES;
+            [self setNeedsDisplayInRect:HoverRect(b)];
+        }
         if (!b->idleFrames || !b->seq) continue;
         busy = YES;
         b->idx++;
@@ -1026,8 +1221,6 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     _helpMode = on;
     [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil;
     _helpButton = -1;
-    for (NSTrackingArea *t in [[self.trackingAreas copy] autorelease]) [self removeTrackingArea:t];
-    if (on) [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
 }
 
 - (BOOL)speakHelpForMessage:(int)message
@@ -1050,8 +1243,9 @@ static void DrawImageIn(CGImageRef img, NSRect r)
 
 - (void)mouseMoved:(NSEvent *)e
 {
-    if (!_helpMode) return;
     NSInteger i = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
+    if (_down < 0) [self hoverButton:i];      // a held button keeps its pressed art
+    if (!_helpMode) return;
     if (i == _helpButton) return;
     _helpButton = i;
     [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil;
@@ -1207,7 +1401,7 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     if (!_player) _player = [[KPSoundPlayer alloc] init];
     [_lastSound release];
     _lastSound = [[NSString stringWithFormat:@"%d", _buttons[i].pressSound] retain];
-    [_player playSound:(uint16_t)_buttons[i].pressSound fromArchive:_archive];
+    [_player playSound:(uint16_t)_buttons[i].pressSound fromArchive:_buttons[i].tray ? _tp : _archive];
 }
 
 - (void)mouseDown:(NSEvent *)e
@@ -1218,7 +1412,7 @@ static void DrawImageIn(CGImageRef img, NSRect r)
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
         if (_buttons[_down].idleFrames) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }
-        if (_buttons[_down].spinFrames) { _buttons[_down].spinIdx = 0; [self startAnimTimer]; }     // a brush turns over when it is picked
+        if (_buttons[_down].spinFrames) { _buttons[_down].spinIdx = 0; _buttons[_down].turnSounds = NO; [self startAnimTimer]; }     // a brush turns over when it is picked (with its press sound only)
         [self setNeedsDisplayInRect:_buttons[_down].rect];
     }
     else if (pictureHandler) pictureHandler([self convertPoint:e.locationInWindow fromView:nil]);
@@ -1374,6 +1568,8 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
 
 - (void)dealloc
 {
+    [_voices release];
+    [_lastVoice release];
     [_labels release];
     [_optionNames release];
     [_options release];
@@ -1385,7 +1581,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     for (int k = 0; k < 7; k++) CGImageRelease(_stripRed[k]);
     for (int k = 0; k < 2; k++) { CGImageRelease(_stripUp[k]); CGImageRelease(_stripDown[k]); }
     for (int k = 0; k < 21; k++) CGImageRelease(_swatches[k]);
-    for (NSUInteger i = 0; i < _count; i++) { CGImageRelease(_buttons[i].normal); CGImageRelease(_buttons[i].pressed); CGImageRelease(_buttons[i].base); FreeFrames(_buttons[i].idleFrames, _buttons[i].idleCount); FreeFrames(_buttons[i].pressFrames, _buttons[i].pressCount); FreeFrames(_buttons[i].spinFrames, _buttons[i].spinCount); FreeFrames(_buttons[i].spinMasks, _buttons[i].spinCount); CGImageRelease(_buttons[i].mask); }
+    for (NSUInteger i = 0; i < _count; i++) FreeButton(&_buttons[i]);
     [_kidTimer invalidate]; [_kidTimer release]; [_guyScripts release];
     [_helpTimer invalidate]; [_helpTimer release];
     if (_helpSounds) MHKArchiveClose(_helpSounds);

@@ -27,6 +27,7 @@
 
 - (NSTimeInterval)playSound:(uint16_t)soundID fromArchive:(MHKArchive *)archive loop:(BOOL)loop
 {
+    if (getenv("KP3D_SOUNDLOG")) NSLog(@"sound %u%@\n%@", soundID, loop ? @" (loop)" : @"", [[NSThread callStackSymbols] subarrayWithRange:NSMakeRange(1, MIN((NSUInteger)14, [[NSThread callStackSymbols] count] - 1))]);
     size_t length;
     const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'W', 'A', 'V'), soundID, &length);
     int16_t *samples = NULL;

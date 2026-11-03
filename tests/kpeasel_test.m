@@ -252,6 +252,34 @@ int main(void)
                 }
             CHECK(lit > 10 && back == lit, "the chosen size lights up, and only one at a time");
         }
+        {   // the pointer over a button plays its record's s[10] script: the oval's bulge (Easel.MHK 1005, 4 frames, silent), the pencil's wiggle (Tp.MHK
+            // 18062, 6 frames, with tWAV 18006 at its first frame); a tray press plays its pressed script's sound from 18000 (the pencil's 18061: 18005)
+            CHECK([v hoverFrameCountForMessage:222] == 4, "a console oval has its 4-frame hover animation");
+            [v showTrayTables:@[@18400, @18200] backdrop:0];
+            CHECK([v hoverFrameCountForMessage:18400] == 6, "the pencil has its 6-frame hover animation");
+            NSBitmapImageRep *rest = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+            [v cacheDisplayInRect:v.bounds toBitmapImageRep:rest];
+            [v hoverMessage:18400];
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+            NSBitmapImageRep *over = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+            [v cacheDisplayInRect:v.bounds toBitmapImageRep:over];
+            NSRect pencil = [v rectForMessage:18400];
+            int changed = 0;
+            for (int y = (int)NSMinY(pencil); y < (int)NSMaxY(pencil); y++)
+                for (int x = (int)NSMinX(pencil); x < (int)NSMaxX(pencil); x++) {
+                    NSColor *a = [rest colorAtX:x y:y], *b = [over colorAtX:x y:y];
+                    changed += fabs(a.redComponent - b.redComponent) + fabs(a.greenComponent - b.greenComponent) > 0.1;
+                }
+            CHECK(changed > 20, "the pencil moves while the pointer is over it");
+            CHECK(getenv("KP3D_NOSOUND") || [[v lastVoiceName] isEqualToString:@"18006"], "its hover sound plays");
+            [v hoverMessage:0];
+            [v pressMessage:18400];
+            CHECK(getenv("KP3D_NOSOUND") || [[v lastSoundName] isEqualToString:@"18005"], "a tray press plays the pressed script's sound");
+            [v replayTrayTurn];
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.6]];
+            NSString *turn = [v lastVoiceName];
+            CHECK((getenv("KP3D_NOSOUND") || [(@[@"18004", @"18007", @"18010", @"18013"]) containsObject:turn]), "the tools turning over play their rest scripts' sounds");
+        }
         CHECK([v showTrayTable:9384 backdrop:0] == 6 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202, @218, @216, @217])], "MBTN 9384 (the Backgrounds tray): BACK, PROJ, MAPS tabs, Import from Photos, Remove Background, Trash Can");
         { NSUInteger sound = [v showTrayTable:678 backdrop:0]; NSArray *m = [v trayMessages];
           CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads");
