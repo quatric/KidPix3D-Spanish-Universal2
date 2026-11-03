@@ -61,4 +61,6 @@ typedef NS_ENUM(NSInteger, KPSlideOption) { KPSlideOptionTransition, KPSlideOpti
 - (NSRect)rectForItem:(NSUInteger)index;                       // NSZeroRect when not shown
 - (NSInteger)itemAtPoint:(NSPoint)point;                       // -1 for none
 - (NSRect)arrowRect:(BOOL)left;
+- (void)roll:(int)way;                                         // the roll animation: 0 to the left (5240), 1 to the right (5241)
+@property (nonatomic, readonly, getter=isRolling) BOOL rolling;
 @end

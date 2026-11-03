@@ -150,6 +150,11 @@ int main(void)
         NSColor *open = [brep colorAtX:635 y:690], *rest = [brep colorAtX:330 y:690];
         CHECK([open greenComponent] > [open blueComponent] + 0.1 && [open greenComponent] > [open redComponent], "the open show's cartridge is green");
         CHECK(!([rest greenComponent] > [rest blueComponent] + 0.1 && [rest greenComponent] > [rest redComponent]), "the others grey");
+        [tube roll:1];
+        CHECK(tube.rolling, "the tube rolls when it moves a show");
+        [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];      // drawn mid-roll without the shows' names
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.8]];
+        CHECK(!tube.rolling, "and stops after its frames");
         tube.paths = @[];
         CHECK(tube.firstItem == 0 && [tube itemAtPoint:NSMakePoint(330, 690)] == -1, "an empty tube");
         CGImageRelease(red);

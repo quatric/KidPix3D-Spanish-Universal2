@@ -556,6 +556,10 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     NSInteger _firstItem, _hover, _pressed;      // _pressed: an item, or -2 / -3 the left / right arrow
     void (^_openHandler)(NSString *);
     KPEaselView *_console;                       // not retained: it holds this view
+    NSArray *_roll[2];                           // the tube rolling a show left (5240) or right (5241): every frame
+    NSRect _rollRect[2];
+    NSInteger _rolling, _rollFrame;              // the roll playing (0 or 1, -1 none) and its frame
+    NSTimer *_rollTimer;
 }
 
 - (id)initWithConsole:(KPEaselView *)console
@@ -566,7 +570,8 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     _console = console;
     for (int k = 0; k < kTubeShown; k++) for (int s = 0; s < 3; s++) _item[k][s] = [console copyImageOfScript:5009 + 3 * k + s rect:&_itemRect[k][s]];
     for (int a = 0; a < 2; a++) for (int s = 0; s < 3; s++) _arrow[a][s] = [console copyImageOfScript:kTubeArrows[a][s] rect:&_arrowArt[a][s]];
-    _hover = _pressed = -1;
+    for (int a = 0; a < 2; a++) _roll[a] = [[console imagesOfScript:5240 + a rect:&_rollRect[a]] retain];
+    _hover = _pressed = _rolling = -1;
     [self addTrackingArea:[[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect owner:self userInfo:nil] autorelease]];
     return self;
 }
@@ -575,6 +580,8 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
 {
     for (int k = 0; k < kTubeShown; k++) for (int s = 0; s < 3; s++) CGImageRelease(_item[k][s]);
     for (int a = 0; a < 2; a++) for (int s = 0; s < 3; s++) CGImageRelease(_arrow[a][s]);
+    for (int a = 0; a < 2; a++) [_roll[a] release];
+    [_rollTimer invalidate];
     [_paths release];
     [_currentPath release];
     [_openHandler release];
@@ -638,8 +645,30 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     }
     _pressed = -1;
     if (!inside) { [self setNeedsDisplay:YES]; return; }
-    if (hit < -1) { self.firstItem = _firstItem + (hit == -2 ? -1 : 1); [_console playArchiveSound:5014]; }      // the tube rolls: 5238 / 5239's 5014
+    if (hit < -1) {      // the tube rolls (5240 or 5241, with 5238 / 5239's sound 5014), then shows the next shows
+        self.firstItem = _firstItem + (hit == -2 ? -1 : 1);
+        [_console playArchiveSound:5014];
+        [self roll:hit == -2 ? 0 : 1];
+    }
     else if (_openHandler) _openHandler(_paths[(NSUInteger)hit]);
+    [self setNeedsDisplay:YES];
+}
+
+- (BOOL)isRolling { return _rolling >= 0; }
+
+- (void)roll:(int)way
+{
+    if (![_roll[way] count]) return;
+    [_rollTimer invalidate];
+    _rolling = way;
+    _rollFrame = 0;
+    _rollTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 12 target:self selector:@selector(rollTick:) userInfo:nil repeats:YES];
+    [self setNeedsDisplay:YES];
+}
+
+- (void)rollTick:(NSTimer *)timer
+{
+    if (_rolling < 0 || ++_rollFrame >= (NSInteger)[_roll[_rolling] count]) { [_rollTimer invalidate]; _rollTimer = nil; _rolling = -1; }
     [self setNeedsDisplay:YES];
 }
 
@@ -668,6 +697,11 @@ static const int kTubeArrows[2][3] = {{5217, 5218, 5224}, {5220, 5221, 5223}};  
     centred.alignment = NSTextAlignmentCenter;
     centred.lineBreakMode = NSLineBreakByTruncatingTail;
     NSDictionary *style = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.15 alpha:1], NSParagraphStyleAttributeName: centred};
+    if (_rolling >= 0 && _rollFrame < (NSInteger)[_roll[_rolling] count]) {      // the cartridges on the move, without their names
+        CGImageRef frame = (CGImageRef)_roll[_rolling][(NSUInteger)_rollFrame];
+        DrawUpright(frame, NSMakeRect(_rollRect[_rolling].origin.x, _rollRect[_rolling].origin.y, CGImageGetWidth(frame), CGImageGetHeight(frame)));
+        return;
+    }
     for (int k = 0; k < kTubeShown; k++) {
         NSInteger i = _firstItem + k;
         if (i >= (NSInteger)[_paths count]) break;

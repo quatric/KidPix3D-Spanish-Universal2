@@ -693,6 +693,23 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     return NSZeroRect;
 }
 
+- (NSArray *)imagesOfScript:(int)script rect:(NSRect *)rect
+{
+    MHKPlayer *p = _archive ? MHKPlayerCreate(_archive, (uint16_t)script) : NULL;
+    uint32_t n = p ? MHKPlayerFrameCount(p) : 0;
+    if (p) MHKPlayerFree(p);
+    NSMutableArray *frames = [NSMutableArray array];
+    for (uint32_t f = 0; f < n; f++) {
+        NSRect r = NSZeroRect;
+        CGImageRef image = FrameImageN(_archive, (uint16_t)script, &r, NULL, f, NO);
+        if (!image) continue;
+        if (rect && ![frames count]) *rect = r;
+        [frames addObject:(id)image];
+        CGImageRelease(image);
+    }
+    return frames;
+}
+
 - (CGImageRef)copyImageOfScript:(int)script rect:(NSRect *)rect
 {
     NSRect r = NSZeroRect;

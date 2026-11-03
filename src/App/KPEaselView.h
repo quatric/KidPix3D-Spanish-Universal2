@@ -26,6 +26,7 @@
 - (int)messageAtPoint:(NSPoint)p;                        // the message of the button on top there, -1 for none                     // an opaque spot of a button's art, in this view's coordinates
 - (NSRect)rectForMessage:(int)message;                   // NSZeroRect when there is none
 - (CGImageRef)copyImageOfScript:(int)script rect:(NSRect *)rect;   // frame 0 of a script of the console's archive and where it lies (console coordinates); NULL when missing
+- (NSArray *)imagesOfScript:(int)script rect:(NSRect *)rect;      // every frame of a script (CGImages), where the first lies; empty when missing
 - (void)pressMessage:(int)message;                       // a click on that button (for tests): sound, pressed art, then the handler
 - (NSString *)lastSoundName;                             // the tWAV id the last press played, for tests
 - (void)setSoundEnabled:(BOOL)enabled;
