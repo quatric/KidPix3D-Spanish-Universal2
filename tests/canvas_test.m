@@ -7,6 +7,15 @@
 #import "../src/App/KPToolSound.h"
 #include "../src/QuickDraw/QDEvent.h"
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+// A press, drags and release of the mouse on the view (view points).
+static void KPTestDrag(NSView *v, NSPoint from, NSPoint to)
+{
+    NSEvent *(^ev)(NSEventType, NSPoint) = ^(NSEventType t, NSPoint p) { return [NSEvent mouseEventWithType:t location:p modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1]; };
+    [v mouseDown:ev(NSEventTypeLeftMouseDown, from)];
+    for (int k = 1; k <= 4; k++) [v mouseDragged:ev(NSEventTypeLeftMouseDragged, NSMakePoint(from.x + (to.x - from.x) * k / 4, from.y + (to.y - from.y) * k / 4))];
+    [v mouseUp:ev(NSEventTypeLeftMouseUp, to)];
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -367,8 +376,9 @@ int main(void)
             [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(140, 140)];
             CHECK([[v paintColorAtPoint:NSMakePoint(90, 90)] alphaComponent] == 0);          // the centre is lifted out
             CHECK([[v paintColorAtPoint:NSMakePoint(44, 44)] blueComponent] > 0.95);         // the corner is outside the circle and stays
-            [v strokeFrom:NSMakePoint(200, 150) to:NSMakePoint(200, 150)];
-            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] blueComponent] > 0.95);       // put down centred on the click
+            KPTestDrag(v, NSMakePoint(90, 90), NSMakePoint(200, 150));                        // the piece floats where it was cut: dragged by its middle
+            KPTestDrag(v, NSMakePoint(10, 190), NSMakePoint(10, 190));                         // and a press off it puts it down there
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(153, 103)] alphaComponent] == 0);        // the piece's corner is outside the circle and clear
             CHECK([[v paintColorAtPoint:NSMakePoint(247, 197)] alphaComponent] == 0);
             v.cutShapeIndex = 0;
@@ -1063,21 +1073,36 @@ int main(void)
                 [v endTransition];
             }
         }
-        // Cut tools: lift a box out, put it down elsewhere with a click.
+        // Cut tools: a drag lifts a box out and the piece floats there (in the flattened page, not yet in the paint); a drag on it moves it,
+        // a press off it puts it down; another tool puts it down too, and an undo brings the picture back as before the cut.
         {
             [v clear];
             v.color = [NSColor blueColor];
             v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(80, 80)];
-            v.tool = KPToolCutSquare; [v strokeFrom:NSMakePoint(30, 30) to:NSMakePoint(90, 90)];
+            v.tool = KPToolCutSquare; KPTestDrag(v, NSMakePoint(30, 30), NSMakePoint(90, 90));
             CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] == 0);
-            [v strokeFrom:NSMakePoint(200, 150) to:NSMakePoint(200, 150)];
+            CGImageRef flat = [v flattenedPictureWithToons:NO anaglyph:NO];
+            uint8_t px[4] = {0};
+            CGContextRef one = CGBitmapContextCreate(px, 1, 1, 8, 4, CGColorSpaceCreateDeviceRGB(), kCGImageAlphaPremultipliedLast);
+            CGContextDrawImage(one, CGRectMake(-120, -120, 600, 400), flat);      // bitmap pixel (120, 120): view (60, 60)
+            CGContextRelease(one); CGImageRelease(flat);
+            CHECK(px[2] > 240 && px[0] < 20);                                                 // the floating piece is seen in place
+            KPTestDrag(v, NSMakePoint(60, 60), NSMakePoint(200, 150));                         // dragged by its middle
+            CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] alphaComponent] == 0);          // still floating
+            KPTestDrag(v, NSMakePoint(280, 20), NSMakePoint(280, 20));                         // a press off it puts it down
             CHECK([[v paintColorAtPoint:NSMakePoint(200, 150)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(200, 150 + 25)] alphaComponent] == 0);   // outside the 20 point square
             CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] == 0);
             [v clear];
             v.tool = KPToolSquare; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
-            v.tool = KPToolCutCircle; [v strokeFrom:NSMakePoint(40, 40) to:NSMakePoint(100, 100)];
+            v.tool = KPToolCutCircle; KPTestDrag(v, NSMakePoint(40, 40), NSMakePoint(100, 100));
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
+            CHECK([v undo] && [[v paintColorAtPoint:NSMakePoint(70, 70)] blueComponent] > 0.95);   // undo: the picture as before the cut, the piece gone
+            CHECK([v redo] && [[v paintColorAtPoint:NSMakePoint(70, 70)] alphaComponent] == 0);
+            [v undo];
+            v.tool = KPToolCutCircle; KPTestDrag(v, NSMakePoint(40, 40), NSMakePoint(100, 100));
+            v.tool = KPToolPencil;                                                            // another tool: the floating piece goes down where it is
+            CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(42, 42)] blueComponent] > 0.95);         // the corner stays
         }
         // Madonna: the side facing the pointer's main direction becomes a triangle reaching the pointer.
@@ -1109,7 +1134,7 @@ int main(void)
             CHECK(dots > 30);
             CHECK([[v paintColorAtPoint:NSMakePoint(5, 5)] alphaComponent] == 0);
         }
-        // Freehand cut: a triangle is lifted out and put down elsewhere.
+        // Freehand cut: a triangle is lifted out, dragged and put down elsewhere.
         {
             [v clear];
             v.color = [NSColor blueColor];
@@ -1120,7 +1145,8 @@ int main(void)
             [v finishPoly];
             CHECK([[v paintColorAtPoint:NSMakePoint(60, 60)] alphaComponent] == 0);         // lifted
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 120)] blueComponent] > 0.95);      // outside the triangle
-            [v strokeFrom:NSMakePoint(250, 150) to:NSMakePoint(250, 150)];
+            KPTestDrag(v, NSMakePoint(60, 60), NSMakePoint(220, 120));                        // the floating triangle dragged 160 right and 60 up
+            KPTestDrag(v, NSMakePoint(10, 190), NSMakePoint(10, 190));                         // and put down
             CHECK([[v paintColorAtPoint:NSMakePoint(235, 135)] blueComponent] > 0.95);
         }
         // Curve: the ends first, then the control point; the curve bends towards it.
@@ -1885,8 +1911,7 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag2]; [v mouseUp:up2];
             CHECK([log containsObject:@"7428"]);
             [log removeAllObjects];
-            NSEvent *click = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(50, 50) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
-            [v mouseDown:down]; [v mouseUp:click];
+            KPTestDrag(v, NSMakePoint(250, 180), NSMakePoint(250, 180));                     // a press off the floating piece puts it down
             CHECK([log containsObject:@"7430"]);
             [log removeAllObjects];
             v.tool = KPToolBricks;                                                         // the effect sound for each brick laid (the press and the 70 pixel drag)

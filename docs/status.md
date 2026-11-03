@@ -177,3 +177,8 @@ Start-up movie layering: the master 11000 is the props layer and is drawn last, 
   by the page's pixel scale (a quiet voice laid a hairline of one-pixel dots).
 - The Stamp Editor paints the stamp's own 32 x 32 pixels, each an 8 point cell of a light grid: the pencil one pixel, the brush 3 x 3, the
   eraser 5 x 5, along the line's pixels, without smoothing (it had fitted the stamp into a 128 pixel bitmap and painted smoothed lines).
+- The cut tools (box, oval, freehand, and the cut shapes): the piece lifted out floats where it was cut, drawn over the page in a dashed
+  outline (and in the flattened page: slides, exports, the mixers' previews); a drag on it moves it, a press off it puts it down there (and
+  a cut tool starts a new cut from that press), as does taking another tool. A pasted piece floats in the middle of the page. Moving is part
+  of the cut's undo step: an undo (or Clear) lets the piece go and the picture comes back as before the cut. Before, the lifted piece was
+  not shown and a click laid it down centred on the click.

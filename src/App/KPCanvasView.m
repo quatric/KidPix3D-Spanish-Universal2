@@ -168,7 +168,10 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _brickOrigin, _brickLast;
     BOOL _bricksLoaded;
     BOOL _logsLoaded;
-    CGImageRef _cutImage;   // the piece the cut tools lifted out of the picture, laid down by the next click
+    CGImageRef _cutImage;   // the piece the cut tools lifted out of the picture (or pasted), floating over it until it is laid down
+    CGRect _cutRect;        // where it floats, in bitmap pixels (origin bottom left); empty while it has no place (held for a click)
+    BOOL _cutMoving;        // a press on the piece is dragging it
+    CGPoint _cutGrab;       // the press's offset from the piece's origin
     uint8_t *_transitionSnapshot;
     NSTimer *_transitionTimer;
     RParticleSystem _particles;
@@ -679,6 +682,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 {
     if (![_undoStack count]) return NO;
     [self endTextEdit];
+    [self discardCutPiece];      // the picture comes back as it was, the piece in it or not yet cut
     _changeCount++;
     [_redoStack addObject:[self paintSnapshot]];
     [self restorePaint:[_undoStack lastObject]];
@@ -690,6 +694,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 {
     if (![_redoStack count]) return NO;
     [self endTextEdit];
+    [self discardCutPiece];      // the picture comes back as it was, the piece in it or not yet cut
     _changeCount++;
     [_undoStack addObject:[self paintSnapshot]];
     [self restorePaint:[_redoStack lastObject]];
@@ -790,6 +795,33 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     return YES;
 }
 
+// The floating piece goes down where it floats (into the picture) and is let go.
+- (void)dropCutPiece
+{
+    if (!_cutImage) return;
+    if (!CGRectIsEmpty(_cutRect)) {
+        CGContextDrawImage(_paint, _cutRect, _cutImage);
+        [[self toolSound] playStartOf:@"CutShapeEndSnd"];     // the piece is put down
+    }
+    CGImageRelease(_cutImage);
+    _cutImage = NULL;
+    _cutRect = CGRectZero;
+    _cutMoving = NO;
+    [self setNeedsDisplay:YES];
+}
+
+// A piece lifted out of `box` (or pasted) floats where it is.
+- (void)floatCutPiece:(CGImageRef)piece inRect:(CGRect)box
+{
+    if (_cutImage) CGImageRelease(_cutImage);
+    _cutImage = CGImageRetain(piece);
+    _cutRect = box;
+    _cutMoving = NO;
+    [self setNeedsDisplay:YES];
+}
+
+- (BOOL)hasFloatingCutPiece { return _cutImage && !CGRectIsEmpty(_cutRect); }
+
 - (BOOL)makeStampFromCut
 {
     if (!_cutImage) return NO;
@@ -804,7 +836,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     NSImage *image = [[[NSImage alloc] initWithCGImage:_cutImage size:NSZeroSize] autorelease];
     [(self.pasteboard ?: [NSPasteboard generalPasteboard]) clearContents];
     [(self.pasteboard ?: [NSPasteboard generalPasteboard]) writeObjects:@[image]];
-    if (drop) { CGImageRelease(_cutImage); _cutImage = NULL; }     // already out of the picture: cut is copy and let go
+    if (drop) { CGImageRelease(_cutImage); _cutImage = NULL; _cutRect = CGRectZero; _cutMoving = NO; [self setNeedsDisplay:YES]; }     // already out of the picture: cut is copy and let go
     return YES;
 }
 
@@ -814,8 +846,9 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     CGImageRef cg = [image CGImageForProposedRect:NULL context:nil hints:nil];
     if (!cg) return NO;
     if (_tool != KPToolCutSquare && _tool != KPToolCutCircle && _tool != KPToolCutFree) self.tool = KPToolCutSquare;
-    if (_cutImage) CGImageRelease(_cutImage);
-    _cutImage = CGImageRetain(cg);     // held like a lifted piece: the next click lays it down
+    [self dropCutPiece];
+    CGFloat w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+    [self floatCutPiece:cg inRect:CGRectMake(floor((_pixelSize.width - w) / 2), floor((_pixelSize.height - h) / 2), w, h)];     // floating in the middle of the page, to be dragged into place
     return YES;
 }
 
@@ -998,8 +1031,18 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
     [self updateThreeDTimer];
+    [self discardCutPiece];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
     [self setNeedsDisplay:YES];
+}
+
+// The floating piece let go without being put down (Clear, undo and redo bring back pictures it does not belong to).
+- (void)discardCutPiece
+{
+    if (_cutImage) CGImageRelease(_cutImage);
+    _cutImage = NULL;
+    _cutRect = CGRectZero;
+    _cutMoving = NO;
 }
 
 - (BOOL)savePictureToPath:(NSString *)path { return [self writePicture:path withToons:NO anaglyph:NO]; }
@@ -1024,6 +1067,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage(flat, CGRectMake(0, 0, w, h), paint);
     CGImageRelease(paint);
+    if ([self hasFloatingCutPiece]) CGContextDrawImage(flat, _cutRect, _cutImage);      // a floating piece is part of the page as it is seen
     for (NSDictionary *object in withToons ? _threeDObjects : nil) {   // the placed toons at bitmap scale: the point is the centre, origin top left
         NSData *data = object[@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
@@ -1588,8 +1632,9 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
             CGContextEOClip(piece);
             CGContextDrawImage(piece, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), whole);
             CGImageRelease(whole);
-            if (_cutImage) CGImageRelease(_cutImage);
-            _cutImage = CGBitmapContextCreateImage(piece);
+            CGImageRef lifted = CGBitmapContextCreateImage(piece);
+            [self floatCutPiece:lifted inRect:box];
+            CGImageRelease(lifted);
             [[self toolSound] playStartOf:@"CutShapeActiveSnd"];  // a piece is lifted out
             CGContextRelease(piece);
             CGContextSaveGState(_paint);
@@ -2206,6 +2251,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     _grabHand = _bigEraser = NO;   // and the trays' grab hand and Big Eraser: the shell sets them again after choosing their tool
     if (tool != _tool) [self endTextEdit];
     if (tool != _tool) [self endEngineStroke];   // a stroke on the engine path belongs to the tool that began it
+    if (tool != _tool && tool != KPToolCutSquare && tool != KPToolCutCircle && tool != KPToolCutFree && tool != KPToolStamp) [self dropCutPiece];      // a floating piece goes down when another tool is taken (Make Sticker keeps it)
     _tool = tool;
     if (_voiceInputHandler) _voiceInputHandler(_voiceAmplitudeBias > 0 && (tool == KPToolCustomBrush || tool == KPToolTouchless));
 }
@@ -3095,16 +3141,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolCutFree) {
         // Freehand cut (RCutFree / RCutPoly, code not read): the pointer path is recorded and, when the stroke ends, the
-        // picture inside it is lifted out like the box and oval cuts; a click puts the piece down centred.
-        if (CGPointEqualToPoint(a, b) && _cutImage) {
-            CGFloat cw = CGImageGetWidth(_cutImage), ch = CGImageGetHeight(_cutImage);
-            CGContextDrawImage(_paint, CGRectMake(b.x - cw / 2, b.y - ch / 2, cw, ch), _cutImage);
-            CGImageRelease(_cutImage);
-            _cutImage = NULL;
-            [[self toolSound] playStartOf:@"CutShapeEndSnd"];     // the piece is put down
-            [self setNeedsDisplay:YES];
-            return;
-        }
+        // picture inside it is lifted out like the box and oval cuts and floats there.
         if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
         if ([_polyPoints count] == 0) [_polyPoints addObject:[NSValue valueWithPoint:a]];
         if ([_polyPoints count] < 1000) [_polyPoints addObject:[NSValue valueWithPoint:b]];
@@ -3112,17 +3149,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (_tool == KPToolCutSquare || _tool == KPToolCutCircle) {
         // The cut tools of the modifier group (RCutSquare, RCutCircle; their code was not read): a drag over a box lifts the
-        // picture inside it (the ellipse for the circle) out of the canvas, leaving it empty, and a click without a drag
-        // puts the piece down centred on the click.
-        if (CGPointEqualToPoint(a, b) && _cutImage) {
-            CGFloat cw = CGImageGetWidth(_cutImage), ch = CGImageGetHeight(_cutImage);
-            CGContextDrawImage(_paint, CGRectMake(b.x - cw / 2, b.y - ch / 2, cw, ch), _cutImage);
-            CGImageRelease(_cutImage);
-            _cutImage = NULL;
-            [[self toolSound] playStartOf:@"CutShapeEndSnd"];     // the piece is put down
-            [self setNeedsDisplay:YES];
-            return;
-        }
+        // picture inside it (the ellipse for the circle) out of the canvas, leaving it empty; the piece floats there, outlined,
+        // a drag on it moves it and a press off it puts it down (see mouseDown).
         CGRect box = CGRectIntegral(CGRectIntersection(CGRectMake(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y)), CGRectMake(0, 0, _pixelSize.width, _pixelSize.height)));
         if (box.size.width < 1 || box.size.height < 1) return;
         CGImageRef whole = CGBitmapContextCreateImage(_paint);
@@ -3144,8 +3172,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
                 for (int x = 0; x < (int)box.size.width; x++)
                     if (!shape[(size_t)y * (size_t)box.size.width + (size_t)x]) memset(bits + (size_t)y * stride + (size_t)x * 4, 0, 4);
         }
-        if (_cutImage) CGImageRelease(_cutImage);
-        _cutImage = CGBitmapContextCreateImage(mask);
+        CGImageRef lifted = CGBitmapContextCreateImage(mask);
+        [self floatCutPiece:lifted inRect:box];
+        CGImageRelease(lifted);
         [[self toolSound] playStartOf:@"CutShapeActiveSnd"];      // a piece is lifted out
         CGContextRelease(mask);
         if (shape) {   // and from the picture, only inside the shape
@@ -3882,6 +3911,22 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         MHK3DAFree(toon);
     }
     [self drawMovieEffects];
+    if ([self hasFloatingCutPiece]) {      // the floating piece over the picture, in a dashed outline
+        double sx = bounds.size.width / _pixelSize.width, sy = bounds.size.height / _pixelSize.height;
+        NSRect r = NSMakeRect(_cutRect.origin.x * sx, _cutRect.origin.y * sy, _cutRect.size.width * sx, _cutRect.size.height * sy);
+        CGContextRef g = [[NSGraphicsContext currentContext] CGContext];
+        CGContextSetInterpolationQuality(g, kCGInterpolationHigh);
+        CGContextDrawImage(g, NSRectToCGRect(r), _cutImage);
+        NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(r, 0.5, 0.5)];
+        CGFloat dash[2] = {4, 3};
+        [outline setLineDash:dash count:2 phase:0];
+        [[NSColor whiteColor] set];
+        [outline setLineWidth:1];
+        [outline stroke];
+        [outline setLineDash:dash count:2 phase:3.5];
+        [[NSColor blackColor] set];
+        [outline stroke];
+    }
     if (_dragging && KPIsRectTool(_tool) && _tool != KPToolGradient && _tool != KPToolPattern && _tool != KPToolRainbow && _tool != KPToolColorTile) {
         // the drag preview of the box and line tools (their move slots, FUN_001323bc for the line, FUN_00134b1a for the squares and
         // FUN_00133a4e for the circles, are shared by the outline and the filled variants, so what shows while dragging is the outline of
@@ -4158,6 +4203,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             return;
         }
     }
+    BOOL cutTool = _tool == KPToolCutSquare || _tool == KPToolCutCircle || _tool == KPToolCutFree;
+    if ([self hasFloatingCutPiece] && (cutTool || _grabHand)) {
+        // a press on the floating piece drags it; a press off it puts it down and (with a cut tool) starts a new cut there
+        CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        if (CGRectContainsPoint(_cutRect, b)) {      // moving it is part of the cut's undo step: an undo puts the picture back as before the cut
+            _cutMoving = YES;
+            _cutGrab = CGPointMake(b.x - _cutRect.origin.x, b.y - _cutRect.origin.y);
+            [[self toolSound] playStartOf:@"CutShapeDragSnd"];
+            return;
+        }
+        [self dropCutPiece];
+    }
     if (_grabHand) return;     // the hand only moves objects: it never paints
     // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it and starts an undo step
     if (!(_tool == KPToolText && [self textBoxContains:[self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]]])) {
@@ -4240,6 +4297,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseDragged:(NSEvent *)event
 {
     if (_movieToolIndex) return;
+    if (_cutMoving) {      // the floating piece follows the pointer
+        CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        _cutRect.origin = CGPointMake(round(b.x - _cutGrab.x), round(b.y - _cutGrab.y));
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_toonDragging) {
         if (_toonDragIndex >= 0 && (NSUInteger)_toonDragIndex < [_threeDObjects count]) {
             CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
@@ -4284,6 +4347,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseUp:(NSEvent *)event
 {
     if (_movieToolIndex) return;
+    if (_cutMoving) { _cutMoving = NO; return; }      // the piece stays where it was dragged, still floating
     [self postQDEvent:event];
     if (_toonDragging) {
         _toonDragging = NO;
