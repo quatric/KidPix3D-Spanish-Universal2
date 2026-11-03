@@ -175,6 +175,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, assign) int texture;
 @property (nonatomic, retain) KPSoundPlayer *pagePlayer;    // Play picture's player, and the count of its runs (a stop or a new play ends the last one)
 @property (nonatomic, assign) NSInteger pagePlayRun;
+@property (nonatomic, retain) NSView *pagePlayView;          // Play picture's screen of the stage while it plays
 @property (nonatomic, retain) KPInputDeviceFile *soundTake;    // the Sounds tray's recording (Record, Stop, Play, Delete, Save) and its player
 @property (nonatomic, retain) NSSound *soundTakePlayer;
 @property (nonatomic, assign) int transition;
@@ -546,6 +547,50 @@ static NSArray *KPTextFonts(void)
     if (!_sky) return;
     CGFloat iw = CGImageGetWidth(_sky), ih = CGImageGetHeight(_sky), k = MAX(self.bounds.size.width / iw, self.bounds.size.height / ih);   // fill, cropping the overflow
     CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], CGRectMake((self.bounds.size.width - iw * k) / 2, (self.bounds.size.height - ih * k) / 2, iw * k, ih * k), _sky);
+}
+@end
+
+// Play picture in the shipped window: the console out of the way and the page alone, as large as fits on black, its placed toons animating
+// (the canvas steps their frame); a press or a key stops it.
+@interface KPPagePlayView : NSView
+@property(assign) KPCanvasView *canvas;
+@property(copy) void (^stopHandler)(void);
+@end
+
+@implementation KPPagePlayView {
+    NSTimer *_timer;
+}
+@synthesize canvas, stopHandler;
+- (void)viewDidMoveToWindow
+{
+    [_timer invalidate];
+    _timer = nil;
+    if (self.window) {
+        _timer = [NSTimer timerWithTimeInterval:1.0 / 12 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
+        [[NSRunLoop currentRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
+        [self.window makeFirstResponder:self];
+    }
+}
+- (void)tick:(NSTimer *)t { [self setNeedsDisplay:YES]; }
+- (void)dealloc { [_timer invalidate]; [stopHandler release]; [super dealloc]; }
+- (BOOL)isOpaque { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (void)stop { void (^h)(void) = [[stopHandler retain] autorelease]; if (h) h(); }
+- (void)mouseDown:(NSEvent *)e { [self stop]; }
+- (void)rightMouseDown:(NSEvent *)e { [self stop]; }
+- (void)keyDown:(NSEvent *)e { [self stop]; }
+- (void)drawRect:(NSRect)r
+{
+    [[NSColor blackColor] setFill];
+    NSRectFill(r);
+    CGImageRef page = [canvas flattenedPictureWithToons:YES anaglyph:canvas.threeDGlasses];
+    if (!page) return;
+    CGFloat iw = CGImageGetWidth(page), ih = CGImageGetHeight(page), k = MIN(self.bounds.size.width / iw, self.bounds.size.height / ih);
+    CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
+    CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
+    CGContextDrawImage(c, CGRectMake(floor((self.bounds.size.width - iw * k) / 2), floor((self.bounds.size.height - ih * k) / 2), floor(iw * k), floor(ih * k)), page);
+    CGImageRelease(page);
 }
 @end
 
@@ -1012,29 +1057,8 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     }];
                     break;
                 }
-                case 243: {                                   // Play picture (the blue triangle): the page's sounds, mixed, with the stop square (244) up while they play
-                    if (!me.canvas.soundObjectCount) { NSBeep(); break; }
-                    NSMutableArray *sounds = [NSMutableArray array];
-                    for (NSUInteger i = 0; i < me.canvas.soundObjectCount; i++)
-                        [sounds addObject:@{@"pcm": [me.canvas soundObjectSamplesAtIndex:i], @"rate": @([me.canvas soundObjectRateAtIndex:i])}];
-                    NSData *mix = KPMixSounds(sounds, 44100);
-                    if (!me.pagePlayer) me.pagePlayer = [[[KPSoundPlayer alloc] init] autorelease];
-                    NSTimeInterval length = mix && !getenv("KP3D_NOSOUND") ? [me.pagePlayer playSamples:[mix bytes] count:[mix length] / sizeof(int16_t) rate:44100] : 0;
-                    if (length <= 0) break;
-                    [me.easel setMessage:243 hidden:YES];
-                    [me.easel setMessage:244 hidden:NO];
-                    NSInteger run = ++me.pagePlayRun;
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(length * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                        if (me.pagePlayRun == run) { [me.easel setMessage:244 hidden:YES]; [me.easel setMessage:243 hidden:NO]; }
-                    });
-                    break;
-                }
-                case 244:                                     // and its stop square
-                    me.pagePlayRun++;
-                    [me.pagePlayer stop];
-                    [me.easel setMessage:244 hidden:YES];
-                    [me.easel setMessage:243 hidden:NO];
-                    break;
+                case 243: [me playPage]; break;               // Play picture (the blue triangle): the page alone with its toons and its sounds
+                case 244: [me stopPlayingPage]; break;        // and its stop square
                 case 266: [me.easel playFirehoseOver:me.canvas wash:^{ [me.canvas clear]; }]; break;     // the firehose: its water sweeps the page clean
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Fill, Mix, Stamp, Text, Grab, Eraser
@@ -1198,6 +1222,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         [NSApp terminate:nil];
     }
     if (getenv("KP3D_UITEST")) [self performSelector:@selector(uiHitTest) withObject:nil afterDelay:6.0];
+    if (getenv("KP3D_PLAYTEST")) [self performSelector:@selector(playTest) withObject:nil afterDelay:4.0];
     if (getenv("KP3D_CLICKTEST")) {
         KPCanvasSetModifierFlagsOverride(YES, 0);   // a key held on this machine must not change what the tools paint
         [self performSelector:@selector(clickTest) withObject:nil afterDelay:0.5];
@@ -1260,6 +1285,33 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
     [canvas setFrameOrigin:NSMakePoint(canvas.frame.origin.x, bottom)];
     [self.window setContentSize:NSMakeSize(W, bottom + pictureHeight)];
+}
+
+// KP3D_PLAYTEST=1: with the shipped layout up, puts the first 3D toon on the page and presses Play: the console must go and the page
+// must animate (two frames of the play screen 0.5 s apart differ); a press stops it and brings the console back. Prints the result, quits.
+- (void)playTest
+{
+    int bad = 0;
+    NSArray *toon = nil;
+    for (NSArray *e in [self toonEntries]) if ([e[2] boolValue]) { toon = e; break; }
+    if (![self placeToonEntry:toon]) { printf("playtest: no 3D toon placed\n"); bad++; }
+    self.easel.messageHandler(243);
+    KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
+    NSView *v = self.pagePlayView;
+    if (!stage || !v || !stage.console.hidden || v.superview != stage) { printf("playtest: the play screen is not up over a hidden console\n"); bad++; }
+    NSData *(^shot)(void) = ^NSData *{
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+        NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+        return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    };
+    NSData *one = v ? shot() : nil, *two = v ? shot() : nil;
+    if (getenv("KP3D_PLAYSHOT")) [one writeToFile:[NSString stringWithUTF8String:getenv("KP3D_PLAYSHOT")] atomically:YES];
+    if (!one || [one isEqualToData:two]) { printf("playtest: the page does not animate\n"); bad++; }
+    [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(10, 10) modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+    if (self.pagePlayView || v.superview || stage.console.hidden) { printf("playtest: a press does not bring the console back\n"); bad++; }
+    printf("playtest: %d problems\n", bad);
+    [NSApp terminate:nil];
 }
 
 // KP3D_UITEST=1: with the shipped layout up, sends a real mouse press and release (straight to the window, not the screen) at the centre of
@@ -3646,6 +3698,57 @@ static NSString *KPSayItThisWay(NSString *text)
     if (path && ![self.slideShow exportMovieToPath:path reduced:self.canvas.exportReducedSize transition:kind < 0 ? KPTransitionFade : kind seconds:seconds]) NSBeep();
 }
 
+// Play picture: the page's sounds mixed and played once, and in the shipped window the console hidden for the page alone (KPPagePlayView)
+// until a press or a key; the debug layout, which has no stage, only plays the sounds with the stop square (244) up while they last.
+- (void)playPage
+{
+    NSData *mix = nil;
+    if (self.canvas.soundObjectCount) {
+        NSMutableArray *sounds = [NSMutableArray array];
+        for (NSUInteger i = 0; i < self.canvas.soundObjectCount; i++)
+            [sounds addObject:@{@"pcm": [self.canvas soundObjectSamplesAtIndex:i], @"rate": @([self.canvas soundObjectRateAtIndex:i])}];
+        mix = KPMixSounds(sounds, 44100);
+    }
+    if (!self.pagePlayer) self.pagePlayer = [[[KPSoundPlayer alloc] init] autorelease];
+    NSTimeInterval length = mix && !getenv("KP3D_NOSOUND") ? [self.pagePlayer playSamples:[mix bytes] count:[mix length] / sizeof(int16_t) rate:44100] : 0;
+    KPStageView *stage = [[self.window contentView] isKindOfClass:[KPStageView class]] ? (KPStageView *)[self.window contentView] : nil;
+    if (stage) {
+        if (self.pagePlayView) return;
+        KPPagePlayView *v = [[[KPPagePlayView alloc] initWithFrame:stage.bounds] autorelease];
+        v.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        v.canvas = self.canvas;
+        __block KPAppDelegate *me = self;
+        v.stopHandler = ^{ [me stopPlayingPage]; };
+        self.pagePlayView = v;
+        stage.console.hidden = YES;
+        [stage addSubview:v];
+        return;
+    }
+    if (length <= 0) { NSBeep(); return; }
+    [self.easel setMessage:243 hidden:YES];
+    [self.easel setMessage:244 hidden:NO];
+    NSInteger run = ++self.pagePlayRun;
+    __block KPAppDelegate *me = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(length * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (me.pagePlayRun == run) { [me.easel setMessage:244 hidden:YES]; [me.easel setMessage:243 hidden:NO]; }
+    });
+}
+
+- (void)stopPlayingPage
+{
+    self.pagePlayRun++;
+    [self.pagePlayer stop];
+    [self.easel setMessage:244 hidden:YES];
+    [self.easel setMessage:243 hidden:NO];
+    if (!self.pagePlayView) return;
+    NSView *v = [[self.pagePlayView retain] autorelease];      // stopped from its own mouse down: it must outlive that event
+    KPStageView *stage = (KPStageView *)v.superview;
+    [v removeFromSuperview];
+    self.pagePlayView = nil;
+    stage.console.hidden = NO;
+    [self.window makeFirstResponder:self.canvas];
+}
+
 // File > Export Movie: the page with its placed toons animating, 3 seconds (36 frames at 12 a second), as a QuickTime movie; the glasses
 // menu setting chooses the anaglyph mix.
 - (void)exportMovie:(id)sender
@@ -4903,7 +5006,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
 // The door, Quit on the login and Command-Q all come here: a page drawn on since its last save asks first, so one press cannot throw it away.
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
-    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT") || getenv("KP3D_CONSOLESHOT")) return NSTerminateNow;
+    if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_PLAYTEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT") || getenv("KP3D_CONSOLESHOT")) return NSTerminateNow;
     NSInteger r = [self askToSave:@"Do you want to save\nyour picture\nbefore closing it?"];      // the original's FileStrings.SaveChangesPrompt
     if (r == 1) return NSTerminateNow;
     if (r == 2) return NSTerminateCancel;
@@ -4927,6 +5030,7 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     [_shownTrayTables release];
     [_toonWindow release];
     [_toonView release];
+    [_pagePlayView release];
     [_toonDataKeeper release];
     [_movieWindow release];
     [_movieAsset release];

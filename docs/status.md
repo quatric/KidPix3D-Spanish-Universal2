@@ -138,3 +138,10 @@ Start-up movie layering: the master 11000 is the props layer and is drawn last, 
 - The option row's name field (the sticker's or toon's name) is centred in its art's dark inside, measured from the art, with its capitals
   centred; the library name fields over the list and the stamp sets are centred too.
 - The Hebrew Alphabet Pack's `Hebrew.klb` is a tenth stamp set (see `tools/millpack/README.md`).
+
+## Play picture
+- The console's Play (243) is the original's playing state (`FUN_00055954`, stopped by `FUN_000555d0`): in the shipped window the console is
+  hidden and the page alone fills the stage, as large as fits on black (`KPPagePlayView`), its placed 3D toons animating and its sound objects
+  mixed and played once; a press or a key brings the console back. The debug layout, which has no stage, only plays the sounds with the stop
+  square (244) up. `KP3D_PLAYTEST` places a 3D toon, presses Play and checks the console goes, the page animates and a press stops it
+  (`KP3D_PLAYSHOT` saves a frame of it).
