@@ -30,6 +30,25 @@ static void Recolor(double *pr, double *pg, double *pb, double cr, double cg, do
     *pb = t * MIN(1.0, cb * shade + white) + (1 - t) * grey;
 }
 
+// Whether pixel i of a two picture cursor's first picture is the bare white silhouette rather than the tool. The picture is premultiplied, so
+// its smoothed edge is white at a low alpha (11, 11, 11 at 11); a light, nearly grey pixel next to that edge is the silhouette's too (the
+// pencil's outline is tinted a little), while one inside the tool (a highlight on the pencil's ferrule) is the tool's.
+static BOOL Bare(const uint8_t *front, int i)
+{
+    const uint8_t *p = front + i * 4;
+    if (!p[0]) return NO;
+    if (p[1] > 40 && abs(p[1] - p[2]) < 16 && abs(p[2] - p[3]) < 16) return YES;
+    double k = 255.0 / p[0], r = p[1] * k, g = p[2] * k, b = p[3] * k, lo = MIN(r, MIN(g, b)), hi = MAX(r, MAX(g, b));
+    if (lo < 150 || hi - lo > 48) return NO;
+    if (p[0] < 255) return YES;
+    int x = i % 32, y = i / 32;
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+        int nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx > 31 || ny > 31 || front[(ny * 32 + nx) * 4] < 255) return YES;
+    }
+    return NO;
+}
+
 + (NSCursor *)cursorWithID:(int)resourceID resourcesPath:(NSString *)resources color:(NSColor *)color
 {
     NSColor *rgbColor = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
@@ -48,7 +67,7 @@ static void Recolor(double *pr, double *pg, double *pb, double cr, double cg, do
         if (two) {      // the first picture is the tool (a white silhouette for the chalk and crayon; the marker and the pencil drawn whole, the pencil's wood,
                         // bands and eraser in their own colours), the second, on green, the part that takes the colour, laid over it
             const uint8_t *c = front + 32 * 32 * 4 + i * 4;
-            BOOL bare = r > 40 && abs(r - g) < 16 && abs(g - b) < 16;      // the bare silhouette (white, greyer on its smoothed edge): not part of the picture
+            BOOL bare = Bare(front, i);      // the bare silhouette (white, greyer on its smoothed edge): not part of the picture
             double under = bare ? 0 : a0 / 255.0;      // how much of the tool shows where the colour part does not
             // The colour part's edge is its cyan blended into the green key: the blue says how much of the art a pixel holds (the key has none, the
             // art about 220), so the art is unmixed from the green and laid over the tool by that much, instead of keeping the green as colour.

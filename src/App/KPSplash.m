@@ -175,8 +175,9 @@
     if (!_movieArchive) return NO;
     _master = MHKPlayerCreate(_movieArchive, 11000);
     if (!_master) { MHKArchiveClose(_movieArchive); _movieArchive = NULL; return NO; }
-    // ids of each stage; a negative id is a sprite that does not hold the chain up (still props or a small sprite beside it)
-    int plan[][8] = { {11002}, {11005}, {11004}, {11007, -11006, -11010, -11003, -11001}, {11011}, {11012}, {11008, 11009} };
+    // ids of each stage, drawn in this order; a negative id is a sprite that does not hold the chain up (still props or a small sprite beside
+    // it). The stage comes over the still monitor, whose screen would tint it apart from the firefly's cels, which carry the stage untinted.
+    int plan[][8] = { {11002}, {11005}, {11004}, {-11006, -11010, -11003, -11001, 11007}, {11011}, {11012}, {11008, 11009} };
     NSMutableArray *stages = [NSMutableArray array];
     NSUInteger start = 0;
     for (size_t i = 0; i < sizeof(plan) / sizeof(plan[0]); i++) {
