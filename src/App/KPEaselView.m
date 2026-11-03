@@ -411,7 +411,11 @@ static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int 
     uint32_t nc = MHKPlayerFrameCount(p0);
     ScriptInfo(a, s[0], &b->rect, arg0);
     b->lead = ArtLead(p0);      // both scripts drawn from the same corner, so the pressed art lands where the rest art is
-    if (p1) { CGPoint l1 = ArtLead(p1); b->lead = CGPointMake(MIN(b->lead.x, l1.x), MIN(b->lead.y, l1.y)); }
+    NSRect r0 = NSZeroRect, r1 = NSZeroRect;      // the pressed script's rectangle can stand apart from the rest script's (the trash's, 19 above)
+    ScriptInfo(a, s[0], &r0, NULL);
+    if (p1) ScriptInfo(a, s[1], &r1, NULL);
+    CGPoint shift1 = p1 ? CGPointMake(r1.origin.x - r0.origin.x, r1.origin.y - r0.origin.y) : CGPointZero;
+    if (p1) { CGPoint l1 = ArtLead(p1); b->lead = CGPointMake(MIN(b->lead.x, l1.x + shift1.x), MIN(b->lead.y, l1.y + shift1.y)); }
     MHKPlayer *p10 = s[10] ? MHKPlayerCreate(a, s[10]) : NULL;      // the hover script, drawn from the same corner
     if (p10) { CGPoint l = ArtLead(p10); b->lead = CGPointMake(MIN(b->lead.x, l.x), MIN(b->lead.y, l.y)); MHKPlayerFree(p10); }
     b->normal = RenderFrameLead(p0, RestFrame(nc), key, b->lead);
@@ -424,9 +428,12 @@ static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int 
     MHKPlayerFree(p0);
     if (!p1) return;
     uint32_t pc = MHKPlayerFrameCount(p1);
+    // drawn at the rest art's place, so the pressed script's rectangle is moved by how far it lies from the rest script's, as its sprite
+    // stands at its own rectangle (the slide show's trash: 5006 is 19 pixels above 5005, its lid lifted out of the can)
     ScriptInfo(a, s[1], NULL, arg1);
-    b->pressed = RenderFrameLead(p1, animated ? (pc ? pc - 1 : 0) : 0, key, b->lead);
-    if (animated && pc >= 2) RenderAllLead(p1, key, b->lead, &b->pressFrames, &b->pressCount);
+    CGPoint lead1 = CGPointMake(b->lead.x - shift1.x, b->lead.y - shift1.y);
+    b->pressed = RenderFrameLead(p1, animated ? (pc ? pc - 1 : 0) : 0, key, lead1);
+    if (animated && pc >= 2) RenderAllLead(p1, key, lead1, &b->pressFrames, &b->pressCount);
     else { FreeFrames(b->idleFrames, b->idleCount); b->idleFrames = NULL; b->idleCount = 0; }
     MHKPlayerFree(p1);
 }

@@ -2169,6 +2169,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     int custom = 0;
     if (_tool == KPToolCustomBrush && [_customSection hasPrefix:@"CustomBrush"]) custom = [[_customSection substringFromIndex:11] intValue];
     NSString *section = [KPToolSound sectionForTool:_tool custom:custom];
+    if (_tool == KPToolStamp && [_stampCels count]) section = @"CyclicBitmapSnd";      // Paint Shapes is the RCyclic tool, whose section is silent
     if (!section) { [sound end]; return; }
     _soundLast = [self bitmapPoint:viewPoint];
     _fxNext = 0;

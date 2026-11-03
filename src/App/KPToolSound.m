@@ -58,7 +58,7 @@
     case KPToolMadonna: return @"MadonaSnd";
     case KPToolDotToDot: return @"DotToDotSnd";
     case KPToolABC: return @"ABCSnd";
-    case KPToolStamp: return @"SimpleBitmapSnd";
+    case KPToolStamp: return @"SimpleBitmapSnd";      // its start sound is the stamp class's own (beginSection:); Paint Shapes takes CyclicBitmapSnd
     case KPToolLine: return @"ModifierLineSnd";
     case KPToolCurve: return @"ModifierCurveSnd";
     case KPToolSquare: return @"ModifierFSquareSnd";
@@ -170,6 +170,9 @@
     _dir[1] = KPConfigGetInt(_config, s, "directionEast", 0);
     _dir[2] = KPConfigGetInt(_config, s, "directionSouth", 0);
     _dir[3] = KPConfigGetInt(_config, s, "directionWest", 0);
+    // the stamp (RStampSimpleBitmap) loads its section's settings through the base (FUN_0013b416), then its own slot 25 (FUN_00138b72)
+    // drops the start sound and puts tWAV 7320 in its place, the short thump of a stamp; the section's 7200 is never heard from it
+    if ([section isEqualToString:@"SimpleBitmapSnd"]) _start = 7320;
     _active = YES;
     _hState = _vState = 0;
     _loopPlaying = NO;

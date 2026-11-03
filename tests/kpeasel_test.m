@@ -42,6 +42,8 @@ int main(void)
         KPEaselView *ss = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
         CHECK(ss != nil && ss.buttonCount >= 16, "Picker.MHK's buttons load");
         CHECK([[ss buttonMessages] containsObject:@1374] && [[ss buttonMessages] containsObject:@1363], "slide show messages");
+        // the trash's pressed script (5006) stands 19 pixels above its rest script (5005): the button's art reaches up to take it in
+        CHECK([ss rectForMessage:1363].origin.y == 576 && [ss rectForMessage:1363].origin.x == 798, "the trash's lifted lid has its own place");
         for (NSNumber *m in @[@1373, @1372, @300, @1530, @1531, @1371, @1521, @1522, @1370, @5567, @1365])
             CHECK([[ss buttonMessages] containsObject:m] && !NSEqualRects([ss rectForMessage:m.intValue], NSZeroRect), "the slide show console's button table (Save, Print, Export, transitions, soundtrack...)");
         __block int sgot = 0;

@@ -1907,6 +1907,21 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK(([log isEqualToArray:@[@"7314L", @"7315"]]));
             [log removeAllObjects];
+            v.tool = KPToolStamp;                                                          // the stamp class's own thump (FUN_00138b72), not [SimpleBitmapSnd]'s 7200
+            v.stampCels = nil;
+            [v mouseDown:down]; [v mouseUp:down];
+            CHECK([log isEqualToArray:@[@"7320"]]);
+            [log removeAllObjects];
+            CGColorSpaceRef celSpace = CGColorSpaceCreateDeviceRGB();                     // Paint Shapes (RCyclic): [CyclicBitmapSnd] has no sounds
+            CGContextRef celContext = CGBitmapContextCreate(NULL, 8, 8, 8, 0, celSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGContextSetRGBFillColor(celContext, 1, 0, 0, 1); CGContextFillRect(celContext, CGRectMake(0, 0, 8, 8));
+            CGImageRef cel = CGBitmapContextCreateImage(celContext);
+            CGContextRelease(celContext); CGColorSpaceRelease(celSpace);
+            v.stampCels = @[(id)cel]; CGImageRelease(cel);
+            [v mouseDown:down]; [v mouseUp:down];
+            CHECK([log count] == 0);
+            v.stampCels = nil;
+            [log removeAllObjects];
             v.tool = KPToolCutSquare;                                                      // lifting a piece, then putting it down
             NSEvent *drag2 = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDragged location:NSMakePoint(120, 100) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
             NSEvent *up2 = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:NSMakePoint(120, 100) modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];

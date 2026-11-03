@@ -226,3 +226,16 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   union of all its frames.
 - Not done: the engine's slide show also plays the undo guy on message 260, which no console button sends (likely the Edit menu's Undo, not confirmed), and the
   shell's Edit > Undo does not play him; the Paint Zone's guy's own code was not found.
+
+## The stamp's sound, the dome's layering and the slide show's trash
+- The stamp tool is `RStampSimpleBitmap` (vtable 0x354928). Its slot 25 (`FUN_00138b72`) loads the section through the base
+  (`FUN_0013b416`, which always answers 0x378), then disposes of the start sound and puts tWAV 7320 (0.19 seconds) in its place. So a
+  stamp thumps with 7320, never `[SimpleBitmapSnd]`'s 7200 (3.8 seconds), which the shell had played. `RCyclic` (Paint Shapes) and
+  `RAlignedStamp` keep the base loader; Paint Shapes now takes `[CyclicBitmapSnd]`, which has no sounds. `canvas_test` checks both.
+- The kids' layering in the dome came from the "other moves" (5249 to 5264): they stand at (765, 355), not at the kids' (773, 391) and
+  (867, 391), and no engine code plays them. Since the dome runs as the engine has it, only 5248 and 5257 play there, and each easel stays
+  in front of its kid through the whole move (checked on a console shot mid-move).
+- The trash's pressed script (Picker 5006) has its own rectangle, 19 pixels above the rest script's (5005), and the sprite stands there:
+  the pressed art had been drawn from the rest rectangle, 19 pixels too low, its pipe showing as a dark band. A button's pressed art
+  is now placed by how far its script's rectangle lies from the rest script's (as the hover art was); only the trash and Tp.MHK 18186
+  (one pixel) differ. A press on the trash with no slide chosen no longer beeps: the engine's 1363 (`FUN_0002c61e`) beeps nowhere.
