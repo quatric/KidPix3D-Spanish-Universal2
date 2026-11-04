@@ -1228,7 +1228,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, M the Madonna dragged through a still event, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1262,6 +1262,17 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     for (int up = 0; up < 2; up++) {
                         NSEvent *e = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
                         if (up) [self.canvas mouseUp:e]; else [self.canvas mouseDown:e];
+                    }
+                }
+                else if ([m isEqualToString:@"M"]) {      // the Madonna dragged from the middle of the page up, held still for an event, then to the left, and let go
+                    self.canvas.tool = KPToolMadonna;
+                    self.canvas.brushSize = 30;
+                    NSPoint c = NSMakePoint(NSMidX(self.canvas.bounds), NSMidY(self.canvas.bounds));
+                    NSPoint path[5] = {c, NSMakePoint(c.x, c.y + 120), NSMakePoint(c.x, c.y + 120), NSMakePoint(c.x - 160, c.y), NSMakePoint(c.x - 160, c.y)};
+                    for (int k = 0; k < 5; k++) {
+                        NSEventType t = k == 0 ? NSEventTypeLeftMouseDown : k == 4 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
+                        NSEvent *e = [NSEvent mouseEventWithType:t location:[self.canvas convertPoint:path[k] toView:nil] modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                        if (k == 0) [self.canvas mouseDown:e]; else if (k == 4) [self.canvas mouseUp:e]; else [self.canvas mouseDragged:e];
                     }
                 }
                 else if ([m isEqualToString:@"g"]) [(self.slideConsoleView.window ? self.slideConsoleView : self.easel) playUndoGuy];      // the console's undo guy makes a move
