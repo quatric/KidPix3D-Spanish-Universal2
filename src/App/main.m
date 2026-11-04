@@ -1229,7 +1229,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, M the Madonna dragged through a still event, Kn a drag across the page n percent of the way up, Gn the option row's picture n dragged onto the page, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, M the Madonna dragged through a still event, Kn a drag across the page n percent of the way up, Gn the option row's picture n dragged onto the page, Ln a one-second drag across the page n percent up, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1273,6 +1273,18 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                         NSPoint at = [self.canvas convertPoint:NSMakePoint(NSMinX(b) + b.size.width * (0.1 + 0.8 * MIN(k, 8) / 8.0), y) toView:nil];
                         NSEvent *e = [NSEvent mouseEventWithType:t location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
                         if (k == 0) [self.canvas mouseDown:e]; else if (k == 9) [self.canvas mouseUp:e]; else [self.canvas mouseDragged:e];
+                    }
+                }
+                else if ([m hasPrefix:@"L"] && [m length] > 1) {      // Ln: a drag across the page n percent of the way up over a second, as a hand makes it (timed tools get their ticks)
+                    NSRect b = self.canvas.bounds;
+                    CGFloat y = NSMinY(b) + b.size.height * [[m substringFromIndex:1] intValue] / 100.0;
+                    for (int k = 0; k <= 21; k++) {
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(k * 0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            NSEventType t = k == 0 ? NSEventTypeLeftMouseDown : k == 21 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
+                            NSPoint at = [self.canvas convertPoint:NSMakePoint(NSMinX(b) + b.size.width * (0.1 + 0.8 * MIN(k, 20) / 20.0), y + 40 * sin(k / 3.0)) toView:nil];
+                            NSEvent *e = [NSEvent mouseEventWithType:t location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                            if (k == 0) [self.canvas mouseDown:e]; else if (k == 21) [self.canvas mouseUp:e]; else [self.canvas mouseDragged:e];
+                        });
                     }
                 }
                 else if ([m hasPrefix:@"G"] && [m length] > 1) {      // Gn: the option row's picture n dragged onto the middle of the page and let go, as the mouse does it
@@ -2742,8 +2754,11 @@ static id KPThumbnail(CGImageRef image)
         else [self playToonEntry:entry];
         return;
     }
-    if (self.trayBrowserKind >= 2) {      // a sticker: the stamp tool takes it
-        if (![self useStickerEntry:entry]) NSBeep();
+    if (self.trayBrowserKind >= 2) {      // a sticker: held for a drag onto the page (the tool in hand stays; it is not a stamp)
+        CGImageRef image = [self copyStickerImage:entry];
+        if (!image) { NSBeep(); return; }
+        CGImageRelease(KPHeldSticker);
+        KPHeldSticker = image;
         return;
     }
     MHKArchive *a = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
@@ -2757,18 +2772,22 @@ static id KPThumbnail(CGImageRef image)
     CGImageRelease(img);
 }
 
-// A sticker or a stamp dragged off the option row (the press has already made it the stamp tool's): it follows the pointer at the size it
-// will have on the page, and let go over the page it is stamped there, as a click of the stamp tool would (its sound and undo step with it).
+// A sticker or a stamp dragged off the option row (the press has picked it): it follows the pointer at the size it will have on the page. Let
+// go over the page, a sticker floats there to be dragged into place (a press beside it sets it down), a stamp is stamped there as a click of
+// the stamp tool would; let go off the page, nothing.
 - (void)dragTrayItem:(NSInteger)index to:(NSPoint)at dropped:(BOOL)dropped
 {
     static NSImageView *ghost;
-    BOOL stamps = (KPOptionsShown == KPOptionsLibrary && self.trayBrowserKind >= 2 && self.trayBrowserKind <= 4) || KPOptionsShown == KPOptionsStamps;
     NSView *content = [self.window contentView];
-    if (!stamps || !content || self.canvas.tool != KPToolStamp) { [ghost removeFromSuperview]; return; }
+    BOOL sticker = KPOptionsShown == KPOptionsLibrary && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3) && KPHeldSticker;
+    BOOL stamp = ((KPOptionsShown == KPOptionsLibrary && self.trayBrowserKind == 4) || KPOptionsShown == KPOptionsStamps) && self.canvas.tool == KPToolStamp;
+    if ((!sticker && !stamp) || !content) { [ghost removeFromSuperview]; return; }
     if (!dropped) {
-        CGImageRef img = [self.canvas copyStampImage];
-        NSSize size = [self.canvas convertSize:[self.canvas stampViewSize] toView:content];
-        if (!img || size.width <= 0) { CGImageRelease(img); return; }
+        CGImageRef img = sticker ? CGImageRetain(KPHeldSticker) : [self.canvas copyStampImage];
+        CGFloat k = self.canvas.pixelsPerPoint;
+        NSSize points = sticker ? NSMakeSize(CGImageGetWidth(img) / k, CGImageGetHeight(img) / k) : [self.canvas stampViewSize];
+        NSSize size = [self.canvas convertSize:points toView:content];
+        if (!img || size.width == 0) { CGImageRelease(img); return; }
         if (!ghost) { ghost = [[NSImageView alloc] initWithFrame:NSZeroRect]; ghost.imageScaling = NSImageScaleAxesIndependently; ghost.alphaValue = 0.85; }
         if (ghost.superview != content) { ghost.image = nil; [content addSubview:ghost positioned:NSWindowAbove relativeTo:nil]; }
         if (!ghost.image) ghost.image = [[[NSImage alloc] initWithCGImage:img size:NSZeroSize] autorelease];
@@ -2782,6 +2801,7 @@ static id KPThumbnail(CGImageRef image)
     ghost.image = nil;
     NSPoint p = [self.canvas convertPoint:at fromView:nil];
     if (self.canvas.isHiddenOrHasHiddenAncestor || !NSPointInRect(p, self.canvas.bounds)) return;      // let go off the page: nothing
+    if (sticker) { [self.canvas floatSticker:KPHeldSticker centredAt:p]; return; }
     for (int up = 0; up < 2; up++) {
         NSEvent *e = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
         if (up) [self.canvas mouseUp:e]; else [self.canvas mouseDown:e];
@@ -2927,7 +2947,8 @@ static id KPThumbnail(CGImageRef image)
 }
 
 // Makes the sticker (the SWF of a Stickers library entry, drawn at twice its stage size) the stamp; NO when it cannot be drawn.
-- (BOOL)useStickerEntry:(NSArray *)entry
+// A sticker's picture (its SWF drawn at twice its size, as the page's pixels are), NULL when it has none; the caller releases it.
+- (CGImageRef)copyStickerImage:(NSArray *)entry
 {
     MHKArchive *archive = MHKArchiveOpen([entry[0] fileSystemRepresentation]);
     size_t length = 0;
@@ -2938,22 +2959,31 @@ static id KPThumbnail(CGImageRef image)
     double w = 0, h = 0;
     if (swf)
         MHKSWFSize(swf, &w, &h);
+    CGImageRef image = NULL;
     if (swf && w >= 1 && h >= 1 && w <= 1000 && h <= 1000) {
         CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
         CGContextRef context = CGBitmapContextCreate(NULL, (size_t)ceil(w * 2), (size_t)ceil(h * 2), 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
         CGColorSpaceRelease(space);
         MHKSWFDrawFrame(swf, 0, context, 2);
-        CGImageRef image = CGBitmapContextCreateImage(context);
+        image = CGBitmapContextCreateImage(context);
         CGContextRelease(context);
-        MHKSWFFree(swf);
-        self.canvas.tool = KPToolStamp;
-        [self.canvas setStampImage:image natural:YES];      // drawn at twice its size, as the page's pixels are: it goes down at its own size
-        CGImageRelease(image);
-        return YES;
     }
     MHKSWFFree(swf);
-    return NO;
+    return image;
 }
+
+// The debug layout's sticker panels: the sticker becomes the stamp.
+- (BOOL)useStickerEntry:(NSArray *)entry
+{
+    CGImageRef image = [self copyStickerImage:entry];
+    if (!image) return NO;
+    self.canvas.tool = KPToolStamp;
+    [self.canvas setStampImage:image natural:YES];      // drawn at twice its size, as the page's pixels are: it goes down at its own size
+    CGImageRelease(image);
+    return YES;
+}
+
+static CGImageRef KPHeldSticker;      // the sticker picked in the Stickers tray, waiting to be dragged onto the page
 
 // Makes the next sticker the stamp.
 - (void)nextSticker:(id)sender

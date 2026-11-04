@@ -759,14 +759,14 @@ int main(void)
             srand48(11);
             [v beginSpiralAt:NSMakePoint(150, 100)];
             for (int i = 0; i < 400; i++) [v spiralStep];
-            // 400 steps: radius 1.5 + 0.08 * 400 = 33.5 bitmap pixels, i.e. 16.75 view points; nothing beyond ~18
+            // 400 steps: radius 1.5 + 0.08 * 400 = 33.5 engine pixels, the page's points (67 bitmap pixels); nothing beyond ~35
             int painted = 0, far = 0;
             for (int x = 100; x < 200; x++) for (int y = 50; y < 150; y++)
                 if ([[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.2) {
                     painted++;
-                    if (hypot(x - 150, y - 100) > 19) far++;
+                    if (hypot(x - 150, y - 100) > 35.5) far++;
                 }
-            CHECK(painted > 30 && far == 0);
+            CHECK(painted > 60 && far == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] > 0.2 || [[v paintColorAtPoint:NSMakePoint(150.5, 100.5)] alphaComponent] > 0.2);   // the middle is inked too
         }
         // Garland follows the tool size: its eleven lines reach 10, 20 or 40 bitmap pixels at Small, Medium and Large (brush size 6, 12, 24)
@@ -818,15 +818,15 @@ int main(void)
             }
             CHECK(painted > 30 && far == 0 && hues >= 3);
         }
-        // Whispy circle: a faint ring of radius 10 s - 5 (s = 2: 15 bitmap pixels, 7.5 view points) with an empty middle.
+        // Whispy circle: a faint ring of radius 10 s - 5 engine pixels (s = 2: 15, the page's points; 30 bitmap pixels) with an empty middle.
         {
             [v clear];
             v.color = [NSColor blueColor]; v.tool = KPToolWhispyCircle; v.brushSize = 12;
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
-            NSColor *ring = [v paintColorAtPoint:NSMakePoint(150 + 7.2, 100)];
+            NSColor *ring = [v paintColorAtPoint:NSMakePoint(150 + 14.5, 100)];
             CHECK([ring alphaComponent] > 0.15 && [ring alphaComponent] < 0.35 && [ring blueComponent] > 0.9);
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 100)] alphaComponent] == 0);
-            CHECK([[v paintColorAtPoint:NSMakePoint(150 + 12, 100)] alphaComponent] == 0);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150 + 18, 100)] alphaComponent] == 0);
         }
         // TriSpin: a translucent colourful triangle that turns 6 degrees per stamp; stamping many times builds up colour.
         {

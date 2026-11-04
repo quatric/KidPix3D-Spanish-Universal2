@@ -300,3 +300,18 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   pixels are) instead of the stamp's brushSize * 3 wide, and a drag's trail of it is spaced a sticker apart.
 - `KP3D_CONSOLEPRESS` gains `Kn` (a drag across the page n percent up) and `Gn` (option picture n dragged onto the page's middle), and the
   shot logs the movies on the page.
+
+## Drippy's drips, the wacky tools at the page's scale, stickers dropped rather than stamped
+- Drippy drips (RDrippy): its press (`FUN_00120cfe`) picks the drip scripts of Icons.MHK by size (3200, 8 of them; 3208 or 3224, 16), and
+  at pointer events at least 100 to 150 ms apart (slot 12, `FUN_00120c22`) it starts a random one (`FUN_00120adc`) as a sprite at the
+  pointer in the current colour, whose callbacks (`FUN_001209a4`, `FUN_00120a68`) lay every frame into the picture: a drop hangs from the
+  stroke and runs down. The shell lays each 100 ms frame into the page (`dripAt:`, `stepDrips`, `layDrip:`; the art's cyan takes the
+  colour with its shading, the pure green key is left out). It had been only the real brush with the Drippy pads.
+- The engine's pixels are the page's points; the shell's page has twice as many pixels. The Spiral's radius and pen, the Whispy circle's
+  rings and bands and the Madonna's square (+0x3a, the size table's 5, 10, 20) are now scaled to the page, where they had come out half
+  size (the Madonna's base had been the brush size in pixels, a thin wedge). The Spiral steps eight times a 60 Hz tick (the engine steps it
+  on every call of its hold loop); at one step a tick it grew a few points a second and showed as almost nothing.
+- A sticker picked in the Stickers tray no longer makes the page a stamp: it is held, and dragged off the row onto the page it floats
+  there at its own size (`floatSticker:centredAt:`), to be dragged into place with any tool; a press beside it sets it down into the
+  picture and paints nothing. Stamps of the Stamp tray still stamp where they are dropped.
+- `KP3D_CONSOLEPRESS` gains `Ln`, a one-second drag across the page n percent up (it runs after the other commands).

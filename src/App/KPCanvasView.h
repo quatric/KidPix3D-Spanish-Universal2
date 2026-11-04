@@ -173,6 +173,11 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 - (BOOL)copyCutPiece:(BOOL)drop;
 @property (nonatomic, retain) NSPasteboard *pasteboard;     // where those and the Text tray's cut, copy and paste go; nil for the general pasteboard
 - (BOOL)pasteCutPiece;
+// A sticker dropped on the page floats there at its own size, centred on the point, to be dragged into place with any tool; a press off it
+// puts it down into the picture (and paints nothing).
+- (void)floatSticker:(CGImageRef)image centredAt:(NSPoint)viewPoint;
+- (BOOL)hasFloatingCutPiece;
+@property (nonatomic, readonly) CGFloat pixelsPerPoint;      // the page's pixels to a view point (2)
 // Select next (step 1) and previous (-1) object of that tray: the chosen object moves through the placed ones, wrapping. NO when none.
 - (BOOL)selectThreeDObjectStep:(int)step;
 // The grab hand: a press drags a placed object (as Command does) and paints nothing. The Big Eraser: a press clears the page. Choosing a tool resets both.
@@ -209,6 +214,8 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // Movies put on the page (KPPageMovieView): each plays where it sits, a drag moves it, a click plays it again, Option-click removes it. A new
 // page (clear, a picture opened or set) takes them off.
 @property (nonatomic, readonly) NSUInteger movieObjectCount;
+@property (nonatomic, readonly) NSUInteger dripCount;      // the Drippy's drips still running down
+- (void)stepDrips;                                           // each drip's next frame (a 10 a second timer calls it)
 - (NSView *)movieObjectAtIndex:(NSUInteger)i;
 - (NSView *)addMovieObjectWithAsset:(id)asset;      // an AVAsset; nil when there is none
 - (void)removeMovieObjects;

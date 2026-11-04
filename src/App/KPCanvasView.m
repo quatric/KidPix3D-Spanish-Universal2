@@ -174,6 +174,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     uint8_t *_snapshot;
     uint8_t *_touched;
     CGImageRef _stamp;
+    BOOL _cutSticker;             // the floating piece is a dropped sticker: it drags with any tool, and a press off it only puts it down
     BOOL _stampNatural;           // a sticker's stamp: laid at its own size (its pixels are the page's), not brushSize * 3 wide
     NSArray *_stampCels;
     NSPoint _lineStart;
@@ -213,6 +214,10 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
     BOOL _polyHoverValid;
     NSTimeInterval _fxNext;     // when the Drippy effect sound is next due
+    NSTimeInterval _dripNext;   // when the Drippy's next drip is due
+    int _dripBase, _dripCount;  // the drip scripts the press chose (Icons.MHK 3200 + ..., by the brush size)
+    NSMutableArray *_drips;     // the drips running down: player, frame, due, point
+    NSTimer *_dripTimer;
     int _customPadSizes[3][2];
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
@@ -340,6 +345,9 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     if (_gradientBase) CGImageRelease(_gradientBase);
     free(_madonnaBase);
     [_movieTimer invalidate];
+    [_dripTimer invalidate];
+    for (NSDictionary *d in _drips) MHKPlayerFree([d[@"player"] pointerValue]);
+    [_drips release];
     for (NSMutableDictionary *effect in _movieEffects) MHKPlayerFree([effect[@"player"] pointerValue]);
     [_movieEffects release];
     [_movieVoices release];
@@ -867,8 +875,26 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     _cutImage = NULL;
     _cutRect = CGRectZero;
     _cutMoving = NO;
+    _cutSticker = NO;
     [self setNeedsDisplay:YES];
 }
+
+// A sticker dragged off the tray and let go over the page: it floats there at its own size (the image is drawn at twice its size, as the
+// page's pixels are), centred on the pointer, to be dragged into place; a press off it puts it down into the picture.
+- (void)floatSticker:(CGImageRef)image centredAt:(NSPoint)viewPoint
+{
+    if (!image) return;
+    [self dropCutPiece];
+    [self beginUndoStep];
+    [self endTextEdit];
+    CGPoint b = [self bitmapPoint:viewPoint];
+    CGFloat w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    [self floatCutPiece:image inRect:CGRectMake(round(b.x - w / 2), round(b.y - h / 2), w, h)];
+    _cutSticker = YES;
+    [[self toolSound] playStartOf:@"CutShapeEndSnd"];
+}
+
+- (CGFloat)pixelsPerPoint { return _pixelSize.width / MAX(1, self.bounds.size.width); }
 
 // A piece lifted out of `box` (or pasted) floats where it is.
 - (void)floatCutPiece:(CGImageRef)piece inRect:(CGRect)box
@@ -877,6 +903,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     _cutImage = CGImageRetain(piece);
     _cutRect = box;
     _cutMoving = NO;
+    _cutSticker = NO;
     [self setNeedsDisplay:YES];
 }
 
@@ -896,7 +923,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     NSImage *image = [[[NSImage alloc] initWithCGImage:_cutImage size:NSZeroSize] autorelease];
     [(self.pasteboard ?: [NSPasteboard generalPasteboard]) clearContents];
     [(self.pasteboard ?: [NSPasteboard generalPasteboard]) writeObjects:@[image]];
-    if (drop) { CGImageRelease(_cutImage); _cutImage = NULL; _cutRect = CGRectZero; _cutMoving = NO; [self setNeedsDisplay:YES]; }     // already out of the picture: cut is copy and let go
+    if (drop) { CGImageRelease(_cutImage); _cutImage = NULL; _cutRect = CGRectZero; _cutMoving = NO; _cutSticker = NO; [self setNeedsDisplay:YES]; }     // already out of the picture: cut is copy and let go
     return YES;
 }
 
@@ -2250,6 +2277,114 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     [sound beginSection:section];
 }
 
+// RDrippy's drips. Its press (FUN_00120cfe) picks the drip scripts of Icons.MHK by the brush size (+0x15c below 3: 3200, 8 of them; below
+// 5: 3208, 16; else 3224, 16) and clears the wait; its slot 12 (FUN_00120c22), at each pointer event once the wait (+0x1e8) is over, sets
+// the next wait 100 to 150 ms on and starts a random one of them (FUN_00120adc) as a sprite at the pointer in the current colour, whose
+// draw callback (FUN_001209a4, and FUN_00120a68 at its end) lays each frame into the picture: a drop hangs from the pointer and runs down,
+// and stays. The art is cyan on a pure green key, as the tray's brushes are.
+static MHKArchive *KPDripArchive(void)
+{
+    static MHKArchive *icons;
+    static BOOL tried;
+    if (!tried) {
+        tried = YES;
+        const char *root = getenv("KP3D_RESOURCES");
+        if (root) icons = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"] fileSystemRepresentation]);
+    }
+    return icons;
+}
+
+- (void)beginDrips
+{
+    _dripBase = _brushSize < 12 ? 3200 : _brushSize < 25 ? 3208 : 3224;      // the tray's three sizes (8, 18, 32) stand for the engine's size steps
+    _dripCount = _dripBase == 3200 ? 8 : 16;
+    _dripNext = 0;
+    [self dripAt:_last];
+}
+
+- (NSUInteger)dripCount { return [_drips count]; }
+
+- (void)dripAt:(NSPoint)viewPoint
+{
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now < _dripNext || !_dripCount) return;
+    MHKArchive *icons = KPDripArchive();
+    if (!icons) return;
+    _dripNext = now + KPRandomRange(100, 150) / 1000.0;
+    MHKPlayer *player = MHKPlayerCreate(icons, (uint16_t)(_dripBase + (int)KPRandomRange(0, _dripCount - 1) % _dripCount));
+    if (!player || !MHKPlayerFrameCount(player)) { if (player) MHKPlayerFree(player); return; }
+    if (!_drips) _drips = [[NSMutableArray alloc] init];
+    NSMutableDictionary *drip = [NSMutableDictionary dictionaryWithObjectsAndKeys:[NSValue valueWithPointer:player], @"player", @0, @"frame",
+                                 [NSValue valueWithPoint:viewPoint], @"point", [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]] ?: [NSColor blackColor], @"color", nil];
+    [_drips addObject:drip];
+    [self layDrip:drip];
+    if (!_dripTimer) {
+        _dripTimer = [NSTimer timerWithTimeInterval:0.1 target:self selector:@selector(stepDrips) userInfo:nil repeats:YES];
+        [[NSRunLoop currentRunLoop] addTimer:_dripTimer forMode:NSRunLoopCommonModes];
+    }
+}
+
+// Each drip's next frame (the scripts' frames stay 100 ms); a drip whose last frame is laid is done.
+- (void)stepDrips
+{
+    for (NSInteger i = (NSInteger)[_drips count] - 1; i >= 0; i--) {
+        NSMutableDictionary *drip = _drips[(NSUInteger)i];
+        MHKPlayer *player = [drip[@"player"] pointerValue];
+        int frame = [drip[@"frame"] intValue] + 1;
+        if (frame >= (int)MHKPlayerFrameCount(player)) { MHKPlayerFree(player); [_drips removeObjectAtIndex:(NSUInteger)i]; continue; }
+        drip[@"frame"] = @(frame);
+        [self layDrip:drip];
+    }
+    if (![_drips count]) { [_dripTimer invalidate]; _dripTimer = nil; }
+}
+
+// A drip's frame into the picture: its script's rectangle hangs from the pointer as the sprite's from the stage's middle (512, 384), the
+// green key left out and the cyan in the drip's colour, its shading kept.
+- (void)layDrip:(NSDictionary *)drip
+{
+    MHKPlayer *player = [drip[@"player"] pointerValue];
+    CGSize size = MHKPlayerSize(player);
+    CGPoint origin = MHKPlayerOrigin(player);
+    size_t w = (size_t)ceil(size.width), h = (size_t)ceil(size.height);
+    if (!w || !h || !_paint) return;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    if (!c) return;
+    MHKPlayerDrawFrameAt(player, (uint32_t)[drip[@"frame"] intValue], c, 0, 0, size.height);
+    NSColor *color = drip[@"color"];
+    double cr = color.redComponent, cg = color.greenComponent, cb = color.blueComponent;
+    uint8_t *px = CGBitmapContextGetData(c);
+    for (size_t i = 0; i < w * h; i++) {
+        uint8_t *q = px + i * 4;
+        if (!q[3]) continue;
+        double a = q[3] / 255.0, r = q[0] / 255.0 / a, g = q[1] / 255.0 / a, b = q[2] / 255.0 / a;
+        double art = 1;
+        if (g > 0.7 && r < 0.2 && b < 0.85) art = MAX(0, b / 0.85);      // the key and the art's edge blended into it: the cyan's share
+        if (art <= 0.02) { q[0] = q[1] = q[2] = q[3] = 0; continue; }
+        double lum = art < 1 ? 0.55 : 0.3 * r + 0.59 * g + 0.11 * b, k = lum / 0.55;
+        double shade = MIN(1.0, k), white = MIN(0.4, MAX(0.0, (k - 1.0) * 0.6));
+        double out = a * art;
+        q[0] = (uint8_t)lround(255 * out * MIN(1.0, cr * shade + white));
+        q[1] = (uint8_t)lround(255 * out * MIN(1.0, cg * shade + white));
+        q[2] = (uint8_t)lround(255 * out * MIN(1.0, cb * shade + white));
+        q[3] = (uint8_t)lround(255 * out);
+    }
+    CGImageRef img = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    if (!img) return;
+    // stage points to the page's pixels: the page's points are the stage's, its bitmap _pixelSize over its bounds
+    CGFloat k = _pixelSize.width / MAX(1, self.bounds.size.width);
+    CGPoint at = [self bitmapPoint:[drip[@"point"] pointValue]];
+    CGRect r = CGRectMake(at.x + (origin.x - 512) * k, at.y - (origin.y - 384) * k - size.height * k, size.width * k, size.height * k);
+    CGContextSaveGState(_paint);
+    CGContextSetInterpolationQuality(_paint, kCGInterpolationHigh);
+    CGContextDrawImage(_paint, r, img);
+    CGContextRestoreGState(_paint);
+    CGImageRelease(img);
+    [self setNeedsDisplay:YES];
+}
+
 - (void)toolSoundMoveTo:(NSPoint)viewPoint
 {
     if (!_toolSound || !_toolSound.active) return;
@@ -2733,6 +2868,13 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             for (int c = 0; c < 3; c++) _spiralPalette[p][i][c] = (uint8_t)KPRandomRange(0, 255);
 }
 
+// While the button is held the engine steps the spiral as fast as it is called (FUN_0013996e, one step a call, from the hold loop), far more
+// often than a 60 a second timer: eight steps a tick, or it grew a few points a second and looked like nothing.
+- (void)spiralTick
+{
+    for (int i = 0; i < 8; i++) [self spiralStep];
+}
+
 // One step of the spiral, from the pen position to the next point (see the comment on _spiralAngle).
 - (void)spiralStep
 {
@@ -2742,10 +2884,13 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     float growth = control ? 0.2f : shift ? 0.075f : 0.08f;
     if (!option)
         _spiralColor = (_spiralColor + 1) % 16;
-    CGPoint next = CGPointMake(_spiralCentre.x + cosf(_spiralAngle) * _spiralRadius, _spiralCentre.y + sinf(_spiralAngle) * _spiralRadius);
+    // the engine's page pixels are the page's points: the radius and the pen are scaled to this page's pixels (twice as many), or the
+    // spiral came out half its size
+    CGFloat k = _pixelSize.width / MAX(1, self.bounds.size.width);
+    CGPoint next = CGPointMake(_spiralCentre.x + cosf(_spiralAngle) * _spiralRadius * k, _spiralCentre.y + sinf(_spiralAngle) * _spiralRadius * k);
     const uint8_t *rgb = _spiralPalette[palette][_spiralColor];
     CGContextSaveGState(_paint);
-    CGContextSetLineWidth(_paint, 1);           // the pen width field (this + 0x30) is 1 from the base constructor FUN_0013bb40 and the spiral never changes it
+    CGContextSetLineWidth(_paint, k);           // the pen width field (this + 0x30) is 1 from the base constructor FUN_0013bb40 and the spiral never changes it
     CGContextSetLineJoin(_paint, kCGLineJoinRound);
     CGContextSetLineCap(_paint, kCGLineCapRound);
     CGContextSetRGBStrokeColor(_paint, rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0, 1);
@@ -3085,7 +3230,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         } else if (_madonnaBase) {
             memcpy(CGBitmapContextGetData(_paint), _madonnaBase, bytes);
         }
-        CGFloat r = MAX(_brushSize, 2);
+        // +0x3a is the size table's 5, 10 or 20 engine pixels (the page's points), twice as many of this page's pixels; it had been the brush
+        // size in pixels, a quarter to a half of that, so the pyramid was a thin wedge
+        CGFloat r = KPSizeScaled(10, _brushSize) * _pixelSize.width / MAX(1, self.bounds.size.width);
         CGFloat dx = b.x - _madonnaOrigin.x, dyDown = -(b.y - _madonnaOrigin.y);
         int side = fabs(dx) < fabs(dyDown) ? (dyDown >= 0 ? 2 : 0) : (dx < 0 ? 3 : 1);
         CGFloat ox = _madonnaOrigin.x, oy = _madonnaOrigin.y;   // paint space: y up, so top is +r
@@ -3562,16 +3709,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // 255 (25 with Shift held). s is the size setting (float at the constructor's third argument).
         // The engine draws these with OpenGL disks; the shell strokes circles of the same bands.
         int s = _brushSize < 9 ? 1 : _brushSize < 18 ? 2 : 3;       // Small, Medium, Large of the S/M/L control; FUN_00140056 sets its size field to start argument * 10 - 5, the argument being 1, 2, 3
-        int R = s * 10 - 5;
+        CGFloat k = _pixelSize.width / MAX(1, self.bounds.size.width);      // the engine's pixels are the page's points: twice as many here
+        CGFloat R = (s * 10 - 5) * k;
         NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
         uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
         CGFloat alpha = ((KPModifierFlags() & NSEventModifierFlagShift) ? 25 : 60) / 255.0;
         CGContextSaveGState(_paint);
-        CGContextSetLineWidth(_paint, 1);
+        CGContextSetLineWidth(_paint, k);
+        CGFloat inner = R - 2.5 * k, outer = R - 0.5 * k;
         CGContextSetRGBStrokeColor(_paint, (uint8_t)~(c[0] >> 1) / 255.0, (uint8_t)~(c[1] >> 1) / 255.0, (uint8_t)~(c[2] >> 1) / 255.0, alpha);
-        CGContextStrokeEllipseInRect(_paint, CGRectMake(b.x - (R - 2.5), b.y - (R - 2.5), 2 * (R - 2.5), 2 * (R - 2.5)));
+        CGContextStrokeEllipseInRect(_paint, CGRectMake(b.x - inner, b.y - inner, 2 * inner, 2 * inner));
         CGContextSetRGBStrokeColor(_paint, c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, alpha);
-        CGContextStrokeEllipseInRect(_paint, CGRectMake(b.x - (R - 0.5), b.y - (R - 0.5), 2 * (R - 0.5), 2 * (R - 0.5)));
+        CGContextStrokeEllipseInRect(_paint, CGRectMake(b.x - outer, b.y - outer, 2 * outer, 2 * outer));
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;
@@ -4360,7 +4509,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
     }
     BOOL cutTool = _tool == KPToolCutSquare || _tool == KPToolCutCircle || _tool == KPToolCutFree;
-    if ([self hasFloatingCutPiece] && (cutTool || _grabHand)) {
+    if ([self hasFloatingCutPiece] && (cutTool || _grabHand || _cutSticker)) {
         // a press on the floating piece drags it; a press off it puts it down and (with a cut tool) starts a new cut there
         CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         if (CGRectContainsPoint(_cutRect, b)) {      // moving it is part of the cut's undo step: an undo puts the picture back as before the cut
@@ -4369,7 +4518,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             [[self toolSound] playStartOf:@"CutShapeDragSnd"];
             return;
         }
+        BOOL sticker = _cutSticker;
         [self dropCutPiece];
+        if (sticker) return;      // a press beside a dropped sticker only sets it down
     }
     if (_grabHand) return;     // the hand only moves objects: it never paints
     // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it and starts an undo step
@@ -4381,6 +4532,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _lineStart = _last;
     _dragging = YES;
     [self toolSoundBeginAt:_last];
+    if (_tool == KPToolDrippy) [self beginDrips];
     if (_gradientBase) { CGImageRelease(_gradientBase); _gradientBase = NULL; }
     if (_tool == KPToolGradient) _gradientBase = CGBitmapContextCreateImage(_paint);
     if (_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) {
@@ -4441,7 +4593,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolSpiral) {
         [self beginSpiralAt:_last];
         [_spiralTimer invalidate];
-        _spiralTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(spiralStep) userInfo:nil repeats:YES];
+        _spiralTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 target:self selector:@selector(spiralTick) userInfo:nil repeats:YES];
         return;
     }
     if (_tool == KPToolText && [self engineCanDrawBrush])
@@ -4470,6 +4622,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
     [self toolSoundMoveTo:p];
+    if (_tool == KPToolDrippy) [self dripAt:p];
     if (KPIsRectTool(_tool)) { _dragNow = p; [self setNeedsDisplay:YES]; }
     if (_tool == KPToolGradient && _gradientBase) {
         // the fill's move slot (FUN_0012ea5e, shared by the three fills) redraws at the pointer while the button is down, and the draw
