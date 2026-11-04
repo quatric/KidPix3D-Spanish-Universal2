@@ -206,6 +206,12 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // lift the dragged box through that shape scaled to the box instead of the box or the ellipse; 0 is the plain cut.
 @property (nonatomic, assign) int cutShapeIndex;
 @property (nonatomic, readonly) NSUInteger movieEffectCount;
+// Movies put on the page (KPPageMovieView): each plays where it sits, a drag moves it, a click plays it again, Option-click removes it. A new
+// page (clear, a picture opened or set) takes them off.
+@property (nonatomic, readonly) NSUInteger movieObjectCount;
+- (NSView *)movieObjectAtIndex:(NSUInteger)i;
+- (NSView *)addMovieObjectWithAsset:(id)asset;      // an AVAsset; nil when there is none
+- (void)removeMovieObjects;
 - (BOOL)addMovieEffectAtViewPoint:(NSPoint)point;
 - (void)tickMovieEffects;
 - (void)tickMovieEffectsAt:(CFAbsoluteTime)now;
@@ -256,7 +262,9 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // The picture the stamp tool puts down. White that touches the picture's edge
 // becomes transparent; white inside the artwork stays.
 - (void)setStampImage:(CGImageRef)image;
+- (void)setStampImage:(CGImageRef)image natural:(BOOL)natural;      // natural: a sticker, laid at its own size (its pixels the page's) rather than brushSize * 3 wide
 - (CGImageRef)copyStampImage;                    // the stamp as set (transparent edges), the caller releases it; NULL before any
+- (NSSize)stampViewSize;                          // the size a stamp covers on the page, in the view's points; zero without one
 // The spray can's Paint Shapes (Cyclic.MHK, the engine's CyclicBitmap tool): a set of pictures (CGImageRef) of which the stamp tool lays a
 // random one at each stamp, at the picture's own size; nil for the plain stamp (a new stamp picture clears it).
 @property (nonatomic, copy) NSArray *stampCels;

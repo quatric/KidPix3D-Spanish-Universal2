@@ -1132,6 +1132,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         };
         self.canvas.textChangeHandler = ^{ [me showTextTrayLabels]; };      // the size field follows the caret
         self.easel.optionHandler = ^(NSInteger index) { if (KPOptionsShown == KPOptionsLibrary) [me chooseTrayEntry:index]; else [me chooseToolOption:index]; };
+        self.easel.optionDragHandler = ^(NSInteger index, NSPoint at, BOOL dropped) { [me dragTrayItem:index to:at dropped:dropped]; };
         self.easel.messageHandler = ^(int message) {          // the buttons whose job the art makes clear; the others only show their art and play their sound
             switch (message) {
                 case 222: [me.easel showTrayTable:9385 backdrop:0]; [me showTrayBrowserKind:2]; break;   // Stickers: its tray with the libraries (STICKERS and FLAGS tabs)
@@ -1228,7 +1229,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, M the Madonna dragged through a still event, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, M the Madonna dragged through a still event, Kn a drag across the page n percent of the way up, Gn the option row's picture n dragged onto the page, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1264,6 +1265,27 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                         if (up) [self.canvas mouseUp:e]; else [self.canvas mouseDown:e];
                     }
                 }
+                else if ([m hasPrefix:@"K"] && [m length] > 1) {      // Kn: a drag across the page n percent of the way up, as the mouse makes it
+                    NSRect b = self.canvas.bounds;
+                    CGFloat y = NSMinY(b) + b.size.height * [[m substringFromIndex:1] intValue] / 100.0;
+                    for (int k = 0; k <= 9; k++) {
+                        NSEventType t = k == 0 ? NSEventTypeLeftMouseDown : k == 9 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
+                        NSPoint at = [self.canvas convertPoint:NSMakePoint(NSMinX(b) + b.size.width * (0.1 + 0.8 * MIN(k, 8) / 8.0), y) toView:nil];
+                        NSEvent *e = [NSEvent mouseEventWithType:t location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                        if (k == 0) [self.canvas mouseDown:e]; else if (k == 9) [self.canvas mouseUp:e]; else [self.canvas mouseDragged:e];
+                    }
+                }
+                else if ([m hasPrefix:@"G"] && [m length] > 1) {      // Gn: the option row's picture n dragged onto the middle of the page and let go, as the mouse does it
+                    NSRect cell = [self.easel rectForOption:[[m substringFromIndex:1] intValue]];
+                    NSPoint from = [self.easel convertPoint:NSMakePoint(NSMidX(cell), NSMidY(cell)) toView:nil];
+                    NSPoint to = [self.canvas convertPoint:NSMakePoint(NSMidX(self.canvas.bounds), NSMidY(self.canvas.bounds)) toView:nil];
+                    for (int k = 0; k <= 5; k++) {
+                        NSEventType t = k == 0 ? NSEventTypeLeftMouseDown : k == 5 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
+                        CGFloat f = MIN(k, 4) / 4.0;
+                        NSEvent *e = [NSEvent mouseEventWithType:t location:NSMakePoint(from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f) modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                        if (k == 0) [self.easel mouseDown:e]; else if (k == 5) [self.easel mouseUp:e]; else [self.easel mouseDragged:e];
+                    }
+                }
                 else if ([m isEqualToString:@"M"]) {      // the Madonna dragged from the middle of the page up, held still for an event, then to the left, and let go
                     self.canvas.tool = KPToolMadonna;
                     self.canvas.brushSize = 30;
@@ -1286,6 +1308,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 NSBitmapImageRep *rep = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
                 [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:rep];
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_CONSOLESHOT")] atomically:YES];
+                for (NSUInteger k = 0; k < self.canvas.movieObjectCount; k++) {      // the movies on the page, which the picture above cannot show (their video is a layer)
+                    NSView *mv = [self.canvas movieObjectAtIndex:k];
+                    AVPlayer *pl = [mv respondsToSelector:@selector(player)] ? [mv performSelector:@selector(player)] : nil;
+                    fprintf(stderr, "page movie %lu: %s, playing %d at %.2f s\n", (unsigned long)k, [NSStringFromRect(mv.frame) UTF8String], pl.rate > 0, CMTimeGetSeconds(pl.currentTime));
+                }
                 [NSApp terminate:nil];
             });
         };
@@ -1870,8 +1897,9 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [self.panelWindow orderOut:nil];
         }
         if ([title isEqualToString:@"Movie"]) {
-            EXPECT([self.movieWindow isVisible] && self.movieAsset != nil);
-            printf("movie window: %s\n", [[self.movieWindow title] UTF8String]);
+            // on the console the movie goes on the page (a movie object), in the debug layout into the movie window
+            EXPECT(self.movieAsset != nil && (self.easel ? self.canvas.movieObjectCount > 0 : [self.movieWindow isVisible]));
+            printf("movie: %s, %lu on the page\n", [[self.movieWindow title] UTF8String] ?: "", (unsigned long)self.canvas.movieObjectCount);
         }
         if ([title isEqualToString:@"Template"]) {
             EXPECT(self.canvas.backgroundImage != nil);
@@ -2196,8 +2224,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     if (!archive)
         return NO;
     uint16_t movieID = [entry[1] unsignedShortValue];
-    if (self.movieAsset)
-        MHKMovieRemoveFile(self.movieAsset);
+    // the last movie's file is kept: a movie on the page may still be playing it (the files are the archive's movies, in the temporary folder)
     self.movieAsset = MHKMovieCreateAsset(archive, [entry[0] fileSystemRepresentation], movieID);
     NSString *title = MHKMovieTitle(archive, movieID);
     MHKArchiveClose(archive);
@@ -2209,6 +2236,9 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 
 - (void)showMovieAsset:(AVAsset *)asset title:(NSString *)title
 {
+    // the movie goes on the page, where it plays and can be dragged about, as the original's movies do; the movie window is left for the
+    // debug layout, which has no page in the console
+    if (self.canvas && self.easel && [self.canvas addMovieObjectWithAsset:asset]) return;
     if (!self.movieWindow) {
         KPDialogPanel *w = [[[KPDialogPanel alloc] initWithContentRect:NSMakeRect(0, 0, 720, 542) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO] autorelease];
         [w setReleasedWhenClosed:NO];
@@ -2228,7 +2258,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     [player play];
 }
 
-// The Sounds & Movies tray's Import movie file: a movie file of the user's, played in the movie window (the shell has no movie objects on the page).
+// The Sounds & Movies tray's Import movie file: a movie file of the user's, put on the page (showMovieAsset:).
 - (void)importMovieFile
 {
     QDNavOptions options;
@@ -2727,6 +2757,37 @@ static id KPThumbnail(CGImageRef image)
     CGImageRelease(img);
 }
 
+// A sticker or a stamp dragged off the option row (the press has already made it the stamp tool's): it follows the pointer at the size it
+// will have on the page, and let go over the page it is stamped there, as a click of the stamp tool would (its sound and undo step with it).
+- (void)dragTrayItem:(NSInteger)index to:(NSPoint)at dropped:(BOOL)dropped
+{
+    static NSImageView *ghost;
+    BOOL stamps = (KPOptionsShown == KPOptionsLibrary && self.trayBrowserKind >= 2 && self.trayBrowserKind <= 4) || KPOptionsShown == KPOptionsStamps;
+    NSView *content = [self.window contentView];
+    if (!stamps || !content || self.canvas.tool != KPToolStamp) { [ghost removeFromSuperview]; return; }
+    if (!dropped) {
+        CGImageRef img = [self.canvas copyStampImage];
+        NSSize size = [self.canvas convertSize:[self.canvas stampViewSize] toView:content];
+        if (!img || size.width <= 0) { CGImageRelease(img); return; }
+        if (!ghost) { ghost = [[NSImageView alloc] initWithFrame:NSZeroRect]; ghost.imageScaling = NSImageScaleAxesIndependently; ghost.alphaValue = 0.85; }
+        if (ghost.superview != content) { ghost.image = nil; [content addSubview:ghost positioned:NSWindowAbove relativeTo:nil]; }
+        if (!ghost.image) ghost.image = [[[NSImage alloc] initWithCGImage:img size:NSZeroSize] autorelease];
+        CGImageRelease(img);
+        NSPoint p = [content convertPoint:at fromView:nil];
+        size = NSMakeSize(fabs(size.width), fabs(size.height));
+        ghost.frame = NSMakeRect(round(p.x - size.width / 2), round(p.y - size.height / 2), size.width, size.height);
+        return;
+    }
+    [ghost removeFromSuperview];
+    ghost.image = nil;
+    NSPoint p = [self.canvas convertPoint:at fromView:nil];
+    if (self.canvas.isHiddenOrHasHiddenAncestor || !NSPointInRect(p, self.canvas.bounds)) return;      // let go off the page: nothing
+    for (int up = 0; up < 2; up++) {
+        NSEvent *e = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+        if (up) [self.canvas mouseUp:e]; else [self.canvas mouseDown:e];
+    }
+}
+
 // The Animations tray (MBTN 18902 the tabs over 18900, the 3D list and its arrows, or 18901, the regular one's) with its libraries in the browser.
 - (void)showAnimationsTab:(BOOL)threeD
 {
@@ -2886,7 +2947,7 @@ static id KPThumbnail(CGImageRef image)
         CGContextRelease(context);
         MHKSWFFree(swf);
         self.canvas.tool = KPToolStamp;
-        [self.canvas setStampImage:image];
+        [self.canvas setStampImage:image natural:YES];      // drawn at twice its size, as the page's pixels are: it goes down at its own size
         CGImageRelease(image);
         return YES;
     }

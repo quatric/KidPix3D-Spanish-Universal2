@@ -286,3 +286,17 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   and mixed it. Darken and Flip V, which have no engine tool of their own, run over the plain butterfly (3922 and 3923 belong to no tool).
 - Not done: the original's rows are the engine's groups, the 22 whole-picture effects (65 to 86) under Mega Mixer and the 12 brushes (87 to
   98) under Mixer Wand; the shell's two lists (13 and 17, with a brush-like Nuclear, Emboss and the like under the wand) are its own.
+
+## Movies on the page, stickers dragged onto it
+- A movie from the Sounds & Movies tray's MOVIES libraries or Import movie file goes on the page (`KPCanvasView addMovieObjectWithAsset:`,
+  `KPPageMovieView`): at the page's middle, as large as its picture up to half the page each way (a later one a little lower and to the
+  right), playing. A drag moves it (at least a quarter of it stays on the page), a click plays it again, Option-click takes it off; a new
+  page, an opened picture or a slide set into the page takes them all off. It had played in a movie window of its own. The library
+  movies' temporary files are no longer removed when the next one is picked (a movie on the page may still be playing it). Not yet: the
+  movies are not saved with the document, not in the flattened picture, and not shown by Play; Make video background still beeps.
+- A sticker (or a stamp) dragged off the option row follows the pointer at its size on the page and is stamped where it is let go over
+  the page, as a click of the stamp tool would (`KPEaselView optionDragHandler`, `dragTrayItem:to:dropped:`); let go off the page it
+  leaves nothing. A sticker's stamp is laid at its own size (`setStampImage:natural:`; the SWF drawn at twice its size, as the page's
+  pixels are) instead of the stamp's brushSize * 3 wide, and a drag's trail of it is spaced a sticker apart.
+- `KP3D_CONSOLEPRESS` gains `Kn` (a drag across the page n percent up) and `Gn` (option picture n dragged onto the page's middle), and the
+  shot logs the movies on the page.

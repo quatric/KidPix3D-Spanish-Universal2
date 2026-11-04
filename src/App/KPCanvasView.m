@@ -111,6 +111,60 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 - (BOOL)hasButtonAtPoint:(NSPoint)p;
 @end
 
+
+// A movie put on the page (the Sounds & Movies tray's movies, an imported movie file): it plays where it sits over the picture, a drag moves it
+// about the page, a click plays it again from the start, and Option-click takes it off the page.
+@interface KPPageMovieView : NSView
+@property (nonatomic, retain) AVPlayer *player;
+@end
+
+@implementation KPPageMovieView {
+    NSPoint _grab;
+    BOOL _moved;
+}
+- (instancetype)initWithFrame:(NSRect)frame asset:(AVAsset *)asset
+{
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.wantsLayer = YES;
+    self.player = [AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
+    AVPlayerLayer *layer = [AVPlayerLayer playerLayerWithPlayer:self.player];
+    layer.videoGravity = AVLayerVideoGravityResizeAspect;
+    layer.frame = self.bounds;
+    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    [self.layer addSublayer:layer];
+    if (getenv("KP3D_NOSOUND")) self.player.muted = YES;
+    return self;
+}
+- (void)dealloc { [_player pause]; [_player release]; [super dealloc]; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:[NSCursor openHandCursor]]; }
+- (void)mouseDown:(NSEvent *)e
+{
+    if ([e modifierFlags] & NSEventModifierFlagOption) { [self.player pause]; [self removeFromSuperview]; return; }
+    _grab = [self.superview convertPoint:[e locationInWindow] fromView:nil];
+    _moved = NO;
+    [[NSCursor closedHandCursor] push];
+}
+- (void)mouseDragged:(NSEvent *)e
+{
+    NSPoint p = [self.superview convertPoint:[e locationInWindow] fromView:nil];
+    NSRect f = self.frame, page = self.superview.bounds;
+    f.origin.x += p.x - _grab.x;
+    f.origin.y += p.y - _grab.y;
+    // kept on the page: at least a quarter of it stays over the picture
+    f.origin.x = MAX(NSMinX(page) - f.size.width * 0.75, MIN(f.origin.x, NSMaxX(page) - f.size.width * 0.25));
+    f.origin.y = MAX(NSMinY(page) - f.size.height * 0.75, MIN(f.origin.y, NSMaxY(page) - f.size.height * 0.25));
+    [self setFrameOrigin:f.origin];
+    _grab = p;
+    _moved = YES;
+}
+- (void)mouseUp:(NSEvent *)e
+{
+    [NSCursor pop];
+    if (!_moved) { [self.player seekToTime:kCMTimeZero]; [self.player play]; }
+}
+@end
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -120,6 +174,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     uint8_t *_snapshot;
     uint8_t *_touched;
     CGImageRef _stamp;
+    BOOL _stampNatural;           // a sticker's stamp: laid at its own size (its pixels are the page's), not brushSize * 3 wide
     NSArray *_stampCels;
     NSPoint _lineStart;
     int _effectAlternate;
@@ -1035,6 +1090,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [self removeMovieObjects];
     [self updateThreeDTimer];
     [self discardCutPiece];
     CGContextClearRect(_paint, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height));
@@ -1372,6 +1428,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [self removeMovieObjects];
     [self updateThreeDTimer];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
@@ -1396,6 +1453,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [self removeMovieObjects];
     [self updateThreeDTimer];
     double iw = (double)CGImageGetWidth(image), ih = (double)CGImageGetHeight(image);
     double scale = MIN(_pixelSize.width / iw, _pixelSize.height / ih);
@@ -1422,6 +1480,13 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
 }
 
 - (CGImageRef)copyStampImage { return _stamp ? CGImageRetain(_stamp) : NULL; }
+// The size a stamp of the stamp tool covers on the page, in the view's points (brushSize * 3 pixels wide, as strokeFrom: lays it); zero without one.
+- (NSSize)stampViewSize
+{
+    if (!_stamp || !CGImageGetWidth(_stamp) || _pixelSize.width <= 0) return NSZeroSize;
+    CGFloat w = (_stampNatural ? CGImageGetWidth(_stamp) : _brushSize * 3) * self.bounds.size.width / _pixelSize.width;
+    return NSMakeSize(w, w * CGImageGetHeight(_stamp) / CGImageGetWidth(_stamp));
+}
 
 - (NSArray *)stampCels { return _stampCels; }
 - (void)setStampCels:(NSArray *)cels
@@ -1431,9 +1496,16 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     _stampCels = [cels count] ? [cels copy] : nil;
 }
 
+- (void)setStampImage:(CGImageRef)image natural:(BOOL)natural
+{
+    [self setStampImage:image];
+    _stampNatural = natural && _stamp;
+}
+
 - (void)setStampImage:(CGImageRef)image
 {
     self.stampCels = nil;
+    _stampNatural = NO;
     CGImageRelease(_stamp);
     _stamp = NULL;
     if (!image)
@@ -3798,9 +3870,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             CGContextDrawImage(_paint, CGRectMake(b.x - w / 2, b.y - h / 2, w, h), cel);
             [self setNeedsDisplay:YES];
         } else if (_stamp) {
-            CGFloat scale = _brushSize * 3 / (CGFloat)CGImageGetWidth(_stamp);
+            CGFloat scale = _stampNatural ? 1 : _brushSize * 3 / (CGFloat)CGImageGetWidth(_stamp);
             CGFloat w = CGImageGetWidth(_stamp) * scale, h = CGImageGetHeight(_stamp) * scale;
-            CGContextSetInterpolationQuality(_paint, kCGInterpolationNone);
+            CGContextSetInterpolationQuality(_paint, _stampNatural ? kCGInterpolationHigh : kCGInterpolationNone);
             CGContextDrawImage(_paint, CGRectMake(b.x - w / 2, b.y - h / 2, w, h), _stamp);
             [self setNeedsDisplay:YES];
         }
@@ -4064,6 +4136,45 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 // its set's number up, which place the same cels along different paths (rectangles 93 x 163 and the like, the balloons of 24000 inflate at the
 // bottom and float away, ending on empty frames). A press plays one variant at the pointer, its bottom centre on the click, each frame for the
 // milliseconds of its script's op 4, with the sounds its op 3s cue at their frames.
+
+// The movies on the page (KPPageMovieView), in the order they were put there.
+- (NSArray *)movieObjects
+{
+    NSMutableArray *movies = [NSMutableArray array];
+    for (NSView *v in self.subviews) if ([v isKindOfClass:[KPPageMovieView class]]) [movies addObject:v];
+    return movies;
+}
+- (NSUInteger)movieObjectCount { return [[self movieObjects] count]; }
+- (NSView *)movieObjectAtIndex:(NSUInteger)i { NSArray *m = [self movieObjects]; return i < [m count] ? m[i] : nil; }
+
+- (void)removeMovieObjects
+{
+    for (KPPageMovieView *v in [self movieObjects]) { [v.player pause]; [v removeFromSuperview]; }
+}
+
+// A movie goes on the page at its middle, as large as its picture up to half the page each way, and plays; a later one sits a little lower
+// and to the right of the last so that it does not hide it.
+- (NSView *)addMovieObjectWithAsset:(id)asset
+{
+    if (!asset) return nil;
+    NSSize size = NSMakeSize(320, 240);
+    AVAssetTrack *track = [[asset tracksWithMediaType:AVMediaTypeVideo] firstObject];
+    if (track) {
+        CGSize n = CGSizeApplyAffineTransform(track.naturalSize, track.preferredTransform);
+        n = CGSizeMake(fabs(n.width), fabs(n.height));
+        if (n.width > 0 && n.height > 0) size = NSMakeSize(n.width, n.height);
+    }
+    NSRect page = self.bounds;
+    CGFloat k = MIN(1, MIN(page.size.width / 2 / size.width, page.size.height / 2 / size.height));
+    size = NSMakeSize(round(size.width * k), round(size.height * k));
+    CGFloat step = 24 * (CGFloat)[[self movieObjects] count];
+    NSRect r = NSMakeRect(round(NSMidX(page) - size.width / 2 + step), round(NSMidY(page) - size.height / 2 - step), size.width, size.height);
+    KPPageMovieView *v = [[[KPPageMovieView alloc] initWithFrame:r asset:asset] autorelease];
+    [self addSubview:v];
+    [v.player play];
+    return v;
+}
+
 - (int)movieToolIndex { return _movieToolIndex; }
 - (void)setMovieToolIndex:(int)index { _movieToolIndex = index >= 0 && index <= 20 ? index : 0; }
 - (NSUInteger)movieEffectCount { return [_movieEffects count]; }
@@ -4372,7 +4483,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     if (_tool == KPToolStamp) {
         // A drag leaves a trail of stamps, one every few brush widths (the Paint Shapes every shape's width or so).
-        CGFloat spacing = [_stampCels count] ? 40 : _brushSize * 2;
+        CGFloat spacing = [_stampCels count] ? 40 : _stampNatural ? MAX([self stampViewSize].width * 2, 16) : _brushSize * 2;      // a sticker a width apart (the check is on twice the distance)
         if (hypot(p.x - _last.x, p.y - _last.y) * 2 < spacing)
             return;
     }

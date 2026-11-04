@@ -77,6 +77,9 @@
 // 18277). A press on a picture chooses it and calls optionHandler with its index. A new tray clears the row.
 - (void)setOptions:(NSArray *)images firstSlot:(int)slot chosen:(NSInteger)chosen;
 @property(nonatomic, copy) void (^optionHandler)(NSInteger index);
+// A picture of the row dragged off it (a sticker or a stamp onto the page): called at each move once the pointer has gone 4 points from the
+// press (dropped NO), then at the release (dropped YES), with the pointer in the window's coordinates.
+@property(nonatomic, copy) void (^optionDragHandler)(NSInteger index, NSPoint windowPoint, BOOL dropped);
 @property(readonly) NSUInteger optionCount;
 @property(readonly) NSInteger optionChosen;
 @property(nonatomic) NSInteger optionRow;                // the row shown, from 0

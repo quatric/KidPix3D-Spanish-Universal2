@@ -78,6 +78,9 @@ typedef struct {
     NSArray *_optionNames;          // the row's names for the name field under it (a library tray's), nil for no field
     NSRect _nameField;              // the name field's dark inside (measured from its art), console coordinates; empty until measured
     NSInteger _optionChosen, _optionRow;
+    NSInteger _optionDrag;          // the picture pressed in the option row, -1 none: a drag off it carries it to the page
+    NSPoint _optionDragFrom;
+    BOOL _optionDragging;
     CGImageRef _optionArt[20];      // the cell rows (4), the red frames (7), the arrows (up, up held, down, down held, both dimmed) and the row number's box
     NSRect _optionArtRect[20];
     NSTimer *_animTimer;
@@ -561,6 +564,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     KPEaselView *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 1024, 768)] autorelease];
     v->_archive = a;
     v->_down = -1;
+    v->_optionDrag = -1;
     v->_hover = -1;
     v->_resources = [resources copy];
     v->_sound = YES;
@@ -1107,7 +1111,7 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
     for (NSInteger i = _optionRow * [self optionsPerRow]; i < (NSInteger)[_options count]; i++) {
         NSRect cell = [self rectForOption:i];
         if (NSIsEmptyRect(cell)) break;
-        if (NSPointInRect(p, cell)) { [self pressOption:i]; return YES; }
+        if (NSPointInRect(p, cell)) { [self pressOption:i]; _optionDrag = i; _optionDragFrom = p; _optionDragging = NO; return YES; }
     }
     return NO;
 }
@@ -1586,6 +1590,7 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
 - (void)mouseDown:(NSEvent *)e
 {
     if (_stripState && [self pressTextureStripAt:[self convertPoint:e.locationInWindow fromView:nil]]) return;
+    _optionDrag = -1;
     if ([self pressOptionsAt:[self convertPoint:e.locationInWindow fromView:nil]]) return;
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     if (_down >= 0) {
@@ -1597,8 +1602,24 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
     else if (pictureHandler) pictureHandler([self convertPoint:e.locationInWindow fromView:nil]);
 }
 
+- (void)mouseDragged:(NSEvent *)e
+{
+    if (_optionDrag < 0 || !_optionDragHandler) return;
+    NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+    if (!_optionDragging && hypot(p.x - _optionDragFrom.x, p.y - _optionDragFrom.y) < 4) return;
+    _optionDragging = YES;
+    _optionDragHandler(_optionDrag, e.locationInWindow, NO);
+}
+
 - (void)mouseUp:(NSEvent *)e
 {
+    if (_optionDrag >= 0) {
+        NSInteger was = _optionDrag;
+        BOOL dragged = _optionDragging;
+        _optionDrag = -1;
+        _optionDragging = NO;
+        if (dragged && _optionDragHandler) _optionDragHandler(was, e.locationInWindow, YES);
+    }
     if (_stripArrow) { _stripArrow = 0; [self stripNeedsDisplay]; }
     if (_optionArrow) { _optionArrow = 0; [self setNeedsDisplayInRect:KPOptionPanel]; }
     NSInteger was = _down;
@@ -1770,6 +1791,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     [_optionNames release];
     [_options release];
     [_optionHandler release];
+    [_optionDragHandler release];
     for (int k = 0; k < 20; k++) CGImageRelease(_optionArt[k]);
     [_animTimer invalidate]; [_animTimer release];
     [_stripTimer invalidate]; [_stripTimer release]; [_stripHandler release];
