@@ -1210,7 +1210,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1233,6 +1233,14 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
                 else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
                 else if ([m hasPrefix:@"d"]) { NSRect r = [self.slideConsoleView domeFigureRect:[[m substringFromIndex:1] intValue]]; [self.slideConsoleView pointDomeAt:NSMakePoint(NSMidX(r), NSMidY(r))]; }      // dN: the pointer over the dome's girl (0), boy (1) or dog (2)
+                else if ([m isEqualToString:@"S"] && [[self stampEntries] count] && [self useStampEntry:[self stampEntries][0]]) { self.canvas.tool = KPToolStamp; self.canvas.stampCels = nil; }      // the stamp tool with the first stamp
+                else if ([m isEqualToString:@"k"]) {      // a click in the middle of the page, as the mouse makes it (its tool's press and release, with their sounds)
+                    NSPoint at = [self.canvas convertPoint:NSMakePoint(NSMidX(self.canvas.bounds), NSMidY(self.canvas.bounds)) toView:nil];
+                    for (int up = 0; up < 2; up++) {
+                        NSEvent *e = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                        if (up) [self.canvas mouseUp:e]; else [self.canvas mouseDown:e];
+                    }
+                }
                 else if ([m isEqualToString:@"g"]) [(self.slideConsoleView.window ? self.slideConsoleView : self.easel) playUndoGuy];      // the console's undo guy makes a move
                 else if ([m hasPrefix:@"l"]) [self.lightboard chooseHolder:[[m substringFromIndex:1] intValue]];      // a slide holder of the slide show console
                 else if ([m hasPrefix:@"x"]) [self.slideConsoleView pressMessage:[[m substringFromIndex:1] intValue]];      // a button of the slide show console
