@@ -255,3 +255,17 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
 - Console press sounds, the undo guy's, the firehose's and the console's archive sounds each take a player of their own, as do a tool's
   one-shot sounds (start, stop, direction, effect); only the same sound again starts over. They had shared one player each, so every new
   sound cut off the last one (a press's sound stopped by the undo guy's line, a stroke's start sound by its stop sound).
+
+## The held stamp's thump, the Realistic Paint pictures in the colour, the Madonna's pyramid
+- While the stamp is held, its slot 12 (`FUN_00138122`) stamps again every 100 ms (`FUN_0023e2ac` ticks) through slot 9 and slot 19
+  (`FUN_0013834a`), and each stamp starts the 7320 thump at +0xa4 when it is not sounding (its playing flag, +0xc, clear). So held down,
+  the thump repeats until the release. `KPToolSound` replays the stamp's start sound on a 100 ms timer whenever the last one is over
+  (Paint Shapes, RCyclic, stays silent); `canvas_test` holds the stamp and counts the thumps.
+- The Realistic Paint row's pictures (Icons.MHK 3500 to 3519, the pads' coverage in greys) are drawn as their paint in the picker's colour
+  over the white paper, and drawn again when the colour changes (the row's page kept). They had been dark grey whatever the colour.
+- The Madonna (RMadonna) is a drag tool: its press keeps the picture (`FUN_0012088c` → `FUN_00120452`) and each move (`FUN_00132d0c`)
+  first copies the last drawn rectangle back from it (`FUN_00120482`), then fills all four sides' triangles with the pointer as their
+  apex, in the order of the byte table at 0x2946a0 (0, 1, 3, 2) xor the side the pointer faces. So a pyramid seen from above follows the
+  pointer and the last one stays at the release. The shell had laid only the facing side's triangle into the page at each move, so the
+  pyramid smeared into a splatter as it was positioned.
+- `KP3D_CONSOLEPRESS`'s `Crrggbb` sets the drawing colour (as the picker does).

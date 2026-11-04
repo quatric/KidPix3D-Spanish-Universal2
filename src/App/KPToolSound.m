@@ -17,6 +17,7 @@
     BOOL _loopPlaying;
     int _hState, _vState;                         // the direction sounding on each axis (0 none)
     NSTimer *_idleTimer;
+    NSTimer *_repeatTimer;                        // the stamp's: while the button is held, its thump again each time the last one is over
 }
 
 + (NSString *)sectionForTransitionName:(NSString *)name
@@ -188,7 +189,21 @@
         if (length > 0) _startUntil = [NSDate timeIntervalSinceReferenceDate] + length;
     }
     if (_continuous && _loop > 0 && _play) { _play((uint16_t)_loop, YES); _loopPlaying = YES; }
+    // While the stamp is held, its slot 12 (FUN_00138122) stamps again every 100 ticks of FUN_0023e2ac (ms), and each stamp (slot 19,
+    // FUN_0013834a) starts the thump at +0xa4 when it is not sounding (its playing flag, +0xc, clear): held down, the thump repeats.
+    if ([section isEqualToString:@"SimpleBitmapSnd"] && _start > 0) {
+        _repeatTimer = [NSTimer timerWithTimeInterval:0.1 target:self selector:@selector(repeatStart:) userInfo:nil repeats:YES];
+        [[NSRunLoop currentRunLoop] addTimer:_repeatTimer forMode:NSRunLoopCommonModes];
+    }
     return YES;
+}
+
+- (void)repeatStart:(NSTimer *)timer
+{
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (!_active || !_play || _start <= 0 || _startUntil > now) return;
+    NSTimeInterval length = _play((uint16_t)_start, NO);
+    _startUntil = now + (length > 0 ? length : 0.1);
 }
 
 // The loop sound of a tool that is not continuous stops once the pointer has been still for 50 ms (the engine's idle test in slot 24).
@@ -247,6 +262,8 @@
     _active = NO;
     [_idleTimer invalidate];
     _idleTimer = nil;
+    [_repeatTimer invalidate];
+    _repeatTimer = nil;
     if (_stopLoop) _stopLoop();
     _loopPlaying = NO;
     if (_stop > 0 && _play) _play((uint16_t)_stop, NO);

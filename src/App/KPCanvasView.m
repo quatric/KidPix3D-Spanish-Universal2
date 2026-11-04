@@ -222,6 +222,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _curveStart, _curveEnd;
     CGPoint _madonnaOrigin;
     CGFloat _madonnaColors[4][3];
+    uint8_t *_madonnaBase;        // the picture as the Madonna's press found it: each move redraws the pyramid over it
     int _abcIndex;
     CGPoint _abcLast;
     CGFloat _abcAdvance;
@@ -282,6 +283,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGImageRelease(_stamp);
     [_stampCels release];
     if (_gradientBase) CGImageRelease(_gradientBase);
+    free(_madonnaBase);
     [_movieTimer invalidate];
     for (NSMutableDictionary *effect in _movieEffects) MHKPlayerFree([effect[@"player"] pointerValue]);
     [_movieEffects release];
@@ -2992,29 +2994,42 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         return;
     }
     if (_tool == KPToolMadonna) {
-        // RMadonna (FUN_00132e74 mouse down, FUN_00132d0c drag, FUN_00141d58 draws a polyline): four polylines, one per side of
-        // a square of half-size r (the brush size, +0x3a) around the click (top, right, bottom, left), each in a random colour.
-        // For every pointer event the side chosen by the pointer's main direction from the click (vertical movement when
-        // |dx| < |dy|: top when moving up, bottom when down; otherwise left when dx < 0, right) gets the pointer added as
-        // a third point and is filled (even-odd): a triangle from the side's two corners to the pointer.
+        // RMadonna (FUN_00132e74 mouse down, FUN_00132d0c move, FUN_00141d58 draws a polyline): four polylines, one per side of a square
+        // of half-size r (the brush size, +0x3a) around the click (top, right, bottom, left), each in a random colour. The press keeps
+        // the picture (the drag tool's FUN_0012088c → FUN_00120452), and every pointer event first copies the last drawn rectangle back
+        // from it (FUN_00120482), then pushes the pointer onto each side's polyline, fills it (even-odd: a triangle from the side's two
+        // corners to the pointer) and pops it again. The sides go in the order of the byte table at 0x2946a0 (0, 1, 3, 2) xor the side the
+        // pointer's main direction faces (|dx| < |dy|: top moving up, bottom moving down; else left for dx < 0, right): the facing side
+        // first, the opposite one last. So a pyramid seen from above follows the pointer, its apex there, and the last one stays at the
+        // release; each move had laid one more triangle into the page.
+        size_t bytes = CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height;
         if (CGPointEqualToPoint(a, b)) {
             _madonnaOrigin = b;
             for (int i = 0; i < 4; i++)
                 for (int k = 0; k < 3; k++) _madonnaColors[i][k] = KPRandomRange(0, 255) / 255.0;
+            free(_madonnaBase);
+            _madonnaBase = malloc(bytes);
+            if (_madonnaBase) memcpy(_madonnaBase, CGBitmapContextGetData(_paint), bytes);
+        } else if (_madonnaBase) {
+            memcpy(CGBitmapContextGetData(_paint), _madonnaBase, bytes);
         }
         CGFloat r = MAX(_brushSize, 2);
         CGFloat dx = b.x - _madonnaOrigin.x, dyDown = -(b.y - _madonnaOrigin.y);
         int side = fabs(dx) < fabs(dyDown) ? (dyDown >= 0 ? 2 : 0) : (dx < 0 ? 3 : 1);
         CGFloat ox = _madonnaOrigin.x, oy = _madonnaOrigin.y;   // paint space: y up, so top is +r
         CGPoint corners[4] = {{ox - r, oy + r}, {ox + r, oy + r}, {ox + r, oy - r}, {ox - r, oy - r}};   // top left, top right, bottom right, bottom left
-        CGPoint p1 = corners[side], p2 = corners[(side + 1) % 4];
+        static const int order[4] = {0, 1, 3, 2};
         CGContextSaveGState(_paint);
-        CGContextSetRGBFillColor(_paint, _madonnaColors[side][0], _madonnaColors[side][1], _madonnaColors[side][2], 1);
-        CGContextBeginPath(_paint);
-        CGContextMoveToPoint(_paint, p1.x, p1.y);
-        CGContextAddLineToPoint(_paint, p2.x, p2.y);
-        CGContextAddLineToPoint(_paint, b.x, b.y);
-        CGContextEOFillPath(_paint);
+        for (int n = 0; n < 4; n++) {
+            int s = order[n] ^ side;
+            CGPoint p1 = corners[s], p2 = corners[(s + 1) % 4];
+            CGContextSetRGBFillColor(_paint, _madonnaColors[s][0], _madonnaColors[s][1], _madonnaColors[s][2], 1);
+            CGContextBeginPath(_paint);
+            CGContextMoveToPoint(_paint, p1.x, p1.y);
+            CGContextAddLineToPoint(_paint, p2.x, p2.y);
+            CGContextAddLineToPoint(_paint, b.x, b.y);
+            CGContextEOFillPath(_paint);
+        }
         CGContextRestoreGState(_paint);
         [self setNeedsDisplay:YES];
         return;

@@ -1107,7 +1107,8 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(70, 70)] blueComponent] > 0.95);
             CHECK([[v paintColorAtPoint:NSMakePoint(42, 42)] blueComponent] > 0.95);         // the corner stays
         }
-        // Madonna: the side facing the pointer's main direction becomes a triangle reaching the pointer.
+        // Madonna: a pyramid seen from above, its four sides' triangles meeting at the pointer, drawn again over the picture of the press
+        // at each move (so it follows the pointer and does not pile up).
         {
             [v clear];
             v.brushSize = 10;
@@ -1116,9 +1117,13 @@ int main(void)
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 160)];   // up
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 140)] alphaComponent] > 0.99);   // inside the spike
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 95)] alphaComponent] > 0.99);    // the square is covered
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 140)] alphaComponent] == 0);
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 60)] alphaComponent] == 0);      // nothing below
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(80, 100)];    // left
+            CHECK([[v paintColorAtPoint:NSMakePoint(110, 100)] alphaComponent] > 0.99);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 140)] alphaComponent] == 0);     // the last pyramid is gone: the page was restored
+            [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];   // a new press keeps the last one
             CHECK([[v paintColorAtPoint:NSMakePoint(110, 100)] alphaComponent] > 0.99);
         }
         // Particle: a fountain; stepped by hand, the landed particles leave pixels of the end colour around the click.
@@ -1911,6 +1916,14 @@ int main(void)
             v.stampCels = nil;
             [v mouseDown:down]; [v mouseUp:down];
             CHECK([log isEqualToArray:@[@"7320"]]);
+            [log removeAllObjects];
+            [v mouseDown:down];                                                            // held down, the thump repeats (FUN_00138122 every 100 ms)
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.35]];
+            [v mouseUp:down];
+            NSUInteger thumps = [log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7320'"]].count;
+            CHECK(thumps >= 3 && [log count] == thumps);
+            [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+            CHECK([log count] == thumps);                                                  // and stops at the release
             [log removeAllObjects];
             CGColorSpaceRef celSpace = CGColorSpaceCreateDeviceRGB();                     // Paint Shapes (RCyclic): [CyclicBitmapSnd] has no sounds
             CGContextRef celContext = CGBitmapContextCreate(NULL, 8, 8, 8, 0, celSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);

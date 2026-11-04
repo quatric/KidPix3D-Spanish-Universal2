@@ -759,6 +759,8 @@ static NSArray *KPSprayCels(BOOL moving, int k)
     return cels;
 }
 
+static NSMutableSet *KPCoverageIcons;      // the tools whose picture is a pad's coverage in greys, not a picture in colour
+
 // A tool's picture of en.lproj/Data/Tools/Icons.MHK (tBMP 3500 + the engine's tool index), kept once read; NULL when the archive has none.
 static CGImageRef KPToolIcon(int tool)
 {
@@ -772,25 +774,41 @@ static CGImageRef KPToolIcon(int tool)
     const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3500 + tool), &n) : NULL;
     CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
     if (img && n > 8 && ((d[6] << 8) | d[7]) == 0x0002) {
-        // the Realistic Paint brushes' pictures (3500 to 3519) are 8-bit greys, their pads' coverage (white paint on black): shown as paint on
-        // the paper, dark on white, as the other pictures of the row are; read as they are they come out inverted
-        size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
-        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
-        CGColorSpaceRelease(cs);
-        if (c) {
-            CGContextDrawImage(c, CGRectMake(0, 0, w, h), img);
-            uint8_t *px = CGBitmapContextGetData(c);
-            for (size_t i = 0; i < w * h; i++) for (int k = 0; k < 3; k++) px[i * 4 + k] = (uint8_t)(px[i * 4 + 3] - px[i * 4 + k]);
-            CGImageRelease(img);
-            img = CGBitmapContextCreateImage(c);
-            CGContextRelease(c);
-        }
+        // the Realistic Paint brushes' pictures (3500 to 3519) are 8-bit greys, their pads' coverage (white paint on black): kept as they are,
+        // and painted in the current colour on the paper by KPToolIconPainted
+        if (!KPCoverageIcons) KPCoverageIcons = [[NSMutableSet alloc] init];
+        [KPCoverageIcons addObject:@(tool)];
     }
     if (a) MHKArchiveClose(a);
     icons[@(tool)] = img ? (id)img : [NSNull null];
     CGImageRelease(img);
     return img;
+}
+
+// A tool's picture as the row shows it: a Realistic Paint brush's coverage (white on black) is the paint it lays, the colour of the picker
+// over the white paper (it had been shown in black whatever the colour); a colour picture as it is. Returned retained.
+static CGImageRef KPToolIconPainted(int tool, NSColor *color)
+{
+    CGImageRef img = KPToolIcon(tool);
+    if (!img) return NULL;
+    if (![KPCoverageIcons containsObject:@(tool)]) return CGImageRetain(img);
+    NSColor *rgb = [(color ?: [NSColor blackColor]) colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]] ?: [NSColor blackColor];
+    double paint[3] = {[rgb redComponent], [rgb greenComponent], [rgb blueComponent]};
+    size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    if (!c) return CGImageRetain(img);
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), img);
+    uint8_t *px = CGBitmapContextGetData(c);
+    for (size_t i = 0; i < w * h; i++) {
+        uint8_t *q = px + i * 4;
+        double cover = q[3] ? (q[0] + q[1] + q[2]) / (3.0 * q[3]) : 0, alpha = q[3] / 255.0;
+        for (int k = 0; k < 3; k++) q[k] = (uint8_t)lround(255 * alpha * (1 - cover + cover * paint[k]));
+    }
+    CGImageRef out = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return out;
 }
 
 // The tables of the options tray each tool of the console brings up (Tp.MHK; the left panel's, then the right panel's), by the pictures on them: 18400 is
@@ -1210,7 +1228,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [NSApp terminate:nil];
         });
     }
-    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
+    if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
             for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
                 if ([m isEqualToString:@"p"]) {
@@ -1227,6 +1245,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     }
                     self.canvas.color = ink;
                     self.canvas.tool = was;
+                }
+                else if ([m hasPrefix:@"C"] && [m length] == 7) {      // Crrggbb: the drawing colour, as the picker sets it
+                    unsigned rgb = 0;
+                    [[NSScanner scannerWithString:[m substringFromIndex:1]] scanHexInt:&rgb];
+                    self.canvas.color = [NSColor colorWithDeviceRed:(rgb >> 16 & 255) / 255.0 green:(rgb >> 8 & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
                 }
                 else if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]];
                 else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
@@ -4153,6 +4176,7 @@ static NSString *KPSayItThisWay(NSString *text)
 {
     if ([keyPath isEqualToString:@"color"] && object == self.canvas) {
         [self.easel setSplatColor:self.canvas.color];
+        [self repaintRealisticRow];
         if (self.toolControl.selectedSegment >= 0) [self refreshToolCursorNamed:[self.toolControl labelForSegment:self.toolControl.selectedSegment]];
     }
     else [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
@@ -4314,6 +4338,22 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     return images;
 }
 
+// The Realistic Paint row shows its brushes' paint in the current colour: a new colour paints it again (its page of the row kept), and the
+// row made for another colour is dropped.
+static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made once (the Realistic row once per colour)
+- (void)repaintRealisticRow
+{
+    [KPOptionRows removeObjectForKey:@(KPOptionsRealistic * 1000)];
+    if (KPOptionsShown != KPOptionsRealistic) return;
+    KPEaselView *e = self.easel;
+    NSArray *images = [self optionImagesOfKind:KPOptionsRealistic];
+    if (![images count] || (NSUInteger)e.optionCount != [images count]) return;
+    if (KPOptionRows) KPOptionRows[@(KPOptionsRealistic * 1000)] = images;
+    NSInteger row = e.optionRow, chosen = e.optionChosen;
+    [e setOptions:images firstSlot:2 chosen:chosen];
+    e.optionRow = row;
+}
+
 // The pictures of an option row (CGImageRef), nil when the resources are not there.
 - (NSArray *)optionImagesOfKind:(int)kind
 {
@@ -4321,8 +4361,9 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
     if (!res) return nil;
     NSMutableArray *images = [NSMutableArray array];
     if (kind == KPOptionsRealistic) {
-        for (NSNumber *t in @[@0, @2, @3]) { CGImageRef i = KPToolIcon(t.intValue); if (i) [images addObject:(id)i]; }
-        for (int n = 0; n < 16; n++) { CGImageRef i = KPToolIcon(4 + n); if (i) [images addObject:(id)i]; }
+        NSColor *paint = self.canvas.color;      // the brushes' pictures are their paint in the picker's colour
+        for (NSNumber *t in @[@0, @2, @3]) { CGImageRef i = KPToolIconPainted(t.intValue, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
+        for (int n = 0; n < 16; n++) { CGImageRef i = KPToolIconPainted(4 + n, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
     } else if (kind == KPOptionsWacky) {
         for (NSUInteger n = 0; n < [KPWackyPaintTools() count]; n++) { CGImageRef i = KPToolIcon(KPWackyPaintIcon(n)); if (i) [images addObject:(id)i]; }
     } else if (kind == KPOptionsPaintShapes || kind == KPOptionsMovingPaints) {      // each set's largest cel stands for it
@@ -4423,8 +4464,8 @@ static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's chang
         NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1], NSParagraphStyleAttributeName: centred};
         [e setLabel:[[[NSAttributedString alloc] initWithString:title ?: @"" attributes:attrs] autorelease] inRect:NSMakeRect(157, 683, 170, 28) forMessage:18702];      // centred in the field's light inside
     }
-    static NSMutableDictionary *rows;      // each kind's pictures, made once
-    if (!rows) rows = [[NSMutableDictionary alloc] init];
+    if (!KPOptionRows) KPOptionRows = [[NSMutableDictionary alloc] init];
+    NSMutableDictionary *rows = KPOptionRows;
     BOOL mixer = kind == KPOptionsMegaMixer || kind == KPOptionsMixerWand;
     if (mixer && KPMixerPreviewChange != self.canvas.changeCount) { [rows removeObjectForKey:@(KPOptionsMegaMixer * 1000)]; [rows removeObjectForKey:@(KPOptionsMixerWand * 1000)]; KPOptionsShown = KPOptionsNone; }      // the page changed: mix it again
     NSNumber *key = @(kind * 1000 + set);
