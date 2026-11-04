@@ -1125,6 +1125,16 @@ int main(void)
             CHECK([[v paintColorAtPoint:NSMakePoint(150, 140)] alphaComponent] == 0);     // the last pyramid is gone: the page was restored
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(150, 100)];   // a new press keeps the last one
             CHECK([[v paintColorAtPoint:NSMakePoint(110, 100)] alphaComponent] > 0.99);
+            // a drag event that did not move (a tablet's, or the first after a press) is not a new press: the pyramid still follows
+            [v clear];
+            NSEvent *(^ev)(NSEventType, NSPoint) = ^(NSEventType t, NSPoint p) { return [NSEvent mouseEventWithType:t location:p modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1]; };
+            [v mouseDown:ev(NSEventTypeLeftMouseDown, NSMakePoint(150, 100))];
+            [v mouseDragged:ev(NSEventTypeLeftMouseDragged, NSMakePoint(150, 160))];
+            [v mouseDragged:ev(NSEventTypeLeftMouseDragged, NSMakePoint(150, 160))];
+            [v mouseDragged:ev(NSEventTypeLeftMouseDragged, NSMakePoint(80, 100))];
+            [v mouseUp:ev(NSEventTypeLeftMouseUp, NSMakePoint(80, 100))];
+            CHECK([[v paintColorAtPoint:NSMakePoint(110, 100)] alphaComponent] > 0.99);
+            CHECK([[v paintColorAtPoint:NSMakePoint(150, 140)] alphaComponent] == 0);     // the still drag kept no copy of the upward pyramid
         }
         // Particle: a fountain; stepped by hand, the landed particles leave pixels of the end colour around the click.
         {

@@ -269,3 +269,12 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   pointer and the last one stays at the release. The shell had laid only the facing side's triangle into the page at each move, so the
   pyramid smeared into a splatter as it was positioned.
 - `KP3D_CONSOLEPRESS`'s `Crrggbb` sets the drawing colour (as the picker does).
+
+## Spot check of the press animations, the sound players and the Madonna
+- A drag event that did not move is dropped before it reaches `strokeFrom:` (`mouseDragged:`). A zero-length stroke is how the tools tell
+  a press, so such an event (a tablet's, or the first after a press) had started the Madonna over at the pointer with new colours and the
+  last pyramid burnt in, and would restart Dot to Dot's numbering, plant another Tree, place the Text or ABC again, restart the Particle
+  fountain or move the Logs', Bricks' and Mirror's origin. `canvas_test` drags the Madonna through a still event.
+- Checked, nothing wrong: only the trash (1363), New (1365) and the Flipbook (301) take the press animation, and the trash's stays inside
+  its own rectangle frame by frame (no flash over the console); the slide show console keeps its size and place when shown again; the
+  click test passes (0 problems).

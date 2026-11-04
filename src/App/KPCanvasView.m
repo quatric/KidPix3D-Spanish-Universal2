@@ -4366,6 +4366,10 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self restoreGradientBase];
         [self strokeFrom:_lineStart to:p];
     }
+    // A drag event that did not move (a tablet's pressure, the first after a press) is not a stroke: strokeFrom: takes a zero length
+    // stroke for a press, and the Madonna, Dot to Dot, Tree, Text, ABC, Particle, Logs, Bricks and Mirror would start over there.
+    if (NSEqualPoints(p, _last) && !KPIsRectTool(_tool))
+        return;
     if (_tool == KPToolStamp) {
         // A drag leaves a trail of stamps, one every few brush widths (the Paint Shapes every shape's width or so).
         CGFloat spacing = [_stampCels count] ? 40 : _brushSize * 2;
