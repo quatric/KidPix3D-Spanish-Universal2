@@ -4319,33 +4319,50 @@ static CGImageRef KPGradientSwatch(const uint8_t *data, size_t length, int index
 }
 
 - (void)chooseStampLibrary:(NSMenuItem *)item { [self showStampLibrary:(int)item.tag]; }
-static NSUInteger KPMixerPreviewChange = NSUIntegerMax;      // the page's change count when the mixer previews were made
 
-// The Mixer tray's previews: the page shrunk to a cell and run through each mixer, pressed in its middle (a Mega Mixer transforms the whole
-// picture) or dragged over all of it (a Mixer Wand), as the user guide's picture of the tray shows the page mixed.
+// Each mixer effect's picture in Icons.MHK: the butterfly as that effect leaves it, the number its engine tool's constructor gives
+// (FUN_00129368 / FUN_000183ca for the brushes, SmearBrush 0x57 → 3800 to MosaicBrush 0x62 → 3811; FUN_0001832e, FUN_0001ac5c and
+// FUN_0001b2f6 for the whole picture's, XRay 0x41 → 3900 to Mosaic 0x56 → 3921, the starburst the shell calls Kaleido). 0 for the shell's
+// effects with no engine tool of their own (Darken, Flip V).
+static int KPMixerIcon(NSString *name)
+{
+    static NSDictionary *icons;
+    if (!icons) icons = [@{@"Smear": @3800, @"Blur": @3801, @"Grey": @3802, @"Colorize": @3803, @"X-ray": @3804, @"Emboss": @3805,
+                           @"Edge": @3806, @"Nuclear": @3807, @"Solarize": @3808, @"Hue": @3809, @"Poster": @3810, @"Mosaic": @3811,
+                           @"Lighten": @3903, @"Sepia": @3904, @"ColorCycle": @3906, @"Strip": @3907, @"Pointilize": @3908,
+                           @"Pinch": @3911, @"Spherize": @3912, @"Ripple": @3913, @"Bubbles": @3914, @"Burlap": @3915, @"Whirl": @3916,
+                           @"Pulse": @3917, @"Wavelet": @3918, @"Shear": @3919, @"Flip": @3920, @"Kaleido": @3921} retain];
+    return [icons[name] intValue];
+}
+
+// The Mixer tray's previews: each effect over the butterfly, its own picture of Icons.MHK as the original's tray shows it. An effect with
+// none has the plain butterfly (3923, no tool's) run through it: pressed in its middle (a Mega Mixer) or dragged over all of it (a Wand).
 - (NSArray *)mixerPreviewsOf:(NSArray *)names
 {
-    CGImageRef page = [self.canvas flattenedPictureWithToons:NO anaglyph:NO];
-    if (!page) return nil;
-    KPCanvasView *v = [[[KPCanvasView alloc] initWithFrame:NSMakeRect(0, 0, 96, 72) size:NSMakeSize(96, 72)] autorelease];
-    v.color = self.canvas.color;
+    KPCanvasView *v = nil;
     NSMutableArray *images = [NSMutableArray array];
     for (NSString *name in names) {
+        int icon = KPMixerIcon(name);
+        CGImageRef own = icon ? KPToolIcon(icon - 3500) : NULL;
+        if (own) { [images addObject:(id)own]; continue; }
+        CGImageRef plain = KPToolIcon(3923 - 3500);
+        if (!plain) return nil;      // no resources
+        if (!v) v = [[[KPCanvasView alloc] initWithFrame:NSMakeRect(0, 0, 48, 48) size:NSMakeSize(48, 48)] autorelease];
+        v.color = self.canvas.color;
+        [v setPaintingFromImage:plain];
         NSInteger tool = -1;
         for (NSInteger k = 0; k < self.toolControl.segmentCount; k++) if ([[self.toolControl labelForSegment:k] isEqualToString:name]) tool = k;
-        [v setPaintingFromImage:page];
         if (tool >= 0) {
             v.tool = (KPTool)tool;
-            v.brushSize = 18;
-            if ([KPMegaMixerTools() containsObject:name]) [v strokeFrom:NSMakePoint(48, 36) to:NSMakePoint(48, 36)];
-            else for (CGFloat y = 6; y < 72; y += 12) [v strokeFrom:NSMakePoint(0, y) to:NSMakePoint(96, y)];
+            v.brushSize = 12;
+            if ([KPMegaMixerTools() containsObject:name]) [v strokeFrom:NSMakePoint(24, 24) to:NSMakePoint(24, 24)];
+            else for (CGFloat y = 4; y < 48; y += 8) [v strokeFrom:NSMakePoint(0, y) to:NSMakePoint(48, y)];
         }
         CGImageRef img = [v flattenedPictureWithToons:NO anaglyph:NO];
         if (!img) break;
         [images addObject:(id)img];
         CGImageRelease(img);
     }
-    CGImageRelease(page);
     return images;
 }
 
@@ -4478,13 +4495,11 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     if (!KPOptionRows) KPOptionRows = [[NSMutableDictionary alloc] init];
     NSMutableDictionary *rows = KPOptionRows;
     BOOL mixer = kind == KPOptionsMegaMixer || kind == KPOptionsMixerWand;
-    if (mixer && KPMixerPreviewChange != self.canvas.changeCount) { [rows removeObjectForKey:@(KPOptionsMegaMixer * 1000)]; [rows removeObjectForKey:@(KPOptionsMixerWand * 1000)]; KPOptionsShown = KPOptionsNone; }      // the page changed: mix it again
     NSNumber *key = @(kind * 1000 + set);
     NSArray *images = rows[key];
     if (!images) {
         images = (mixer ? [self mixerPreviewsOf:kind == KPOptionsMegaMixer ? KPMegaMixerTools() : KPMixerWandTools()] : kind == KPOptionsStamps ? [self stampImagesOfSet:set] : [self optionImagesOfKind:kind]) ?: @[];
         rows[key] = images;
-        if (mixer) KPMixerPreviewChange = self.canvas.changeCount;
     }
     int slot = mixer ? 1 : kind == KPOptionsStamps || kind >= KPOptionsPaintShapes ? 2 : kind >= KPOptionsSingleFill ? 0 : 2;      // the Mixer tray's row starts after its sizes, the Fill tray's at the panel's left, the Paint and Stamp trays' after their sizes and mode or editor buttons
     if (kind == KPOptionsShown && set == KPOptionsShownSet && e.optionCount == [images count]) {      // the same row: only the choice moves (its row comes up if it is not shown)
