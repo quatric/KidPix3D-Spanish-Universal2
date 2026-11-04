@@ -42,6 +42,7 @@
 - (void)hoverMessage:(int)message;
 - (int)hoverFrameCountForMessage:(int)message;            // 0 when that button has no hover animation
 - (int)hoverFrameForMessage:(int)message;                 // the hover frame that button shows now
+- (int)pressAnimationFramesForMessage:(int)message;      // the frames a press plays through on a still button (the slide show's trash: 11), 0 for one that holds its pressed art
 // The slide show's dome, for tests: whether the girl (0), boy (1) or dog (2) is playing, the pointer at a console point, and the undo guy.
 - (BOOL)domeFigurePlaying:(int)figure;
 - (NSRect)domeFigureRect:(int)figure;

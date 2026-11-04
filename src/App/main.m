@@ -522,7 +522,7 @@ static NSArray *KPTextFonts(void)
 {
     [self dismissOverlay];
     _overlay = view;
-    _overlayNative = view.frame.size;
+    _overlayNative = view.bounds.size;      // its own size: shown before, its frame is the scaled one (the slide show came back larger and up to the left)
     [self addSubview:view];
     console.hidden = YES;
     [self layoutOverlay];

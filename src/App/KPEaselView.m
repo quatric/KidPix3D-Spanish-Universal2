@@ -18,6 +18,7 @@ typedef struct {
     int table;                                // the tray's MBTN id, and the position among that table's buttons
     int position;
     int seq;                                  // 0 at rest, 1 playing the pressed script, 2 playing the rest script back
+    BOOL pressPlays;                          // a still button whose pressed script is an animation (the slide show's trash and New, the Flipbook): a press plays it through once
     CGImageRef *spinFrames;                   // a brush of a tray: every frame of its script (the tool turning over), before it takes the colour
     uint32_t spinCount, spinIdx;              // spinIdx < spinCount while it turns
     CGImageRef mask, *spinMasks;              // a brush whose colour part is not drawn red (the paint brush, the microphone, the bucket): its cyan mask layer, at rest and per frame
@@ -435,6 +436,11 @@ static void MakeButtonArt(MHKArchive *a, const uint16_t *s, EaselButton *b, int 
     b->pressed = RenderFrameLead(p1, animated ? (pc ? pc - 1 : 0) : 0, key, lead1);
     if (animated && pc >= 2) RenderAllLead(p1, key, lead1, &b->pressFrames, &b->pressCount);
     else { FreeFrames(b->idleFrames, b->idleCount); b->idleFrames = NULL; b->idleCount = 0; }
+    // a rest script of one frame with a pressed script of four or more is a press animation: the trash's 5006 lifts its lid and drops it
+    // (cels 98 to 103 and back, 1.1 seconds, its sound on the first frame), the New can's 5026 and the Flipbook's 1127 likewise. The engine's
+    // console button sprites are created 0xc08000 (play once, its last frame staying up), so it plays through; held on its first frame, a
+    // click had only blinked the lifted lid.
+    if (!animated && nc < 4 && pc >= 4 && key != 2) { RenderAllLead(p1, key, lead1, &b->pressFrames, &b->pressCount); b->pressPlays = b->pressCount > 0; }
     MHKPlayerFree(p1);
 }
 
@@ -729,7 +735,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
             b.normal = BrushImage(b.base, b.mask, _tint ?: [NSColor redColor]);
             CGImageRelease(b.pressed);      // its pressed art is in the raw red: held down, the brush would leave the current colour
             b.pressed = NULL;
-            if (b.idleFrames || b.pressFrames) { FreeFrames(b.idleFrames, b.idleCount); FreeFrames(b.pressFrames, b.pressCount); b.idleFrames = b.pressFrames = NULL; b.idleCount = b.pressCount = 0; }
+            if (b.idleFrames || b.pressFrames) { FreeFrames(b.idleFrames, b.idleCount); FreeFrames(b.pressFrames, b.pressCount); b.idleFrames = b.pressFrames = NULL; b.idleCount = b.pressCount = 0; b.pressPlays = NO; }
             LoadFramesLead(_tp, s[0], 2, b.lead, &b.spinFrames, &b.spinCount);      // the tool turns over and lands upright (its last frame is the rest picture)
             if (masked && b.spinCount) { uint32_t n = 0; LoadFramesLead(_tp, s[0], 3, b.lead, &b.spinMasks, &n); if (n != b.spinCount) { FreeFrames(b.spinMasks, n); b.spinMasks = NULL; } }
             if (b.spinCount < 4 || (masked && !b.spinMasks)) { FreeFrames(b.spinFrames, b.spinCount); FreeFrames(b.spinMasks, b.spinCount); b.spinFrames = b.spinMasks = NULL; b.spinCount = 0; }
@@ -827,7 +833,11 @@ static void DrawImage(CGImageRef img, NSRect r)
         if ([self hidesButton:i]) continue;
         EaselButton *b = &_buttons[i];
         CGImageRef img = ((NSInteger)i == _down || (b->chosen && b->chooses)) && b->pressed ? b->pressed : b->normal;
-        if (b->idleFrames) {
+        if (b->pressPlays) {
+            if (b->seq == 1) img = b->pressFrames[MIN(b->idx, b->pressCount - 1)];
+            else if ((NSInteger)i == _down) img = b->pressFrames[b->pressCount - 1];
+        }
+        else if (b->idleFrames) {
             if (b->seq == 1 && b->idx < b->pressCount) img = b->pressFrames[b->idx];
             else if (b->seq == 2 && b->idx < b->idleCount) img = b->idleFrames[b->idx];
             else if ((NSInteger)i == _down) img = b->pressFrames[b->pressCount - 1];
@@ -1126,7 +1136,14 @@ static NSRect HoverRect(const EaselButton *b)
 // A sound over the others (a hover or a tool turning over): each gets a player of its own, kept until it ends.
 - (void)playVoice:(int)sound tray:(BOOL)tray
 {
-    MHKArchive *a = tray ? _tp : _archive;
+    [self playVoice:sound archive:tray ? _tp : _archive];
+}
+
+// Every console sound takes a player of its own, as the engine's sounds each take one of its 16 slots (FUN_00159c76) and only the same
+// sound again stops the one playing (FUN_00159059). Press sounds, the undo guy's and the firehose's had shared one player, so each
+// cut off the last: a press's sound stopped by the guy's line it set off, or by the next quick press.
+- (void)playVoice:(int)sound archive:(MHKArchive *)a
+{
     if (!_sound || !a || !sound || getenv("KP3D_NOSOUND")) return;
     if (!_voices) _voices = [[NSMutableArray alloc] init];
     if (!_voiceFor) _voiceFor = [[NSMutableDictionary alloc] init];
@@ -1193,6 +1210,12 @@ static NSRect HoverRect(const EaselButton *b)
 }
 - (NSString *)lastVoiceName { return _lastVoice; }
 
+- (int)pressAnimationFramesForMessage:(int)message
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message && !_buttons[i].tray) return _buttons[i].pressPlays ? (int)_buttons[i].pressCount : 0;
+    return 0;
+}
+
 - (void)updateTrackingAreas
 {
     for (NSTrackingArea *t in [[self.trackingAreas copy] autorelease]) [self removeTrackingArea:t];
@@ -1248,10 +1271,11 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
             busy = YES;
             [self setNeedsDisplayInRect:HoverRect(b)];
         }
-        if (!b->idleFrames || !b->seq) continue;
+        if ((!b->idleFrames && !b->pressPlays) || !b->seq) continue;
         busy = YES;
         b->idx++;
-        if (b->seq == 1 && b->idx >= b->pressCount) {
+        if (b->pressPlays) { if (b->idx >= b->pressCount) { b->seq = 0; b->idx = 0; } }
+        else if (b->seq == 1 && b->idx >= b->pressCount) {
             if ((NSInteger)i == _down) b->idx = b->pressCount;       // held out until the release
             else { b->seq = 2; b->idx = 0; }
         } else if (b->seq == 2 && b->idx >= b->idleCount) { b->seq = 0; b->idx = 0; }
@@ -1276,8 +1300,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     if (_sound && !getenv("KP3D_NOSOUND")) {      // the bubbling
         static MHKArchive *sounds;
         if (!sounds) sounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Tools/WackyBrushSounds.MHK"] fileSystemRepresentation]);
-        if (!_player) _player = [[KPSoundPlayer alloc] init];
-        if (sounds) [_player playSound:7433 fromArchive:sounds];
+        if (sounds) [self playVoice:7433 archive:sounds];
     }
     KPSprayView *spray = [[[KPSprayView alloc] initWithFrame:self.frame] autorelease];
     NSRect hose = [self rectForMessage:266];      // the script's rectangle (-100, 500) is the firehose's top left: there its canister sits on the console's
@@ -1460,8 +1483,7 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
 - (void)playGuySound
 {
     if (!_guySound || !_sound || getenv("KP3D_NOSOUND")) return;
-    if (!_player) _player = [[KPSoundPlayer alloc] init];
-    [_player playSound:(uint16_t)_guySound fromArchive:_guyArchive ? _guyArchive : _archive];
+    [self playVoice:_guySound archive:_guyArchive ? _guyArchive : _archive];
 }
 
 // The colour well's splat and the tray's brushes in the current colour.
@@ -1514,7 +1536,7 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
         CGImageRelease(b->normal);
         b->normal = rest;
         FreeFrames(b->idleFrames, b->idleCount); b->idleFrames = NULL; b->idleCount = 0;
-        FreeFrames(b->pressFrames, b->pressCount); b->pressFrames = NULL; b->pressCount = 0;
+        FreeFrames(b->pressFrames, b->pressCount); b->pressFrames = NULL; b->pressCount = 0; b->pressPlays = NO;
         b->seq = 0;
     }
     MHKPlayerFree(p);
@@ -1548,19 +1570,17 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
 - (void)playArchiveSound:(int)sound
 {
     if (!_sound || !_archive || getenv("KP3D_NOSOUND")) return;
-    if (!_player) _player = [[KPSoundPlayer alloc] init];
     [_lastSound release];
     _lastSound = [[NSString stringWithFormat:@"%d", sound] retain];
-    [_player playSound:(uint16_t)sound fromArchive:_archive];
+    [self playVoice:sound archive:_archive];
 }
 
 - (void)playSoundForButton:(NSUInteger)i
 {
     if (!_sound || !_buttons[i].pressSound || getenv("KP3D_NOSOUND")) return;
-    if (!_player) _player = [[KPSoundPlayer alloc] init];
     [_lastSound release];
     _lastSound = [[NSString stringWithFormat:@"%d", _buttons[i].pressSound] retain];
-    [_player playSound:(uint16_t)_buttons[i].pressSound fromArchive:_buttons[i].tray ? _tp : _archive];
+    [self playVoice:_buttons[i].pressSound archive:_buttons[i].tray ? _tp : _archive];
 }
 
 - (void)mouseDown:(NSEvent *)e
@@ -1570,7 +1590,7 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
-        if (_buttons[_down].idleFrames) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }
+        if (_buttons[_down].idleFrames || _buttons[_down].pressPlays) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }
         if (_buttons[_down].spinFrames) { _buttons[_down].spinIdx = 0; _buttons[_down].turnSounds = NO; [self startAnimTimer]; }     // a brush turns over when it is picked (with its press sound only)
         [self setNeedsDisplayInRect:_buttons[_down].rect];
     }

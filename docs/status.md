@@ -239,3 +239,19 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   the pressed art had been drawn from the rest rectangle, 19 pixels too low, its pipe showing as a dark band. A button's pressed art
   is now placed by how far its script's rectangle lies from the rest script's (as the hover art was); only the trash and Tp.MHK 18186
   (one pixel) differ. A press on the trash with no slide chosen no longer beeps: the engine's 1363 (`FUN_0002c61e`) beeps nowhere.
+
+## The name plate, the slide show's placement, press animations and overlapping sounds
+- The title plate at the top of the Paint Zone and the slide show console is part of the background picture (Easel tBMP 1000,
+  Picker 5000). Its sprite (Easel 1137, cel 260; Picker 5225, cel 126) is a fully transparent cel over it: the engine creates it paused
+  (`FUN_0005488a`, flags 0x4c00600) at every console start (`FUN_000595e6`), and its draw callback (`FUN_00054a88` → `FUN_00054912`)
+  writes the document's file name in Lucida Grande 15 only when the document has a file (`+0x10 != -1`). So an empty plate before
+  a project is saved is the original's look, and the shell keeps it.
+- The slide show console came back larger and up to the left on its second showing: the overlay took its own frame, already scaled,
+  as its native size. It now takes its bounds.
+- A still button with a long pressed script plays it through once on a press, as a console sprite created 0xc08000 does (play once,
+  its last frame staying up): the slide show's trash (5006, 11 frames: the can tips and its lid lifts, cels 98 to 103 and back), its New
+  can (5026, 9) and the Paint Zone's Flipbook (1127, 5). The shell had shown only the first frame while the button was held, so a click
+  blinked the lifted lid.
+- Console press sounds, the undo guy's, the firehose's and the console's archive sounds each take a player of their own, as do a tool's
+  one-shot sounds (start, stop, direction, effect); only the same sound again starts over. They had shared one player each, so every new
+  sound cut off the last one (a press's sound stopped by the undo guy's line, a stroke's start sound by its stop sound).

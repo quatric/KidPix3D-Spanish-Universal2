@@ -7,7 +7,8 @@
     NSString *_path;
     KPConfig *_config;
     MHKArchive *_archive;
-    KPSoundPlayer *_loopPlayer, *_onePlayer;
+    KPSoundPlayer *_loopPlayer;
+    NSMutableDictionary *_ones;      // a player for each one-shot sound id: the engine's sounds each take a slot of their own (FUN_00159c76), only the same one starts over
     NSTimeInterval (^_play)(uint16_t, BOOL);
     void (^_stopLoop)(void);
     BOOL _active, _continuous;
@@ -125,9 +126,9 @@
 - (void)dealloc
 {
     [_loopPlayer stop];
-    [_onePlayer stop];
+    for (KPSoundPlayer *p in [_ones allValues]) [p stop];
     [_loopPlayer release];
-    [_onePlayer release];
+    [_ones release];
     if (_archive) MHKArchiveClose(_archive);
     if (_config) KPConfigFree(_config);
     [_path release];
@@ -151,7 +152,11 @@
     }
     KPSoundPlayer *player;
     if (loop) { if (!_loopPlayer) _loopPlayer = [[KPSoundPlayer alloc] init]; player = _loopPlayer; }
-    else { if (!_onePlayer) _onePlayer = [[KPSoundPlayer alloc] init]; player = _onePlayer; }
+    else {
+        if (!_ones) _ones = [[NSMutableDictionary alloc] init];
+        player = _ones[@(soundID)];
+        if (!player) { player = [[[KPSoundPlayer alloc] init] autorelease]; _ones[@(soundID)] = player; }
+    }
     return [player playSound:soundID fromArchive:_archive loop:loop];
 }
 

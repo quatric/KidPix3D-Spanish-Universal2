@@ -44,6 +44,9 @@ int main(void)
         CHECK([[ss buttonMessages] containsObject:@1374] && [[ss buttonMessages] containsObject:@1363], "slide show messages");
         // the trash's pressed script (5006) stands 19 pixels above its rest script (5005): the button's art reaches up to take it in
         CHECK([ss rectForMessage:1363].origin.y == 576 && [ss rectForMessage:1363].origin.x == 798, "the trash's lifted lid has its own place");
+        // a still button with a long pressed script plays it through on a press: the trash's lid (5006, 11 frames) and the New can (5026, 9)
+        CHECK([ss pressAnimationFramesForMessage:1363] == 11 && [ss pressAnimationFramesForMessage:1365] == 9, "the trash and New play their press");
+        CHECK([ss pressAnimationFramesForMessage:1370] == 0, "the play button holds its pressed art");
         for (NSNumber *m in @[@1373, @1372, @300, @1530, @1531, @1371, @1521, @1522, @1370, @5567, @1365])
             CHECK([[ss buttonMessages] containsObject:m] && !NSEqualRects([ss rectForMessage:m.intValue], NSZeroRect), "the slide show console's button table (Save, Print, Export, transitions, soundtrack...)");
         __block int sgot = 0;
