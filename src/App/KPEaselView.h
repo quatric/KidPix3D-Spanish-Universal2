@@ -62,7 +62,8 @@
 @property(copy) void (^trayHandler)(int message);        // a tray button released over itself
 @property(readonly) int trayTable;
 @property(readonly) int lastTrayTable;                   // the table (MBTN id) of the button just released, and its position in that table below
-@property(readonly) int lastTrayIndex;                   // the position among the tray's buttons of the one just released (several share a message)
+@property(readonly) int lastTrayIndex;
+- (void)pressTrayTable:(int)table index:(int)index;     // as a release over that tray button (KP3D_TRAY's tTABLE.INDEX)                   // the position among the tray's buttons of the one just released (several share a message)
 @property(nonatomic) int trayGroup;                      // the Sounds & Movies tray's panel: 1 the sound buttons, 2 the open recorder, 3 the movie buttons
 - (void)setMessage:(int)message hidden:(BOOL)hidden;       // a hidden button is neither drawn nor pressed (the stop square until a show plays)
 - (void)setMessage:(int)message disabled:(BOOL)disabled;     // a console button greyed (its record's s[3] art) and deaf to presses: the Play triangle on a page with nothing to play

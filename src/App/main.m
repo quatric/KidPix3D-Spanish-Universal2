@@ -174,7 +174,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, assign) RStampSets *stampSets;   // one set per Stamps/*.klb, a remembered stamp each (RStampPanel slot 24)
 @property (nonatomic, assign) int customBrush;
 @property (nonatomic, assign) int sprayMode;            // the spray can's option row (18003): 0 Paint Shapes, 1 Moving Paints
-@property (nonatomic, assign) int sprayShape;           // the Paint Shapes set in use (1 to 15, Cyclic.MHK tBMH 24000 + 100 (n - 1)), 0 none
+@property (nonatomic, assign) int sprayShape;           // the Paint Shapes set in use (1 to 16, Cyclic.MHK tBMH 24000 + 100 (n - 1)), 0 none
 @property (nonatomic, assign) int paintMode;            // the Paint tray's option row: 0 Realistic Paint, 1 Wacky Paint, 2 Sound Art with voice and mouse, 3 voice only
 @property (nonatomic, assign) int fillKind;             // the Fill tray's bucket: 0 single colour (solid or a one-colour pattern), 1 blend of colours, 2 multicolour pattern
 @property (nonatomic, copy) NSArray *shownTrayTables;           // the tool tray's tables as toolChanged last put them up
@@ -770,7 +770,7 @@ static NSArray *KPWackyPaintTools(void)
 }
 static int KPWackyPaintIcon(NSUInteger i) { return 20 + (int)i; }      // the engine's index of the wacky row's tool i (20 Madona to 44 Tree; the original's row has 23 Poly, its fourth)
 
-// The cels of the spray can's set k: Paint Shapes' Cyclic.MHK (15 sets) or Moving Paints' Anims.MHK (20; only its largest cel), tBMH 24000 + 100 k,
+// The cels of the spray can's set k: Paint Shapes' Cyclic.MHK (16 sets here, 15 in 2.2.4) or Moving Paints' Anims.MHK (20; only its largest cel), tBMH 24000 + 100 k,
 // the empty ones left out; kept once read, nil without the resources.
 static NSArray *KPSprayCels(BOOL moving, int k)
 {
@@ -948,12 +948,33 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
-    if (getenv("KP3D_TRAY")) {      // KP3D_TRAY=message[,message...]: those console buttons pressed a second apart from KP3D_TRAY_AT seconds (6) on, for comparing trays; -n is option n of the row
+    if (getenv("KP3D_TRAY")) {      // KP3D_TRAY=message[,message...]: those console buttons pressed a second apart from KP3D_TRAY_AT seconds (6) on, for comparing trays; -n is option n of the row, tT.I button I of tray table T, oN a click on option N's cell, p a press on the page
         NSArray *messages = [[NSString stringWithUTF8String:getenv("KP3D_TRAY")] componentsSeparatedByString:@","];
         double at = getenv("KP3D_TRAY_AT") ? atof(getenv("KP3D_TRAY_AT")) : 6;
         KPAppDelegate *me = self;
         for (NSUInteger k = 0; k < [messages count]; k++)
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((at + k) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if ([messages[k] hasPrefix:@"o"]) {      // a click on option n's cell, through the console's own mouse handling
+                    NSRect r = [me.easel rectForOption:[[messages[k] substringFromIndex:1] intValue]];
+                    NSPoint at = [me.easel convertPoint:NSMakePoint(NSMidX(r), NSMidY(r)) toView:nil];
+                    for (int up = 0; up < 2; up++) {
+                        NSEvent *e = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:me.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                        if (up) [me.easel mouseUp:e]; else [me.easel mouseDown:e];
+                    }
+                    if (getenv("KP3D_SOUNDLOG")) NSLog(@"option click at %@: tool %d, %lu cels", NSStringFromRect(r), (int)me.canvas.tool, (unsigned long)[me.canvas.stampCels count]);
+                    return;
+                }
+                if ([messages[k] isEqualToString:@"p"]) {      // a press and release at the middle of the page
+                    NSRect b = me.canvas.bounds;
+                    NSPoint at = [me.canvas convertPoint:NSMakePoint(NSMidX(b), NSMidY(b)) toView:nil];
+                    for (int up = 0; up < 2; up++) {
+                        NSEvent *e = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:me.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                        if (up) [me.canvas mouseUp:e]; else [me.canvas mouseDown:e];
+                    }
+                    if (getenv("KP3D_SOUNDLOG")) NSLog(@"press: tool %d, %lu cels, movie %d", (int)me.canvas.tool, (unsigned long)[me.canvas.stampCels count], me.canvas.movieToolIndex);
+                    return;
+                }
+                if ([messages[k] hasPrefix:@"t"]) { NSArray *ti = [[messages[k] substringFromIndex:1] componentsSeparatedByString:@"."]; [me.easel pressTrayTable:[ti[0] intValue] index:[[ti lastObject] intValue]]; return; }
                 int m = [messages[k] intValue];
                 if (m < 0 && me.easel.optionHandler) me.easel.optionHandler(-m - 1);
                 else if (m > 0 && me.easel.messageHandler) me.easel.messageHandler(m);
@@ -4875,10 +4896,11 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         for (NSUInteger n = 0; n < [KPWackyPaintTools() count]; n++) { CGImageRef i = KPToolIcon(KPWackyPaintIcon(n)); if (i) [images addObject:(id)i]; }
     } else if (kind == KPOptionsPaintShapes || kind == KPOptionsMovingPaints) {
         // each set's own picture, the tBMP of its id beside its cels (tBMH 24000 + 100 k) in Cyclic.MHK or Anims.MHK; the set's largest
-        // cel only where an archive has no picture
+        // cel only where an archive has no picture. The sets run on while there are cels (the panel, FUN_000f8900, counts tBMP 24000,
+        // 24100, ... to the first missing): 2.2.2's Cyclic.MHK has 16 Paint Shapes where 2.2.4's has 15
         BOOL moving = kind == KPOptionsMovingPaints;
         MHKArchive *a = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], moving ? @"Data/Tools/Anims.MHK" : @"en.lproj/Data/Tools/Cyclic.MHK") fileSystemRepresentation]);
-        for (int k = 0; k < (moving ? 20 : 15); k++) {
+        for (int k = 0; k < 90; k++) {
             size_t n = 0;
             const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(24000 + 100 * k), &n) : NULL;
             CGImageRef own = d ? MHKImageCreate(d, n, NULL) : NULL;

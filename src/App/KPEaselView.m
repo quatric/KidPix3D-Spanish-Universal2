@@ -142,6 +142,13 @@ typedef struct {
 @synthesize lastTrayIndex = _lastTrayIndex;
 @synthesize lastTrayTable = _lastTrayTable;
 
+- (void)pressTrayTable:(int)table index:(int)index
+{
+    _lastTrayTable = table;
+    _lastTrayIndex = index;
+    if (trayHandler) trayHandler(0);
+}
+
 // Pure green is the colour key of the tray art in Tp.MHK: it is made transparent.
 static void KeyGreen(CGContextRef c, size_t w, size_t h)
 {
