@@ -398,3 +398,16 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
 - Matching the recording's audio could not confirm these: the Mega Mixer clicks match no archive sound well (7411 at most 0.17), and the
   Tp.MHK sounds that come out on top (18032 is the Mega Mixer button's pressed script 18091, the mixer turning over) explain under a fifth
   of the energy. The recording shows the button not turning over while an effect runs.
+
+## Mixer cursors, the Mix well, the login's buttons, tray tools turning in
+- The Mixer Wand's effects take the stick blender cursor (tCUR 10011), the Mega Mixer's the hand mixer (10010); seven effects are in both rows,
+  so the mixer in use (the canvas's wholePicture) decides (`cursorNameForTool:`). All had taken 10010.
+- The Mix tool well (237) brings up the Mega Mixer with its last effect (X-ray at the start), as the recording's Mix tray opens; it had picked
+  the Smear wand.
+- The login at start-up is RDlgLogin's first table (MBTN 777): Go (1500, and Return) logs in with the chosen name or the typed one (which joins
+  the list) and Quit; its Cancel (1395) shows only for File > Login… once the console is up. The second table (778: Done, Add, Delete, Quit)
+  is not the start-up screen; the recording shows Go and Quit only.
+- Every tool of a tray whose rest script is an animation turns into place as the tray comes up, with that script's sound (the spray can,
+  the fill buckets, the erasers, the mixers: e.g. the Mega Mixer 18090 with 18031, the Wand 18093 with 18034), as the brushes did; the
+  recording shows the mixers turning in over the first second. So a press on a tool well on the left sounds twice: its own click, then the
+  new tray's tools. Not done: the original draws the tools' shadows as light recessed wells in the tray; the port's are plain dark shadows.

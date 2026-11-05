@@ -760,6 +760,14 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
             if (b.spinCount < 4 || (masked && !b.spinMasks)) { FreeFrames(b.spinFrames, b.spinCount); FreeFrames(b.spinMasks, b.spinCount); b.spinFrames = b.spinMasks = NULL; b.spinCount = 0; }
             b.spinIdx = 0;      // it turns as the tray comes up, with its rest script's sound
             if (b.spinCount) { b.turnSound = CueSound(_tp, s[0], &b.turnCue); b.turnSounds = YES; [self startAnimTimer]; }
+        } else if (b.idleFrames && b.idleCount >= 4 && mbtn != 678) {
+            // the other tools of a tray (the spray can, the fill buckets, the erasers, the mixers): their rest script is the tool turning into
+            // place too, with its own sound (the Mega Mixer's 18090 and its 18031), so as the tray comes up they turn over and sound as the
+            // brushes do; drawn as they are, not tinted
+            LoadFramesLead(_tp, s[0], 1, b.lead, &b.spinFrames, &b.spinCount);
+            if (b.spinCount < 4) { FreeFrames(b.spinFrames, b.spinCount); b.spinFrames = NULL; b.spinCount = 0; }
+            b.spinIdx = 0;
+            if (b.spinCount) { b.turnSound = CueSound(_tp, s[0], &b.turnCue); b.turnSounds = YES; [self startAnimTimer]; }
         }
         _buttons[_count++] = b;
         made++;
@@ -873,6 +881,7 @@ static void DrawImage(CGImageRef img, NSRect r)
             else if ((NSInteger)i == _down) img = b->pressFrames[b->pressCount - 1];
         }
         if (b->spinFrames && b->spinIdx < b->spinCount) {
+            if (!b->base) { DrawImage(b->spinFrames[b->spinIdx], b->rect); continue; }      // not a brush: its own colours
             CGImageRef turn = BrushImage(b->spinFrames[b->spinIdx], b->spinMasks ? b->spinMasks[b->spinIdx] : NULL, _tint ?: [NSColor redColor]);
             DrawImage(turn, b->rect);
             CGImageRelease(turn);
@@ -1769,7 +1778,7 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
         if (_buttons[_down].idleFrames || _buttons[_down].pressPlays) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }
-        if (_buttons[_down].spinFrames) { _buttons[_down].spinIdx = 0; _buttons[_down].turnSounds = NO; [self startAnimTimer]; }     // a brush turns over when it is picked (with its press sound only)
+        if (_buttons[_down].spinFrames && _buttons[_down].base) { _buttons[_down].spinIdx = 0; _buttons[_down].turnSounds = NO; [self startAnimTimer]; }     // a brush turns over when it is picked (with its press sound only)
         [self setNeedsDisplayInRect:_buttons[_down].rect];
     }
     else if (pictureHandler) pictureHandler([self convertPoint:e.locationInWindow fromView:nil]);

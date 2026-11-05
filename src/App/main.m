@@ -1227,7 +1227,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Fill, Mix, Stamp, Text, Grab, Eraser
                 case 233: [me selectToolNamed:@"Brush"]; break;
                 case 234: [me selectToolNamed:@"Fill"]; break;         // the purple bucket pouring
-                case 237: [me selectToolNamed:@"Smear"]; break;        // the mixer's two whisks
+                case 237: [me chooseMixer:NO]; break;                 // the mixer's two whisks: the Mega Mixer and its last effect (X-ray at the start), as the recording's Mix tray opens
                 case 236: [me dropTrayBrowser]; [me selectToolNamed:@"Stamp"]; break;     // a sticker's tray gives way to the stamps'
                 case 229: [me selectToolNamed:@"Text"]; break;
                 case 227: [me selectToolNamed:@"Cut box"]; break;
@@ -4445,12 +4445,20 @@ static NSString *KPSayItThisWay(NSString *text)
     else [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
 }
 
+// The name a tool's cursor goes by: the Mixer Wand's effects take the stick blender (tCUR 10011), the Mega Mixer's the hand mixer (10010);
+// the colour effects are in both rows, so it is the mixer in use that says which.
+- (NSString *)cursorNameForTool:(NSString *)name
+{
+    if (name && !self.canvas.wholePicture && [KPMixerWandTools() containsObject:name]) return @"Wand";
+    return name;
+}
+
 // The tool's cursor, its cyan art in the drawing colour.
 - (void)refreshToolCursorNamed:(NSString *)name
 {
     const char *res = getenv("KP3D_RESOURCES");
     if (!res || !name || self.canvas.eyeDropper) return;     // the dropper keeps its own cursor until it picks
-    self.canvas.toolCursor = [KPCursors cursorForToolNamed:name resourcesPath:[NSString stringWithUTF8String:res] color:self.canvas.color];
+    self.canvas.toolCursor = [KPCursors cursorForToolNamed:[self cursorNameForTool:name] resourcesPath:[NSString stringWithUTF8String:res] color:self.canvas.color];
 }
 
 - (void)toolChanged:(NSSegmentedControl *)sender
@@ -5262,13 +5270,17 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     [w makeKeyAndOrderFront:nil];
 }
 
-// Login (RDlgLogin of the original, its second table): a name typed in the box goes onto the list with Add (1604), Delete (1606) takes the chosen one
-// off, Done (1603, or Return) makes it the current user ("KidPixCurrentUser") and Quit (1502) leaves.
+// Login (RDlgLogin of the original, its first table, MBTN 777, as the original's start-up screen shows it): Go (1500, or Return) makes the chosen
+// name, or the one typed in the box (which joins the list), the current user ("KidPixCurrentUser"); Quit (1502) leaves; Cancel (1395) is only for
+// the login opened from the menu once the console is up, and is hidden at start-up. The second table (778: Done, Add, Delete, Quit) is the
+// list editor's and is not this screen.
 - (void)showLoginDialog:(id)sender
 {
     const char *res = getenv("KP3D_RESOURCES");
-    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RDlgLogin" table:778] : nil;
+    KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"RDlgLogin" table:777] : nil;
     if (!view) { NSBeep(); return; }
+    BOOL midSession = sender != nil;      // the File menu's Login…: the console is already up, so the login can be cancelled
+    if (!midSession) [view setMessage:1395 hidden:YES];
     // In the shipped window the login is a screen of the stage (over the stars, the console out of the way); only the debug layout has no stage and opens a panel.
     KPStageView *stage = [self.window.contentView isKindOfClass:[KPStageView class]] ? (KPStageView *)self.window.contentView : nil;
     NSPanel *w = nil;
@@ -5314,7 +5326,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
             [source.names addObject:name];
             field.stringValue = @"";
         } else if (message == 1606 && table.selectedRow >= 0) [source.names removeObjectAtIndex:(NSUInteger)table.selectedRow];
-        else if (message == 1603) {
+        else if (message == 1395) { finish(); return; }
+        else if (message == 1500 || message == 1603) {
             NSString *chosen = table.selectedRow >= 0 ? source.names[(NSUInteger)table.selectedRow] : name;
             if (chosen.length && ![source.names containsObject:chosen]) [source.names addObject:chosen];     // a new name typed and Done: it joins the list
             if (chosen.length) [d setObject:chosen forKey:@"KidPixCurrentUser"];
@@ -5332,8 +5345,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     };
     field.delegate = source;
     __block KPEaselView *login = view;      // not retained: the source belongs to the view
-    source.returnHandler = ^{ if (login.messageHandler) login.messageHandler(1603); };     // Return is Done
-    if (getenv("KP3D_AUTOLOGIN")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (login.messageHandler) login.messageHandler(1603); });     // KP3D_AUTOLOGIN: Done a second after it opens (for tests)
+    source.returnHandler = ^{ if (login.messageHandler) login.messageHandler(1500); };     // Return is Go
+    if (getenv("KP3D_AUTOLOGIN")) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (login.messageHandler) login.messageHandler(1500); });     // KP3D_AUTOLOGIN: Go a second after it opens (for tests)
     if (stage) {
         [stage showOverlay:view];
         [self.window makeFirstResponder:field];
@@ -5465,7 +5478,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     __block KPAppDelegate *me = self;
     self.canvas.eyeDropperHandler = ^{
         NSString *tool = [me.toolControl labelForSegment:[me.toolControl selectedSegment]];
-        me.canvas.toolCursor = [KPCursors cursorForToolNamed:tool resourcesPath:resources color:me.canvas.color];
+        me.canvas.toolCursor = [KPCursors cursorForToolNamed:[me cursorNameForTool:tool] resourcesPath:resources color:me.canvas.color];
     };
 }
 
