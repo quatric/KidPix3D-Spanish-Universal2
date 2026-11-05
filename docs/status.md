@@ -347,8 +347,9 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   colour starts pale yellow, shown plain in the bar over the palette. A dialog no longer dims the console behind it (the original leaves it bright).
 - Backgrounds tray: its BACKGROUNDS, PROJECTS and MAPS tabs list en.lproj/BGCategories.plist's colorBackgroundsNames, blackAndWhiteOutlines
   and countries (with their localized names, "3D Scenes"), and a library's items come in Backgrounds.plist's order (Castle, Desert,
-  Dungeon...). A project or a map is laid as the background. The maps on this machine are the Windows set (grey outline maps; the Mac
-  original's Africa.klb has another hash), so a map does not look like the recording's green one.
+  Dungeon...). A project or a map is laid as the background. The twelve en.lproj background libraries (the eleven map sets and
+  Alphabet) were the Windows set; they are now the Mac installer's (KIDPIX3D.dmg, Setup/Libraries), whose Africa.klb has the hash the
+  original's CodeResources seals, and the maps are the recording's green ones.
 - A floating sticker has the original's buttons round its dashed box (the user guide's): a resize handle off each corner (the opposite
   corner stays; free per side, Shift keeps the proportions), Path Animation and Loop Path above, flip top to bottom and left to right
   below. The arrow keys move it (Control ten at a time) and Delete removes it (in path mode only its path). Path Animation: a drag records
@@ -365,3 +366,5 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   the words) with its HelpStrings.N (Localizable.strings, by ExtendedHelp.plist's id) in Jester 16 beside the button, over the page,
   as well as speaking it; it goes when the pointer leaves the button or Help is turned off.
 - The Backgrounds tray's chosen tab (BACKGROUNDS, PROJECTS or MAPS) stands up in the tray's colour (its s[3] art), the others dark.
+- The option row's number is the original's glowing blue seven-segment digits (Easel.MHK tBMH 1000 cels 74 to 83), not a system font,
+  and the Flipbook counter ("3 of 3") is Lucida Grande Bold (10.6's bold system font) in the recording's dark blue.

@@ -117,6 +117,7 @@ typedef struct {
     NSTimer *_helpTimer;
     KPHelpBubbleView *_helpBubble;      // the words of the help last given, by its button, until the pointer leaves it or Help goes off
     CGImageRef _helpSplats[5];          // EaselHelp.MHK's tBMH 20000 cels 13 to 17
+    CGImageRef _lcdDigits[10];          // Easel.MHK's tBMH 1000 cels 74 to 83: the glowing blue seven-segment 0 to 9 of the option row's number
     MHKArchive *_helpSounds; // en.lproj/Data/EaselHelp.MHK (PickerHelp.MHK for the slide show console)
     int _lastTrayIndex;
     uint8_t *_splatPixels;   // tBMP 7000, the colour well's splat, 64 x 62 RGBA with its green key cleared
@@ -936,7 +937,7 @@ static const NSRect KPWheelRect = {{36, 640}, {114, 122}};      // the colour wh
     [self setNeedsDisplayInRect:[self rectForMessage:301]];
 }
 
-// The band under the can's glass is at (30...62, 68...98) of its art; the original writes small dark grey words across it ("0 of 0").
+// The band under the can's glass is at (30...62, 68...98) of its art; the original writes small dark blue-grey words across it ("0 of 0") in Lucida Grande Bold.
 - (void)drawFlipbookCounter
 {
     NSRect can = [self rectForMessage:301];
@@ -945,8 +946,8 @@ static const NSRect KPWheelRect = {{36, 640}, {114, 122}};      // the colour wh
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
     centred.alignment = NSTextAlignmentCenter;
     CGFloat size = [_flipbookCounter length] > 8 ? 9 : 11;
-    NSFont *font = [NSFont boldSystemFontOfSize:size];
-    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.22 alpha:1], NSParagraphStyleAttributeName: centred};
+    NSFont *font = [NSFont fontWithName:@"LucidaGrande-Bold" size:size] ?: [NSFont boldSystemFontOfSize:size];      // the bold system font of 10.6, as the recording shows it
+    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.07 green:0.19 blue:0.27 alpha:1], NSParagraphStyleAttributeName: centred};
     CGFloat baseline = round(NSMidY(band) + font.capHeight / 2);
     [_flipbookCounter drawWithRect:NSMakeRect(band.origin.x - 6, baseline - font.ascender, band.size.width + 12, font.ascender - font.descender) options:NSStringDrawingUsesLineFragmentOrigin attributes:attrs];
 }
@@ -1064,6 +1065,25 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
     return r;
 }
 
+- (void)loadLCDDigits
+{
+    if (_lcdDigits[0] || !_resources) return;
+    MHKArchive *a = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Easel.MHK"] fileSystemRepresentation]);
+    size_t n = 0;
+    const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'H'), 1000, &n) : NULL;
+    if (d && n > 2) {
+        size_t count = ((size_t)d[0] << 8) | d[1];
+        CGImageRef *cels = calloc(count + 1, sizeof(CGImageRef));
+        MHKImageCreateCels(d, n, NULL, cels, count);
+        for (size_t k = 0; k < count; k++) {
+            if (k >= 74 && k <= 83) _lcdDigits[k - 74] = cels[k];
+            else if (cels[k]) CGImageRelease(cels[k]);
+        }
+        free(cels);
+    }
+    if (a) MHKArchiveClose(a);
+}
+
 - (void)drawOptions
 {
     if (!_options) return;
@@ -1088,10 +1108,21 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
     DrawImage(_optionArt[down], _optionArtRect[down]);
     DrawImage(_optionArt[KPOptionBox], _optionArtRect[KPOptionBox]);
     NSRect box = NSMakeRect(_optionArtRect[KPOptionBox].origin.x + 2, _optionArtRect[KPOptionBox].origin.y + 15, 44, 28);      // the box's art inside its script's rectangle
-    NSDictionary *attrs = @{NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:18 weight:NSFontWeightBold], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.25 green:0.7 blue:1 alpha:1]};
     NSString *number = [NSString stringWithFormat:@"%02ld", (long)(_optionRow + 1)];
-    NSSize size = [number sizeWithAttributes:attrs];
-    [number drawAtPoint:NSMakePoint(NSMidX(box) - size.width / 2, NSMidY(box) - size.height / 2) withAttributes:attrs];
+    [self loadLCDDigits];
+    if (_lcdDigits[0]) {      // the original's LCD digits, side by side in the middle of the box
+        NSUInteger n = [number length];
+        CGFloat w = CGImageGetWidth(_lcdDigits[0]), h = CGImageGetHeight(_lcdDigits[0]);
+        CGFloat x = round(NSMidX(box) - w * n / 2), y = round(NSMidY(box) - h / 2);
+        for (NSUInteger k = 0; k < n; k++) {
+            unichar d = [number characterAtIndex:k];
+            if (d >= '0' && d <= '9' && _lcdDigits[d - '0']) DrawImage(_lcdDigits[d - '0'], NSMakeRect(x + w * k, y, 0, 0));
+        }
+    } else {
+        NSDictionary *attrs = @{NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:18 weight:NSFontWeightBold], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.25 green:0.7 blue:1 alpha:1]};
+        NSSize size = [number sizeWithAttributes:attrs];
+        [number drawAtPoint:NSMakePoint(NSMidX(box) - size.width / 2, NSMidY(box) - size.height / 2) withAttributes:attrs];
+    }
     NSString *name = _optionNames ? [self optionName] : nil;
     if (![name length]) return;      // the name field comes up with the first pick
     DrawImage(_optionArt[KPOptionName], _optionArtRect[KPOptionName]);      // the name field under the row (the user guide's Object Name) with the chosen one's name
@@ -1947,6 +1978,7 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     [_helpBubble removeFromSuperview];
     [_helpBubble release];
     for (int k = 0; k < 5; k++) if (_helpSplats[k]) CGImageRelease(_helpSplats[k]);
+    for (int k = 0; k < 10; k++) if (_lcdDigits[k]) CGImageRelease(_lcdDigits[k]);
     if (_helpSounds) MHKArchiveClose(_helpSounds);
     for (int k = 0; k < 3; k++) FreeFrames(_kidFrames[k], _kidCount[k]);
     FreeFrames(_guyFrames, _guyCount); CGImageRelease(_guyIdle); CGImageRelease(_splat); free(_splatPixels); [_tint release]; [_hidden release];
