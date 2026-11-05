@@ -197,7 +197,7 @@ static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for th
 @property (nonatomic, retain) NSArray *trayCategories;         // its list of categories (one library each), the one shown, and that one's items: {library path, id} or {template path}
 @property (nonatomic) NSInteger trayCategory;
 @property (nonatomic, retain) NSArray *trayEntries;
-@property (nonatomic) int trayBrowserKind;                     // 0 backgrounds, 1 projects, 2 stickers, 3 flags, 4 stamps, 5 sounds, 6 movies, 7 3D toons, 8 regular toons
+@property (nonatomic) int trayBrowserKind;                     // 0 backgrounds, 1 projects, 2 stickers, 3 flags, 4 stamps, 5 sounds, 6 movies, 7 3D toons, 8 regular toons, 9 maps
 @property (nonatomic, assign) RLibraryList *panelList;
 @property (nonatomic, assign) int panelKind;
 @property (nonatomic, retain) NSMutableDictionary *panelEntries;
@@ -1113,10 +1113,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             }
             if (me.easel.trayTable == 9384) {                  // the Backgrounds tray (the user guide's picture): tabs BACK, PROJ, MAPS = the three categories of Backgrounds.plist (messages 200 to 202)
                 if (message == 200) [me showTrayBrowserKind:0];   // BACKGROUNDS: the Backgrounds libraries
-                else if (message == 201) [me showTrayBrowserKind:1];   // PROJECTS: the Idea Machine pages
+                else if (message == 201) [me showTrayBrowserKind:1];   // PROJECTS: the black and white outline libraries
+                else if (message == 202) [me showTrayBrowserKind:9];   // MAPS: the countries' libraries
                 else if (message == 216) me.canvas.backgroundImage = nil;   // the red no-sign: Remove Background
                 else if (message == 218) [me importBackground:nil];         // the camera: Import from Photos, here the Import > Background panel
-                else NSBeep();                                 // MAPS (no map art in the install) and the Trash Can (217: it only deletes from My Backgrounds, which the shell has no collection of)
+                else NSBeep();                                 // the Trash Can (217: it only deletes from My Backgrounds, which the shell has no collection of)
                 return;
             }
             if (me.easel.trayTable == 18700) {                 // the Rubber Stamp tray: the arrows beside the list of stamp libraries, and the Stamp Editor
@@ -2715,9 +2716,29 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     self.trayEntries = nil;
 }
 
-// The library files of a Libraries folder, sorted: for kind 2 the sticker sets that are not flags, for 3 the flags, for 7 the 3D toons, for 8 the others.
+// The Backgrounds tray's three tabs as en.lproj/BGCategories.plist orders them: kind 0 its colorBackgroundsNames, 1 blackAndWhiteOutlines (the
+// projects), 9 countries (the maps); each {name, localizedName}, only those with a library.
+static NSArray *KPBackgroundCategories(int kind)
+{
+    const char *res = getenv("KP3D_RESOURCES");
+    NSDictionary *plist = res ? [NSDictionary dictionaryWithContentsOfFile:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/BGCategories.plist"]] : nil;
+    NSArray *list = plist[kind == 0 ? @"colorBackgroundsNames" : kind == 1 ? @"blackAndWhiteOutlines" : @"countries"];
+    NSArray *have = KPLibraryNames(@"Backgrounds");
+    NSMutableArray *found = [NSMutableArray array];
+    for (NSDictionary *c in list)
+        if ([c isKindOfClass:[NSDictionary class]] && [have containsObject:[c[@"name"] stringByAppendingPathExtension:@"klb"]]) [found addObject:c];
+    return found;
+}
+
+// The library files of a Libraries folder, sorted: for kind 2 the sticker sets that are not flags, for 3 the flags, for 7 the 3D toons, for 8 the
+// others; for the Backgrounds tray's kinds (0, 1, 9) its tab's libraries in the plist's order.
 - (NSArray *)trayLibrariesOfKind:(int)kind
 {
+    if (kind == 0 || kind == 1 || kind == 9) {
+        NSMutableArray *paths = [NSMutableArray array];
+        for (NSDictionary *c in KPBackgroundCategories(kind)) [paths addObject:KPLibraryPath(@"Backgrounds", [c[@"name"] stringByAppendingPathExtension:@"klb"])];
+        return paths;
+    }
     NSString *folder = kind == 0 ? @"Backgrounds" : kind == 4 ? @"Stamps" : kind == 5 ? @"Sounds" : kind == 6 ? @"Movies" : kind >= 7 ? @"Toons" : @"Stickers";
     NSMutableArray *found = [NSMutableArray array];
     for (NSString *name in [KPLibraryNames(folder) sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
@@ -2734,7 +2755,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 // them: the list of categories (one library each) in the field under the tabs with its arrows (Tp.MHK MBTN 18900 under the 3D animations'
 // short tabs, the lower 18901 under the others'), the chosen one's items in one row of cells after the panel's buttons with the row arrows and number at its end, and the
 // name field under the row.
-static int KPTrayLibrarySlot(int kind) { return kind <= 1 ? 1 : kind == 5 || kind == 6 ? 2 : 0; }      // the Backgrounds tray's Trash Can, Remove and Import column, the Sounds and Movies panels' two
+static int KPTrayLibrarySlot(int kind) { return kind <= 1 || kind == 9 ? 1 : kind == 5 || kind == 6 ? 2 : 0; }      // the Backgrounds tray's Trash Can, Remove and Import column, the Sounds and Movies panels' two
 - (void)showTrayBrowserKind:(int)kind
 {
     if (!self.easel) { if (kind >= 7) [self showToonPanel:nil]; else if (kind == 5) [self playSound:nil]; else if (kind == 6) [self playMovie:nil]; else if (kind == 4) [self showStampPanel:nil]; else if (kind >= 2) [self showStickerPanel:nil]; else [self nextTemplate:nil]; return; }
@@ -2742,14 +2763,34 @@ static int KPTrayLibrarySlot(int kind) { return kind <= 1 ? 1 : kind == 5 || kin
     self.trayBrowserKind = kind;
     self.trayLibraryShown = YES;
     NSMutableArray *names = [NSMutableArray array];
-    if (kind == 1) [names addObject:@"Idea Machine"];
+    if (kind == 0 || kind == 1 || kind == 9) for (NSDictionary *c in KPBackgroundCategories(kind)) [names addObject:c[@"localizedName"] ?: c[@"name"]];
     else for (NSString *path in [self trayLibrariesOfKind:kind]) {
         NSString *n = [[path lastPathComponent] stringByDeletingPathExtension];
-        [names addObject:kind == 3 && [n hasPrefix:@"Flags - "] ? [n substringFromIndex:8] : kind == 7 && [n hasPrefix:@"3D "] ? [n substringFromIndex:3] : n];
+        [names addObject:kind == 7 && [n hasPrefix:@"3D "] ? [n substringFromIndex:3] : n];
     }
     if (kind == 8 && getenv("KP3D_RESOURCES")) [names addObject:@"Movie Tools"];      // the 20 animations of Data/Tools/Anims.MHK, which a press on the picture plays
     self.trayCategories = names;
     [self fillTrayBrowserCategory:0];
+}
+
+// The item names of a background library (a subcategory of Resources/Backgrounds.plist) in the order the original's tray shows them.
+static NSArray *KPBackgroundItemOrder(NSString *library)
+{
+    static NSArray *plist;
+    const char *res = getenv("KP3D_RESOURCES");
+    if (!plist && res) plist = [[NSArray arrayWithContentsOfFile:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Backgrounds.plist"]] retain];
+    for (NSDictionary *category in plist)
+        for (NSDictionary *sub in category[@"subcategories"])
+            if ([sub[@"name"] isEqualToString:library]) return [sub[@"items"] valueForKey:@"name"];
+    return nil;
+}
+
+// Where a name comes in such an order (a "3D " prefix aside); unknown names after all the known ones.
+static NSUInteger KPOrderIndex(NSArray *order, NSString *name)
+{
+    NSUInteger i = [order indexOfObject:name];
+    if (i == NSNotFound && [name hasPrefix:@"3D "]) i = [order indexOfObject:[name substringFromIndex:3]];
+    return i == NSNotFound ? [order count] : i;
 }
 
 static id KPThumbnail(CGImageRef image)
@@ -2760,23 +2801,7 @@ static id KPThumbnail(CGImageRef image)
 - (void)fillTrayBrowserCategory:(NSInteger)category
 {
     NSMutableArray *thumbs = [NSMutableArray array], *names = [NSMutableArray array], *entries = [NSMutableArray array];
-    if (self.trayBrowserKind == 1) {
-        NSString *folder = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Idea Machine"];
-        for (NSString *name in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
-            if (![[name pathExtension] isEqualToString:@"kpt"]) continue;
-            NSString *path = [folder stringByAppendingPathComponent:name];
-            MHKArchive *a = MHKArchiveOpen([path fileSystemRepresentation]);
-            size_t n = 0;
-            const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), 1, &n) : NULL;
-            CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
-            if (a) MHKArchiveClose(a);
-            if (!img) continue;
-            [thumbs addObject:KPThumbnail(img)];
-            CGImageRelease(img);
-            [names addObject:[name stringByDeletingPathExtension]];
-            [entries addObject:@[path]];
-        }
-    } else if (self.trayBrowserKind == 8 && category == (NSInteger)[[self trayLibrariesOfKind:8] count]) {
+    if (self.trayBrowserKind == 8 && category == (NSInteger)[[self trayLibrariesOfKind:8] count]) {
         for (int k = 1; k <= 20; k++) {
             [thumbs addObject:[NSNull null]];
             [names addObject:[NSString stringWithFormat:@"Movie tool %d", k]];
@@ -2786,7 +2811,7 @@ static id KPThumbnail(CGImageRef image)
         NSArray *libraries = [self trayLibrariesOfKind:self.trayBrowserKind];
         NSString *path = category >= 0 && category < (NSInteger)[libraries count] ? libraries[(NSUInteger)category] : nil;
         MHKArchive *a = path ? MHKArchiveOpen([path fileSystemRepresentation]) : NULL;
-        uint32_t type = self.trayBrowserKind == 0 || self.trayBrowserKind == 4 ? MHK_TYPE('t', 'B', 'M', 'P') : self.trayBrowserKind == 5 ? MHK_TYPE('t', 'W', 'A', 'V') : self.trayBrowserKind == 6 ? MHK_TYPE('t', 'M', 'O', 'V') : self.trayBrowserKind == 7 ? MHK_TYPE('t', '3', 'D', 'A') : MHK_TYPE('t', 'S', 'W', 'F');
+        uint32_t type = self.trayBrowserKind <= 1 || self.trayBrowserKind == 9 || self.trayBrowserKind == 4 ? MHK_TYPE('t', 'B', 'M', 'P') : self.trayBrowserKind == 5 ? MHK_TYPE('t', 'W', 'A', 'V') : self.trayBrowserKind == 6 ? MHK_TYPE('t', 'M', 'O', 'V') : self.trayBrowserKind == 7 ? MHK_TYPE('t', '3', 'D', 'A') : MHK_TYPE('t', 'S', 'W', 'F');
         uint16_t ids[1024];
         uint32_t count = a ? MHKArchiveResourceIDs(a, type, ids, 1024) : 0;
         for (uint32_t i = 0; i < count; i++) {
@@ -2801,6 +2826,21 @@ static id KPThumbnail(CGImageRef image)
             [entries addObject:@[path, @(ids[i]), @(self.trayBrowserKind == 7)]];     // a toon's third field: whether it is a 3D one
         }
         if (a) MHKArchiveClose(a);
+        int k = self.trayBrowserKind;
+        if ((k == 0 || k == 1 || k == 9) && path) {      // a background library's items in Backgrounds.plist's order (Castle, Desert, Dungeon...), not the archive's
+            NSArray *order = KPBackgroundItemOrder([[path lastPathComponent] stringByDeletingPathExtension]);
+            if ([order count]) {
+                NSMutableArray *idx = [NSMutableArray array];
+                for (NSUInteger i = 0; i < [names count]; i++) [idx addObject:@(i)];
+                [idx sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSNumber *x, NSNumber *y) {
+                    NSUInteger p = KPOrderIndex(order, names[x.unsignedIntegerValue]), q = KPOrderIndex(order, names[y.unsignedIntegerValue]);
+                    return p < q ? NSOrderedAscending : p > q ? NSOrderedDescending : NSOrderedSame;
+                }];
+                NSMutableArray *t2 = [NSMutableArray array], *n2 = [NSMutableArray array], *e2 = [NSMutableArray array];
+                for (NSNumber *i in idx) { [t2 addObject:thumbs[i.unsignedIntegerValue]]; [n2 addObject:names[i.unsignedIntegerValue]]; [e2 addObject:entries[i.unsignedIntegerValue]]; }
+                thumbs = t2; names = n2; entries = e2;
+            }
+        }
     }
     self.trayEntries = entries;
     self.trayCategory = category;
@@ -2843,7 +2883,7 @@ static id KPThumbnail(CGImageRef image)
         else [self playToonEntry:entry];
         return;
     }
-    if (self.trayBrowserKind >= 2) {      // a sticker: held for a drag onto the page (the tool in hand stays; it is not a stamp)
+    if (self.trayBrowserKind == 2 || self.trayBrowserKind == 3) {      // a sticker: held for a drag onto the page (the tool in hand stays; it is not a stamp)
         CGImageRef image = [self copyStickerImage:entry];
         if (!image) { NSBeep(); return; }
         CGImageRelease(KPHeldSticker);
@@ -2856,7 +2896,6 @@ static id KPThumbnail(CGImageRef image)
     CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
     if (a) MHKArchiveClose(a);
     if (!img) { NSBeep(); return; }
-    if (self.trayBrowserKind == 1) [self.canvas clear];      // a project starts a fresh page on its template
     self.canvas.backgroundImage = [[[NSImage alloc] initWithCGImage:img size:NSZeroSize] autorelease];
     CGImageRelease(img);
 }

@@ -285,6 +285,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGRect _cutRect;        // where it floats, in bitmap pixels (origin bottom left); empty while it has no place (held for a click)
     BOOL _cutMoving;        // a press on the piece is dragging it
     CGPoint _cutGrab;       // the press's offset from the piece's origin
+    int _cutHandle;         // a sticker's corner handle being dragged (1 to 4), 0 none
+    CGRect _cutHandleStart; // the sticker's rect when that drag began
     uint8_t *_transitionSnapshot;
     NSTimer *_transitionTimer;
     RParticleSystem _particles;
@@ -964,6 +966,119 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 }
 
 - (BOOL)hasFloatingCutPiece { return _cutImage && !CGRectIsEmpty(_cutRect); }
+
+// A floating sticker's buttons, as the original frames a chosen sticker: a resize handle off each corner (0 top left, 1 top right, 2 bottom
+// left, 3 bottom right, their arrows along the diagonal), a pair centred above (4 the motion path, 5 spin a quarter turn) and a pair centred
+// below (6 flip top to bottom, 7 flip left to right). In view points round `box`, the piece's rect in the view.
+- (NSRect)stickerHandle:(int)i around:(NSRect)box
+{
+    CGFloat s = round(MAX(16, self.bounds.size.width * 0.034)), gap = round(s * 0.2);
+    switch (i) {
+        case 0: return NSMakeRect(NSMinX(box) - s - gap, NSMaxY(box) + gap, s, s);
+        case 1: return NSMakeRect(NSMaxX(box) + gap, NSMaxY(box) + gap, s, s);
+        case 2: return NSMakeRect(NSMinX(box) - s - gap, NSMinY(box) - s - gap, s, s);
+        case 3: return NSMakeRect(NSMaxX(box) + gap, NSMinY(box) - s - gap, s, s);
+        case 4: case 5: return NSMakeRect(round(NSMidX(box)) - s + (i - 4) * s, NSMaxY(box) + gap, s, s);
+        default: return NSMakeRect(round(NSMidX(box)) - s + (i - 6) * s, NSMinY(box) - s - gap, s, s);
+    }
+}
+
+- (NSRect)floatingPieceViewRect
+{
+    double sx = self.bounds.size.width / _pixelSize.width, sy = self.bounds.size.height / _pixelSize.height;
+    return NSMakeRect(_cutRect.origin.x * sx, _cutRect.origin.y * sy, _cutRect.size.width * sx, _cutRect.size.height * sy);
+}
+
+- (int)stickerHandleAt:(NSPoint)viewPoint
+{
+    if (!_cutSticker || ![self hasFloatingCutPiece]) return -1;
+    NSRect box = [self floatingPieceViewRect];
+    for (int i = 0; i < 8; i++) if (NSPointInRect(viewPoint, [self stickerHandle:i around:box])) return i;
+    return -1;
+}
+
+- (void)drawStickerHandlesAround:(NSRect)box
+{
+    NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(box, 0.5, 0.5)];
+    CGFloat dash[2] = {3, 3};
+    [outline setLineDash:dash count:2 phase:0];
+    [outline setLineWidth:1];
+    [[NSColor colorWithDeviceWhite:0.1 alpha:1] set];
+    [outline stroke];
+    NSColor *blue = [NSColor colorWithDeviceRed:0.1 green:0.45 blue:0.9 alpha:1];
+    for (int i = 0; i < 8; i++) {
+        NSRect h = [self stickerHandle:i around:box];
+        NSGradient *face = [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithDeviceWhite:0.98 alpha:1] endingColor:[NSColor colorWithDeviceRed:0.78 green:0.82 blue:0.88 alpha:1]] autorelease];
+        NSBezierPath *button = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(h, 0.5, 0.5) xRadius:3 yRadius:3];
+        [face drawInBezierPath:button angle:-90];
+        [[NSColor colorWithDeviceRed:0.55 green:0.6 blue:0.68 alpha:1] set];
+        [button setLineWidth:1];
+        [button stroke];
+        NSRect g = NSInsetRect(h, NSWidth(h) * 0.24, NSHeight(h) * 0.24);
+        NSBezierPath *glyph = [NSBezierPath bezierPath];
+        [glyph setLineWidth:MAX(1.5, NSWidth(h) / 10)];
+        [glyph setLineCapStyle:NSLineCapStyleRound];
+        [glyph setLineJoinStyle:NSLineJoinStyleRound];
+        CGFloat a = NSWidth(g) * 0.35;
+        void (^arrowHead)(NSPoint, NSPoint) = ^(NSPoint tip, NSPoint from) {
+            CGFloat ang = atan2(tip.y - from.y, tip.x - from.x);
+            [glyph moveToPoint:NSMakePoint(tip.x - a * cos(ang - 0.6), tip.y - a * sin(ang - 0.6))];
+            [glyph lineToPoint:tip];
+            [glyph lineToPoint:NSMakePoint(tip.x - a * cos(ang + 0.6), tip.y - a * sin(ang + 0.6))];
+        };
+        if (i < 4) {      // a double arrow along the corner's diagonal
+            BOOL falling = i == 0 || i == 3;
+            NSPoint p = NSMakePoint(NSMinX(g), falling ? NSMaxY(g) : NSMinY(g)), q = NSMakePoint(NSMaxX(g), falling ? NSMinY(g) : NSMaxY(g));
+            [glyph moveToPoint:p]; [glyph lineToPoint:q];
+            arrowHead(p, q); arrowHead(q, p);
+        } else if (i == 4) {      // the motion path: an S with dots at its ends
+            [glyph moveToPoint:NSMakePoint(NSMinX(g), NSMinY(g) + NSHeight(g) * 0.2)];
+            [glyph curveToPoint:NSMakePoint(NSMaxX(g), NSMaxY(g) - NSHeight(g) * 0.2) controlPoint1:NSMakePoint(NSMidX(g) + NSWidth(g) * 0.4, NSMinY(g) - NSHeight(g) * 0.2) controlPoint2:NSMakePoint(NSMidX(g) - NSWidth(g) * 0.4, NSMaxY(g) + NSHeight(g) * 0.2)];
+        } else if (i == 5) {      // spin: two arrows round a circle
+            NSPoint c = NSMakePoint(NSMidX(g), NSMidY(g));
+            CGFloat r = NSWidth(g) * 0.42;
+            [glyph appendBezierPathWithArcWithCenter:c radius:r startAngle:20 endAngle:160];
+            arrowHead(NSMakePoint(c.x - r * cos(20 * M_PI / 180), c.y + r * sin(20 * M_PI / 180)), NSMakePoint(c.x - r * cos(40 * M_PI / 180) + r, c.y + r));
+            [glyph moveToPoint:NSMakePoint(c.x - r * cos(20 * M_PI / 180), c.y - r * sin(20 * M_PI / 180))];
+            [glyph appendBezierPathWithArcWithCenter:c radius:r startAngle:200 endAngle:340];
+            arrowHead(NSMakePoint(c.x + r * cos(20 * M_PI / 180), c.y - r * sin(20 * M_PI / 180)), NSMakePoint(c.x - r, c.y - r));
+        } else {      // flip: an arrow up (6) or across (7)
+            NSPoint p = i == 6 ? NSMakePoint(NSMidX(g), NSMinY(g)) : NSMakePoint(NSMinX(g), NSMidY(g));
+            NSPoint q = i == 6 ? NSMakePoint(NSMidX(g), NSMaxY(g)) : NSMakePoint(NSMaxX(g), NSMidY(g));
+            [glyph moveToPoint:p]; [glyph lineToPoint:q];
+            arrowHead(q, p);
+        }
+        [blue set];
+        [glyph stroke];
+    }
+}
+
+// The floating sticker turned or mirrored in place: 5 a quarter turn clockwise, 6 top to bottom, 7 left to right.
+- (void)transformFloatingSticker:(int)handle
+{
+    if (![self hasFloatingCutPiece]) return;
+    size_t w = CGImageGetWidth(_cutImage), h = CGImageGetHeight(_cutImage);
+    size_t ow = handle == 5 ? h : w, oh = handle == 5 ? w : h;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cx = CGBitmapContextCreate(NULL, ow, oh, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (!cx) return;
+    if (handle == 5) { CGContextTranslateCTM(cx, 0, oh); CGContextRotateCTM(cx, -M_PI_2); }
+    else if (handle == 6) { CGContextTranslateCTM(cx, 0, oh); CGContextScaleCTM(cx, 1, -1); }
+    else { CGContextTranslateCTM(cx, ow, 0); CGContextScaleCTM(cx, -1, 1); }
+    CGContextDrawImage(cx, CGRectMake(0, 0, w, h), _cutImage);
+    CGImageRef turned = CGBitmapContextCreateImage(cx);
+    CGContextRelease(cx);
+    if (!turned) return;
+    CGImageRelease(_cutImage);
+    _cutImage = turned;
+    if (handle == 5) {      // turned about its centre
+        CGPoint c = CGPointMake(CGRectGetMidX(_cutRect), CGRectGetMidY(_cutRect));
+        _cutRect = CGRectMake(round(c.x - _cutRect.size.height / 2), round(c.y - _cutRect.size.width / 2), _cutRect.size.height, _cutRect.size.width);
+    }
+    [[self toolSound] playStartOf:@"CutShapeEndSnd"];
+    [self setNeedsDisplay:YES];
+}
 
 - (BOOL)makeStampFromCut
 {
@@ -4365,6 +4480,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         CGContextRef g = [[NSGraphicsContext currentContext] CGContext];
         CGContextSetInterpolationQuality(g, kCGInterpolationHigh);
         CGContextDrawImage(g, NSRectToCGRect(r), _cutImage);
+        if (_cutSticker) [self drawStickerHandlesAround:r];
         NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(r, 0.5, 0.5)];
         CGFloat dash[2] = {4, 3};
         [outline setLineDash:dash count:2 phase:0];
@@ -4751,6 +4867,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if ([self hasFloatingCutPiece] && (cutTool || _grabHand || _cutSticker)) {
         // a press on the floating piece drags it; a press off it puts it down and (with a cut tool) starts a new cut there
         CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        int handle = [self stickerHandleAt:[self convertPoint:[event locationInWindow] fromView:nil]];
+        if (handle >= 0 && handle < 4) {      // a corner: the sticker grows or shrinks from the opposite one, keeping its shape
+            _cutHandle = handle + 1;
+            _cutHandleStart = _cutRect;
+            return;
+        }
+        if (handle >= 5) { [self transformFloatingSticker:handle]; return; }
+        if (handle == 4) return;      // the motion path: not drawn here
         if (CGRectContainsPoint(_cutRect, b)) {      // moving it is part of the cut's undo step: an undo puts the picture back as before the cut
             _cutMoving = YES;
             _cutGrab = CGPointMake(b.x - _cutRect.origin.x, b.y - _cutRect.origin.y);
@@ -4844,6 +4968,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseDragged:(NSEvent *)event
 {
     if (_movieToolIndex) return;
+    if (_cutHandle) {      // a sticker's corner: the opposite corner stays, the size follows the pointer's distance from it
+        CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        int c = _cutHandle - 1;
+        CGRect r = _cutHandleStart;
+        CGPoint fixed = CGPointMake(c & 1 ? CGRectGetMinX(r) : CGRectGetMaxX(r), c & 2 ? CGRectGetMaxY(r) : CGRectGetMinY(r));
+        double f = MAX(fabs(b.x - fixed.x) / r.size.width, fabs(b.y - fixed.y) / r.size.height);
+        f = MAX(f, 8.0 / MIN(r.size.width, r.size.height));
+        double w = round(r.size.width * f), h = round(r.size.height * f);
+        _cutRect = CGRectMake(c & 1 ? fixed.x : fixed.x - w, c & 2 ? fixed.y - h : fixed.y, w, h);
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_cutMoving) {      // the floating piece follows the pointer
         CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         _cutRect.origin = CGPointMake(round(b.x - _cutGrab.x), round(b.y - _cutGrab.y));
@@ -4900,6 +5036,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 {
     if (_movieToolIndex) return;
     if (_cutMoving) { _cutMoving = NO; return; }      // the piece stays where it was dragged, still floating
+    if (_cutHandle) { _cutHandle = 0; return; }       // the sticker keeps its new size, still floating
     [self postQDEvent:event];
     if (_toonDragging) {
         _toonDragging = NO;
