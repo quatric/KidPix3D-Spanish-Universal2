@@ -154,7 +154,14 @@ static void KPVoiceWanted(BOOL wanted)
 @end
 
 // The kinds of the easel's option row (a library tray's items, or a tool tray's options).
-enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps, KPOptionsPaintShapes, KPOptionsMovingPaints, KPOptionsCutShapes };
+enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps, KPOptionsPaintShapes, KPOptionsMovingPaints, KPOptionsCutShapes, KPOptionsEraseEffects };
+// The Big Eraser's row: the engine's screen transitions (tools 124 to 137) in the order of their pictures.
+static NSArray *KPEraseEffects(void)
+{
+    return @[@(KPTransitionClockFace), @(KPTransitionIrisHeart), @(KPTransitionIrisStar), @(KPTransitionWindmill), @(KPTransitionPageTear), @(KPTransitionSquareSpiral),
+             @(KPTransitionImplode), @(KPTransitionEngulf), @(KPTransitionFade), @(KPTransitionExplode), @(KPTransitionKaleidoscope), @(KPTransitionWaterfall),
+             @(KPTransitionWipeRight), @(KPTransitionVanish)];
+}
 static BOOL KPCutPolyChosen;      // the cut tray's polygon cell was the one chosen (it cuts free-hand here)
 static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
 
@@ -1087,7 +1094,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
-                if (me.easel.lastTrayTable == 18500) me.canvas.bigEraser = index == 0;      // the Big Eraser erases everything with one click, the Mini Eraser where it is dragged
+                if (me.easel.lastTrayTable == 18500) { me.canvas.bigEraser = index == 0; [me showToolOptions]; }      // the Big Eraser erases everything with one click (its row of effects comes up), the Mini Eraser where it is dragged
                 return;
             }
             if (me.easel.trayTable == 926) {                   // the Grab tray, by its help names: the scissors, the grab hand, Cut, Copy, Paste, Select next and previous, the four order buttons, Make Sticker
@@ -4628,7 +4635,18 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     const char *res = getenv("KP3D_RESOURCES");
     if (!res) return nil;
     NSMutableArray *images = [NSMutableArray array];
-    if (kind == KPOptionsCutShapes) {      // tBMP 13000...13013 of Data/Tools/CutRgns.MHK: free hand, polygon, oval, box, then the ten shapes
+    if (kind == KPOptionsEraseEffects) {      // each effect's butterfly of en.lproj/Data/Tools/Icons.MHK, tBMP 3701 on
+        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"] fileSystemRepresentation]);
+        for (NSUInteger k = 0; a && k < [KPEraseEffects() count]; k++) {
+            size_t n = 0;
+            const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3701 + k), &n);
+            CGImageRef i = d ? MHKImageCreate(d, n, NULL) : NULL;
+            if (!i) break;
+            [images addObject:(id)i];
+            CGImageRelease(i);
+        }
+        if (a) MHKArchiveClose(a);
+    } else if (kind == KPOptionsCutShapes) {      // tBMP 13000...13013 of Data/Tools/CutRgns.MHK: free hand, polygon, oval, box, then the ten shapes
         MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Data/Tools/CutRgns.MHK"] fileSystemRepresentation]);
         for (int k = 0; a && k < 14; k++) {
             size_t n = 0;
@@ -4741,6 +4759,9 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     } else if (e.trayTable == 18600) {
         kind = ([KPMegaMixerTools() containsObject:name] && (self.canvas.wholePicture || ![KPMixerWandTools() containsObject:name])) ? KPOptionsMegaMixer : KPOptionsMixerWand;
         chosen = (NSInteger)[(kind == KPOptionsMegaMixer ? KPMegaMixerTools() : KPMixerWandTools()) indexOfObject:name];
+    } else if (e.trayTable == 18500 && self.canvas.bigEraser) {      // the Big Eraser's effects
+        kind = KPOptionsEraseEffects;
+        chosen = (NSInteger)[KPEraseEffects() indexOfObject:@(self.canvas.bigEraserEffect - 1)];
     } else if (e.trayTable == 926 && !self.canvas.grabHand) {      // the scissors: the cut shapes of CutRgns.MHK
         kind = KPOptionsCutShapes;
         int shape = self.canvas.cutShapeIndex;
@@ -4843,6 +4864,10 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
             break;
         case KPOptionsPatternFill:
             if (root && [self.canvas selectPattern:(int)index resourcesPath:root]) { self.pattern = (int)index; [self selectToolNamed:@"Pattern"]; }
+            break;
+        case KPOptionsEraseEffects:
+            if (index < (NSInteger)[KPEraseEffects() count]) self.canvas.bigEraserEffect = [KPEraseEffects()[(NSUInteger)index] integerValue] + 1;
+            [self showToolOptions];
             break;
         case KPOptionsCutShapes:      // free hand (the polygon cell too), the oval, the box, or a shape cut with the box
             KPCutPolyChosen = index == 1;

@@ -1281,6 +1281,23 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 - (NSData *)textObjectStyleBlobAtIndex:(NSUInteger)i { return i < [_textObjects count] ? _textObjects[i][@"style"] : nil; }
 - (NSRect)textObjectBoxAtIndex:(NSUInteger)i { return i < [_textObjects count] ? [_textObjects[i][@"box"] rectValue] : NSZeroRect; }
 
+// The page emptied by a screen transition (the Big Eraser's effects): the objects go at once, the paint as the transition takes it, with
+// the effect's sound from the cfg.
+- (void)clearWithTransition:(KPTransition)kind
+{
+    [self beginUndoStep];
+    [self endTextEdit];
+    [_textObjects removeAllObjects];
+    [_soundObjects removeAllObjects];
+    [_threeDObjects removeAllObjects];
+    [self removeMovieObjects];
+    [self updateThreeDTimer];
+    [self discardCutPiece];
+    NSString *section = [KPToolSound sectionForTransitionName:KPTransitionName(kind)];
+    if (section && [[self toolSound] beginSection:section]) [[self toolSound] end];
+    [self runTransition:kind duration:1.0];
+}
+
 - (void)clear
 {
     [self beginUndoStep];
@@ -4842,7 +4859,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     [self postQDEvent:event];
     _toonDragging = NO;
-    if (_bigEraser) { [self clear]; return; }     // the Big Eraser: one click and the page is empty
+    if (_bigEraser) {      // the Big Eraser: one click and the page is empty, all at once or by the effect chosen in its row
+        if (_bigEraserEffect > 0) [self clearWithTransition:(KPTransition)(_bigEraserEffect - 1)];
+        else [self clear];
+        return;
+    }
     if ((_grabHand || (KPModifierFlags() & NSEventModifierFlagCommand)) && [_threeDObjects count]) {   // Command (or the grab hand) on a placed toon: drag it (with Option: remove it)
         NSPoint view = [self convertPoint:[event locationInWindow] fromView:nil];
         CGPoint b = [self bitmapPoint:view];

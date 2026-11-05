@@ -190,6 +190,8 @@ CGImageRef KPTintGreyTile(CGImageRef tile, const uint8_t rgb[3]);
 // The grab hand: a press drags a placed object (as Command does) and paints nothing. The Big Eraser: a press clears the page. Choosing a tool resets both.
 @property (nonatomic, assign) BOOL grabHand;
 @property (nonatomic, assign) BOOL bigEraser;
+@property (nonatomic, assign) NSInteger bigEraserEffect;      // the Big Eraser's effect: 0 the page empties at once, else a KPTransition + 1
+- (void)clearWithTransition:(KPTransition)kind;
 @property (nonatomic, assign) BOOL roundEraser;     // the eraser's shape (the Eraser tray's 18203): a round end and joins, else square ones (the start); kept across tools
 // 3D glasses: a toon whose frames carry two pictures (one per eye) is drawn as a red and cyan anaglyph when on (the red channel from the
 // first picture, green and blue from the second); off (the default) shows the first picture only.
