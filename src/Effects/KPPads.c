@@ -41,5 +41,5 @@ int KPPadForBrush(int brushID, int sizeIndex, KPPad *pad)
 
 int KPPadSizeIndex(double brushSize)
 {
-    return brushSize < 16 ? 0 : brushSize < 36 ? 1 : 2;
+    return brushSize < 16 ? 0 : brushSize < 25 ? 1 : 2;      // the tray's sizes 8, 18 and 32 (KPSizeScaled's steps)
 }

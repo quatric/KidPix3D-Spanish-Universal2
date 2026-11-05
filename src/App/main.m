@@ -748,8 +748,8 @@ static NSArray *KPMegaMixerTools(void)
 }
 static NSArray *KPMixerWandTools(void)
 {
-    return @[@"Smear", @"Blur", @"Grey", @"Solarize", @"Poster", @"Hue", @"Nuclear", @"Emboss", @"Edge", @"Mosaic", @"X-ray", @"Sepia", @"Lighten", @"Darken", @"Strip",
-             @"Pointilize", @"Colorize"];
+    // the engine's brush tools 87 to 98 in its order (SmearBrush ... MosaicBrush), their pictures tBMP 3800 on
+    return @[@"Smear", @"Blur", @"Grey", @"Colorize", @"X-ray", @"Emboss", @"Edge", @"Nuclear", @"Solarize", @"Hue", @"Poster", @"Mosaic"];
 }
 
 // The Paint tray's option rows, in the order of the engine's tool table, each tool's picture tBMP 3500 + its index in Icons.MHK: Realistic Paint the

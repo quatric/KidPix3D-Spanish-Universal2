@@ -1974,6 +1974,13 @@ int main(void)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([[KPToolSound sectionForTool:KPToolPencil custom:0] isEqualToString:@"CircleSnd"] && [log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7286'"]].count == 1);
             [log removeAllObjects];
+            v.tool = KPToolBrush;                                                          // the paint brush is RealBrush: RealBrushSnd's start
+            [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
+            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == '7289'"]].count == 1);
+            // the Mega Mixer's colour effects sound as the whole-picture tools, the Mixer Wand's as the brushes
+            CHECK([[KPToolSound sectionForTool:KPToolXRay custom:0 wholePicture:YES] isEqualToString:@"XRaySnd"] && [[KPToolSound sectionForTool:KPToolXRay custom:0 wholePicture:NO] isEqualToString:@"XRayBrushSnd"]);
+            CHECK([[KPToolSound sectionForTool:KPToolKaleidoscope custom:0 wholePicture:YES] isEqualToString:@"MosaicSnd"] && [[KPToolSound sectionForTool:KPToolMosaic custom:0 wholePicture:NO] isEqualToString:@"MosaicBrushSnd"]);
+            [log removeAllObjects];
             v.tool = KPToolDarken;                                                         // a tool without sounds says nothing
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
             CHECK([log count] == 0);
@@ -1987,7 +1994,7 @@ int main(void)
             if (cfg && wav) {
                 NSMutableSet *sections = [NSMutableSet set];
                 for (int t = 0; t <= KPToolTouchless; t++)
-                    for (int c = 0; c <= 16; c++) { NSString *name = [KPToolSound sectionForTool:(KPTool)t custom:c]; if (name) [sections addObject:name]; }
+                    for (int c = 0; c <= 16; c++) for (int w = 0; w < 2; w++) { NSString *name = [KPToolSound sectionForTool:(KPTool)t custom:c wholePicture:w]; if (name) [sections addObject:name]; }
                 int checked = 0, missing = 0;
                 const char *keys[] = {"startSoundID", "loopSoundID", "stopSoundID", "directionNorth", "directionSouth", "directionEast", "directionWest"};
                 for (NSString *name in sections) {

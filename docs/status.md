@@ -284,8 +284,15 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   Icons.MHK (the brushes `FUN_00129368` / `FUN_000183ca`: SmearBrush 0x57 → 3800 to MosaicBrush 0x62 → 3811; the whole picture's
   `FUN_0001832e`, `FUN_0001ac5c`, `FUN_0001b2f6`: XRay 0x41 → 3900 to Mosaic 0x56 → 3921). The shell had shrunk the page into each cell
   and mixed it. Darken and Flip V, which have no engine tool of their own, run over the plain butterfly (3922 and 3923 belong to no tool).
-- Not done: the original's rows are the engine's groups, the 22 whole-picture effects (65 to 86) under Mega Mixer and the 12 brushes (87 to
-  98) under Mixer Wand; the shell's two lists (13 and 17, with a brush-like Nuclear, Emboss and the like under the wand) are its own.
+- The Mixer Wand row is the engine's 12 brushes 87 to 98 in order (Smear, Blur, Greyscale, Colorize, X-ray, Emboss, Edge, Nuclear,
+  Solarize, Hue Shift, Posterize, Mosaic), each with its butterfly 3800 on; the shell's own 17 (with Sepia, Lighten, Darken, Strip Color
+  and Pointilize, which the original has only as Mega Mixer effects or not at all) are gone.
+- The Blur and Smear brushes' pads (1001 to 1003) are enlarged to the page's pixels as the real brushes' are; they had stayed at the
+  original's size, half as wide on this page. The smear keeps its carried paint from one mouse event to the next of a drag. The tray's
+  large size (32) takes the large pad (`KPPadSizeIndex`), as it takes the large step of `KPSizeScaled`; it had taken the middle one.
+- Tool sounds: the paint brush (RealBrush) plays [RealBrushSnd]; it had none. The Mega Mixer's colour effects play the whole-picture
+  tools' sections (XRaySnd, NuclearSnd, ... and MosaicSnd for the 22nd, the shell's Kaleido) and the wand's brushes theirs (XRayBrushSnd
+  ...); both had played the brushes'. The polygon cut plays [ModifierCutPolySnd].
 
 ## Movies on the page, stickers dragged onto it
 - A movie from the Sounds & Movies tray's MOVIES libraries or Import movie file goes on the page (`KPCanvasView addMovieObjectWithAsset:`,

@@ -292,6 +292,9 @@ static CGPoint KPPathOffset(NSData *path, BOOL loop, double seconds)
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
     BOOL _blurTried, _blurReady;
+    uint8_t *_smearCarry;       // the smear brush's carried paint, kept through the stroke (NULL between strokes)
+    int _smearPen, _smearLeft, _smearTop;
+    long _smearX, _smearY;      // where the last segment ended (top-down bitmap pixels)
     uint8_t *_extPads[3], *_extGlints[3];   // the extrusion brush's pads (brushID 1013 + size) and glint pads (1028 + size)
     int _extPadSizes[3][2], _extGlintSizes[3][2];
     BOOL _extTried, _extReady;
@@ -423,6 +426,7 @@ static CGPoint KPPathOffset(NSData *path, BOOL loop, double seconds)
     [_textFontName release];
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
+    free(_smearCarry);
     CGImageRelease(_stamp);
     [_stampCels release];
     if (_gradientBase) CGImageRelease(_gradientBase);
@@ -2694,8 +2698,9 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     if (!sound) return;
     int custom = 0;
     if (_tool == KPToolCustomBrush && [_customSection hasPrefix:@"CustomBrush"]) custom = [[_customSection substringFromIndex:11] intValue];
-    NSString *section = [KPToolSound sectionForTool:_tool custom:custom];
+    NSString *section = [KPToolSound sectionForTool:_tool custom:custom wholePicture:_wholePicture];
     if (_tool == KPToolStamp && [_stampCels count]) section = @"CyclicBitmapSnd";      // Paint Shapes is the RCyclic tool, whose section is silent
+    if (_tool == KPToolCutFree && _cutPolygon) section = @"ModifierCutPolySnd";      // the polygon cut is RCutPoly, not RCutFree
     if (!section) { [sound end]; return; }
     _soundLast = [self bitmapPoint:viewPoint];
     _fxNext = 0;
@@ -2990,13 +2995,14 @@ static MHKArchive *KPDripArchive(void)
     if (!root) return NO;
     NSString *file = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
     if (KPPadsOpen([file fileSystemRepresentation]) != 0) return NO;
+    int scale = MAX(1, (int)lround(_pixelSize.width / MAX(1, self.bounds.size.width)));
     for (int i = 0; i < 3; i++) {
         KPPad pad;
         if (KPPadForBrush(1001, i, &pad) == 0) {
-            _blurPads[i] = malloc((size_t)pad.width * pad.height);
-            memcpy(_blurPads[i], pad.coverage, (size_t)pad.width * pad.height);
-            _blurPadSizes[i][0] = pad.width;
-            _blurPadSizes[i][1] = pad.height;
+            // the original's page pixels, enlarged to this page's as the real brushes' pads are (selectRealBrushSection:)
+            _blurPads[i] = KPScalePad(pad.coverage, pad.width, pad.height, scale);
+            _blurPadSizes[i][0] = pad.width * scale;
+            _blurPadSizes[i][1] = pad.height * scale;
         }
     }
     KPPadsClose();
@@ -3006,27 +3012,41 @@ static MHKArchive *KPDripArchive(void)
 
 // A smear stroke from a to b (the engine's RSmearBrush, see KPSmearBrush.h): the square carries the picture under it a step at a
 // time, one step every `spacing` = 2 pixels of [SmearBrush] in KPD3.cfg (brushID 1001, the round pads of the blur brush).
+// The carried paint goes on from one segment to the next of the same drag (the original's brush keeps it from the press to the
+// release); a segment that does not start where the last one ended, or a new press, starts a fresh carry.
 - (void)smearStrokeFromBitmapPoint:(CGPoint)a to:(CGPoint)b
 {
     int index = KPPadSizeIndex(_brushSize);
     while (index > 0 && !_blurPads[index]) index--;
     int pw = _blurPadSizes[index][0], ph = _blurPadSizes[index][1], pen = MAX(pw, ph);
     long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
-    uint8_t *carry = malloc((size_t)pen * (size_t)pen * 4);
-    if (!carry) return;
-    KPSmearBrushReset(carry, pen);
     long ax = lround(a.x), ay = h - 1 - lround(a.y), bx = lround(b.x), by = h - 1 - lround(b.y);
-    int left = (int)ax - pen / 2, top = (int)ay - pen / 2;
+    if (!_smearCarry || _smearPen != pen || _smearX != ax || _smearY != ay) {
+        [self endSmear];
+        _smearCarry = malloc((size_t)pen * (size_t)pen * 4);
+        if (!_smearCarry) return;
+        _smearPen = pen;
+        KPSmearBrushReset(_smearCarry, pen);
+        _smearLeft = (int)ax - pen / 2;
+        _smearTop = (int)ay - pen / 2;
+    }
     long longest = MAX(labs(bx - ax), labs(by - ay));
     int steps = (int)(longest / 2) + 1;
     long px = ax, py = ay;
     for (int i = 1; i <= steps; i++) {
         long tx = ax + (bx - ax) * i / steps, ty = ay + (by - ay) * i / steps;
         KPSmearBrushStep(CGBitmapContextGetData(_paint), (int)w, (int)h, CGBitmapContextGetBytesPerRow(_paint),
-                         carry, _blurPads[index], pw, ph, pen, &left, &top, (int)(tx - px), (int)(ty - py));
+                         _smearCarry, _blurPads[index], pw, ph, pen, &_smearLeft, &_smearTop, (int)(tx - px), (int)(ty - py));
         px = tx; py = ty;
     }
-    free(carry);
+    _smearX = bx;
+    _smearY = by;
+}
+
+- (void)endSmear
+{
+    free(_smearCarry);
+    _smearCarry = NULL;
 }
 
 // One stamp of the blur brush (the engine's RBlurBrush slot 19, see KPBlurBrush.h).
@@ -5138,6 +5158,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _customDry = 0;
     }
     if (_tool == KPToolLeakyPen) _leakyRadius = 0;
+    [self endSmear];                       // a press starts the smear with a fresh carry
     if (_tool == KPToolLoopingLine || _tool == KPToolLoopingLine2) { _loopAngle = 0; _loopHavePoint = NO; }
     if ((_tool == KPToolPoly || (_tool == KPToolCutFree && !_cutImage)) && [self engineCanDrawBrush]) {
         // KP3D_ENGINE=1: the path is recorded by the path tool on the manager; its commit at the release fills or cuts it

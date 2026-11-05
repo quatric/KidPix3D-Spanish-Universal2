@@ -27,9 +27,25 @@
     return [name stringByAppendingString:@"Snd"];
 }
 
-+ (NSString *)sectionForTool:(KPTool)tool custom:(int)custom
++ (NSString *)sectionForTool:(KPTool)tool custom:(int)custom { return [self sectionForTool:tool custom:custom wholePicture:NO]; }
+
+// The engine names a tool's sounds by its cfg name and "Snd": the Mega Mixer's colour effects are the whole-picture tools (XRay, Nuclear,
+// ... "XRaySnd", one sound at the click), the Mixer Wand's the brushes (XRayBrush, "XRayBrushSnd", the wand's scrubbing); tool 86, the
+// shell's Kaleido, is the engine's whole-picture Mosaic.
++ (NSString *)sectionForTool:(KPTool)tool custom:(int)custom wholePicture:(BOOL)whole
 {
+    if (whole) switch (tool) {
+    case KPToolXRay: return @"XRaySnd";
+    case KPToolNuclear: return @"NuclearSnd";
+    case KPToolEmboss: return @"EmbossSnd";
+    case KPToolColorize: return @"ColorizeSnd";
+    case KPToolPosterize: return @"PosterizeSnd";
+    case KPToolSolarize: return @"SolarizeSnd";
+    case KPToolMosaic: return @"MosaicSnd";
+    default: break;
+    }
     switch (tool) {
+    case KPToolBrush: return @"RealBrushSnd";
     case KPToolPencil: return @"CircleSnd";       // the original's pencil is its RCircle tool (beside RChalk, RCrayon and RMarker; RPencilPanel is the Draw tray)
     case KPToolMarker: return @"MarkerSnd";
     case KPToolCrayon: return @"CrayonSnd";
@@ -99,7 +115,7 @@
     case KPToolBubbles: return @"BubblesSnd";
     case KPToolBurlap: return @"BurlapSnd";
     case KPToolWavelet: return @"WaveletSnd";
-    case KPToolKaleidoscope: return @"KaleidoscopeSnd";
+    case KPToolKaleidoscope: return @"MosaicSnd";
     case KPToolSpiral: return @"SpiralSnd";
     case KPToolParticle: return @"ParticleSnd";
     case KPToolCircle: return @"ModifierFCircleSnd";

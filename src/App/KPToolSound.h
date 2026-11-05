@@ -18,6 +18,7 @@
 // The cfg section of a slide show transition by KPTransitionName ("WipeRight" -> "WipeRightSnd"; Vanish is "DisolveSnd").
 + (NSString *)sectionForTransitionName:(NSString *)name;
 + (NSString *)sectionForTool:(KPTool)tool custom:(int)custom;
++ (NSString *)sectionForTool:(KPTool)tool custom:(int)custom wholePicture:(BOOL)whole;   // whole: the Mega Mixer's colour effect
 - (BOOL)beginSection:(NSString *)section;      // the press: NO when the section does not exist (nothing plays)
 - (void)moveByX:(double)dx y:(double)dy;       // pointer movement since the last event, y down
 - (void)end;                                    // the release
