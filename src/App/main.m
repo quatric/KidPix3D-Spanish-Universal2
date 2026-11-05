@@ -437,7 +437,6 @@ static NSArray *KPTextFonts(void)
 @implementation KPDialogShade
 @synthesize dialog, native, anchor, at, outside;
 - (void)dealloc { [dialog release]; [outside release]; [super dealloc]; }
-- (void)drawRect:(NSRect)r { if (outside) return; [[NSColor colorWithWhite:0 alpha:0.3] setFill]; NSRectFillUsingOperation(r, NSCompositingOperationSourceOver); }
 - (NSView *)hitTest:(NSPoint)p { NSView *v = [super hitTest:p]; return v ?: (NSPointInRect([self convertPoint:p fromView:self.superview], self.bounds) ? self : nil); }
 - (void)mouseDown:(NSEvent *)e { if (outside) outside(); }
 - (void)rightMouseDown:(NSEvent *)e {}
@@ -449,7 +448,7 @@ static NSArray *KPTextFonts(void)
 @property(assign) NSView *console;
 - (void)showOverlay:(NSView *)view;      // a screen of its own (the login) over the stars in place of the console, at the console's scale
 - (void)dismissOverlay;
-// A dialog inside the window over the console (which stays in sight, dimmed), at the console's scale: centred, or with its point `anchor` on the
+// A dialog inside the window over the console (which stays in sight, undimmed as in the original), at the console's scale: centred, or with its point `anchor` on the
 // console's point `at`. Shown again it comes to the front. Several stack, the last on top.
 - (void)showDialog:(NSView *)view;
 - (void)showDialog:(NSView *)view anchor:(NSPoint)anchor at:(NSPoint)at outside:(void (^)(void))outside;
@@ -5044,7 +5043,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 }
 
 // Stamp Editor (StampEd of the original): the stamp the Stamp tool puts down, painted at twice its size. The left column's tools are named by their
-// art: 19000 pencil, 19001 brush, 19003 eraser, 19005 turn, 19004 flip, 19002 the Undo Guy; 19006 Restore Original, 19007 Cancel, 19008 OK (puts the
+// art: 19000 pencil, 19001 brush, 19003 eraser (wipes the whole stamp white), 19005 turn, 19004 flip, 19002 the Undo Guy; 19006 Restore Original, 19007 Cancel, 19008 OK (puts the
 // picture back as the stamp). The 6 by 13 swatches' colours were read from the dialog's art, the grid located by it.
 - (void)showStampEditor:(id)sender
 {
@@ -5066,10 +5065,9 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     KPStampPaintView *paint = [[[KPStampPaintView alloc] initWithFrame:NSMakeRect(137, 105, 256, 256) stampImage:stamp] autorelease];
     CGImageRelease(stamp);
     NSImageView *preview = [[[NSImageView alloc] initWithFrame:NSMakeRect(436, 106, 44, 44)] autorelease];
-    NSColorWell *bar = [[[NSColorWell alloc] initWithFrame:NSMakeRect(421, 176, 72, 16)] autorelease];
-    bar.bordered = NO;
-    bar.enabled = NO;
-    bar.color = paint.color;
+    NSView *bar = [[[NSView alloc] initWithFrame:NSMakeRect(421, 176, 72, 16)] autorelease];      // the chosen colour, plain (a colour well would fade it)
+    bar.wantsLayer = YES;
+    bar.layer.backgroundColor = paint.color.CGColor;
     __block KPStampPaintView *pv = paint;
     __block NSImageView *pi = preview;
     paint.changeHandler = ^{
@@ -5083,20 +5081,20 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     [view addSubview:bar];
     __block NSWindow *win = w;
     __block KPAppDelegate *me = self;
-    __block NSColorWell *barWell = bar;
+    __block NSView *barWell = bar;
     view.pictureHandler = ^(NSPoint p) {
         int col = (int)floor((p.x - 421) / 13), row = (int)floor((p.y - 199) / 13);
         if (col < 0 || col > 5 || row < 0 || row > 12) return;
         unsigned c = palette[row][col];
         NSColor *color = [NSColor colorWithDeviceRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
         pv.color = color;
-        barWell.color = color;
+        barWell.layer.backgroundColor = color.CGColor;
     };
     view.messageHandler = ^(int message) {
         switch (message) {
             case 19000: pv.tool = KPStampPaintPencil; break;
             case 19001: pv.tool = KPStampPaintBrush; break;
-            case 19003: pv.tool = KPStampPaintEraser; break;
+            case 19003: [pv clear]; break;
             case 19005: [pv rotate]; break;
             case 19004: [pv flip]; break;
             case 19002: [pv undo]; break;

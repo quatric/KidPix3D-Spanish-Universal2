@@ -26,7 +26,7 @@ enum { N = 32 };      // a stamp's own size (the libraries' stamps are 32 x 32):
         CGContextTranslateCTM(_cx, 0, N);
         CGContextScaleCTM(_cx, 1, -1);                  // the painting calls take points from the top left
         _original = [[NSData alloc] initWithBytes:_px length:N * N * 4];
-        _color = [[NSColor blackColor] retain];
+        _color = [[NSColor colorWithDeviceRed:1 green:1 blue:196 / 255.0 alpha:1] retain];      // the pale yellow the original's editor opens with
     }
     return self;
 }
@@ -57,21 +57,12 @@ enum { N = 32 };      // a stamp's own size (the libraries' stamps are 32 x 32):
     CGContextDrawImage(g, self.bounds, image);
     CGContextRestoreGState(g);
     CGImageRelease(image);
-    // the grid between the pixels
-    CGFloat cw = self.bounds.size.width / N, ch = self.bounds.size.height / N;
-    CGContextSetRGBStrokeColor(g, 0, 0, 0, 0.12);
-    CGContextSetLineWidth(g, 1);
-    for (int i = 1; i < N; i++) {
-        CGContextMoveToPoint(g, round(i * cw) + 0.5, 0); CGContextAddLineToPoint(g, round(i * cw) + 0.5, self.bounds.size.height);
-        CGContextMoveToPoint(g, 0, round(i * ch) + 0.5); CGContextAddLineToPoint(g, self.bounds.size.width, round(i * ch) + 0.5);
-    }
-    CGContextStrokePath(g);
 }
 
-// Whole pixels: the pencil one, the brush a 3 by 3 square, the eraser a 5 by 5 one, laid at every pixel of the line between the two.
+// Whole pixels: the pencil one, the brush a 3 by 3 square, laid at every pixel of the line between the two.
 - (void)dabAt:(int)x :(int)y colour:(uint32_t)c
 {
-    int r = _tool == KPStampPaintPencil ? 0 : _tool == KPStampPaintBrush ? 1 : 2;
+    int r = _tool == KPStampPaintPencil ? 0 : 1;
     uint32_t *p = (uint32_t *)_px;
     for (int yy = y - r; yy <= y + r; yy++)
         for (int xx = x - r; xx <= x + r; xx++)
@@ -80,8 +71,7 @@ enum { N = 32 };      // a stamp's own size (the libraries' stamps are 32 x 32):
 
 - (void)paintFrom:(NSPoint)a to:(NSPoint)b
 {
-    BOOL eraser = _tool == KPStampPaintEraser;
-    NSColor *c = [(eraser ? [NSColor whiteColor] : _color) colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+    NSColor *c = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     uint8_t rgba[4] = {(uint8_t)lround(c.redComponent * 255), (uint8_t)lround(c.greenComponent * 255), (uint8_t)lround(c.blueComponent * 255), 255};
     uint32_t colour;
     memcpy(&colour, rgba, 4);
@@ -115,6 +105,12 @@ enum { N = 32 };      // a stamp's own size (the libraries' stamps are 32 x 32):
         for (int x = 0; x < N; x++)
             p[y * N + x] = turn ? old[(N - 1 - x) * N + y] : old[y * N + (N - 1 - x)];
     free(old);
+    [self changed];
+}
+- (void)clear
+{
+    [self saveUndo];
+    memset(_px, 255, N * N * 4);
     [self changed];
 }
 - (void)rotate { [self transform:YES]; }
