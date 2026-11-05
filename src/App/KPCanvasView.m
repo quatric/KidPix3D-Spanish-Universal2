@@ -107,23 +107,13 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 }
 
 // A tool setting that the original takes from its three sizes: `base` at the middle size (brush size 12), half at Small, double at Large, at least 1.
-// A pad of 8-bit coverages enlarged by a whole factor, each new pixel sampled bilinearly from the old (malloc'd; the caller frees it).
+// A pad of 8-bit coverages enlarged by a whole factor, each old pixel a block of the new (malloc'd; the caller frees it).
 static uint8_t *KPScalePad(const uint8_t *pad, int w, int h, int scale)
 {
     int W = w * scale, H = h * scale;
     uint8_t *out = malloc((size_t)W * H);
     for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            float fx = (x + 0.5f) / scale - 0.5f, fy = (y + 0.5f) / scale - 0.5f;
-            int x0 = (int)floorf(fx), y0 = (int)floorf(fy);
-            float ax = fx - x0, ay = fy - y0, v = 0;
-            for (int j = 0; j < 2; j++)
-                for (int i = 0; i < 2; i++) {
-                    int sx = MIN(MAX(x0 + i, 0), w - 1), sy = MIN(MAX(y0 + j, 0), h - 1);
-                    v += pad[sy * w + sx] * (i ? ax : 1 - ax) * (j ? ay : 1 - ay);
-                }
-            out[y * W + x] = (uint8_t)lroundf(v);
-        }
+        for (int x = 0; x < W; x++) out[y * W + x] = pad[(y / scale) * w + x / scale];      // each of the original's pixels a block: a speck stays whole
     return out;
 }
 
@@ -152,7 +142,7 @@ CGImageRef KPTintGreyTile(CGImageRef tile, const uint8_t rgb[3])
 // times a tool's base value. Other sizes (12, the canvas's own default) scale it linearly from 12.
 static int KPSizeScaled(int base, CGFloat brushSize)
 {
-    double f = brushSize >= 36 ? 2 : brushSize >= 16 ? 1 : brushSize <= 8 ? 0.5 : brushSize / 12.0;
+    double f = brushSize >= 25 ? 2 : brushSize >= 16 ? 1 : brushSize <= 8 ? 0.5 : brushSize / 12.0;      // the shell's large size is 32 (25 and up)
     int n = (int)lround(base * f);
     return n < 1 ? 1 : n;
 }

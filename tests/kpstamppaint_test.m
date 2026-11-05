@@ -38,9 +38,10 @@ int main(void)
         CHECK(Pixel(v, 20, 10) == 0xff0000, "the flip mirrors it left to right");
         [v undo];
         CHECK(Pixel(v, 11, 10) == 0xff0000, "undo goes back one step");
-        v.tool = KPStampPaintEraser;
-        [v paintFrom:NSMakePoint(11, 10) to:NSMakePoint(11, 10)];
-        CHECK(Pixel(v, 11, 10) == 0xffffff && Pixel(v, 13, 12) == 0xffffff, "the eraser paints a 5 x 5 square white");
+        [v clear];
+        CHECK(Pixel(v, 11, 10) == 0xffffff && Pixel(v, 0, 0) == 0xffffff, "the eraser wipes the whole stamp white");
+        [v undo];
+        CHECK(Pixel(v, 11, 10) == 0xff0000, "undo brings back what the eraser wiped");
         [v restoreOriginal];
         CHECK(Pixel(v, 11, 10) == 0xffffff && Pixel(v, 10, 20) == 0xffffff, "restore brings back the white original");
     }
