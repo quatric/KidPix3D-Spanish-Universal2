@@ -2008,6 +2008,57 @@ int main(void)
             if (wav) MHKArchiveClose(wav);
             if (cfg) KPConfigFree(cfg);
         }
+        // Stickers are objects over the picture (the user guide's "Stickers Library"): set down they stay out of the paint, the grab hand takes one up
+        // again, the Path Animation button and a drag draw its path (Play moves it along), the arrows move it and Delete takes it away.
+        {
+            [v clear];
+            v.tool = KPToolPencil; v.grabHand = NO;
+            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+            CGContextRef sc = CGBitmapContextCreate(NULL, 40, 40, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGColorSpaceRelease(cs);
+            CGContextSetRGBFillColor(sc, 1, 0, 0, 1); CGContextFillRect(sc, CGRectMake(0, 0, 40, 40));
+            CGImageRef red = CGBitmapContextCreateImage(sc);
+            CGContextRelease(sc);
+            void (^press)(NSEventType, CGFloat, CGFloat) = ^(NSEventType type, CGFloat x, CGFloat y) {
+                NSEvent *e = [NSEvent mouseEventWithType:type location:[v convertPoint:NSMakePoint(x, y) toView:nil] modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:0 clickCount:1 pressure:1];
+                if (type == NSEventTypeLeftMouseDown) [v mouseDown:e]; else if (type == NSEventTypeLeftMouseUp) [v mouseUp:e]; else [v mouseDragged:e];
+            };
+            [v floatSticker:red centredAt:NSMakePoint(100, 100)];      // bitmap (180, 180) to (220, 220): view (90, 90) to (110, 110)
+            CHECK([v hasFloatingCutPiece]);
+            press(NSEventTypeLeftMouseDown, 250, 30); press(NSEventTypeLeftMouseUp, 250, 30);
+            CHECK(![v hasFloatingCutPiece] && v.stickerObjectCount == 1);
+            CHECK([[v paintColorAtPoint:NSMakePoint(100, 100)] alphaComponent] == 0);      // not in the paint
+            v.grabHand = YES;
+            press(NSEventTypeLeftMouseDown, 100, 100); press(NSEventTypeLeftMouseUp, 100, 100);
+            CHECK([v hasFloatingCutPiece] && v.stickerObjectCount == 0);      // taken up again
+            CHECK(![v hasPlayableObjects]);
+            press(NSEventTypeLeftMouseDown, 92, 121); press(NSEventTypeLeftMouseUp, 92, 121);      // Path Animation (the left button over the box)
+            press(NSEventTypeLeftMouseDown, 100, 100);
+            for (int k = 1; k <= 10; k++) press(NSEventTypeLeftMouseDragged, 100 + 5 * k, 100);
+            press(NSEventTypeLeftMouseUp, 150, 100);
+            CHECK([v hasPlayableObjects]);      // a sticker with a path: Play has something to play
+            [v dropCutPiece];
+            CHECK(v.stickerObjectCount == 1);
+            v.playStart = [NSDate dateWithTimeIntervalSinceNow:-30];      // long after the drag: at the path's end, 50 view points right
+            CGImageRef flat = [v flattenedPictureWithToons:NO anaglyph:NO];
+            CGContextRef fc = CGBitmapContextCreate(NULL, 600, 400, 8, 600 * 4, CGImageGetColorSpace(flat), (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+            CGContextDrawImage(fc, CGRectMake(0, 0, 600, 400), flat);
+            const uint8_t *fp = CGBitmapContextGetData(fc);
+            const uint8_t *atEnd = fp + (size_t)(399 - 200) * 600 * 4 + 300 * 4, *atRest = fp + (size_t)(399 - 200) * 600 * 4 + 200 * 4;
+            CHECK(atEnd[0] > 200 && atEnd[1] < 50 && atRest[1] > 200);
+            CGContextRelease(fc);
+            CGImageRelease(flat);
+            v.playStart = nil;
+            press(NSEventTypeLeftMouseDown, 100, 100); press(NSEventTypeLeftMouseUp, 100, 100);
+            NSEvent *right = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:[NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey] charactersIgnoringModifiers:[NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey] isARepeat:NO keyCode:124];
+            [v keyDown:right];
+            NSEvent *del = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51];
+            [v keyDown:del];
+            CHECK(![v hasFloatingCutPiece] && v.stickerObjectCount == 0);      // Delete takes it away
+            CHECK([v undo] && v.stickerObjectCount == 1);      // and undo brings it back
+            v.grabHand = NO;
+            CGImageRelease(red);
+        }
         // Touchless with a live microphone: the loudness pushes along the pitch's angle (bin 0 is angle 0: to the right), not at random.
         if (getenv("KP3D_RESOURCES")) {
             [v clear];

@@ -162,7 +162,7 @@ static NSArray *KPEraseEffects(void)
              @(KPTransitionImplode), @(KPTransitionEngulf), @(KPTransitionFade), @(KPTransitionExplode), @(KPTransitionKaleidoscope), @(KPTransitionWaterfall),
              @(KPTransitionWipeRight), @(KPTransitionVanish)];
 }
-static BOOL KPCutPolyChosen;      // the cut tray's polygon cell was the one chosen (it cuts free-hand here)
+static BOOL KPCutPolyChosen;      // the cut tray's polygon cell was the one chosen (Cut free in its polygon mode)
 static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
@@ -4076,6 +4076,8 @@ static NSString *KPSayItThisWay(NSString *text)
 // until a press or a key; the debug layout, which has no stage, only plays the sounds with the stop square (244) up while they last.
 - (void)playPage
 {
+    [self.canvas dropCutPiece];      // a chosen sticker is set down: it plays with the others
+    self.canvas.playStart = [NSDate date];
     NSData *mix = nil;
     if (self.canvas.soundObjectCount) {
         NSMutableArray *sounds = [NSMutableArray array];
@@ -4110,6 +4112,7 @@ static NSString *KPSayItThisWay(NSString *text)
 
 - (void)stopPlayingPage
 {
+    self.canvas.playStart = nil;
     self.pagePlayRun++;
     [self.pagePlayer stop];
     [self.easel setMessage:244 hidden:YES];
@@ -4874,9 +4877,10 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
             if (index < (NSInteger)[KPEraseEffects() count]) self.canvas.bigEraserEffect = [KPEraseEffects()[(NSUInteger)index] integerValue] + 1;
             [self showToolOptions];
             break;
-        case KPOptionsCutShapes:      // free hand (the polygon cell too), the oval, the box, or a shape cut with the box
+        case KPOptionsCutShapes:      // free hand, the polygon (corners pressed one at a time), the oval, the box, or a shape cut with the box
             KPCutPolyChosen = index == 1;
             [self selectToolNamed:index <= 1 ? @"Cut free" : index == 2 ? @"Cut oval" : @"Cut box"];
+            self.canvas.cutPolygon = index == 1;
             self.canvas.cutShapeIndex = index >= 4 ? (int)index - 3 : 0;
             [self showToolOptions];
             break;

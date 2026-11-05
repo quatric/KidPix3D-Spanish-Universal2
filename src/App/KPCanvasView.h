@@ -184,6 +184,7 @@ CGImageRef KPTintGreyTile(CGImageRef tile, const uint8_t rgb[3]);
 // puts it down into the picture (and paints nothing).
 - (void)floatSticker:(CGImageRef)image centredAt:(NSPoint)viewPoint;
 - (BOOL)hasFloatingCutPiece;
+- (void)dropCutPiece;      // the floating piece put down: a sticker as an object over the picture, a cut piece into it
 @property (nonatomic, readonly) CGFloat pixelsPerPoint;      // the page's pixels to a view point (2)
 // Select next (step 1) and previous (-1) object of that tray: the chosen object moves through the placed ones, wrapping. NO when none.
 - (BOOL)selectThreeDObjectStep:(int)step;
@@ -219,6 +220,10 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 // The cut shapes of Data/Tools/CutRgns.MHK (MRGN 13004...13013, `MHKRegion`): with cutShapeIndex 1...10 the Cut square and Cut circle tools
 // lift the dragged box through that shape scaled to the box instead of the box or the ellipse; 0 is the plain cut.
 @property (nonatomic, assign) int cutShapeIndex;
+- (NSUInteger)stickerObjectCount;      // stickers set down on the page: objects over the paint the grab hand takes up again
+- (void)bakeStickerObjects;
+@property (nonatomic, retain) NSDate *playStart;      // Play started then: stickers with an animation path move along it (nil at rest)
+@property (nonatomic, assign) BOOL cutPolygon;      // Cut free as RCutPoly: corners pressed one at a time, a press near the first closes the cut
 @property (nonatomic, readonly) NSUInteger movieEffectCount;
 // Movies put on the page (KPPageMovieView): each plays where it sits, a drag moves it, a click plays it again, Option-click removes it. A new
 // page (clear, a picture opened or set) takes them off.

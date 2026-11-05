@@ -206,6 +206,33 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 }
 @end
 
+// A point of a sticker's animation path: where the sticker is (its origin's offset from where it rests, bitmap pixels) at time t
+// (seconds from the start of the drag that drew it; Play follows it at that speed).
+typedef struct { float dx, dy, t; } KPPathPoint;
+
+// Where a path puts its sticker `seconds` into Play: held at the end, or with the Loop Path button again and again (round a closed path,
+// back and forth along an open one).
+static CGPoint KPPathOffset(NSData *path, BOOL loop, double seconds)
+{
+    NSUInteger n = [path length] / sizeof(KPPathPoint);
+    if (!n) return CGPointZero;
+    const KPPathPoint *p = [path bytes];
+    double total = p[n - 1].t;
+    if (total <= 0) return CGPointMake(p[n - 1].dx, p[n - 1].dy);
+    double t = seconds;
+    if (loop) {
+        BOOL closed = hypot(p[n - 1].dx - p[0].dx, p[n - 1].dy - p[0].dy) < 24;
+        if (closed) t = fmod(t, total);
+        else { t = fmod(t, 2 * total); if (t > total) t = 2 * total - t; }
+    } else if (t > total) t = total;
+    if (t >= total) return CGPointMake(p[n - 1].dx, p[n - 1].dy);
+    NSUInteger i = 0;
+    while (i + 1 < n && p[i + 1].t < t) i++;
+    if (i + 1 >= n) return CGPointMake(p[n - 1].dx, p[n - 1].dy);
+    double span = p[i + 1].t - p[i].t, f = span > 0 ? (t - p[i].t) / span : 0;
+    return CGPointMake(p[i].dx + (p[i + 1].dx - p[i].dx) * f, p[i].dy + (p[i + 1].dy - p[i].dy) * f);
+}
+
 @implementation KPCanvasView {
     CGContextRef _paint;
     NSSize _pixelSize;
@@ -215,6 +242,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     uint8_t *_snapshot;
     uint8_t *_touched;
     CGImageRef _stamp;
+    NSMutableArray<NSDictionary *> *_stickerObjects;   // stickers set down on the page, over the paint: @"image" (CGImageRef), @"rect" (bitmap pixels)
     BOOL _cutSticker;             // the floating piece is a dropped sticker: it drags with any tool, and a press off it only puts it down
     BOOL _stampNatural;           // a sticker's stamp: laid at its own size (its pixels are the page's), not brushSize * 3 wide
     NSArray *_stampCels;
@@ -254,6 +282,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSPoint _dragNow;           // the pointer while a box or line tool is being dragged (its preview)
     NSPoint _polyHover;         // where the pointer is while a modifier polygon is being placed (its rubber band)
     BOOL _polyHoverValid;
+    BOOL _cutPolygon;
     NSTimeInterval _fxNext;     // when the Drippy effect sound is next due
     NSTimeInterval _dripNext;   // when the Drippy's next drip is due
     int _dripBase, _dripCount;  // the drip scripts the press chose (Icons.MHK 3200 + ..., by the brush size)
@@ -276,6 +305,13 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     BOOL _cutMoving;        // a press on the piece is dragging it
     CGPoint _cutGrab;       // the press's offset from the piece's origin
     int _cutHandle;         // a sticker's corner handle being dragged (1 to 4), 0 none
+    NSData *_cutPath;       // the floating sticker's animation path: KPPathPoint offsets from where it rests, with their times
+    BOOL _cutLoop;          // its Loop Path button is on: Play runs the path again and again
+    BOOL _pathMode, _pathRecording;     // the Path Animation button was pressed; a drag of the sticker is drawing its path
+    NSMutableData *_pathDraft;
+    NSDate *_pathStart;
+    NSDate *_playStart;
+    CGPoint _pathOrigin;
     CGRect _cutHandleStart; // the sticker's rect when that drag began
     uint8_t *_transitionSnapshot;
     NSTimer *_transitionTimer;
@@ -343,6 +379,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGPoint _scratchLast;   // RScratchyPen: the previous (jittered) pen position
 }
 @synthesize toolCursor, eyeDropperHandler, grabCursor;
+- (NSDate *)playStart { return _playStart; }
+- (void)setPlayStart:(NSDate *)d { [_playStart release]; _playStart = [d retain]; [self setNeedsDisplay:YES]; }
 
 - (void)setToolCursor:(NSCursor *)c
 {
@@ -399,6 +437,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     CGContextRelease(_paint);
     [_threeDTimer invalidate];
     [_threeDObjects release];
+    [_stickerObjects release];
+    [_cutPath release]; [_pathDraft release]; [_pathStart release]; [_playStart release];
     [_soundObjects release];
     [_soundPlayer release];
     [_textObjects release];
@@ -710,6 +750,17 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     [self postQDEvent:event];
     NSString *chars = [event characters];
     unichar k = [chars length] ? [chars characterAtIndex:0] : 0;
+    if (_cutSticker && [self hasFloatingCutPiece] && !_te) {      // the chosen sticker: the arrows move it (Control farther), Delete takes it away (or, in Path Animation mode, its path)
+        double step = MAX(1, round(_pixelSize.width / MAX(1, self.bounds.size.width))) * (([event modifierFlags] & NSEventModifierFlagControl) ? 10 : 1);
+        CGPoint d = k == NSLeftArrowFunctionKey ? CGPointMake(-step, 0) : k == NSRightArrowFunctionKey ? CGPointMake(step, 0) : k == NSUpArrowFunctionKey ? CGPointMake(0, step) : k == NSDownArrowFunctionKey ? CGPointMake(0, -step) : CGPointZero;
+        if (d.x || d.y) { _cutRect.origin.x += d.x; _cutRect.origin.y += d.y; [self setNeedsDisplay:YES]; return; }
+        if (k == 0x7f || k == NSDeleteFunctionKey || k == NSBackspaceCharacter) {
+            if (_pathMode) { [_cutPath release]; _cutPath = nil; _pathMode = NO; }
+            else [self discardCutPiece];
+            [self setNeedsDisplay:YES];
+            return;
+        }
+    }
     BOOL editingText = _tool == KPToolText && _te;
     if (!editingText && _tool != KPToolABC) { [super keyDown:event]; return; }
     if (editingText && k == 27) {   // Escape takes the text back
@@ -763,7 +814,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
 - (NSDictionary *)paintSnapshot
 {
     NSData *paint = [NSData dataWithBytes:CGBitmapContextGetData(_paint) length:CGBitmapContextGetBytesPerRow(_paint) * (size_t)_pixelSize.height];
-    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[], @"sounds": [[_soundObjects copy] autorelease] ?: @[], @"threeD": [[_threeDObjects copy] autorelease] ?: @[]};
+    return @{@"paint": paint, @"objects": [[_textObjects copy] autorelease] ?: @[], @"sounds": [[_soundObjects copy] autorelease] ?: @[], @"threeD": [[_threeDObjects copy] autorelease] ?: @[], @"stickers": [[_stickerObjects copy] autorelease] ?: @[]};
 }
 
 - (void)restorePaint:(NSDictionary *)snapshot
@@ -776,6 +827,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     _soundObjects = [snapshot[@"sounds"] count] ? [snapshot[@"sounds"] mutableCopy] : nil;
     [_threeDObjects release];
     _threeDObjects = [snapshot[@"threeD"] count] ? [snapshot[@"threeD"] mutableCopy] : nil;
+    [_stickerObjects release];
+    _stickerObjects = [snapshot[@"stickers"] count] ? [snapshot[@"stickers"] mutableCopy] : nil;
     [self updateThreeDTimer];
     [self setNeedsDisplay:YES];
 }
@@ -915,7 +968,13 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 - (void)dropCutPiece
 {
     if (!_cutImage) return;
-    if (!CGRectIsEmpty(_cutRect)) {
+    if (!CGRectIsEmpty(_cutRect) && _cutSticker) {      // a sticker stays an object over the picture, as the original's: the hand can take it up again
+        if (!_stickerObjects) _stickerObjects = [[NSMutableArray alloc] init];
+        NSMutableDictionary *o = [NSMutableDictionary dictionaryWithObjectsAndKeys:(id)_cutImage, @"image", [NSValue valueWithRect:NSRectFromCGRect(_cutRect)], @"rect", @(_cutLoop), @"loop", nil];
+        if ([_cutPath length]) o[@"path"] = _cutPath;
+        [_stickerObjects addObject:o];
+        [[self toolSound] playStartOf:@"CutShapeEndSnd"];
+    } else if (!CGRectIsEmpty(_cutRect)) {
         CGContextDrawImage(_paint, _cutRect, _cutImage);
         [[self toolSound] playStartOf:@"CutShapeEndSnd"];     // the piece is put down
     }
@@ -952,13 +1011,72 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     _cutRect = box;
     _cutMoving = NO;
     _cutSticker = NO;
+    [_cutPath release]; _cutPath = nil;
+    _cutLoop = NO; _pathMode = NO; _pathRecording = NO;
     [self setNeedsDisplay:YES];
 }
 
 - (BOOL)hasFloatingCutPiece { return _cutImage && !CGRectIsEmpty(_cutRect); }
 
-// A floating sticker's buttons, as the original frames a chosen sticker: a resize handle off each corner (0 top left, 1 top right, 2 bottom
-// left, 3 bottom right, their arrows along the diagonal), a pair centred above (4 the motion path, 5 spin a quarter turn) and a pair centred
+- (NSUInteger)stickerObjectCount { return [_stickerObjects count]; }
+
+// The topmost sticker object under a bitmap point, or -1.
+- (NSInteger)stickerObjectAtBitmapPoint:(CGPoint)b
+{
+    for (NSInteger i = (NSInteger)[_stickerObjects count] - 1; i >= 0; i--)
+        if (CGRectContainsPoint(NSRectToCGRect([_stickerObjects[(NSUInteger)i][@"rect"] rectValue]), b)) return i;
+    return -1;
+}
+
+// A sticker object taken up again: it floats with its buttons, to be moved, sized, turned or flipped, and set down again.
+- (void)liftStickerObject:(NSInteger)i
+{
+    if (i < 0 || i >= (NSInteger)[_stickerObjects count]) return;
+    [self dropCutPiece];
+    [self beginUndoStep];
+    NSDictionary *o = [[_stickerObjects[(NSUInteger)i] retain] autorelease];
+    [_stickerObjects removeObjectAtIndex:(NSUInteger)i];
+    [self floatCutPiece:(CGImageRef)o[@"image"] inRect:NSRectToCGRect([o[@"rect"] rectValue])];
+    _cutSticker = YES;
+    [_cutPath release];
+    _cutPath = [o[@"path"] retain];
+    _cutLoop = [o[@"loop"] boolValue];
+}
+
+// The sticker objects painted into the picture (a cut or an effect over the picture works on what shows, stickers included).
+- (void)bakeStickerObjects
+{
+    if (![_stickerObjects count]) return;
+    for (NSDictionary *o in _stickerObjects) CGContextDrawImage(_paint, NSRectToCGRect([o[@"rect"] rectValue]), (CGImageRef)o[@"image"]);
+    [_stickerObjects removeAllObjects];
+    [self setNeedsDisplay:YES];
+}
+
+- (void)drawStickerObjectsIn:(CGContextRef)g scaleX:(double)sx y:(double)sy outlines:(BOOL)outlines
+{
+    for (NSDictionary *o in _stickerObjects) {
+        CGRect r = NSRectToCGRect([o[@"rect"] rectValue]);
+        if (_playStart && o[@"path"]) {      // Play: the sticker where its path has it by now
+            CGPoint d = KPPathOffset(o[@"path"], [o[@"loop"] boolValue], -[_playStart timeIntervalSinceNow]);
+            r.origin.x += d.x; r.origin.y += d.y;
+        }
+        CGRect v = CGRectMake(r.origin.x * sx, r.origin.y * sy, r.size.width * sx, r.size.height * sy);
+        CGContextSetInterpolationQuality(g, kCGInterpolationHigh);
+        CGContextDrawImage(g, v, (CGImageRef)o[@"image"]);
+        if (outlines) {      // while a sticker is in hand the others show their boxes, as the original's do
+            CGContextSaveGState(g);
+            CGFloat dash[2] = {3, 3};
+            CGContextSetLineDash(g, 0, dash, 2);
+            CGContextSetLineWidth(g, 1);
+            CGContextSetRGBStrokeColor(g, 0.1, 0.1, 0.1, 1);
+            CGContextStrokeRect(g, CGRectInset(v, 0.5, 0.5));
+            CGContextRestoreGState(g);
+        }
+    }
+}
+
+// A floating sticker's buttons, as the original frames a chosen sticker (the user guide's "Stickers Library"): a Scale handle off each corner (0 top
+// left, 1 top right, 2 bottom left, 3 bottom right, their arrows along the diagonal), a pair centred above (4 Path Animation, 5 Loop Path) and a pair centred
 // below (6 flip top to bottom, 7 flip left to right). In view points round `box`, the piece's rect in the view.
 - (NSRect)stickerHandle:(int)i around:(NSRect)box
 {
@@ -989,6 +1107,20 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 
 - (void)drawStickerHandlesAround:(NSRect)box
 {
+    NSData *path = _pathRecording ? _pathDraft : _cutPath;
+    if ([path length] >= 2 * sizeof(KPPathPoint)) {      // the animation path, from the sticker's middle, as it is drawn and after
+        const KPPathPoint *p = [path bytes];
+        double sx = self.bounds.size.width / _pixelSize.width, sy = self.bounds.size.height / _pixelSize.height;
+        CGPoint rest = _pathRecording ? _pathOrigin : _cutRect.origin;
+        NSBezierPath *line = [NSBezierPath bezierPath];
+        for (NSUInteger i = 0; i < [path length] / sizeof(KPPathPoint); i++) {
+            NSPoint q = NSMakePoint((rest.x + p[i].dx + _cutRect.size.width / 2) * sx, (rest.y + p[i].dy + _cutRect.size.height / 2) * sy);
+            if (i == 0) [line moveToPoint:q]; else [line lineToPoint:q];
+        }
+        [line setLineWidth:1];
+        [[NSColor colorWithDeviceWhite:0.15 alpha:1] set];
+        [line stroke];
+    }
     NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(box, 0.5, 0.5)];
     CGFloat dash[2] = {3, 3};
     [outline setLineDash:dash count:2 phase:0];
@@ -998,7 +1130,9 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     NSColor *blue = [NSColor colorWithDeviceRed:0.1 green:0.45 blue:0.9 alpha:1];
     for (int i = 0; i < 8; i++) {
         NSRect h = [self stickerHandle:i around:box];
-        NSGradient *face = [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithDeviceWhite:0.98 alpha:1] endingColor:[NSColor colorWithDeviceRed:0.78 green:0.82 blue:0.88 alpha:1]] autorelease];
+        BOOL on = (i == 4 && _pathMode) || (i == 5 && _cutLoop);      // Path Animation mode and Loop Path show pressed
+        NSGradient *face = on ? [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithDeviceRed:0.62 green:0.68 blue:0.78 alpha:1] endingColor:[NSColor colorWithDeviceRed:0.82 green:0.86 blue:0.92 alpha:1]] autorelease]
+                              : [[[NSGradient alloc] initWithStartingColor:[NSColor colorWithDeviceWhite:0.98 alpha:1] endingColor:[NSColor colorWithDeviceRed:0.78 green:0.82 blue:0.88 alpha:1]] autorelease];
         NSBezierPath *button = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(h, 0.5, 0.5) xRadius:3 yRadius:3];
         [face drawInBezierPath:button angle:-90];
         [[NSColor colorWithDeviceRed:0.55 green:0.6 blue:0.68 alpha:1] set];
@@ -1024,7 +1158,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
         } else if (i == 4) {      // the motion path: an S with dots at its ends
             [glyph moveToPoint:NSMakePoint(NSMinX(g), NSMinY(g) + NSHeight(g) * 0.2)];
             [glyph curveToPoint:NSMakePoint(NSMaxX(g), NSMaxY(g) - NSHeight(g) * 0.2) controlPoint1:NSMakePoint(NSMidX(g) + NSWidth(g) * 0.4, NSMinY(g) - NSHeight(g) * 0.2) controlPoint2:NSMakePoint(NSMidX(g) - NSWidth(g) * 0.4, NSMaxY(g) + NSHeight(g) * 0.2)];
-        } else if (i == 5) {      // spin: two arrows round a circle
+        } else if (i == 5) {      // Loop Path: two arrows round a circle
             NSPoint c = NSMakePoint(NSMidX(g), NSMidY(g));
             CGFloat r = NSWidth(g) * 0.42;
             [glyph appendBezierPathWithArcWithCenter:c radius:r startAngle:20 endAngle:160];
@@ -1280,6 +1414,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [_stickerObjects removeAllObjects];
     [self removeMovieObjects];
     [self updateThreeDTimer];
     [self discardCutPiece];
@@ -1295,6 +1430,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     [_textObjects removeAllObjects];
     [_soundObjects removeAllObjects];
     [_threeDObjects removeAllObjects];
+    [_stickerObjects removeAllObjects];
     [self removeMovieObjects];
     [self updateThreeDTimer];
     [self discardCutPiece];
@@ -1305,6 +1441,8 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
 // The floating piece let go without being put down (Clear, undo and redo bring back pictures it does not belong to).
 - (void)discardCutPiece
 {
+    [_cutPath release]; _cutPath = nil;
+    _cutLoop = NO; _pathMode = NO; _pathRecording = NO;
     if (_cutImage) CGImageRelease(_cutImage);
     _cutImage = NULL;
     _cutRect = CGRectZero;
@@ -1333,6 +1471,7 @@ static CGImageRef KPToonFrameImage(MHK3DA *toon, size_t frame, BOOL glasses)
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage(flat, CGRectMake(0, 0, w, h), paint);
     CGImageRelease(paint);
+    [self drawStickerObjectsIn:flat scaleX:1 y:1 outlines:NO];
     if ([self hasFloatingCutPiece]) CGContextDrawImage(flat, _cutRect, _cutImage);      // a floating piece is part of the page as it is seen
     for (NSDictionary *object in withToons ? _threeDObjects : nil) {   // the placed toons at bitmap scale: the point is the centre, origin top left
         NSData *data = object[@"data"];
@@ -1505,6 +1644,18 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
 {
     if (!path) return NO;
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
+    if ([_stickerObjects count] && paint) {      // the stickers go into the saved picture
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef cx = CGBitmapContextCreate(NULL, (size_t)_pixelSize.width, (size_t)_pixelSize.height, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(cs);
+        if (cx) {
+            CGContextDrawImage(cx, CGRectMake(0, 0, _pixelSize.width, _pixelSize.height), paint);
+            [self drawStickerObjectsIn:cx scaleX:1 y:1 outlines:NO];
+            CGImageRelease(paint);
+            paint = CGBitmapContextCreateImage(cx);
+            CGContextRelease(cx);
+        }
+    }
     NSData *page = paint ? KPBitmapResource(paint) : nil;
     size_t tw = 96, th = MAX((size_t)1, (size_t)(96.0 * _pixelSize.height / _pixelSize.width + 0.5));
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -1611,6 +1762,7 @@ static NSData *KPRemoteTable(const uint32_t *types, const uint16_t *ids, const u
     if (!image) return NO;
     [self beginUndoStep];
     [self endTextEdit];
+    [_stickerObjects removeAllObjects];      // an opened page has its stickers in its picture
     [_threeDObjects release];
     _threeDObjects = [toons count] ? [toons mutableCopy] : nil;
     [self updateThreeDTimer];
@@ -2013,6 +2165,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 - (void)bakeBackground
 {
+    [self bakeStickerObjects];      // an effect over the picture takes the stickers that show on it too
     if (!_backgroundImage)
         return;
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
@@ -2318,7 +2471,6 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 - (void)applyWarpTool:(KPTool)tool atBitmapPoint:(CGPoint)point
 {
     [self bakeBackground];
-    if (getenv("KP3D_WARPLOG")) fprintf(stderr, "warp %d at %.0f,%.0f size %.0f\n", (int)tool, point.x, point.y, _brushSize);
     uint8_t *data = CGBitmapContextGetData(_paint);
     size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
     int w = (int)_pixelSize.width, h = (int)_pixelSize.height;
@@ -4465,6 +4617,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     CGImageRef paint = CGBitmapContextCreateImage(_paint);
     CGContextDrawImage([[NSGraphicsContext currentContext] CGContext], NSRectToCGRect(bounds), paint);
     CGImageRelease(paint);
+    [self drawStickerObjectsIn:[[NSGraphicsContext currentContext] CGContext] scaleX:bounds.size.width / _pixelSize.width y:bounds.size.height / _pixelSize.height outlines:_cutSticker && [self hasFloatingCutPiece]];
     for (NSDictionary *object in _threeDObjects) {   // the placed 3D toons: the current frame's first picture, centred on the point
         NSData *data = object[@"data"];
         MHK3DA *toon = MHK3DACreate([data bytes], [data length]);
@@ -4518,7 +4671,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (_tool == KPToolCutSquare || _tool == KPToolCutCircle) { CGFloat dash[2] = {4, 3}; [shape setLineDash:dash count:2 phase:0]; }
         [shape stroke];
     }
-    if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) && [_polyPoints count]) {
+    if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled || (_tool == KPToolCutFree && _cutPolygon)) && [_polyPoints count]) {
         // the rubber band of the modifier polygons (FUN_0013435c pushes the pointer onto the vertex list, draws the segments and pops
         // it): the vertices so far and a line to the pointer, drawn over the view only, never into the picture
         NSBezierPath *band = [NSBezierPath bezierPath];
@@ -4582,7 +4735,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 
 - (void)mouseMoved:(NSEvent *)event
 {
-    if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) && [_polyPoints count]) {
+    if ((_tool == KPToolPolyOutline || _tool == KPToolPolyFilled || (_tool == KPToolCutFree && _cutPolygon)) && [_polyPoints count]) {
         _polyHover = [self convertPoint:[event locationInWindow] fromView:nil];
         _polyHoverValid = YES;
         [self setNeedsDisplay:YES];
@@ -4658,7 +4811,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (NSUInteger)movieObjectCount { return [[self movieObjects] count]; }
 - (NSView *)movieObjectAtIndex:(NSUInteger)i { NSArray *m = [self movieObjects]; return i < [m count] ? m[i] : nil; }
 
-- (BOOL)hasPlayableObjects { return [_textObjects count] || [_soundObjects count] || [_threeDObjects count] || [[self movieObjects] count] || _te; }
+- (BOOL)hasPlayableObjects
+{
+    for (NSDictionary *o in _stickerObjects) if (o[@"path"]) return YES;      // a sticker with an animation path
+    return [_textObjects count] || [_soundObjects count] || [_threeDObjects count] || [[self movieObjects] count] || _te || (_cutSticker && [_cutPath length]);
+}
 
 - (void)removeMovieObjects
 {
@@ -4881,13 +5038,28 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // a press on the floating piece drags it; a press off it puts it down and (with a cut tool) starts a new cut there
         CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         int handle = [self stickerHandleAt:[self convertPoint:[event locationInWindow] fromView:nil]];
-        if (handle >= 0 && handle < 4) {      // a corner: the sticker grows or shrinks from the opposite one, keeping its shape
+        if (handle >= 0 && handle < 4) {      // a Scale handle: the sticker grows or shrinks from the opposite corner
             _cutHandle = handle + 1;
             _cutHandleStart = _cutRect;
             return;
         }
-        if (handle >= 5) { [self transformFloatingSticker:handle]; return; }
-        if (handle == 4) return;      // the motion path: not drawn here
+        if (handle == 4) { _pathMode = YES; [self setNeedsDisplay:YES]; return; }      // Path Animation: the next drag of the sticker draws its path
+        if (handle == 5) { _cutLoop = !_cutLoop; [[self toolSound] playStartOf:@"CutShapeEndSnd"]; [self setNeedsDisplay:YES]; return; }      // Loop Path
+        if (handle >= 6) { [self transformFloatingSticker:handle]; return; }
+        if (_pathMode && _cutSticker) {      // in Path Animation mode a drag of the sticker draws its path; a press elsewhere leaves the mode
+            if (CGRectContainsPoint(_cutRect, b)) {
+                _pathRecording = YES;
+                _cutMoving = YES;
+                _cutGrab = CGPointMake(b.x - _cutRect.origin.x, b.y - _cutRect.origin.y);
+                _pathOrigin = _cutRect.origin;
+                [_pathStart release]; _pathStart = [[NSDate date] retain];
+                [_pathDraft release]; _pathDraft = [[NSMutableData alloc] init];
+                KPPathPoint first = {0, 0, 0};
+                [_pathDraft appendBytes:&first length:sizeof first];
+            } else _pathMode = NO;
+            [self setNeedsDisplay:YES];
+            return;
+        }
         if (CGRectContainsPoint(_cutRect, b)) {      // moving it is part of the cut's undo step: an undo puts the picture back as before the cut
             _cutMoving = YES;
             _cutGrab = CGPointMake(b.x - _cutRect.origin.x, b.y - _cutRect.origin.y);
@@ -4895,8 +5067,27 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             return;
         }
         BOOL sticker = _cutSticker;
+        if ((sticker || _grabHand) && [self stickerObjectAtBitmapPoint:b] >= 0) {      // a press on another sticker sets this one down and takes that one up
+            NSInteger hit = [self stickerObjectAtBitmapPoint:b];
+            [self liftStickerObject:hit];
+            _cutMoving = YES;
+            _cutGrab = CGPointMake(b.x - _cutRect.origin.x, b.y - _cutRect.origin.y);
+            return;
+        }
         [self dropCutPiece];
         if (sticker) return;      // a press beside a dropped sticker only sets it down
+    }
+    if (_grabHand || cutTool) {      // the hand takes up a sticker under it; a cut lays the stickers into the picture first, and cuts what shows
+        CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
+        NSInteger hit = _grabHand ? [self stickerObjectAtBitmapPoint:b] : -1;
+        if (hit >= 0) {
+            [self liftStickerObject:hit];
+            _cutMoving = YES;
+            _cutGrab = CGPointMake(b.x - _cutRect.origin.x, b.y - _cutRect.origin.y);
+            [[self toolSound] playStartOf:@"CutShapeDragSnd"];
+            return;
+        }
+        if (cutTool && [_stickerObjects count]) { [self beginUndoStep]; [self bakeStickerObjects]; }
     }
     if (_grabHand) return;     // the hand only moves objects: it never paints
     // a press inside the text being edited keeps it open (mouseUp places the caret); any other press settles it and starts an undo step
@@ -4911,6 +5102,26 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolDrippy) [self beginDrips];
     if (_gradientBase) { CGImageRelease(_gradientBase); _gradientBase = NULL; }
     if (_tool == KPToolGradient) _gradientBase = CGBitmapContextCreateImage(_paint);
+    if (_tool == KPToolCutFree && _cutPolygon) {
+        // RCutPoly (the engine's tool 114): the corners of the cut go down one press at a time with a rubber band to the pointer, as the
+        // modifier polygons do; a press near the first (9 of the original's pixels) closes the shape and lifts the picture inside it.
+        _dragging = NO;
+        CGPoint b = [self bitmapPoint:_last];
+        if (!_polyPoints) _polyPoints = [[NSMutableArray alloc] init];
+        double near = 9.5 * MAX(1, round(_pixelSize.width / MAX(1, self.bounds.size.width)));
+        if ([_polyPoints count] >= 3) {
+            NSPoint first = [[_polyPoints objectAtIndex:0] pointValue];
+            if (fabs(b.x - first.x) < near && fabs(b.y - first.y) < near) {
+                [self finishCutFree];
+                _polyHoverValid = NO;
+                [self setNeedsDisplay:YES];
+                return;
+            }
+        }
+        if ([_polyPoints count] < 1000) [_polyPoints addObject:[NSValue valueWithPoint:NSPointFromCGPoint(b)]];
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_tool == KPToolPolyOutline || _tool == KPToolPolyFilled) {
         // The modifier polygons (ROPoly / RFilledPoly, FUN_001347b4): each press adds a vertex to the list (FUN_00141cc8); the first press
         // starts it (with the size field as the line width, FUN_00141aa8), and a press within 9 pixels of the first vertex (the test
@@ -4981,14 +5192,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseDragged:(NSEvent *)event
 {
     if (_movieToolIndex) return;
-    if (_cutHandle) {      // a sticker's corner: the opposite corner stays, the size follows the pointer's distance from it
+    if (_cutHandle) {      // a sticker's corner (a Scale handle): the opposite corner stays, the size follows the pointer
         CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         int c = _cutHandle - 1;
         CGRect r = _cutHandleStart;
         CGPoint fixed = CGPointMake(c & 1 ? CGRectGetMinX(r) : CGRectGetMaxX(r), c & 2 ? CGRectGetMaxY(r) : CGRectGetMinY(r));
-        double f = MAX(fabs(b.x - fixed.x) / r.size.width, fabs(b.y - fixed.y) / r.size.height);
-        f = MAX(f, 8.0 / MIN(r.size.width, r.size.height));
-        double w = round(r.size.width * f), h = round(r.size.height * f);
+        double fx = fabs(b.x - fixed.x) / r.size.width, fy = fabs(b.y - fixed.y) / r.size.height;
+        if (KPModifierFlags() & NSEventModifierFlagShift) fx = fy = MAX(fx, fy);      // Shift keeps its shape; without it each side follows the pointer
+        double w = MAX(8, round(r.size.width * fx)), h = MAX(8, round(r.size.height * fy));
         _cutRect = CGRectMake(c & 1 ? fixed.x : fixed.x - w, c & 2 ? fixed.y - h : fixed.y, w, h);
         [self setNeedsDisplay:YES];
         return;
@@ -4996,6 +5207,10 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_cutMoving) {      // the floating piece follows the pointer
         CGPoint b = [self bitmapPoint:[self convertPoint:[event locationInWindow] fromView:nil]];
         _cutRect.origin = CGPointMake(round(b.x - _cutGrab.x), round(b.y - _cutGrab.y));
+        if (_pathRecording) {
+            KPPathPoint q = {(float)(_cutRect.origin.x - _pathOrigin.x), (float)(_cutRect.origin.y - _pathOrigin.y), (float)-[_pathStart timeIntervalSinceNow]};
+            [_pathDraft appendBytes:&q length:sizeof q];
+        }
         [self setNeedsDisplay:YES];
         return;
     }
@@ -5048,6 +5263,13 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (void)mouseUp:(NSEvent *)event
 {
     if (_movieToolIndex) return;
+    if (_cutMoving && _pathRecording) {      // the path is drawn: the sticker goes back to where it rests, Play takes it along the path
+        _cutMoving = NO; _pathRecording = NO; _pathMode = NO;
+        if ([_pathDraft length] >= 2 * sizeof(KPPathPoint)) { [_cutPath release]; _cutPath = [_pathDraft copy]; }
+        _cutRect.origin = _pathOrigin;
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (_cutMoving) { _cutMoving = NO; return; }      // the piece stays where it was dragged, still floating
     if (_cutHandle) { _cutHandle = 0; return; }       // the sticker keeps its new size, still floating
     [self postQDEvent:event];
@@ -5110,7 +5332,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     _dragging = NO;
     [self endEngineStroke];
-    if (_tool == KPToolPoly || _tool == KPToolCutFree) [self finishPoly];
+    if (_tool == KPToolPoly || (_tool == KPToolCutFree && !_cutPolygon)) [self finishPoly];      // a polygon cut closes on a press, not a release
     [self endEffectStroke];
 }
 
