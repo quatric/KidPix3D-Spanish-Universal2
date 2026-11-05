@@ -36,6 +36,9 @@ typedef struct {
     int turnSound;                            // a tray tool: the sound of its rest script (s[0]) at frame turnCue, played as it turns over when the tray comes up
     uint32_t turnCue;
     BOOL turnSounds;
+    int disabledScript;                       // the record's s[3]: on the console its greyed art (the Play triangle's 1042), shown while it is disabled
+    CGImageRef disabledArt;
+    BOOL disabled;
 } EaselButton;
 
 // The water over the page: a view above the canvas, the console's size, showing one frame at a time.
@@ -608,6 +611,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         b.row = (int)(r / 32);
         b.helpTable = tableID;
         b.chooses = s[3] != 0;      // a radio button of a dialog: chosen, it shows its pressed art (chooseMessage:among:)
+        b.disabledScript = s[3];
         MakeButtonArt(a, s, &b, &arg0, &arg1, NO);
         if (arg1 >= 0) b.pressSound = MHKArchiveResourceData(a, MHK_TYPE('t', 'W', 'A', 'V'), (uint16_t)arg1, &n) ? arg1 : 0;   // the pressed script's sound
         if (!b.normal) continue;
@@ -847,7 +851,8 @@ static void DrawImage(CGImageRef img, NSRect r)
         if ([self hidesButton:i]) continue;
         EaselButton *b = &_buttons[i];
         CGImageRef img = ((NSInteger)i == _down || (b->chosen && b->chooses)) && b->pressed ? b->pressed : b->normal;
-        if (b->pressPlays) {
+        if (b->disabled && b->disabledArt) img = b->disabledArt;
+        else if (b->pressPlays) {
             if (b->seq == 1) img = b->pressFrames[MIN(b->idx, b->pressCount - 1)];
             else if ((NSInteger)i == _down) img = b->pressFrames[b->pressCount - 1];
         }
@@ -1543,6 +1548,20 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
     [self.window invalidateCursorRectsForView:self];
 }
 
+- (void)setMessage:(int)message disabled:(BOOL)disabled
+{
+    for (NSUInteger i = 0; i < _count; i++) {
+        EaselButton *b = &_buttons[i];
+        if (b->message != message || b->disabled == disabled) continue;
+        if (disabled && !b->disabledArt && b->disabledScript && _archive) {
+            MHKPlayer *p = MHKPlayerCreate(_archive, (uint16_t)b->disabledScript);
+            if (p) { uint32_t n = MHKPlayerFrameCount(p); b->disabledArt = RenderFrameLead(p, n ? n - 1 : 0, NO, b->lead); MHKPlayerFree(p); }
+        }
+        b->disabled = disabled;
+        [self setNeedsDisplayInRect:NSInsetRect(b->rect, -8, -8)];
+    }
+}
+
 - (void)setMessage:(int)message restScript:(int)script
 {
     MHKPlayer *p = _archive ? MHKPlayerCreate(_archive, (uint16_t)script) : NULL;
@@ -1609,6 +1628,7 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
     _optionDrag = -1;
     if ([self pressOptionsAt:[self convertPoint:e.locationInWindow fromView:nil]]) return;
     _down = [self buttonAtPoint:[self convertPoint:e.locationInWindow fromView:nil]];
+    if (_down >= 0 && _buttons[_down].disabled) { _down = -1; return; }      // greyed: no press
     if (_down >= 0) {
         [self playSoundForButton:(NSUInteger)_down];
         if (_buttons[_down].idleFrames || _buttons[_down].pressPlays) { _buttons[_down].seq = 1; _buttons[_down].idx = 0; [self startAnimTimer]; }

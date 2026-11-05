@@ -1059,6 +1059,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
         if (!self.pictureName) self.pictureName = nil;      // the first page's default name on the plate (KidPix1, ...)
         [self updateFlipbookCounter];
+        {      // the Play triangle greyed while the page has nothing to play (paint alone), as the original's console shows it
+            __block KPAppDelegate *watcher = self;
+            [self.easel setMessage:243 disabled:![self.canvas hasPlayableObjects]];
+            [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *t) { [watcher.easel setMessage:243 disabled:![watcher.canvas hasPlayableObjects]]; }];
+        }
         __block KPAppDelegate *me = self;
         self.easel.wheelHoverHandler = ^{      // the splat comes out when the pointer is over the wheel, as a press brings it too
             KPStageView *stage = KPDialogStage();

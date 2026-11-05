@@ -4668,6 +4668,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
 - (NSUInteger)movieObjectCount { return [[self movieObjects] count]; }
 - (NSView *)movieObjectAtIndex:(NSUInteger)i { NSArray *m = [self movieObjects]; return i < [m count] ? m[i] : nil; }
 
+- (BOOL)hasPlayableObjects { return [_textObjects count] || [_soundObjects count] || [_threeDObjects count] || [[self movieObjects] count] || _te; }
+
 - (void)removeMovieObjects
 {
     for (KPPageMovieView *v in [self movieObjects]) { [v.player pause]; [v removeFromSuperview]; }

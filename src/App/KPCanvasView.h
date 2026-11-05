@@ -288,6 +288,7 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 @property (nonatomic, copy) NSArray *stampCels;
 - (id)initWithFrame:(NSRect)frame size:(NSSize)pixelSize;
 - (void)clear;
+- (BOOL)hasPlayableObjects;      // texts, sounds, toons or movies on the page: what the Play triangle plays (paint alone greys it)
 // Draws a stroke segment from one point to the next, in view coordinates.
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to;
 // Poly: the points of the strokes since the last finish are closed into a polygon filled in the brush colour.

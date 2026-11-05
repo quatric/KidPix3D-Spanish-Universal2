@@ -338,3 +338,21 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
 - The warps ran twice a click (the press, and the release of a click tool): they now run at the press only, once, as the original's.
   Pinch is the original's mapping (a point reads from sqrt(r R), R half the larger side).
 - A short page of an option row shows only its own cells' frames, the rest bare panel (the strip art is clipped after the last picture).
+- The stamp libraries are read from Contents/Libraries/Stamps and the localized Resources/en.lproj/Libraries/Stamps together (`KPLibraryFolders`):
+  the Stamp tray opens on Ad Lib, as the original's does.
+- The text tool's box is framed as the original's (dashed outline, blue bar, a handle off each corner), a new box runs across the page, and
+  the text starts in Chalkboard 48 read by Alex (Albert where Alex is not installed).
+- Stamp Editor (StampEd, `FUN_0008aad6`): the eraser (19003) wipes the whole stamp white, it is not a tool; the picture has no grid; the
+  colour starts pale yellow, shown plain in the bar over the palette. A dialog no longer dims the console behind it (the original leaves it bright).
+- Backgrounds tray: its BACKGROUNDS, PROJECTS and MAPS tabs list en.lproj/BGCategories.plist's colorBackgroundsNames, blackAndWhiteOutlines
+  and countries (with their localized names, "3D Scenes"), and a library's items come in Backgrounds.plist's order (Castle, Desert,
+  Dungeon...). A project or a map is laid as the background. The maps on this machine are the Windows set (grey outline maps; the Mac
+  original's Africa.klb has another hash), so a map does not look like the recording's green one.
+- A floating sticker has the original's buttons round its dashed box: a resize handle off each corner (the opposite corner stays), the
+  motion path and spin above, flip top to bottom and left to right below. The flags' libraries keep their names ("Flags - Africa").
+- Cut tray: the row of CutRgns.MHK tBMP 13000 to 13013 (free hand, polygon, oval, box, then the ten shapes) chooses the cut and its shape;
+  the polygon cell cuts free hand here.
+- Big Eraser: its row is the engine's screen transitions (tools 124 to 137: Clock Face, Iris Heart, Iris Star, Windmill, Page Tear,
+  Square Spiral, Implode, Engulf, Fade, Explode, Kaleidoscope, Waterfall, Wipe Right, Vanish), pictures Icons.MHK tBMP 3701 on; with one
+  chosen a click empties the page by that transition.
+- The Play triangle shows its greyed art (the console record's s[3], script 1042) and takes no press while the page has only paint.
