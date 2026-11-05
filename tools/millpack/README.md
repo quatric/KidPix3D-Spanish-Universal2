@@ -16,3 +16,11 @@ What they hold:
   Both are byte-identical to the files Kid Pix 3D 2.2.4 already ships.
 - Free Holiday Animation Pack: an older `3D Holidays.klb` (22,351,198 bytes) that the Valentine's one replaces, and a category
   list with a "Frames" 3D category that has no library. Not installed.
+
+A whole application (the Spanish Edition's `Instalador Kid Pix.app`) is one `YAPackTask` object whose file list is the bundle's
+tree: directories, files (each fork's segments) and symlinks (`SymLinkData`). `zplist_json.m` dumps the list as JSON with every
+attribute and the tasks (install subpath, source), and `zp_tree.py` rebuilds what each `YAPackTask` installs:
+
+    clang -framework Foundation -lz tools/millpack/zplist_json.m -o build/zplist_json
+    build/zplist_json <installer>.app/Contents/Resources/Archive.zplist > zplist.json
+    python3 -I tools/millpack/zp_tree.py <installer>.app/Contents/Resources/Archive.zp zplist.json <out folder>

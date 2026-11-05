@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPCursors.h"
 #import "../MHK/MHK.h"
 
@@ -8,7 +9,7 @@ static MHKArchive *Archive(NSString *resources)
     static MHKArchive *a;
     static NSString *from;
     if (a && [from isEqualToString:resources]) return a;
-    MHKArchive *n = MHKArchiveOpen([[resources stringByAppendingPathComponent:@"Data/General.MHK"] fileSystemRepresentation]);
+    MHKArchive *n = MHKArchiveOpen([KPResourcePath(resources, @"Data/General.MHK") fileSystemRepresentation]);
     if (!n) return a;
     if (a) MHKArchiveClose(a);
     a = n;

@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPSplash.h"
 #import "../MHK/MHK.h"
 #import "../MHK/MHKPlayer.h"
@@ -67,7 +68,7 @@
 
 + (instancetype)splashWithResourcesPath:(NSString *)resources
 {
-    MHKArchive *a = MHKArchiveOpen([[resources stringByAppendingPathComponent:@"en.lproj/Data/Splash.MHK"] fileSystemRepresentation]);
+    MHKArchive *a = MHKArchiveOpen([KPResourcePath(resources, @"en.lproj/Data/Splash.MHK") fileSystemRepresentation]);
     if (!a) return nil;
     MHKPlayer *p = MHKPlayerCreate(a, 1001);
     if (!p) { MHKArchiveClose(a); return nil; }
@@ -178,7 +179,7 @@
 - (BOOL)beginStartupMovie
 {
     if (getenv("KP3D_NOSTARTUP") || [[NSUserDefaults standardUserDefaults] boolForKey:@"KPPref104"]) return NO;
-    NSString *path = [_resources stringByAppendingPathComponent:@"en.lproj/Data/StartupMovie.MHK"];
+    NSString *path = KPResourcePath(_resources, @"en.lproj/Data/StartupMovie.MHK");
     _movieArchive = MHKArchiveOpen([path fileSystemRepresentation]);
     if (!_movieArchive) return NO;
     _master = MHKPlayerCreate(_movieArchive, 11000);
@@ -226,7 +227,7 @@
     _view.letterbox = YES;
     _view.scaleUp = YES;
     _window.backgroundColor = [NSColor blackColor];
-    MHKArchive *stars = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"Data/StarySky.MHK"] fileSystemRepresentation]);   // the page object draws the movie over StarySky
+    MHKArchive *stars = MHKArchiveOpen([KPResourcePath(_resources, @"Data/StarySky.MHK") fileSystemRepresentation]);   // the page object draws the movie over StarySky
     size_t skyLength = 0;
     const uint8_t *skyData = stars ? MHKArchiveResourceData(stars, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &skyLength) : NULL;
     if (skyData) _view.sky = MHKImageCreate(skyData, skyLength, NULL);

@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPColorPicker.h"
 #include "../MHK/MHK.h"
 #include "../MHK/MHKImage.h"
@@ -32,7 +33,7 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
 
 + (instancetype)pickerWithResourcesPath:(NSString *)resources
 {
-    MHKArchive *a = MHKArchiveOpen([[resources stringByAppendingPathComponent:@"Data/BigPicker.MHK"] fileSystemRepresentation]);
+    MHKArchive *a = MHKArchiveOpen([KPResourcePath(resources, @"Data/BigPicker.MHK") fileSystemRepresentation]);
     if (!a) return nil;
     size_t length = 0;
     const uint8_t *data = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), 1500, &length);
@@ -69,7 +70,7 @@ static NSColor *WheelColor(double x, double y, double cx, double cy, double radi
 
 + (instancetype)splatPickerWithResourcesPath:(NSString *)resources scale:(CGFloat)scale
 {
-    MHKArchive *a = MHKArchiveOpen([[resources stringByAppendingPathComponent:@"Data/BigPicker.MHK"] fileSystemRepresentation]);
+    MHKArchive *a = MHKArchiveOpen([KPResourcePath(resources, @"Data/BigPicker.MHK") fileSystemRepresentation]);
     if (!a) return nil;
     MHKPlayer *player = MHKPlayerCreate(a, 1502);
     if (!player) { MHKArchiveClose(a); return nil; }

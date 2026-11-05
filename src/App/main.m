@@ -1,6 +1,7 @@
 // Host shell for the Universal 2 Kid Pix 3D port. It loads the ported
 // frameworks and the original resources and shows the About artwork; the
 // drawing engine itself is not ported yet.
+#import "KPPaths.h"
 #import <Cocoa/Cocoa.h>
 #import "../SMKFoundation/SMKFoundation.h"
 #import "../SMKCheckForUpdates/SMKCheckForUpdates.h"
@@ -295,13 +296,18 @@ static NSImage *KPComposedScene(MHKArchive *archive, uint16_t sceneID)
 
 // The original keeps each kind of library in two folders, Contents/Libraries/<kind> and the localized Resources/en.lproj/Libraries/<kind>
 // (Ad Lib, City, Cutouts and seven more stamp sets, 94 backgrounds, Words and Alphabet), and lists them together: the .klb names of both,
-// sorted, with the folder that holds each found by KPLibraryPath.
+// sorted, with the folder that holds each found by KPLibraryPath. The folder names come from KPD3.cfg (KPPaths): the Spanish Edition's
+// are Resources/Bibliotecas/<Fondos, Sonidos, Estampillas, Calcomanías, Caricaturas, Películas, Marcos>, with the same .klb names.
 static NSArray *KPLibraryFolders(NSString *kind)
 {
     NSMutableArray *folders = [NSMutableArray array];
     const char *root = getenv("KP3D_LIBRARIES"), *resources = getenv("KP3D_RESOURCES");
-    if (root) [folders addObject:[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:kind]];
-    if (resources) [folders addObject:[[[NSString stringWithUTF8String:resources] stringByAppendingPathComponent:@"en.lproj/Libraries"] stringByAppendingPathComponent:kind]];
+    NSString *res = resources ? [NSString stringWithUTF8String:resources] : nil;
+    if (root) [folders addObject:[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:res ? KPLibraryKindDirname(res, kind, YES) : kind]];
+    if (res) {
+        NSString *own = KPResourcePath(res, [@"en.lproj/Libraries" stringByAppendingPathComponent:kind]);
+        if (![folders containsObject:own]) [folders addObject:own];
+    }
     return folders;
 }
 
@@ -386,7 +392,7 @@ static CGImageRef KPTransitionIcon(NSInteger kind)
     if (known) return known == [NSNull null] ? NULL : (CGImageRef)known;
     CGImageRef image = NULL;
     const char *res = getenv("KP3D_RESOURCES");
-    MHKArchive *a = res ? MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Data/GFXTransitions.MHK"] fileSystemRepresentation]) : NULL;
+    MHKArchive *a = res ? MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], @"Data/GFXTransitions.MHK") fileSystemRepresentation]) : NULL;
     for (NSUInteger k = 0; a && k < 32; k++) if (picker[k].kind == kind) {
         size_t length = 0;
         const uint8_t *data = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(7500 + k), &length);
@@ -474,7 +480,7 @@ static NSArray *KPTextFonts(void)
 - (void)viewDidMoveToWindow
 {
     if (_sky || !getenv("KP3D_RESOURCES")) return;
-    MHKArchive *archive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/StarySky.MHK"] fileSystemRepresentation]);
+    MHKArchive *archive = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:getenv("KP3D_RESOURCES")], @"Data/StarySky.MHK") fileSystemRepresentation]);
     size_t length = 0;
     const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &length) : NULL;
     if (data) _sky = MHKImageCreate(data, length, NULL);
@@ -775,7 +781,7 @@ static NSArray *KPSprayCels(BOOL moving, int k)
     const char *res = getenv("KP3D_RESOURCES");
     if (!res || k < 0) return nil;
     NSString *file = moving ? @"Data/Tools/Anims.MHK" : @"en.lproj/Data/Tools/Cyclic.MHK";
-    MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:file] fileSystemRepresentation]);
+    MHKArchive *a = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], file) fileSystemRepresentation]);
     size_t n = 0;
     const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'H'), (uint16_t)(24000 + 100 * k), &n) : NULL;
     NSMutableArray *cels = [NSMutableArray array];
@@ -809,7 +815,7 @@ static CGImageRef KPToolIcon(int tool)
     id known = icons[@(tool)];
     if (known) return known == [NSNull null] ? NULL : (CGImageRef)known;
     const char *res = getenv("KP3D_RESOURCES");
-    MHKArchive *a = res ? MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"] fileSystemRepresentation]) : NULL;
+    MHKArchive *a = res ? MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], @"en.lproj/Data/Tools/Icons.MHK") fileSystemRepresentation]) : NULL;
     size_t n = 0;
     const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3500 + tool), &n) : NULL;
     CGImageRef img = d ? MHKImageCreate(d, n, NULL) : NULL;
@@ -1981,7 +1987,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             for (NSInteger y = 0; y < [rep pixelsHigh]; y++) for (NSInteger x = 0; x < [rep pixelsWide]; x++) dark += [[rep colorAtX:x y:y] brightnessComponent] < 0.3;
             EXPECT(dark > 500);
             // the tab strip is the original's art (tSCR 18289, 18290, 18315 of Tp.MHK) when the app has it
-            NSString *tp = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+            NSString *tp = KPResourcePath([[NSBundle mainBundle] resourcePath], @"en.lproj/Data/Tools/Tp.MHK");
             if ([[NSFileManager defaultManager] fileExistsAtPath:tp])
                 EXPECT(self.panelView.hasChrome && self.panelView.hasHandles && self.panelView.panel->handleWidth == 42 && self.panelView.panel->topOffset == 0);
             if (getenv("KP3D_PANEL_PNG"))
@@ -2254,7 +2260,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 {
     const char *root = getenv("KP3D_RESOURCES");
     if (!root) return;
-    MHKArchive *archive = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/StarySky.MHK"] fileSystemRepresentation]);
+    MHKArchive *archive = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:root], @"Data/StarySky.MHK") fileSystemRepresentation]);
     size_t length = 0;
     const uint8_t *data = archive ? MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &length) : NULL;
     CGImageRef image = data ? MHKImageCreate(data, length, NULL) : NULL;
@@ -2430,7 +2436,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 // picture is a line-art page): the next one becomes the canvas background and the paint is cleared.
 - (void)nextTemplate:(id)sender
 {
-    NSString *folder = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"en.lproj/Idea Machine"];
+    NSString *folder = KPResourcePath([[NSBundle mainBundle] resourcePath], @"en.lproj/Idea Machine");
     NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
     NSMutableArray *templates = [NSMutableArray array];
     for (NSString *name in names)
@@ -2719,16 +2725,26 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 // queue: kind 0 the toons (tabs: toons, 3D toons), 1 the stickers (stickers, flags), 2 the stamp pictures (one list).
 // The frames of Libraries/Frames/Frames.klb (the original's movie frame window, RMovieFrameWindowController: 36 costume frames, each a t3DA with a
 // tATX name and tTHM thumbnail, sorted into Adventure, Everyday and Fantasy by en.lproj/FramesCategories.plist), as {library path, id, YES, name, category}.
+// The frame categories as FramesCategories.plist names them, in name order: Adventure, Everyday, Fantasy in 2.2.4 and
+// Aventura, Diario, Fantasía in the Spanish Edition (the same three, in the same order).
+static NSArray *KPFrameCategoryNames(void)
+{
+    const char *resources = getenv("KP3D_RESOURCES");
+    NSDictionary *plist = resources ? [NSDictionary dictionaryWithContentsOfFile:KPResourcePath([NSString stringWithUTF8String:resources], @"en.lproj/FramesCategories.plist")] : nil;
+    NSArray *names = [[plist allKeys] sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+    return [names count] == 3 ? names : @[@"Adventure", @"Everyday", @"Fantasy"];
+}
+
 - (NSArray *)frameEntries
 {
     const char *root = getenv("KP3D_LIBRARIES"), *resources = getenv("KP3D_RESOURCES");
     if (!root) return nil;
-    NSString *path = [[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Frames"] stringByAppendingPathComponent:@"Frames.klb"];
+    NSString *path = KPLibraryPath(@"Frames", @"Frames.klb");
     MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
     if (!archive) return nil;
     NSMutableDictionary *categoryOf = [NSMutableDictionary dictionary];   // FrameName -> 0 Adventure, 1 Everyday, 2 Fantasy
-    NSDictionary *plist = resources ? [NSDictionary dictionaryWithContentsOfFile:[[NSString stringWithUTF8String:resources] stringByAppendingPathComponent:@"en.lproj/FramesCategories.plist"]] : nil;
-    NSArray *categoryNames = @[@"Adventure", @"Everyday", @"Fantasy"];
+    NSDictionary *plist = resources ? [NSDictionary dictionaryWithContentsOfFile:KPResourcePath([NSString stringWithUTF8String:resources], @"en.lproj/FramesCategories.plist")] : nil;
+    NSArray *categoryNames = KPFrameCategoryNames();
     for (NSUInteger c = 0; c < [categoryNames count]; c++)
         for (NSDictionary *frame in plist[categoryNames[c]]) categoryOf[frame[@"FrameName"]] = @(c);
     NSMutableArray *frames = [NSMutableArray array];
@@ -2768,7 +2784,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 static NSArray *KPBackgroundCategories(int kind)
 {
     const char *res = getenv("KP3D_RESOURCES");
-    NSDictionary *plist = res ? [NSDictionary dictionaryWithContentsOfFile:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/BGCategories.plist"]] : nil;
+    NSDictionary *plist = res ? [NSDictionary dictionaryWithContentsOfFile:KPResourcePath([NSString stringWithUTF8String:res], @"en.lproj/BGCategories.plist")] : nil;
     NSArray *list = plist[kind == 0 ? @"colorBackgroundsNames" : kind == 1 ? @"blackAndWhiteOutlines" : @"countries"];
     NSArray *have = KPLibraryNames(@"Backgrounds");
     NSMutableArray *found = [NSMutableArray array];
@@ -3070,8 +3086,13 @@ static id KPThumbnail(CGImageRef image)
     }
     while ([stampTitles count] > MAX([stampSetPaths count], 2))
         [stampTitles removeLastObject];
+    NSMutableArray *frameTitles = [NSMutableArray array];   // "Adv", "Eve", "Fan" (2.2.4); "Ave", "Dia", "Fan" (Spanish Edition)
+    for (NSString *c in KPFrameCategoryNames()) {
+        NSString *plain = [c stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil];
+        [frameTitles addObject:[plain substringToIndex:MIN((NSUInteger)3, [plain length])]];
+    }
     KPAppDelegate *me = self;
-    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : kind == 3 ? @[@"Adv", @"Eve", @"Fan"] : stampTitles;
+    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : kind == 3 ? frameTitles : stampTitles;
     self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:kind == 0 ? toonCategories : kind == 1 ? stickerCategories : kind == 3 ? frameCategories : stampCategories tabTitles:titles onChoose:^(int item) {
         NSArray *entry = me.panelEntries[[NSString stringWithUTF8String:me.panelList->items[item].name]];
         if (!entry)
@@ -3258,7 +3279,7 @@ static CGImageRef KPHeldSticker;      // the sticker picked in the Stickers tray
 - (void)openUserGuide:(id)sender
 {
     const char *res = getenv("KP3D_RESOURCES");
-    if (res) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Kid Pix User Guide.pdf"]]];
+    if (res) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:KPResourcePath([NSString stringWithUTF8String:res], @"en.lproj/Kid Pix User Guide.pdf")]];
 }
 
 - (void)chooseTextFont:(NSMenuItem *)item
@@ -4059,7 +4080,7 @@ static NSString *KPSayItThisWay(NSString *text)
         if (index >= 0) {
             static MHKArchive *sounds;
             static KPSoundPlayer *player;
-            if (!sounds) sounds = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Soundfx/TransitionSounds.MHK"] fileSystemRepresentation]);
+            if (!sounds) sounds = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:root], @"Data/Soundfx/TransitionSounds.MHK") fileSystemRepresentation]);
             if (!player) player = [[KPSoundPlayer alloc] init];
             if (sounds) { [player playSound:(uint16_t)(12000 + index) fromArchive:sounds]; return; }
         }
@@ -4249,7 +4270,7 @@ static NSString *KPSayItThisWay(NSString *text)
 {
     NSArray *entries = [self frameEntries];
     if (![entries count]) { NSBeep(); return; }
-    NSArray *categories = @[@"Adventure", @"Everyday", @"Fantasy"];
+    NSArray *categories = KPFrameCategoryNames();
     NSMutableArray *items = [NSMutableArray array];
     for (NSArray *e in entries)
         [items addObject:[[[KPFrameItem alloc] initWithId:[e[1] intValue] libraryURL:[NSURL fileURLWithPath:e[0]] image:nil title:e[3] category:categories[[e[4] intValue]]] autorelease]];
@@ -4266,7 +4287,7 @@ static NSString *KPSayItThisWay(NSString *text)
 {
     const char *resources = getenv("KP3D_RESOURCES");
     if (!resources) { NSBeep(); return; }
-    NSURL *dir = [NSURL fileURLWithPath:[[NSString stringWithUTF8String:resources] stringByAppendingPathComponent:@"en.lproj/Idea Machine"] isDirectory:YES];
+    NSURL *dir = [NSURL fileURLWithPath:KPResourcePath([NSString stringWithUTF8String:resources], @"en.lproj/Idea Machine") isDirectory:YES];
     KPChooseFileDialog *d = [[KPChooseFileDialog alloc] initWithTitle:@"Idea Machine" searchDirectory:dir];
     if ([d runModal] == 1 && [d selectedFileURL]) {
         if (![self.canvas openDocumentAtPath:[[d selectedFileURL] path]]) NSBeep();
@@ -4381,7 +4402,7 @@ static NSString *KPSayItThisWay(NSString *text)
     // own Vanish, Marching Ants and Firecracker; tags -1 and -2 are No Transition (a cut) and Random.
     MHKArchive *transitionArchive = NULL;
     if (getenv("KP3D_RESOURCES"))
-        transitionArchive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/GFXTransitions.MHK"] fileSystemRepresentation]);
+        transitionArchive = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:getenv("KP3D_RESOURCES")], @"Data/GFXTransitions.MHK") fileSystemRepresentation]);
     for (NSUInteger k = 0; k < sizeof picker / sizeof picker[0]; k++) {
         NSMenuItem *entry = [transitions addItemWithTitle:[NSString stringWithUTF8String:picker[k].title] action:@selector(chooseSlideTransition:) keyEquivalent:@""];
         [entry setTarget:self];
@@ -4402,7 +4423,7 @@ static NSString *KPSayItThisWay(NSString *text)
     // The transition sound picker (STRL 8500 of TransitionSounds.MHK: 30 sounds, No Sound, Random sound); needs the original's Resources folder.
     self.slideTransitionSound = [KPPreferences integerForTag:KPPrefTransitionSound];
     if (getenv("KP3D_RESOURCES")) {
-        MHKArchive *soundArchive = MHKArchiveOpen([[[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")] stringByAppendingPathComponent:@"Data/Soundfx/TransitionSounds.MHK"] fileSystemRepresentation]);
+        MHKArchive *soundArchive = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:getenv("KP3D_RESOURCES")], @"Data/Soundfx/TransitionSounds.MHK") fileSystemRepresentation]);
         size_t listLength = 0;
         const uint8_t *list = soundArchive ? MHKArchiveResourceData(soundArchive, MHK_TYPE('S', 'T', 'R', 'L'), 8500, &listLength) : NULL;
         if (list && listLength > 1) {
@@ -4686,7 +4707,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     if (!res) return nil;
     NSMutableArray *images = [NSMutableArray array];
     if (kind == KPOptionsEraseEffects) {      // each effect's butterfly of en.lproj/Data/Tools/Icons.MHK, tBMP 3701 on
-        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"] fileSystemRepresentation]);
+        MHKArchive *a = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], @"en.lproj/Data/Tools/Icons.MHK") fileSystemRepresentation]);
         for (NSUInteger k = 0; a && k < [KPEraseEffects() count]; k++) {
             size_t n = 0;
             const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(3701 + k), &n);
@@ -4697,7 +4718,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         }
         if (a) MHKArchiveClose(a);
     } else if (kind == KPOptionsCutShapes) {      // tBMP 13000...13013 of Data/Tools/CutRgns.MHK: free hand, polygon, oval, box, then the ten shapes
-        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Data/Tools/CutRgns.MHK"] fileSystemRepresentation]);
+        MHKArchive *a = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], @"Data/Tools/CutRgns.MHK") fileSystemRepresentation]);
         for (int k = 0; a && k < 14; k++) {
             size_t n = 0;
             const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(13000 + k), &n);
@@ -4717,7 +4738,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         // each set's own picture, the tBMP of its id beside its cels (tBMH 24000 + 100 k) in Cyclic.MHK or Anims.MHK; the set's largest
         // cel only where an archive has no picture
         BOOL moving = kind == KPOptionsMovingPaints;
-        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:moving ? @"Data/Tools/Anims.MHK" : @"en.lproj/Data/Tools/Cyclic.MHK"] fileSystemRepresentation]);
+        MHKArchive *a = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], moving ? @"Data/Tools/Anims.MHK" : @"en.lproj/Data/Tools/Cyclic.MHK") fileSystemRepresentation]);
         for (int k = 0; k < (moving ? 20 : 15); k++) {
             size_t n = 0;
             const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(24000 + 100 * k), &n) : NULL;
@@ -4733,7 +4754,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     } else if (kind == KPOptionsVoice || kind == KPOptionsTouchless) {
         for (int n = 0; n < 10; n++) { CGImageRef i = (kind == KPOptionsTouchless ? KPToolIcon(57 + n) : NULL) ?: KPToolIcon(47 + n); if (i) [images addObject:(id)i]; }     // the touchless ones past 3558 are not in the install: their voice brush's picture stands in
     } else {
-        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"] fileSystemRepresentation]);
+        MHKArchive *a = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:res], @"en.lproj/Data/Tools/Tp.MHK") fileSystemRepresentation]);
         if (!a) return nil;
         size_t n = 0;
         if (kind == KPOptionsBlendFill) {
@@ -5603,6 +5624,12 @@ int main(int argc, const char *argv[])
         NSString *libraries = [[bundle bundlePath] stringByAppendingPathComponent:@"Contents/Libraries"];
         if (!getenv("KP3D_LIBRARIES") && [[NSFileManager defaultManager] fileExistsAtPath:libraries])
             setenv("KP3D_LIBRARIES", [libraries fileSystemRepresentation], 0);
+        // An edition whose installer puts the libraries inside Resources (the Spanish Edition's Resources/Bibliotecas, as its
+        // KPD3.cfg says) uses that folder.
+        if (!getenv("KP3D_LIBRARIES") && getenv("KP3D_RESOURCES")) {
+            NSString *own = KPResourcePath([NSString stringWithUTF8String:getenv("KP3D_RESOURCES")], @"en.lproj/Libraries");
+            if ([[NSFileManager defaultManager] fileExistsAtPath:own]) setenv("KP3D_LIBRARIES", [own fileSystemRepresentation], 0);
+        }
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         KPAppDelegate *delegate = [[KPAppDelegate alloc] init];

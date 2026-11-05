@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPLibraryPanelView.h"
 #include "../QuickDraw/QDPixMap.h"
 #import "../MHK/MHKPlayer.h"
@@ -81,7 +82,7 @@ static void KPPanelChoose(void *user, int item)
     if ([[NSBundle mainBundle] resourcePath]) [folders addObject:[[NSBundle mainBundle] resourcePath]];
     if (getenv("KP3D_RESOURCES")) [folders addObject:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
     for (NSString *folder in folders) {
-        NSString *path = [folder stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+        NSString *path = KPResourcePath(folder, @"en.lproj/Data/Tools/Tp.MHK");
         MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
         if (!archive) continue;
         _bar = [KPChromeImage(archive, 18289) retain];

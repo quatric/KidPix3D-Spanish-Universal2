@@ -14,8 +14,8 @@ int main(void)
     const char *root = getenv("KP3D_ORIG");   // the original's Resources folder
     if (!root) { printf("qdresource_test: skipped the archive checks (no KP3D_ORIG)\n"); return fails; }
     char tp[1024], easel[1024];
-    snprintf(tp, sizeof tp, "%s/en.lproj/Data/Tools/Tp.MHK", root);
-    snprintf(easel, sizeof easel, "%s/en.lproj/Data/Easel.MHK", root);
+    snprintf(tp, sizeof tp, "%s/Data/Tools/Tp.MHK", root);
+    snprintf(easel, sizeof easel, "%s/Data/Easel.MHK", root);
     int16_t a = QDOpenResFile(tp);
     if (a < 0) { printf("qdresource_test: skipped (%s not found)\n", tp); return fails; }
     CHECK(a >= 1 && QDCurResFile() == a && QDResError() == QDNoErr);

@@ -1,4 +1,5 @@
 // KPSplash: Splash.MHK's card plays its 72 frames and closes at the end.
+#import "../src/App/KPPaths.h"
 #import "../src/App/KPSplash.h"
 static int fails;
 #define CHECK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); fails++; } } while (0)
@@ -33,7 +34,7 @@ int main(void)
         [m show];
         for (int i = 0; i < 71; i++) [m stepFrame];
         [m stepFrame];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"en.lproj/Data/StartupMovie.MHK"]]) {
+        if ([[NSFileManager defaultManager] fileExistsAtPath:KPResourcePath([NSString stringWithUTF8String:res], @"en.lproj/Data/StartupMovie.MHK")]) {
             CHECK(mclosed == 0 && m.startupMovieTicks == 317, "the card hands over to the movie (317 ticks)");
             CGImageRef a = [m copyMovieImageAtTick:0], b = [m copyMovieImageAtTick:200];
             CHECK(a && b && CGImageGetWidth(b) == 1024 && CGImageGetHeight(b) == 768, "the stage is 1024 x 768");

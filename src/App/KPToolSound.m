@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPToolSound.h"
 #import "KPSoundPlayer.h"
 #import "../Effects/KPConfig.h"
@@ -132,7 +133,7 @@
 {
     if ((self = [super init])) {
         _path = [path copy];
-        _config = KPConfigCreateWithFile([[path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"] fileSystemRepresentation]);
+        _config = KPConfigCreateWithFile([KPResourcePath(path, @"en.lproj/KPD3.cfg") fileSystemRepresentation]);
         __block KPToolSound *me = self;
         _play = [^NSTimeInterval(uint16_t soundID, BOOL loop) { return [me playDefault:soundID loop:loop]; } copy];
         _stopLoop = [^{ [me->_loopPlayer stop]; } copy];
@@ -163,7 +164,7 @@
 - (NSTimeInterval)playDefault:(uint16_t)soundID loop:(BOOL)loop
 {
     if (!_archive) {
-        NSString *file = [_path stringByAppendingPathComponent:@"en.lproj/Data/Tools/WackyBrushSounds.MHK"];
+        NSString *file = KPResourcePath(_path, @"en.lproj/Data/Tools/WackyBrushSounds.MHK");
         _archive = MHKArchiveOpen([file fileSystemRepresentation]);
         if (!_archive) return 0;
     }

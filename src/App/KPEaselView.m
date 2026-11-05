@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPEaselView.h"
 #import "KPCursors.h"
 #import "../MHK/MHK.h"
@@ -481,7 +482,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 + (instancetype)dialogViewWithResourcesPath:(NSString *)resources name:(NSString *)name table:(int)chosen
 {
     NSString *file = [NSString stringWithFormat:@"en.lproj/Data/%@.MHK", name];
-    MHKArchive *a = MHKArchiveOpen([[resources stringByAppendingPathComponent:file] fileSystemRepresentation]);
+    MHKArchive *a = MHKArchiveOpen([KPResourcePath(resources, file) fileSystemRepresentation]);
     if (!a) return nil;
     uint16_t scr[256], btn[16];
     uint32_t ns = MHKArchiveResourceIDs(a, MHK_TYPE('t', 'S', 'C', 'R'), scr, 256), nb = MHKArchiveResourceIDs(a, MHK_TYPE('M', 'B', 'T', 'N'), btn, 16);
@@ -572,7 +573,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 
 + (instancetype)consoleViewWithResourcesPath:(NSString *)resources file:(NSString *)file background:(int)backgroundID table:(int)tableID
 {
-    NSString *path = [resources stringByAppendingPathComponent:file];
+    NSString *path = KPResourcePath(resources, file);
     MHKArchive *a = MHKArchiveOpen([path fileSystemRepresentation]);
     if (!a) return nil;
     KPEaselView *v = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 1024, 768)] autorelease];
@@ -633,7 +634,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     if (backgroundID == 5000 && tableID == 888) {
         // the undo guy of PickerUndo.MHK (sprite 5300, FUN_00077a78), who plays one of 5301 to 5320 at random on an undo or redo
         // (messages 302, 303 and 260 in FUN_0007bc12)
-        v->_guyArchive = MHKArchiveOpen([[resources stringByAppendingPathComponent:@"en.lproj/Data/PickerUndo.MHK"] fileSystemRepresentation]);
+        v->_guyArchive = MHKArchiveOpen([KPResourcePath(resources, @"en.lproj/Data/PickerUndo.MHK") fileSystemRepresentation]);
         if (v->_guyArchive) { v->_guyIdle = FrameImage(v->_guyArchive, 5300, &v->_guyRect, NULL); v->_guyFirst = 5301; v->_guyMoves = 20; }
         v->_kidOver = -1;
         for (int k = 0; k < 3; k++) [v restKid:k];
@@ -715,7 +716,7 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
 // Adds one table's buttons to the tray (the left panel's and the right panel's tables are separate in Tp.MHK). The first table added names the tray.
 - (NSUInteger)addTrayTable:(int)mbtn backdrop:(int)script
 {
-    if (!_tp) _tp = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"] fileSystemRepresentation]);
+    if (!_tp) _tp = MHKArchiveOpen([KPResourcePath(_resources, @"en.lproj/Data/Tools/Tp.MHK") fileSystemRepresentation]);
     if (!_tp) return 0;
     size_t len = 0;
     const uint8_t *table = MHKArchiveResourceData(_tp, MHK_TYPE('M', 'B', 'T', 'N'), (uint16_t)mbtn, &len);
@@ -1077,7 +1078,7 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
 - (void)loadLCDDigits
 {
     if (_lcdDigits[0] || !_resources) return;
-    MHKArchive *a = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Easel.MHK"] fileSystemRepresentation]);
+    MHKArchive *a = MHKArchiveOpen([KPResourcePath(_resources, @"en.lproj/Data/Easel.MHK") fileSystemRepresentation]);
     size_t n = 0;
     const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'H'), 1000, &n) : NULL;
     if (d && n > 2) {
@@ -1362,7 +1363,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
 - (void)playFirehoseOver:(NSView *)page wash:(void (^)(void))wash
 {
     void (^done)(void) = [[wash copy] autorelease];
-    MHKArchive *a = _resources ? MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"Data/Eraser.MHK"] fileSystemRepresentation]) : NULL;
+    MHKArchive *a = _resources ? MHKArchiveOpen([KPResourcePath(_resources, @"Data/Eraser.MHK") fileSystemRepresentation]) : NULL;
     MHKPlayer *p = a ? MHKPlayerCreate(a, 3900) : NULL;
     NSTimeInterval delay = p ? MHKPlayerFrameDelay(p, 0) / 1000.0 : 0.1;
     if (!p || !page.superview) { if (p) MHKPlayerFree(p); if (a) MHKArchiveClose(a); if (done) done(); return; }
@@ -1374,7 +1375,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     MHKArchiveClose(a);
     if (_sound && !getenv("KP3D_NOSOUND")) {      // the bubbling
         static MHKArchive *sounds;
-        if (!sounds) sounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/Tools/WackyBrushSounds.MHK"] fileSystemRepresentation]);
+        if (!sounds) sounds = MHKArchiveOpen([KPResourcePath(_resources, @"en.lproj/Data/Tools/WackyBrushSounds.MHK") fileSystemRepresentation]);
         if (sounds) [self playVoice:7433 archive:sounds];
     }
     KPSprayView *spray = [[[KPSprayView alloc] initWithFrame:self.frame] autorelease];
@@ -1413,7 +1414,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
 - (uint16_t)helpSoundForButton:(NSInteger)i
 {
     static NSDictionary *sounds;
-    if (!sounds && _resources) sounds = [[[NSString stringWithContentsOfFile:[_resources stringByAppendingPathComponent:@"en.lproj/HelpSounds.strings"] encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
+    if (!sounds && _resources) sounds = [[[NSString stringWithContentsOfFile:KPResourcePath(_resources, @"en.lproj/HelpSounds.strings") encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
     int help = [self helpIdForButton:i];
     NSString *sound = help >= 0 ? sounds[[NSString stringWithFormat:@"%d", help]] : nil;
     return sound ? (uint16_t)(20000 + [sound intValue]) : 0;
@@ -1431,7 +1432,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
 - (NSString *)helpTextForButton:(NSInteger)i
 {
     static NSDictionary *strings;
-    if (!strings && _resources) strings = [[[NSString stringWithContentsOfFile:[_resources stringByAppendingPathComponent:@"en.lproj/Localizable.strings"] encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
+    if (!strings && _resources) strings = [[[NSString stringWithContentsOfFile:KPResourcePath(_resources, @"en.lproj/Localizable.strings") encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
     int help = [self helpIdForButton:i];
     NSString *t = help >= 0 ? strings[[NSString stringWithFormat:@"HelpStrings.%d", help]] : nil;
     return [t length] ? t : nil;
@@ -1452,7 +1453,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     NSString *text = [self helpTextForButton:i];
     if (!text) { [self hideHelpBubble]; return; }
     if (!_helpSplats[0] && _resources) {
-        MHKArchive *a = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/EaselHelp.MHK"] fileSystemRepresentation]);
+        MHKArchive *a = MHKArchiveOpen([KPResourcePath(_resources, @"en.lproj/Data/EaselHelp.MHK") fileSystemRepresentation]);
         size_t n = 0;
         const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'H'), 20000, &n) : NULL;
         if (d && n > 2) {
@@ -1526,7 +1527,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     uint16_t sound = i >= 0 && i < (NSInteger)_count ? [self helpSoundForButton:i] : 0;
     if (!sound || getenv("KP3D_NOSOUND")) return sound != 0;
     NSString *archive = _buttons[i].helpTable == 888 ? @"en.lproj/Data/PickerHelp.MHK" : @"en.lproj/Data/EaselHelp.MHK";     // the slide show console's help is in its own archive
-    if (!_helpSounds && _resources) _helpSounds = MHKArchiveOpen([[_resources stringByAppendingPathComponent:archive] fileSystemRepresentation]);
+    if (!_helpSounds && _resources) _helpSounds = MHKArchiveOpen([KPResourcePath(_resources, archive) fileSystemRepresentation]);
     if (!_helpSounds || !MHKArchiveResourceData(_helpSounds, MHK_TYPE('t', 'W', 'A', 'V'), sound, NULL)) return NO;
     if (!_player) _player = [[KPSoundPlayer alloc] init];
     [_player playSound:sound fromArchive:_helpSounds];

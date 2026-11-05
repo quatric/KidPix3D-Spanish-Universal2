@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPCanvasView.h"
 #import "KPToolSound.h"
 #import <ImageIO/ImageIO.h>
@@ -2633,8 +2634,8 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     _voiceFrequencyBias = 0;
     [_customSection release];
     _customSection = nil;
-    NSString *cfg = [path stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"];
-    NSString *pads = [path stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
+    NSString *cfg = KPResourcePath(path, @"en.lproj/KPD3.cfg");
+    NSString *pads = KPResourcePath(path, @"Data/Tools/Brushes.MHK");
     KPConfig *config = KPConfigCreateWithFile([cfg fileSystemRepresentation]);
     if (!config)
         return NO;
@@ -2723,7 +2724,7 @@ static MHKArchive *KPDripArchive(void)
     if (!tried) {
         tried = YES;
         const char *root = getenv("KP3D_RESOURCES");
-        if (root) icons = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"] fileSystemRepresentation]);
+        if (root) icons = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:root], @"en.lproj/Data/Tools/Icons.MHK") fileSystemRepresentation]);
     }
     return icons;
 }
@@ -2913,7 +2914,7 @@ static MHKArchive *KPDripArchive(void)
         _patternTile = NULL;
         return YES;
     }
-    NSString *file = [path stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+    NSString *file = KPResourcePath(path, @"en.lproj/Data/Tools/Tp.MHK");
     MHKArchive *archive = MHKArchiveOpen([file fileSystemRepresentation]);
     if (!archive) return NO;
     size_t length = 0;
@@ -2952,7 +2953,7 @@ static MHKArchive *KPDripArchive(void)
 
 - (BOOL)selectGradient:(int)index resourcesPath:(NSString *)path
 {
-    NSString *file = [path stringByAppendingPathComponent:@"en.lproj/Data/Tools/Tp.MHK"];
+    NSString *file = KPResourcePath(path, @"en.lproj/Data/Tools/Tp.MHK");
     MHKArchive *archive = MHKArchiveOpen([file fileSystemRepresentation]);
     if (!archive) return NO;
     size_t length = 0;
@@ -2972,7 +2973,7 @@ static MHKArchive *KPDripArchive(void)
     free(_texture);
     _texture = NULL;
     if (index <= 0) return YES;
-    MHKArchive *archive = MHKArchiveOpen([[path stringByAppendingPathComponent:@"Data/Tools/TextureMaps.MHK"] fileSystemRepresentation]);
+    MHKArchive *archive = MHKArchiveOpen([KPResourcePath(path, @"Data/Tools/TextureMaps.MHK") fileSystemRepresentation]);
     if (!archive) return NO;
     size_t length;
     const uint8_t *data = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(12300 + index), &length);
@@ -2997,7 +2998,7 @@ static MHKArchive *KPDripArchive(void)
     _blurTried = YES;
     const char *root = getenv("KP3D_RESOURCES");
     if (!root) return NO;
-    NSString *file = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
+    NSString *file = KPResourcePath([NSString stringWithUTF8String:root], @"Data/Tools/Brushes.MHK");
     if (KPPadsOpen([file fileSystemRepresentation]) != 0) return NO;
     int scale = MAX(1, (int)lround(_pixelSize.width / MAX(1, self.bounds.size.width)));
     for (int i = 0; i < 3; i++) {
@@ -3375,7 +3376,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     _extTried = YES;
     const char *root = getenv("KP3D_RESOURCES");
     if (!root) return NO;
-    NSString *file = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"];
+    NSString *file = KPResourcePath([NSString stringWithUTF8String:root], @"Data/Tools/Brushes.MHK");
     if (KPPadsOpen([file fileSystemRepresentation]) != 0) return NO;
     for (int i = 0; i < 3; i++) {
         KPPad pad;
@@ -3971,7 +3972,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (!_frameImagesLoaded) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root) return;
-            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            NSString *icons = KPResourcePath([NSString stringWithUTF8String:root], @"en.lproj/Data/Tools/Icons.MHK");
             MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
             if (!archive) return;
             size_t length;
@@ -4022,7 +4023,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (!_doorsLoaded) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root) return;
-            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            NSString *icons = KPResourcePath([NSString stringWithUTF8String:root], @"en.lproj/Data/Tools/Icons.MHK");
             MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
             if (!archive) return;
             for (int i = 0; i < 5; i++) {
@@ -4084,7 +4085,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (!_logsLoaded) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root) return;
-            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            NSString *icons = KPResourcePath([NSString stringWithUTF8String:root], @"en.lproj/Data/Tools/Icons.MHK");
             MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
             if (!archive) return;
             for (int i = 0; i < 7; i++) {
@@ -4120,7 +4121,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         if (!_bricksLoaded) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root) return;
-            NSString *icons = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"en.lproj/Data/Tools/Icons.MHK"];
+            NSString *icons = KPResourcePath([NSString stringWithUTF8String:root], @"en.lproj/Data/Tools/Icons.MHK");
             MHKArchive *archive = MHKArchiveOpen([icons fileSystemRepresentation]);
             if (!archive) return;
             for (int i = 0; i < 6; i++) {
@@ -4895,7 +4896,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     static uint16_t *scripts;
     static uint32_t scriptCount;
     if (!anims) {
-        anims = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/Anims.MHK"] fileSystemRepresentation]);
+        anims = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:root], @"Data/Tools/Anims.MHK") fileSystemRepresentation]);
         if (anims) {
             uint32_t total = MHKArchiveResourceCount(anims, MHK_TYPE('t', 'S', 'C', 'R'));
             scripts = malloc(sizeof(uint16_t) * (total ? total : 1));
@@ -5003,7 +5004,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     const char *root = getenv("KP3D_RESOURCES");
     if (_cutShapeIndex < 1 || !root || width < 1 || height < 1) return NULL;
     static MHKArchive *shapes;
-    if (!shapes) shapes = MHKArchiveOpen([[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Data/Tools/CutRgns.MHK"] fileSystemRepresentation]);
+    if (!shapes) shapes = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:root], @"Data/Tools/CutRgns.MHK") fileSystemRepresentation]);
     size_t length = 0;
     const uint8_t *data = shapes ? MHKArchiveResourceData(shapes, MHK_TYPE('M', 'R', 'G', 'N'), (uint16_t)(13004 + _cutShapeIndex - 1), &length) : NULL;
     int sw = 0, sh = 0;

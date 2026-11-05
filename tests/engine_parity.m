@@ -15,7 +15,7 @@ int main(void){ @autoreleasepool { [NSApplication sharedApplication];
  v.tool=tools[k]; v.brushSize=20; v.color=[NSColor colorWithDeviceRed:.8 green:0 blue:0 alpha:1];
  [v strokeFrom:NSMakePoint(20,50) to:NSMakePoint(170,50)];
  // engine
- NSString*cfg=[res stringByAppendingPathComponent:@"en.lproj/KPD3.cfg"];
+ NSString*cfg=[res stringByAppendingPathComponent:@"KPD3.cfg"];
  KPConfig*c=KPConfigCreateWithFile([cfg fileSystemRepresentation]); KPRealBrushSettings s; KPRealBrushSettingsFromConfig(c,sections[k],&s);
  KPPadsOpen([[res stringByAppendingPathComponent:@"Data/Tools/Brushes.MHK"] fileSystemRepresentation]); KPPad pad; KPPadForBrush(s.brushID,KPPadSizeIndex(20*1.0),&pad);
  static uint8_t img[200*400*4]; memset(img,0,sizeof img);

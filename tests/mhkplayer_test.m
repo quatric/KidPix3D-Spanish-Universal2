@@ -17,7 +17,7 @@ int main(void)
         const char *res = getenv("KP3D_RESOURCES");
         if (!res) { puts("mhkplayer: skipped (no KP3D_RESOURCES)"); return 0; }
         uint16_t s[4];
-        MHKArchive *splash = Open(res, "en.lproj/Data/Splash.MHK");
+        MHKArchive *splash = Open(res, "Data/Splash.MHK");
         MHKPlayer *card = splash ? MHKPlayerCreate(splash, 1001) : NULL;
         CHECK(card != NULL, "Splash 1001 loads");
         if (card) {
@@ -53,7 +53,7 @@ int main(void)
             MHKPlayerFree(b);
         }
         if (anims) MHKArchiveClose(anims);
-        MHKArchive *tp = Open(res, "en.lproj/Data/Tools/Tp.MHK");
+        MHKArchive *tp = Open(res, "Data/Tools/Tp.MHK");
         MHKPlayer *slow = tp ? MHKPlayerCreate(tp, 18376) : NULL;
         if (slow) { CHECK(MHKPlayerFrameDelay(slow, 0) == 500, "Tp 18376 asks for 500 ms"); MHKPlayerFree(slow); }
         MHKPlayer *arrow = tp ? MHKPlayerCreate(tp, 18029) : NULL;
