@@ -19,7 +19,18 @@ typedef struct {
     int brushID, spacing, spatter, densityBias, textureBias, smearBias, oscillation;
     int shadowOffset, shadowBias, glintOffset, glintBias;
     int dryOutRate, dryOutThreshold;
+    int style;      // the tool's own stamp: KPRealBrushPlain, or the Crayon's or the Marker's (not in the cfg: their classes override the stamp)
 } KPRealBrushSettings;
+
+enum {
+    KPRealBrushPlain = 0,
+    // RCrayon (slot 19, FUN_00122ec2): no shadow or glint; each pad pixel of coverage c is painted only when a random number in 0...3
+    // is 0, with the factor c / 254, or with a texture (t + 96) / 508 whatever the coverage; the grain of a crayon
+    KPRealBrushCrayon = 1,
+    // RMarker (blend slot 66, FUN_001279f0): the factor c / d as the plain brush (with a texture (c + t / textureBias) / (d + 254)), but a
+    // channel never gets lighter, min(picture, mix): ink over ink darkens. Its press (slot 6, FUN_00127988) makes the spacing 1.5 times
+    KPRealBrushMarker = 2,
+};
 
 // Reads the settings of the tool section from a KPD3.cfg (missing keys take the constructor's defaults of FUN_00129368: brushID 1001, spacing 1, densityBias 1, textureBias 1, everything else 0).
 struct KPConfig;

@@ -771,6 +771,16 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
         return;
     }
 }
+// The n-th tray button (by its position, from 0) with that message, as a release over it: for the tables whose buttons share one message.
+- (void)pressTrayMessage:(int)message position:(int)n
+{
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].tray && _buttons[i].message == message && ![self hidesButton:i] && _buttons[i].position == n) {
+        _lastTrayIndex = _buttons[i].position;
+        _lastTrayTable = _buttons[i].table;
+        if (trayHandler) trayHandler(message);
+        return;
+    }
+}
 - (NSUInteger)buttonCount { return _count; }
 - (NSString *)lastSoundName { return _lastSound; }
 - (void)setSoundEnabled:(BOOL)e { _sound = e; }
@@ -1043,7 +1053,13 @@ static NSRect DarkInside(CGImageRef art, NSRect at)
 {
     if (!_options) return;
     NSInteger per = [self optionsPerRow], last = [self optionRowCount] - 1;
-    DrawImage(_optionArt[KPOptionRows + _optionSlot], _optionArtRect[KPOptionRows + _optionSlot]);
+    NSInteger shown = MIN(per, (NSInteger)[_options count] - _optionRow * per);      // past the last picture the original's row is the bare panel
+    NSRect strip = _optionArtRect[KPOptionRows + _optionSlot];
+    CGContextRef gc = [[NSGraphicsContext currentContext] CGContext];
+    CGContextSaveGState(gc);
+    if (shown < per) CGContextClipToRect(gc, NSMakeRect(NSMinX(strip), NSMinY(strip) - 8, MAX(0, NSMinX(KPOptionCell(_optionSlot + (int)shown)) - 3 - NSMinX(strip)), strip.size.height + 16));
+    DrawImage(_optionArt[KPOptionRows + _optionSlot], strip);
+    CGContextRestoreGState(gc);
     for (NSInteger k = 0; k < per; k++) {
         NSInteger i = _optionRow * per + k;
         if (i >= (NSInteger)[_options count]) break;

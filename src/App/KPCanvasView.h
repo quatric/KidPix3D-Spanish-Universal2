@@ -96,9 +96,16 @@ void KPCanvasSetModifierFlagsOverride(BOOL enabled, NSEventModifierFlags flags);
 
 @class KPToolSound;
 
+// A grey pattern tile in a colour (the Fill bucket's one-colour patterns, Tp.MHK tBMP 20500 on): white takes the colour and black stays
+// white, out = 255 + (c - 255) * g / 255 per channel. A new image (the caller releases it); NULL when it cannot be made.
+CGImageRef KPTintGreyTile(CGImageRef tile, const uint8_t rgb[3]);
+
 @interface KPCanvasView : NSView
 @property(nonatomic, retain) NSCursor *toolCursor;        // shown over the picture; nil for the arrow
 @property (nonatomic, assign) KPTool tool;
+// The Mega Mixer's colour effects (X-ray, Nuclear, Emboss, Lighten, Sepia, Colorize, Strip, Pointilize, Posterize, Solarize): with this set a
+// click recolours the whole picture once, as the engine's whole-picture tools (65 to 86, RPixelFX slot 53) do; else they are Mixer Wand brushes.
+@property (nonatomic, assign) BOOL wholePicture;
 // The voice brushes (CustomVoiceBrushN) follow the microphone: voiceLevel is the spectrum's peak on the engine's scale divided by
 // 100 (a 16-bit tone of amplitude A gives A / 1600; negative while there is no microphone, and the brush then paints with the section's
 // fixed settings); the section's amplitudeBias (percent) scales it.
@@ -257,6 +264,8 @@ NSData *KPMixSounds(NSArray<NSDictionary *> *sounds, unsigned rate);
 @property (nonatomic, readonly) BOOL editingBold;
 @property (nonatomic, readonly) BOOL editingItalic;
 @property (nonatomic, readonly) double editingSize;
+// page pixels to the view's points (the page bitmap is twice the original's 720 x 542 page)
+- (double)pageScale;
 @property (nonatomic, assign) double nextTextSize;      // the size the next text box opens in (the Text tray's size box with no text open); 0: four times the brush size, at least 12
 @property (nonatomic, readonly) double textSize;         // what the size box shows: the open text's size at the caret, else the next box's
 @property (nonatomic, retain) NSColor *color;

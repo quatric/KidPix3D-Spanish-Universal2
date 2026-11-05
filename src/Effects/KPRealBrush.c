@@ -17,6 +17,7 @@ void KPRealBrushSettingsFromConfig(const KPConfig *config, const char *section, 
     s->glintBias = KPConfigGetInt(config, section, "glintBias", 0);
     s->dryOutRate = KPConfigGetInt(config, section, "dryOutRate", 0);
     s->dryOutThreshold = KPConfigGetInt(config, section, "dryOutThreshold", 0);
+    s->style = KPRealBrushPlain;
 }
 
 // The engine's random integer in 0...n (FUN_00018659): round-half-up.
@@ -34,6 +35,64 @@ void KPRealBrushSetTexture(const uint8_t *texture, int width, int height, int in
     gTextureWidth = width;
     gTextureHeight = height;
     gTextureInvert = invert;
+}
+
+// The texture byte at a picture pixel (stretched over the page, inverted with the Option flag); -1 without a texture.
+static int textureAt(int px, int py, int width, int height)
+{
+    if (!gTexture) return -1;
+    int tx = (int)((long)px * gTextureWidth / width) % gTextureWidth, ty = (int)((long)py * gTextureHeight / height) % gTextureHeight;
+    int t = gTexture[(size_t)ty * gTextureWidth + tx];
+    return gTextureInvert ? 255 - t : t;
+}
+
+// RCrayon's stamp (FUN_00122ec2): one pixel in four of the pad, at random, takes the colour by c / 254 ((t + 96) / 508 on a texture).
+static void crayonPass(uint8_t *pixels, int width, int height, size_t rowBytes, const uint8_t *pad, int pw, int ph,
+                       int left, int top, const uint8_t rgb[3], double (*random01)(void))
+{
+    for (int y = 0; y < ph; y++)
+        for (int x = 0; x < pw; x++) {
+            uint8_t c = pad[y * pw + x];
+            int px = left + x, py = top + y;
+            if (!c || px < 0 || py < 0 || px >= width || py >= height)
+                continue;
+            if (randomUpTo(3, random01) != 0)
+                continue;
+            int t = textureAt(px, py, width, height);
+            float f = t >= 0 ? (float)(t + 0x60) / 508.0f : (float)c / 254.0f;
+            if (f > 1) f = 1;
+            uint8_t *p = pixels + (size_t)py * rowBytes + (size_t)px * 4;
+            for (int k = 0; k < 3; k++)
+                p[k] = KPBlendBrushChannel(rgb[k], p[k], f);
+            p[3] = KPBlendBrushChannel(255, p[3], f);
+        }
+}
+
+// RMarker's blend (FUN_001279f0): the mix of the picture and the colour by c / d (with a texture (c + t / textureBias) / (d + 254)),
+// each channel kept at most the picture's. The picture is the page as it shows, the shell's clear paint being white paper, and
+// the result is opaque.
+static void markerPass(uint8_t *pixels, int width, int height, size_t rowBytes, const uint8_t *pad, int pw, int ph,
+                       int left, int top, float denominator, const uint8_t rgb[3], int textureBias)
+{
+    for (int y = 0; y < ph; y++)
+        for (int x = 0; x < pw; x++) {
+            uint8_t c = pad[y * pw + x];
+            int px = left + x, py = top + y;
+            if (!c || px < 0 || py < 0 || px >= width || py >= height)
+                continue;
+            int t = textureAt(px, py, width, height);
+            float cov = (float)c, d = denominator;
+            if (t >= 0) { cov += (float)(t / (textureBias ? textureBias : 1)); d += 254.0f; }
+            float f = d > 0 ? cov / d : 0;
+            if (f > 1) f = 1;
+            uint8_t *p = pixels + (size_t)py * rowBytes + (size_t)px * 4;
+            for (int k = 0; k < 3; k++) {
+                float shown = (float)p[k] + (float)(255 - p[3]);      // premultiplied over white
+                float mix = shown * (1 - f) + (float)rgb[k] * f + 0.5f;
+                p[k] = (uint8_t)(mix < shown ? mix : shown);
+            }
+            p[3] = 255;
+        }
 }
 
 static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, uint8_t *pad, int pw, int ph,
@@ -75,6 +134,14 @@ void KPRealBrushStamp(uint8_t *pixels, int width, int height, size_t rowBytes,
                       const KPRealBrushSettings *s, const uint8_t rgb[3], double (*random01)(void), unsigned *dryCounter)
 {
     static const uint8_t black[3] = {0, 0, 0}, white[3] = {255, 255, 255};
+    if (s->style == KPRealBrushCrayon) {
+        crayonPass(pixels, width, height, rowBytes, pad, pw, ph, left, top, rgb, random01);
+        return;
+    }
+    if (s->style == KPRealBrushMarker) {
+        markerPass(pixels, width, height, rowBytes, pad, pw, ph, left, top, s->densityBias ? (float)s->densityBias * 254.0f : 254.0f, rgb, s->textureBias);
+        return;
+    }
     if (s->shadowOffset)
         pass(pixels, width, height, rowBytes, pad, pw, ph, left + s->shadowOffset, top + s->shadowOffset,
              (float)s->shadowBias * 254.0f, black, s->spatter, random01, 0, 0, NULL, 0);

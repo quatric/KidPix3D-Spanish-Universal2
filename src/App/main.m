@@ -285,12 +285,43 @@ static NSImage *KPComposedScene(MHKArchive *archive, uint16_t sceneID)
     return result;
 }
 
+// The original keeps each kind of library in two folders, Contents/Libraries/<kind> and the localized Resources/en.lproj/Libraries/<kind>
+// (Ad Lib, City, Cutouts and seven more stamp sets, 94 backgrounds, Words and Alphabet), and lists them together: the .klb names of both,
+// sorted, with the folder that holds each found by KPLibraryPath.
+static NSArray *KPLibraryFolders(NSString *kind)
+{
+    NSMutableArray *folders = [NSMutableArray array];
+    const char *root = getenv("KP3D_LIBRARIES"), *resources = getenv("KP3D_RESOURCES");
+    if (root) [folders addObject:[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:kind]];
+    if (resources) [folders addObject:[[[NSString stringWithUTF8String:resources] stringByAppendingPathComponent:@"en.lproj/Libraries"] stringByAppendingPathComponent:kind]];
+    return folders;
+}
+
+static NSArray *KPLibraryNames(NSString *kind)
+{
+    NSMutableSet *names = [NSMutableSet set];
+    for (NSString *folder in KPLibraryFolders(kind))
+        for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL])
+            if ([[name pathExtension] isEqualToString:@"klb"]) [names addObject:name];
+    return [[names allObjects] sortedArrayUsingSelector:@selector(compare:)];
+}
+
+static NSString *KPLibraryPath(NSString *kind, NSString *name)
+{
+    NSArray *folders = KPLibraryFolders(kind);
+    for (NSString *folder in folders) {
+        NSString *path = [folder stringByAppendingPathComponent:name];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path]) return path;
+    }
+    return [folders count] ? [folders[0] stringByAppendingPathComponent:name] : name;
+}
+
 static NSImage *KPFirstLibraryImage(void)
 {
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return nil;
-    NSString *scenes = [[[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Backgrounds"] stringByAppendingPathComponent:@"3D Scene.klb"];
+    NSString *scenes = KPLibraryPath(@"Backgrounds", @"3D Scene.klb");
     MHKArchive *sceneArchive = MHKArchiveOpen([scenes fileSystemRepresentation]);
     if (sceneArchive) {
         NSImage *scene = KPComposedScene(sceneArchive, 4);
@@ -298,12 +329,11 @@ static NSImage *KPFirstLibraryImage(void)
         if (scene)
             return scene;
     }
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Backgrounds"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Backgrounds");
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
-        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        MHKArchive *archive = MHKArchiveOpen([KPLibraryPath(@"Backgrounds", name) fileSystemRepresentation]);
         if (!archive)
             continue;
         uint16_t ids[4096];
@@ -700,11 +730,14 @@ static KPStageView *KPDialogStage(void) { return [KPMainWindow.contentView isKin
 static NSArray *KPPaintBrushTools(void)
 {
     return @[@"Brush", @"Drippy", @"Bristle", @"Rainbow", @"Leaky", @"Loops", @"Loops 2", @"Spiral", @"Scratchy", @"Garland", @"Whispy", @"TriSpin", @"Extrusion", @"8-Way",
-             @"ColorTile", @"Bricks", @"Log", @"Door", @"Door 2", @"Window", @"Roof", @"Tree", @"Dot2Dot", @"ABC", @"Madona", @"Particle", @"Splat"];
+             @"ColorTile", @"Bricks", @"Log", @"Door", @"Door 2", @"Window", @"Roof", @"Tree", @"Dot2Dot", @"ABC", @"Madona", @"Particle", @"Splat", @"Poly"];
 }
 static NSArray *KPMegaMixerTools(void)
 {
-    return @[@"Pinch", @"Spherize", @"Ripple", @"Whirl", @"Shear", @"Pulse", @"Flip", @"Flip V", @"Kaleido", @"Wavelet", @"Burlap", @"Bubbles", @"ColorCycle"];
+    // the engine's whole-picture tools 65 to 86 in its order (XRay ... Flip, then 86, which the shell's Kaleido draws), their pictures tBMP 3900 on;
+    // the colour effects among them recolour the whole picture with a click (the canvas's wholePicture), as the warps do
+    return @[@"X-ray", @"Nuclear", @"Emboss", @"Lighten", @"Sepia", @"Colorize", @"ColorCycle", @"Strip", @"Pointilize", @"Poster", @"Solarize",
+             @"Pinch", @"Spherize", @"Ripple", @"Bubbles", @"Burlap", @"Whirl", @"Pulse", @"Wavelet", @"Shear", @"Flip", @"Kaleido"];
 }
 static NSArray *KPMixerWandTools(void)
 {
@@ -719,10 +752,10 @@ static NSArray *KPMixerWandTools(void)
 static NSArray *KPRealisticPaintTools(void) { return @[@"Brush", @"Bristle", @"Extrusion"]; }      // tools 0, 2, 3; then the custom brushes
 static NSArray *KPWackyPaintTools(void)
 {
-    return @[@"Madona", @"Drippy", @"Spiral", @"TriSpin", @"Whispy", @"Particle", @"Garland", @"Leaky", @"Scratchy", @"Loops", @"Loops 2", @"Bricks", @"Log",
+    return @[@"Madona", @"Drippy", @"Spiral", @"Poly", @"TriSpin", @"Whispy", @"Particle", @"Garland", @"Leaky", @"Scratchy", @"Loops", @"Loops 2", @"Bricks", @"Log",
              @"Window", @"Door", @"Door 2", @"Roof", @"Dot2Dot", @"ABC", @"Rainbow", @"ColorTile", @"8-Way", @"Splat", @"Tree"];
 }
-static int KPWackyPaintIcon(NSUInteger i) { return 20 + (int)i + (i >= 3); }      // the engine's index of the wacky row's tool i (23 is Poly)
+static int KPWackyPaintIcon(NSUInteger i) { return 20 + (int)i; }      // the engine's index of the wacky row's tool i (20 Madona to 44 Tree; the original's row has 23 Poly, its fourth)
 
 // The cels of the spray can's set k: Paint Shapes' Cyclic.MHK (15 sets) or Moving Paints' Anims.MHK (20; only its largest cel), tBMH 24000 + 100 k,
 // the empty ones left out; kept once read, nil without the resources.
@@ -819,7 +852,7 @@ static NSArray *KPToolTrayTables(NSString *name)
     static NSDictionary *tables;
     if (!tables) {
         NSMutableDictionary *d = [NSMutableDictionary dictionary];
-        for (NSString *n in @[@"Pencil", @"Crayon", @"Marker", @"Chalk", @"Line", @"Curve", @"Box", @"Oval", @"Poly", @"Poly line", @"Poly fill", @"Square", @"Circle"]) d[n] = @[@18400, @18200];      // and the line thickness
+        for (NSString *n in @[@"Pencil", @"Crayon", @"Marker", @"Chalk", @"Line", @"Curve", @"Box", @"Oval", @"Poly line", @"Poly fill", @"Square", @"Circle"]) d[n] = @[@18400, @18200];      // (Poly is the wacky brush, with the Paint tray)      // and the line thickness
         for (NSString *n in KPPaintBrushTools()) d[n] = @[@18000, @18001, @18200];      // the brush's Realistic and Wacky Paint options beside it
         d[@"Airbrush"] = @[@18000, @18003, @18200];      // the spray can: its Paint Shapes and Moving Paints buttons, then the sizes
         for (NSString *n in [KPMegaMixerTools() arrayByAddingObjectsFromArray:KPMixerWandTools()]) d[n] = @[@18600, @18200];      // and the mixer effect size
@@ -836,9 +869,27 @@ static NSArray *KPToolTrayTables(NSString *name)
 // The Slides list window's view while it is open; otherwise the console's slides area, so Trash, Delete and the undo pair act on its holders.
 - (KPSlideListView *)slideListView { return _slideListView && [self.slideListWindow isVisible] ? _slideListView : (self.lightboard ?: _slideListView); }
 
-// The page's name also goes on the plate at the top of the console; a page without one leaves it empty.
+// A new page's name (PaintMode.DefaultPageName "KidPix" with the first number no picture of the pictures folder has, as the
+// original's FUN_001442d2 makes it, and none this run gave out already): KidPix1, KidPix2, ...
+- (NSString *)nextDefaultPageName
+{
+    static NSMutableSet *given;
+    if (!given) given = [[NSMutableSet alloc] init];
+    NSString *base = [[NSBundle mainBundle] localizedStringForKey:@"PaintMode.DefaultPageName" value:@"KidPix" table:nil];
+    NSString *folder = [NSSearchPathForDirectoriesInDomains(NSPicturesDirectory, NSUserDomainMask, YES) firstObject];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (int n = 1; ; n++) {
+        NSString *name = [NSString stringWithFormat:@"%@%d", base, n];
+        if ([given containsObject:name] || (folder && [fm fileExistsAtPath:[folder stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"kpx"]]])) continue;
+        [given addObject:name];
+        return name;
+    }
+}
+
+// The page's name also goes on the plate at the top of the console; a new page (nil) takes the next default name, as the original's do.
 - (void)setPictureName:(NSString *)name
 {
+    if (!name) name = [self nextDefaultPageName];
     if (name != _pictureName) { [_pictureName release]; _pictureName = [name copy]; }
     self.easel.pageName = name;
 }
@@ -887,6 +938,9 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
     NSView *content = [self.window contentView];
     self.canvas = [[[KPCanvasView alloc] initWithFrame:NSMakeRect((frame.size.width - size.width) / 2, 100, size.width, size.height) size:NSMakeSize(size.width * 2, size.height * 2)] autorelease];
+    self.canvas.brushSize = 18;
+    if ([NSFont fontWithName:@"Chalkboard" size:12]) self.canvas.textFontName = @"Chalkboard";      // the text tool opens in Chalkboard 48
+    self.canvas.nextTextSize = 48 * [self.canvas pageScale];      // the original starts on the middle of the three sizes
     KPVoiceCanvas = self.canvas;
     [self.canvas setVoiceInputHandler:^(BOOL wanted) { KPVoiceWanted(wanted); }];
     [[NSNotificationCenter defaultCenter] addObserverForName:@"KPVoiceBrushPressed" object:self.canvas queue:nil usingBlock:^(NSNotification *n) { KPVoiceUserActed = YES; KPVoiceWanted(YES); }];
@@ -996,6 +1050,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     [content addSubview:label];
     if (getenv("KP3D_RESOURCES") && !getenv("KP3D_NOEASEL")) {
         self.easel = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
+        if (!self.pictureName) self.pictureName = nil;      // the first page's default name on the plate (KidPix1, ...)
         [self updateFlipbookCounter];
         __block KPAppDelegate *me = self;
         self.easel.wheelHoverHandler = ^{      // the splat comes out when the pointer is over the wheel, as a press brings it too
@@ -1032,7 +1087,6 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             if (options) {
                 if (index >= (int)[options count]) return;
                 [me selectToolNamed:options[index]];
-                if (me.easel.lastTrayTable == 18400 && index == 3 && me.canvas.brushSize < 18) me.canvas.brushSize = 18;      // the marker is the fat one (Chalk, Crayon and Marker draw through the canister's paper texture; the pencil is a plain line)
                 if (me.easel.lastTrayTable == 18500) me.canvas.bigEraser = index == 0;      // the Big Eraser erases everything with one click, the Mini Eraser where it is dragged
                 return;
             }
@@ -1231,7 +1285,14 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
     if (getenv("KP3D_CONSOLESHOT") && self.easel) {      // KP3D_CONSOLESHOT=file.png (KP3D_CONSOLEPRESS=m,m,...; tm a tray button, g the undo guy's move, dn the pointer over dome figure n, S the stamp tool with the first stamp, k a click in the middle of the page, M the Madonna dragged through a still event, Kn a drag across the page n percent of the way up, Gn the option row's picture n dragged onto the page, Ln a one-second drag across the page n percent up, Crrggbb the drawing colour, on the option row's picture n, c the colour splat, s plays the slide show, ln chooses slide holder n, xm presses slide show console button m, wk gives the chosen slide transition k, p paints a few coloured bands on the page): presses those console buttons, saves the console as a PNG a moment later and quits
         void (^run)(void) = ^{      // KP3D_CONSOLEDELAY=seconds first lets the window settle (full screen)
-            for (NSString *m in [[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","]) {
+            // the presses run one after another; a timed one (L, Q) and a tray or tool change (t, N, o) let the run go on only once they are done
+            NSArray *presses = [[[NSString stringWithUTF8String:getenv("KP3D_CONSOLEPRESS") ?: ""] componentsSeparatedByString:@","] retain];      // kept for the run
+            __block void (^next)(NSUInteger) = nil;
+            __block void (^shoot)(void) = nil;
+            next = [^(NSUInteger at) {
+                if (at >= [presses count]) { shoot(); return; }
+                NSString *m = presses[at];
+                double wait = [m hasPrefix:@"L"] || [m hasPrefix:@"Q"] || [m hasPrefix:@"D"] ? 1.3 : [m hasPrefix:@"t"] || [m hasPrefix:@"N"] || [m hasPrefix:@"o"] || [m hasPrefix:@"x"] ? 0.3 : 0.05;
                 if ([m isEqualToString:@"p"]) {
                     KPTool was = self.canvas.tool;
                     NSColor *ink = [[self.canvas.color retain] autorelease];      // kept: the strokes below replace it
@@ -1252,7 +1313,40 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     [[NSScanner scannerWithString:[m substringFromIndex:1]] scanHexInt:&rgb];
                     self.canvas.color = [NSColor colorWithDeviceRed:(rgb >> 16 & 255) / 255.0 green:(rgb >> 8 & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
                 }
+                else if ([m hasPrefix:@"t"] && [m rangeOfString:@":"].location != NSNotFound) { NSArray *v = [[m substringFromIndex:1] componentsSeparatedByString:@":"]; [self.easel pressTrayMessage:[v[0] intValue] position:[v[1] intValue]]; }      // tm:n: the n-th button with message m
                 else if ([m hasPrefix:@"t"]) [self.easel pressTrayMessage:[[m substringFromIndex:1] intValue]];
+                else if ([m hasPrefix:@"N"] && [m length] > 1) [self selectToolNamed:[m substringFromIndex:1]];      // Nname: the tool of that name, as its button chooses it
+                else if ([m hasPrefix:@"z"] && [m length] == 2) { self.canvas.brushSize = (double[]){8, 18, 32}[MIN(2, MAX(0, [[m substringFromIndex:1] intValue]))]; [self showToolOptions]; }      // zN: size N (0 to 2)
+                else if ([m hasPrefix:@"D"] && [[m componentsSeparatedByString:@":"] count] == 4) {      // Dx1:y1:x2:y2: a second's straight drag between two points, in percent of the page (y from the top)
+                    NSArray *v = [[m substringFromIndex:1] componentsSeparatedByString:@":"];
+                    NSRect b = self.canvas.bounds;
+                    NSPoint p0 = NSMakePoint(NSMinX(b) + b.size.width * [v[0] doubleValue] / 100, NSMaxY(b) - b.size.height * [v[1] doubleValue] / 100);
+                    NSPoint p1 = NSMakePoint(NSMinX(b) + b.size.width * [v[2] doubleValue] / 100, NSMaxY(b) - b.size.height * [v[3] doubleValue] / 100);
+                    for (int k = 0; k <= 21; k++) {
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(k * 0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            NSEventType t = k == 0 ? NSEventTypeLeftMouseDown : k == 21 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
+                            CGFloat f = MIN(k, 20) / 20.0;
+                            NSPoint at = [self.canvas convertPoint:NSMakePoint(p0.x + (p1.x - p0.x) * f, p0.y + (p1.y - p0.y) * f) toView:nil];
+                            NSEvent *e = [NSEvent mouseEventWithType:t location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                            if (k == 0) [self.canvas mouseDown:e]; else if (k == 21) [self.canvas mouseUp:e]; else [self.canvas mouseDragged:e];
+                        });
+                    }
+                }
+                else if (([m hasPrefix:@"P"] || [m hasPrefix:@"Q"]) && [m rangeOfString:@":"].location != NSNotFound) {      // Px:y a click, Qx:y a second's scribble round it, at x and y percent of the page (y from the top)
+                    NSArray *xy = [[m substringFromIndex:1] componentsSeparatedByString:@":"];
+                    NSRect b = self.canvas.bounds;
+                    NSPoint c = NSMakePoint(NSMinX(b) + b.size.width * [xy[0] doubleValue] / 100.0, NSMaxY(b) - b.size.height * [xy[1] doubleValue] / 100.0);
+                    int n = [m hasPrefix:@"P"] ? 1 : 21;
+                    for (int k = 0; k <= n; k++) {
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(k * 0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            NSEventType t = k == 0 ? NSEventTypeLeftMouseDown : k == n ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDragged;
+                            CGFloat r = n == 1 ? 0 : b.size.width * 0.06;
+                            NSPoint at = [self.canvas convertPoint:NSMakePoint(c.x + r * cos(k / 2.0) + (n == 1 ? 0 : (k - 10) * 4), c.y + r * sin(k / 2.0)) toView:nil];
+                            NSEvent *e = [NSEvent mouseEventWithType:t location:at modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+                            if (k == 0) [self.canvas mouseDown:e]; else if (k == n) [self.canvas mouseUp:e]; else [self.canvas mouseDragged:e];
+                        });
+                    }
+                }
                 else if ([m hasPrefix:@"o"]) [self.easel pressOption:[[m substringFromIndex:1] intValue]];     // a picture of the option row
                 else if ([m isEqualToString:@"c"]) [self showColorPicker:nil];      // the colour wheel's splat
                 else if ([m isEqualToString:@"s"]) [self playSlideShow:nil];      // play the slide show
@@ -1314,8 +1408,9 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 else if ([m hasPrefix:@"x"]) [self.slideConsoleView pressMessage:[[m substringFromIndex:1] intValue]];      // a button of the slide show console
                 else if ([m hasPrefix:@"w"] && self.lightboard.selectedIndex >= 0) { [self.slideShow setTransition:[[m substringFromIndex:1] integerValue] atIndex:(NSUInteger)self.lightboard.selectedIndex]; [self.lightboard setNeedsDisplay:YES]; }      // the chosen slide's own transition
                 else if ([m intValue]) [self.easel pressMessage:[m intValue]];
-            }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ next(at + 1); });
+            } copy];
+            shoot = [^{ dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 NSView *whole = [self.window contentView];      // the console and the page over it
                 NSBitmapImageRep *rep = [whole bitmapImageRepForCachingDisplayInRect:whole.bounds];
                 [whole cacheDisplayInRect:whole.bounds toBitmapImageRep:rep];
@@ -1326,7 +1421,8 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                     fprintf(stderr, "page movie %lu: %s, playing %d at %.2f s\n", (unsigned long)k, [NSStringFromRect(mv.frame) UTF8String], pl.rate > 0, CMTimeGetSeconds(pl.currentTime));
                 }
                 [NSApp terminate:nil];
-            });
+            }); } copy];      // copied: it runs after this block has returned
+            next(0);
         };
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(atof(getenv("KP3D_CONSOLEDELAY") ?: "0") * NSEC_PER_SEC)), dispatch_get_main_queue(), run);
     }
@@ -1971,12 +2067,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return;
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Sounds"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Sounds");
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
-        MHKArchive *archive = MHKArchiveOpen([[folder stringByAppendingPathComponent:name] fileSystemRepresentation]);
+        MHKArchive *archive = MHKArchiveOpen([KPLibraryPath(@"Sounds", name) fileSystemRepresentation]);
         if (!archive)
             continue;
         if (!self.sound)
@@ -1998,13 +2093,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return nil;
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Stamps"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Stamps");
     NSMutableArray *pictures = [NSMutableArray array];
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
-        NSString *path = [folder stringByAppendingPathComponent:name];
+        NSString *path = KPLibraryPath(@"Stamps", name);
         MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
         if (!archive)
             continue;
@@ -2208,13 +2302,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return;
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Movies"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Movies");
     NSMutableArray *movies = [NSMutableArray array]; // {library path, id}
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
-        NSString *path = [folder stringByAppendingPathComponent:name];
+        NSString *path = KPLibraryPath(@"Movies", name);
         MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
         if (!archive)
             continue;
@@ -2322,14 +2415,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return nil;
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Toons"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Toons");
     NSMutableArray *toons = [NSMutableArray array]; // {library path, id, is3D}
     for (int pass = 0; pass < 2; pass++) {
         for (NSString *name in names) {
             if (![[name pathExtension] isEqualToString:@"klb"] || [name hasPrefix:@"3D"] != (pass == 1))
                 continue;
-            NSString *path = [folder stringByAppendingPathComponent:name];
+            NSString *path = KPLibraryPath(@"Toons", name);
             MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
             if (!archive)
                 continue;
@@ -2627,15 +2719,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 // The library files of a Libraries folder, sorted: for kind 2 the sticker sets that are not flags, for 3 the flags, for 7 the 3D toons, for 8 the others.
 - (NSArray *)trayLibrariesOfKind:(int)kind
 {
-    const char *root = getenv("KP3D_LIBRARIES");
-    if (!root) return @[];
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:kind == 0 ? @"Backgrounds" : kind == 4 ? @"Stamps" : kind == 5 ? @"Sounds" : kind == 6 ? @"Movies" : kind >= 7 ? @"Toons" : @"Stickers"];
+    NSString *folder = kind == 0 ? @"Backgrounds" : kind == 4 ? @"Stamps" : kind == 5 ? @"Sounds" : kind == 6 ? @"Movies" : kind >= 7 ? @"Toons" : @"Stickers";
     NSMutableArray *found = [NSMutableArray array];
-    for (NSString *name in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
+    for (NSString *name in [KPLibraryNames(folder) sortedArrayUsingSelector:@selector(localizedStandardCompare:)]) {
         if (![[name pathExtension] isEqualToString:@"klb"]) continue;
         if ((kind == 2 || kind == 3) && [name hasPrefix:@"Flags"] != (kind == 3)) continue;
         if ((kind == 7 || kind == 8) && [name hasPrefix:@"3D "] != (kind == 7)) continue;
-        [found addObject:[folder stringByAppendingPathComponent:name]];
+        [found addObject:KPLibraryPath(folder, name)];
     }
     return found;
 }
@@ -2927,13 +3017,12 @@ static id KPThumbnail(CGImageRef image)
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return nil;
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Stickers"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Stickers");
     NSMutableArray *stickers = [NSMutableArray array]; // {library path, id}
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"])
             continue;
-        NSString *path = [folder stringByAppendingPathComponent:name];
+        NSString *path = KPLibraryPath(@"Stickers", name);
         MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
         if (!archive)
             continue;
@@ -3003,13 +3092,12 @@ static CGImageRef KPHeldSticker;      // the sticker picked in the Stickers tray
     const char *root = getenv("KP3D_LIBRARIES");
     if (!root)
         return;
-    NSString *folder = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"Toons"];
-    NSArray *names = [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:folder error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    NSArray *names = KPLibraryNames(@"Toons");
     NSMutableArray *toons = [NSMutableArray array]; // {library path, id}
     for (NSString *name in names) {
         if (![[name pathExtension] isEqualToString:@"klb"] || ![name hasPrefix:@"3D"])
             continue;
-        NSString *path = [folder stringByAppendingPathComponent:name];
+        NSString *path = KPLibraryPath(@"Toons", name);
         MHKArchive *archive = MHKArchiveOpen([path fileSystemRepresentation]);
         if (!archive)
             continue;
@@ -3065,6 +3153,7 @@ static CGImageRef KPHeldSticker;      // the sticker picked in the Stickers tray
     QDNavDefaultOptions(&options);
     strcpy(options.title, "Save Picture");
     strcpy(options.defaultName, "My Picture.kpx");
+    if (self.pictureName.length) snprintf(options.defaultName, sizeof options.defaultName, "%s.kpx", [self.pictureName UTF8String]);      // the page's name, KidPix2 for a new one
     if (self.pendingSaveName.length) {
         snprintf(options.defaultName, sizeof options.defaultName, "%s.kpx", [self.pendingSaveName UTF8String]);
         self.pendingSaveName = nil;
@@ -3094,6 +3183,8 @@ static CGImageRef KPHeldSticker;      // the sticker picked in the Stickers tray
 }
 
 static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
+static NSString *KPReadVoiceID(void);
+static AVSpeechSynthesisVoice *KPDefaultReadAloudVoice(void);
 
 // The Text tray's three fields: the font's name in its own face, the size, and the read-aloud voice (measured on the tray's art).
 - (void)showTextTrayLabels
@@ -3106,11 +3197,11 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
     attrs[NSFontAttributeName] = face;
     [self.easel setLabel:[[[NSAttributedString alloc] initWithString:face.displayName ?: ps attributes:attrs] autorelease] inRect:NSMakeRect(150, 659, 107, 30) forMessage:210];
     attrs[NSFontAttributeName] = [NSFont boldSystemFontOfSize:13];
-    NSString *size = [NSString stringWithFormat:@"%.0f", self.canvas.textSize];
+    NSString *size = [NSString stringWithFormat:@"%.0f", self.canvas.textSize / [self.canvas pageScale]];      // in the original's points
     [self.easel setLabel:[[[NSAttributedString alloc] initWithString:size attributes:attrs] autorelease] inRect:NSMakeRect(306, 659, 28, 30) forMessage:211];
-    NSString *voiceID = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    NSString *voiceID = KPReadVoiceID();
     AVSpeechSynthesisVoice *voice = voiceID ? [AVSpeechSynthesisVoice voiceWithIdentifier:voiceID] : nil;
-    NSString *name = voice.name ?: [KPReadAloudVoices() firstObject].name ?: @"";
+    NSString *name = voice.name ?: KPDefaultReadAloudVoice().name ?: @"";
     attrs[NSFontAttributeName] = [NSFont systemFontOfSize:14];
     [self.easel setLabel:[[[NSAttributedString alloc] initWithString:name attributes:attrs] autorelease] inRect:NSMakeRect(624, 675, 107, 30) forMessage:231];
 }
@@ -3118,6 +3209,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
 // The arrows beside the size: the open text's selection (or all of it) two points bigger or smaller, else the size of the next box.
 - (void)stepTextSize:(double)step
 {
+    step *= [self.canvas pageScale];      // the sizes are the original's points; the page is in its own pixels
     if (self.canvas.editingText) [self.canvas changeTextStyleBold:0 italic:0 sizeStep:step];
     else self.canvas.nextTextSize = MAX(8, self.canvas.textSize + step);
 }
@@ -3140,7 +3232,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
         NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:[n stringValue] action:@selector(chooseTextSize:) keyEquivalent:@""] autorelease];
         item.target = self;
         item.tag = [n integerValue];
-        item.state = (NSInteger)round(self.canvas.textSize) == [n integerValue] ? NSControlStateValueOn : NSControlStateValueOff;
+        item.state = (NSInteger)round(self.canvas.textSize / [self.canvas pageScale]) == [n integerValue] ? NSControlStateValueOn : NSControlStateValueOff;
         [menu addItem:item];
     }
     NSEvent *e = [NSApp currentEvent];
@@ -3149,7 +3241,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
 
 - (void)chooseTextSize:(NSMenuItem *)item
 {
-    [self stepTextSize:(double)item.tag - self.canvas.textSize];
+    [self stepTextSize:(double)item.tag - self.canvas.textSize / [self.canvas pageScale]];
     [self showTextTrayLabels];
     [self.window makeFirstResponder:self.canvas];
 }
@@ -3166,6 +3258,19 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void)      // once a
     [voices sortUsingComparator:^NSComparisonResult(AVSpeechSynthesisVoice *a, AVSpeechSynthesisVoice *b) { return [a.name compare:b.name]; }];
     found = [voices copy];
     return found;
+}
+
+// The voice before one is chosen: Alex, as the original opens, when the system has it; else the first.
+static AVSpeechSynthesisVoice *KPDefaultReadAloudVoice(void)
+{
+    for (AVSpeechSynthesisVoice *v in KPReadAloudVoices()) if ([v.name isEqualToString:@"Alex"]) return v;
+    return [KPReadAloudVoices() firstObject];
+}
+
+// The chosen read-aloud voice (the KPReadAloudVoice default), else the opening one.
+static NSString *KPReadVoiceID(void)
+{
+    return [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"] ?: KPDefaultReadAloudVoice().identifier;
 }
 
 // The words as they are said: each Say It This Way word (the "Pronunciations" default), whole and in any case, spelled the way it sounds.
@@ -3189,7 +3294,7 @@ static NSString *KPSayItThisWay(NSString *text)
     if (!KPReadAloudSynth) KPReadAloudSynth = [[AVSpeechSynthesizer alloc] init];
     [KPReadAloudSynth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
     AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:text];
-    NSString *voice = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    NSString *voice = KPReadVoiceID();
     if (voice) u.voice = [AVSpeechSynthesisVoice voiceWithIdentifier:voice];
     [KPReadAloudSynth speakUtterance:u];
 }
@@ -3198,7 +3303,7 @@ static NSString *KPSayItThisWay(NSString *text)
 {
     NSArray *voices = KPReadAloudVoices();
     if (![voices count]) { NSBeep(); return; }
-    NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    NSString *current = KPReadVoiceID();
     NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Voices"] autorelease];
     for (AVSpeechSynthesisVoice *v in voices) {
         NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:v.name action:@selector(chooseReadVoice:) keyEquivalent:@""] autorelease];
@@ -3218,7 +3323,7 @@ static NSString *KPSayItThisWay(NSString *text)
 {
     NSArray<AVSpeechSynthesisVoice *> *voices = KPReadAloudVoices();
     if (![voices count]) { NSBeep(); return; }
-    NSString *current = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    NSString *current = KPReadVoiceID();
     NSInteger at = -1, n = (NSInteger)[voices count];
     for (NSInteger i = 0; i < n; i++) if ([voices[(NSUInteger)i].identifier isEqualToString:current]) at = i;
     NSInteger next = at < 0 ? (step > 0 ? 0 : n - 1) : ((at + step) % n + n) % n;
@@ -3839,7 +3944,7 @@ static NSString *KPSayItThisWay(NSString *text)
     self.slideView.transitionSeconds = playKind < 0 ? 0.1 : (playKind == KPTransitionFade ? 0.4 : 1.0);   // No Transition is the shortest cut the player has
     self.slideView.soundEnabled = [KPPreferences boolForTag:KPPrefSlideShowSounds];
     self.slideView.readsText = [KPPreferences boolForTag:KPPrefSlideShowReadAloud];        // Play Text for the slides that keep the show's audio
-    self.slideView.voiceIdentifier = [[NSUserDefaults standardUserDefaults] stringForKey:@"KPReadAloudVoice"];
+    self.slideView.voiceIdentifier = KPReadVoiceID();
     self.slideView.textFilter = ^NSString *(NSString *text) { return KPSayItThisWay(text); };
     self.slideView.manualAdvance = self.slideManualAdvance;
     NSArray *back = [KPPreferences valueForTag:KPPrefBackgroundColor];
@@ -4432,8 +4537,9 @@ static int KPMixerIcon(NSString *name)
 {
     KPCanvasView *v = nil;
     NSMutableArray *images = [NSMutableArray array];
+    BOOL mega = names == KPMegaMixerTools() || [names isEqualToArray:KPMegaMixerTools()];
     for (NSString *name in names) {
-        int icon = KPMixerIcon(name);
+        int icon = mega ? 3900 + (int)[names indexOfObject:name] : KPMixerIcon(name);      // the Mega Mixer's own pictures, in its order
         CGImageRef own = icon ? KPToolIcon(icon - 3500) : NULL;
         if (own) { [images addObject:(id)own]; continue; }
         CGImageRef plain = KPToolIcon(3923 - 3500);
@@ -4446,7 +4552,8 @@ static int KPMixerIcon(NSString *name)
         if (tool >= 0) {
             v.tool = (KPTool)tool;
             v.brushSize = 12;
-            if ([KPMegaMixerTools() containsObject:name]) [v strokeFrom:NSMakePoint(24, 24) to:NSMakePoint(24, 24)];
+            v.wholePicture = mega;
+            if (mega) [v strokeFrom:NSMakePoint(24, 24) to:NSMakePoint(24, 24)];
             else for (CGFloat y = 4; y < 48; y += 8) [v strokeFrom:NSMakePoint(0, y) to:NSMakePoint(48, y)];
         }
         CGImageRef img = [v flattenedPictureWithToons:NO anaglyph:NO];
@@ -4463,11 +4570,13 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 - (void)repaintRealisticRow
 {
     [KPOptionRows removeObjectForKey:@(KPOptionsRealistic * 1000)];
-    if (KPOptionsShown != KPOptionsRealistic) return;
+    [KPOptionRows removeObjectForKey:@(KPOptionsSingleFill * 1000)];      // the one-colour patterns take the colour too
+    if (KPOptionsShown != KPOptionsRealistic && KPOptionsShown != KPOptionsSingleFill) return;
+    int kind = KPOptionsShown;
     KPEaselView *e = self.easel;
-    NSArray *images = [self optionImagesOfKind:KPOptionsRealistic];
+    NSArray *images = [self optionImagesOfKind:kind];
     if (![images count] || (NSUInteger)e.optionCount != [images count]) return;
-    if (KPOptionRows) KPOptionRows[@(KPOptionsRealistic * 1000)] = images;
+    if (KPOptionRows) KPOptionRows[@(kind * 1000)] = images;
     NSInteger row = e.optionRow, chosen = e.optionChosen;
     [e setOptions:images firstSlot:2 chosen:chosen];
     e.optionRow = row;
@@ -4485,14 +4594,23 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         for (int n = 0; n < 16; n++) { CGImageRef i = KPToolIconPainted(4 + n, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
     } else if (kind == KPOptionsWacky) {
         for (NSUInteger n = 0; n < [KPWackyPaintTools() count]; n++) { CGImageRef i = KPToolIcon(KPWackyPaintIcon(n)); if (i) [images addObject:(id)i]; }
-    } else if (kind == KPOptionsPaintShapes || kind == KPOptionsMovingPaints) {      // each set's largest cel stands for it
-        for (int k = 0; k < (kind == KPOptionsPaintShapes ? 15 : 20); k++) {
-            NSArray *cels = KPSprayCels(kind == KPOptionsMovingPaints, k);
+    } else if (kind == KPOptionsPaintShapes || kind == KPOptionsMovingPaints) {
+        // each set's own picture, the tBMP of its id beside its cels (tBMH 24000 + 100 k) in Cyclic.MHK or Anims.MHK; the set's largest
+        // cel only where an archive has no picture
+        BOOL moving = kind == KPOptionsMovingPaints;
+        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:moving ? @"Data/Tools/Anims.MHK" : @"en.lproj/Data/Tools/Cyclic.MHK"] fileSystemRepresentation]);
+        for (int k = 0; k < (moving ? 20 : 15); k++) {
+            size_t n = 0;
+            const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(24000 + 100 * k), &n) : NULL;
+            CGImageRef own = d ? MHKImageCreate(d, n, NULL) : NULL;
+            if (own) { [images addObject:(id)own]; CGImageRelease(own); continue; }
+            NSArray *cels = KPSprayCels(moving, k);
             CGImageRef best = NULL;
             for (id c in cels) if (!best || CGImageGetWidth((CGImageRef)c) * CGImageGetHeight((CGImageRef)c) > CGImageGetWidth(best) * CGImageGetHeight(best)) best = (CGImageRef)c;
             if (!best) break;
             [images addObject:(id)best];
         }
+        if (a) MHKArchiveClose(a);
     } else if (kind == KPOptionsVoice || kind == KPOptionsTouchless) {
         for (int n = 0; n < 10; n++) { CGImageRef i = (kind == KPOptionsTouchless ? KPToolIcon(57 + n) : NULL) ?: KPToolIcon(47 + n); if (i) [images addObject:(id)i]; }     // the touchless ones past 3558 are not in the install: their voice brush's picture stands in
     } else {
@@ -4508,6 +4626,12 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
                 const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), tile, &n);
                 CGImageRef i = d ? MHKImageCreate(d, n, NULL) : NULL;
                 if (!i) break;
+                if (kind == KPOptionsSingleFill) {      // the grey tiles are shown in the picker's colour, as the fill lays them
+                    NSColor *rgb = [self.canvas.color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+                    uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+                    CGImageRef t = KPTintGreyTile(i, c);
+                    if (t) { CGImageRelease(i); i = t; }
+                }
                 [images addObject:(id)i];
                 CGImageRelease(i);
             }
@@ -4531,7 +4655,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     [e chooseTrayButton:self.canvas.roundEraser ? 0 : 1 ofTable:18203];
     [e chooseTrayButton:self.canvas.bigEraser ? 0 : 1 ofTable:18500];
     [e chooseTrayButton:self.canvas.grabHand ? 1 : 0 ofTable:926];
-    [e chooseTrayButton:[KPMegaMixerTools() containsObject:name] ? 0 : [KPMixerWandTools() containsObject:name] ? 1 : -1 ofTable:18600];
+    BOOL megaTool = [KPMegaMixerTools() containsObject:name] && (self.canvas.wholePicture || ![KPMixerWandTools() containsObject:name]);      // the colour effects are in both rows
+    [e chooseTrayButton:megaTool ? 0 : [KPMixerWandTools() containsObject:name] ? 1 : -1 ofTable:18600];
     BOOL voice = tool == KPToolCustomBrush && self.canvas.voiceAmplitudeBias > 0;
     if (tool == KPToolTouchless) self.paintMode = 3;
     else if (voice && self.paintMode < 2) self.paintMode = 2;
@@ -4563,7 +4688,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         BOOL mine = self.stampIndex >= before && self.stampSets->current < (int)[sets count] && self.stampIndex < before + [sets[(NSUInteger)self.stampSets->current] count];
         chosen = tool == KPToolStamp && mine ? (NSInteger)(self.stampIndex - before) : -1;
     } else if (e.trayTable == 18600) {
-        kind = [KPMegaMixerTools() containsObject:name] ? KPOptionsMegaMixer : KPOptionsMixerWand;
+        kind = ([KPMegaMixerTools() containsObject:name] && (self.canvas.wholePicture || ![KPMixerWandTools() containsObject:name])) ? KPOptionsMegaMixer : KPOptionsMixerWand;
         chosen = (NSInteger)[(kind == KPOptionsMegaMixer ? KPMegaMixerTools() : KPMixerWandTools()) indexOfObject:name];
     } else if (e.trayTable == 18300) {
         kind = self.fillKind == 1 ? KPOptionsBlendFill : self.fillKind == 2 ? KPOptionsPatternFill : KPOptionsSingleFill;
@@ -4676,6 +4801,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         }
         case KPOptionsMegaMixer: case KPOptionsMixerWand: {
             NSArray *names = KPOptionsShown == KPOptionsMegaMixer ? KPMegaMixerTools() : KPMixerWandTools();
+            self.canvas.wholePicture = KPOptionsShown == KPOptionsMegaMixer;      // a colour effect of both rows: the Mega Mixer's takes the whole picture
             if (index < (NSInteger)[names count]) [self selectToolNamed:names[(NSUInteger)index]];
             break;
         }
@@ -4688,8 +4814,10 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 {
     static NSString *last[2];
     NSString *name = self.toolControl.selectedSegment >= 0 ? [self.toolControl labelForSegment:self.toolControl.selectedSegment] : nil;
-    if (name && [KPMegaMixerTools() containsObject:name]) { [last[0] release]; last[0] = [name copy]; }
-    if (name && [KPMixerWandTools() containsObject:name]) { [last[1] release]; last[1] = [name copy]; }
+    BOOL wasMega = self.canvas.wholePicture || ![KPMixerWandTools() containsObject:name];
+    if (name && [KPMegaMixerTools() containsObject:name] && wasMega) { [last[0] release]; last[0] = [name copy]; }
+    if (name && [KPMixerWandTools() containsObject:name] && !wasMega) { [last[1] release]; last[1] = [name copy]; }
+    self.canvas.wholePicture = !wand;
     [self selectToolNamed:last[wand] ?: (wand ? KPMixerWandTools() : KPMegaMixerTools())[0]];
 }
 

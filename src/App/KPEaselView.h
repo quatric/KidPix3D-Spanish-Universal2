@@ -106,4 +106,5 @@
 - (void)chooseTextureSwatch:(int)index;                  // a press on that texture's swatch (for tests), the strip out or not
 - (NSArray *)trayMessages;
 - (void)pressTrayMessage:(int)message;
+- (void)pressTrayMessage:(int)message position:(int)n;
 @end

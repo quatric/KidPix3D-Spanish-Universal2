@@ -52,6 +52,13 @@ static BOOL KPIsWarpTool(KPTool tool)
     return (tool >= KPToolPinch && tool <= KPToolFlipV) || tool == KPToolKaleidoscope || tool == KPToolWavelet || tool == KPToolBurlap || tool == KPToolBubbles || tool == KPToolColorCycle;
 }
 
+// The colour effects the Mega Mixer runs over the whole picture (see wholePicture).
+static BOOL KPIsWholePictureEffectTool(KPTool t)
+{
+    return t == KPToolXRay || t == KPToolNuclear || t == KPToolEmboss || t == KPToolLighten || t == KPToolSepia || t == KPToolColorize ||
+           t == KPToolStripColor || t == KPToolPointilize || t == KPToolPosterize || t == KPToolSolarize;
+}
+
 static BOOL KPIsRealBrushTool(KPTool t)
 {
     return t == KPToolCustomBrush || t == KPToolMarker || t == KPToolCrayon || t == KPToolChalk || t == KPToolDrippy;
@@ -100,9 +107,53 @@ static void KPParticleDeposit(void *context, int x, int y, float r, float g, flo
 }
 
 // A tool setting that the original takes from its three sizes: `base` at the middle size (brush size 12), half at Small, double at Large, at least 1.
+// A pad of 8-bit coverages enlarged by a whole factor, each new pixel sampled bilinearly from the old (malloc'd; the caller frees it).
+static uint8_t *KPScalePad(const uint8_t *pad, int w, int h, int scale)
+{
+    int W = w * scale, H = h * scale;
+    uint8_t *out = malloc((size_t)W * H);
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            float fx = (x + 0.5f) / scale - 0.5f, fy = (y + 0.5f) / scale - 0.5f;
+            int x0 = (int)floorf(fx), y0 = (int)floorf(fy);
+            float ax = fx - x0, ay = fy - y0, v = 0;
+            for (int j = 0; j < 2; j++)
+                for (int i = 0; i < 2; i++) {
+                    int sx = MIN(MAX(x0 + i, 0), w - 1), sy = MIN(MAX(y0 + j, 0), h - 1);
+                    v += pad[sy * w + sx] * (i ? ax : 1 - ax) * (j ? ay : 1 - ay);
+                }
+            out[y * W + x] = (uint8_t)lroundf(v);
+        }
+    return out;
+}
+
+CGImageRef KPTintGreyTile(CGImageRef tile, const uint8_t rgb[3])
+{
+    size_t tw = CGImageGetWidth(tile), th = CGImageGetHeight(tile);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cx = CGBitmapContextCreate(NULL, tw, th, 8, tw * 4, space, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (!cx) return NULL;
+    CGContextSetRGBFillColor(cx, 1, 1, 1, 1);
+    CGContextFillRect(cx, CGRectMake(0, 0, tw, th));
+    CGContextDrawImage(cx, CGRectMake(0, 0, tw, th), tile);
+    uint8_t *px = CGBitmapContextGetData(cx);
+    for (size_t i = 0; i < tw * th; i++) {
+        int g = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+        for (int k = 0; k < 3; k++) px[i * 4 + k] = (uint8_t)(255 + ((int)rgb[k] - 255) * g / 255);
+        px[i * 4 + 3] = 255;
+    }
+    CGImageRef out = CGBitmapContextCreateImage(cx);
+    CGContextRelease(cx);
+    return out;
+}
+
+// The engine's size table (slot 0, FUN_0013b1c6) is 5, 10, 20: the tray's small, middle and large sizes (8, 18, 32) are half, one and two
+// times a tool's base value. Other sizes (12, the canvas's own default) scale it linearly from 12.
 static int KPSizeScaled(int base, CGFloat brushSize)
 {
-    int n = (int)lround(base * brushSize / 12.0);
+    double f = brushSize >= 36 ? 2 : brushSize >= 16 ? 1 : brushSize <= 8 ? 0.5 : brushSize / 12.0;
+    int n = (int)lround(base * f);
     return n < 1 ? 1 : n;
 }
 
@@ -271,6 +322,8 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     NSPoint _engineDragEnd;   // the release point of a drag-box tool, for its commit
     int _engineX, _engineY;
     CGImageRef _patternTile;   // the Pattern tool's tile (RPatternFill), NULL for the shell's stripes
+    CGImageRef _patternSource; // the tile as read (white kept), for a click's flood
+    BOOL _patternGrey;         // a one-colour pattern (tBMP 20500 on): laid in the brush colour
     KPGradient _gradient;   // the picked gradient of the Gradient tool, when _gradientReady
     BOOL _gradientReady;
     uint8_t *_texture;
@@ -383,6 +436,7 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     const char *f = _te->runFonts[[self styleRunBeforeCaret]][0] ? _te->runFonts[[self styleRunBeforeCaret]] : _te->baseFont;
     return strstr(f, "Oblique") != NULL || strstr(f, "Italic") != NULL;
 }
+- (double)pageScale { return self.bounds.size.width > 0 ? _pixelSize.width / self.bounds.size.width : 1; }
 - (double)textSize { return _te ? [self editingSize] : _nextTextSize > 0 ? _nextTextSize : MAX(_brushSize * 4, 12); }
 
 - (double)editingSize
@@ -576,9 +630,11 @@ static int KPSizeScaled(int base, CGFloat brushSize)
     QDOpenPort(&_tePort, &_tePix);
     double size = _nextTextSize > 0 ? _nextTextSize : MAX(_brushSize * 4, 12);
     QDTextSize(size);
-    int left = (int)p.x, row = (int)(h - 1 - p.y);
+    // the original's box runs across the page, a margin in from either edge, whatever the click's x; its first line sits on the click
+    int margin = (int)lround(w * 0.025), left = margin, row = (int)(h - 1 - p.y);
+    (void)p.x;
     QDRect dest;
-    QDSetRect(&dest, (int16_t)left, (int16_t)row, (int16_t)MAX(w - 4, left + 40), (int16_t)(row + 1));
+    QDSetRect(&dest, (int16_t)left, (int16_t)row, (int16_t)(w - margin), (int16_t)(row + 1));
     _te = QDTENew(&_tePort, &dest);
     QDTESetStyle(_te, [_textFontName UTF8String], size);
     dest.top = (int16_t)(row - _te->lineHeight / 2);
@@ -1818,6 +1874,21 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 // Effect brushes change the pixels of the picture itself, so the background
 // is first merged into the paint layer (the first time an effect is used).
+// The clear parts of the paint become the white paper they show, so an effect over the whole picture changes them as well.
+- (void)flattenOntoPaper
+{
+    CGImageRef paint = CGBitmapContextCreateImage(_paint);
+    CGRect all = CGRectMake(0, 0, _pixelSize.width, _pixelSize.height);
+    CGContextSaveGState(_paint);
+    CGContextSetBlendMode(_paint, kCGBlendModeCopy);
+    CGContextSetRGBFillColor(_paint, 1, 1, 1, 1);
+    CGContextFillRect(_paint, all);
+    CGContextSetBlendMode(_paint, kCGBlendModeNormal);
+    CGContextDrawImage(_paint, all, paint);
+    CGContextRestoreGState(_paint);
+    CGImageRelease(paint);
+}
+
 - (void)bakeBackground
 {
     if (!_backgroundImage)
@@ -1976,6 +2047,74 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 
 // Fill: every pixel connected to the clicked one whose bytes are all within tolerance of it takes
 // the brush colour.
+// The pixels the bucket would fill from a point (same colour within 24 per channel, 4-connected); a calloc'd w * h mask (rows from
+// the top), NULL when the point is off the page.
+- (uint8_t *)floodRegionAtBitmapPoint:(CGPoint)point
+{
+    uint8_t *data = CGBitmapContextGetData(_paint);
+    size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+    long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+    long sx = (long)point.x, sy = h - 1 - (long)point.y;
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return NULL;
+    uint8_t target[4];
+    memcpy(target, data + (size_t)sy * rowBytes + (size_t)sx * 4, 4);
+    uint8_t *seen = calloc((size_t)(w * h), 1);
+    long *stack = malloc((size_t)(w * h) * sizeof(long));
+    long top = 0;
+    stack[top++] = sy * w + sx;
+    seen[sy * w + sx] = 1;
+    while (top) {
+        long i = stack[--top], x = i % w, y = i / w;
+        long next[4] = {x > 0 ? i - 1 : -1, x + 1 < w ? i + 1 : -1, y > 0 ? i - w : -1, y + 1 < h ? i + w : -1};
+        for (int k = 0; k < 4; k++) {
+            long j = next[k];
+            if (j < 0 || seen[j]) continue;
+            const uint8_t *q = data + (size_t)(j / w) * rowBytes + (size_t)(j % w) * 4;
+            BOOL same = YES;
+            for (int c = 0; c < 4; c++) if (abs((int)q[c] - (int)target[c]) > 24) same = NO;
+            if (same) { seen[j] = 1; stack[top++] = j; }
+        }
+    }
+    free(stack);
+    return seen;
+}
+
+// The pattern laid over the bucket's region at a point: the tile repeats from the page's corner at the original page's pixel size
+// (scale times larger here), a grey one in the brush colour.
+- (void)patternFloodAtBitmapPoint:(CGPoint)point
+{
+    uint8_t *mask = [self floodRegionAtBitmapPoint:point];
+    if (!mask) return;
+    CGImageRef tile = CGImageRetain(_patternSource);
+    if (_patternGrey) {
+        NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        uint8_t c[3] = {(uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255)};
+        CGImageRef t = KPTintGreyTile(tile, c);
+        if (t) { CGImageRelease(tile); tile = t; }
+    }
+    long k = MAX(1, lround(_pixelSize.width / MAX(1, self.bounds.size.width)));
+    size_t tw = CGImageGetWidth(tile) * k, th = CGImageGetHeight(tile) * k;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cx = CGBitmapContextCreate(NULL, tw, th, 8, tw * 4, space, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (cx) {
+        CGContextSetRGBFillColor(cx, 1, 1, 1, 1);      // the tile's white is paint here: the region is filled
+        CGContextFillRect(cx, CGRectMake(0, 0, tw, th));
+        CGContextSetInterpolationQuality(cx, kCGInterpolationNone);
+        CGContextDrawImage(cx, CGRectMake(0, 0, tw, th), tile);
+        const uint8_t *src = CGBitmapContextGetData(cx);
+        uint8_t *data = CGBitmapContextGetData(_paint);
+        size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
+        long w = (long)_pixelSize.width, h = (long)_pixelSize.height;
+        for (long y = 0; y < h; y++)
+            for (long x = 0; x < w; x++)
+                if (mask[y * w + x]) memcpy(data + (size_t)y * rowBytes + (size_t)x * 4, src + (size_t)(y % (long)th) * tw * 4 + (size_t)(x % (long)tw) * 4, 4);
+        CGContextRelease(cx);
+    }
+    CGImageRelease(tile);
+    free(mask);
+}
+
 - (void)floodFillAtBitmapPoint:(CGPoint)point
 {
     uint8_t *data = CGBitmapContextGetData(_paint);
@@ -2057,6 +2196,7 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 - (void)applyWarpTool:(KPTool)tool atBitmapPoint:(CGPoint)point
 {
     [self bakeBackground];
+    if (getenv("KP3D_WARPLOG")) fprintf(stderr, "warp %d at %.0f,%.0f size %.0f\n", (int)tool, point.x, point.y, _brushSize);
     uint8_t *data = CGBitmapContextGetData(_paint);
     size_t rowBytes = CGBitmapContextGetBytesPerRow(_paint);
     int w = (int)_pixelSize.width, h = (int)_pixelSize.height;
@@ -2161,7 +2301,9 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
 {
     NSEventModifierFlags flags = KPModifierFlags();
     BOOL shift = flags & NSEventModifierFlagShift, option = flags & NSEventModifierFlagOption, command = flags & NSEventModifierFlagCommand;
-    int size = KPSizeScaled(10, _brushSize);       // the size field (this + 0x3a): 5, 10, 20
+    // the engine's size field (this + 0x3a) is the size index plus one (the original's bubbles at the middle size have radii of 6 to 16 of
+    // its page's pixels), in this page's pixels (scale times as many)
+    int size = (KPPadSizeIndex(_brushSize) + 1) * MAX(1, (int)lround(_pixelSize.width / MAX(1, self.bounds.size.width)));
     NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     for (int i = 0; i < 6; i++) {
         CGFloat color[3];
@@ -2218,6 +2360,13 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
     BOOL ok = KPConfigHasSection(config, section) && KPPadsOpen([pads fileSystemRepresentation]) == 0;
     if (ok) {
         KPRealBrushSettingsFromConfig(config, section, &_custom);
+        // distances are the original's page pixels too (the pads are enlarged below); the dry-out counts touched pixels, scale squared as many
+        int scale = MAX(1, (int)lround(_pixelSize.width / MAX(1, self.bounds.size.width)));
+        _custom.spacing *= scale; _custom.oscillation *= scale; _custom.shadowOffset *= scale; _custom.glintOffset *= scale;
+        _custom.dryOutRate *= scale * scale;
+        // the Crayon and the Marker classes have stamps of their own (KPRealBrush.h), the Marker's press 1.5 times the spacing
+        if ([sectionName isEqualToString:@"Crayon"]) _custom.style = KPRealBrushCrayon;
+        if ([sectionName isEqualToString:@"Marker"]) { _custom.style = KPRealBrushMarker; _custom.spacing = (int)(_custom.spacing * 1.5f); }
         _voiceAmplitudeBias = KPConfigGetInt(config, section, "amplitudeBias", 0);
         _voiceFrequencyBias = KPConfigGetInt(config, section, "frequencyBias", 0);
         for (int i = 0; i < 3; i++) {
@@ -2225,13 +2374,15 @@ static bool KPEngineTransitionLingers(void *context) { return [(KPCanvasView *)c
             _customPads[i] = NULL;
             KPPad pad;
             if (KPPadForBrush(_custom.brushID, i, &pad) == 0) {
-                _customPads[i] = malloc((size_t)pad.width * pad.height);
-                memcpy(_customPads[i], pad.coverage, (size_t)pad.width * pad.height);
+                // the pads are the original's page pixels: this page has scale times as many each way, so they are enlarged to match
+                int pw = pad.width * scale, ph = pad.height * scale;
+                uint8_t *big = KPScalePad(pad.coverage, pad.width, pad.height, scale);
+                _customPads[i] = malloc((size_t)pw * ph);
+                memcpy(_customPads[i], big, (size_t)pw * ph);
                 free(_customOriginal[i]);
-                _customOriginal[i] = malloc((size_t)pad.width * pad.height);
-                memcpy(_customOriginal[i], pad.coverage, (size_t)pad.width * pad.height);
-                _customPadSizes[i][0] = pad.width;
-                _customPadSizes[i][1] = pad.height;
+                _customOriginal[i] = big;
+                _customPadSizes[i][0] = pw;
+                _customPadSizes[i][1] = ph;
             }
         }
         KPPadsClose();
@@ -2486,11 +2637,14 @@ static MHKArchive *KPDripArchive(void)
     // The palette (FUN_000f3b98) lists the 48 x 48 swatches tBMP 21400 + i (colour) and 21500 + i (grey); the fill takes the pattern id
     // minus 1000 (the same function lowers it by 1000 after listing), i.e. the full tiles 20400 + i and 20500 + i.
     uint16_t base = index < 49 ? 20400 + index : 20500 + index - 49;
+    _patternGrey = index >= 49;
     const uint8_t *data = MHKArchiveResourceData(archive, 'tBMP', base, &length);
     if (!data) data = MHKArchiveResourceData(archive, 'tBMP', (uint16_t)(base + 1000), &length);
     CGImageRef tile = data ? MHKImageCreate(data, length, NULL) : NULL;
     MHKArchiveClose(archive);
     if (!tile) return NO;
+    if (_patternSource) CGImageRelease(_patternSource);
+    _patternSource = CGImageRetain(tile);
     // The fill blits its tiles with the engine's mode 8, which the port's blit maps to QuickDraw's transparent mode (table at 0x296d16,
     // entry 8 = 36): source pixels equal to the background colour (white) are not drawn, so the tile is keyed on white.
     {
@@ -2989,10 +3143,47 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             }
 }
 
+// A tool that acts once, on the click's release, instead of along the drag: the warps and the Mega Mixer's colour effects.
+- (BOOL)isClickTool
+{
+    return KPIsWarpTool(_tool) || (_wholePicture && KPIsWholePictureEffectTool(_tool));
+}
+
+// The Mega Mixer's colour effects (RPixelFX slot 53, RSepia FUN_00019d14, RLighten FUN_00017834): every pixel of the picture goes through the
+// effect once. Option is the alternate mode as for the brushes (Lighten darkens, Strip Color takes one step of saturation off).
+- (void)applyEffectToWholePicture
+{
+    [self bakeBackground];
+    [self flattenOntoPaper];      // the original's picture is opaque: its white paper takes the effect too (X-ray turns it black, Emboss grey)
+    BOOL option = (KPModifierFlags() & NSEventModifierFlagOption) != 0;
+    CGFloat w = _pixelSize.width, h = _pixelSize.height, r = ceil(hypot(w, h) / 2) + 1;
+    CGPoint mid = CGPointMake(w / 2, h / 2);
+    [self beginEffectStroke];
+    if (_tool == KPToolEmboss) [self applyNeighborEffect:KPNeighborEmboss atBitmapPoint:mid radius:r];
+    else {
+        KPEffect effect = _tool == KPToolXRay ? KPEffectXRay : _tool == KPToolNuclear ? KPEffectNuclear : _tool == KPToolLighten ? KPEffectLighten :
+                          _tool == KPToolSepia ? KPEffectSepia : _tool == KPToolColorize ? KPEffectColorize : _tool == KPToolStripColor ? KPEffectStripColor :
+                          _tool == KPToolPointilize ? KPEffectPointilize : _tool == KPToolPosterize ? KPEffectPosterize : KPEffectSolarize;
+        if (effect == KPEffectColorize) {
+            NSColor *rgb = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+            KPSetBrushColor((uint8_t)lround([rgb redComponent] * 255), (uint8_t)lround([rgb greenComponent] * 255), (uint8_t)lround([rgb blueComponent] * 255));
+        }
+        _effectAlternate = (effect == KPEffectLighten || effect == KPEffectStripColor) && option;
+        [self applyEffect:effect atBitmapPoint:mid radius:r];
+    }
+    [self endEffectStroke];
+    [self setNeedsDisplay:YES];
+}
+
 - (void)strokeFrom:(NSPoint)from to:(NSPoint)to
 {
     CGPoint a = [self bitmapPoint:from], b = [self bitmapPoint:to];
     _effectAlternate = 0;
+    if (_wholePicture && KPIsWholePictureEffectTool(_tool)) {
+        if (CGPointEqualToPoint(a, b))
+            [self applyEffectToWholePicture];
+        return;
+    }
     if (KPIsWarpTool(_tool)) {
         if (CGPointEqualToPoint(a, b))
             [self applyWarpTool:_tool atBitmapPoint:b];
@@ -3066,6 +3257,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (KPIsRealBrushTool(_tool) || realBristle) {
         if (!_customReady)
             return;
+        if (_tool == KPToolMarker) [self bakeBackground];      // the marker's ink darkens what shows, the background too
         if ([self engineCanDrawBrush]) {
             [self engineStrokeFromBitmapPoint:a to:b];
             [self setNeedsDisplay:YES];
@@ -3108,6 +3300,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         // 0.085 with Shift). s is a setting at this + 0x3a (unknown; the shell uses the brush size).
         NSEventModifierFlags flags = KPModifierFlags();
         float scale = KPSizeScaled(10, _brushSize) * ((flags & NSEventModifierFlagOption) ? 2 : 1);     // s = the size table value 5, 10, 20 (this + 0x3a)
+        scale *= (float)MAX(1, lround(_pixelSize.width / MAX(1, self.bounds.size.width)));      // in the original page's pixels
         float alpha = (flags & NSEventModifierFlagControl) ? 0.65f : (flags & NSEventModifierFlagShift) ? 0.085f : 0.3f;
         float cs = cosf(_triSpinAngle * (float)M_PI / 180), sn = sinf(_triSpinAngle * (float)M_PI / 180);
         uint8_t *data = CGBitmapContextGetData(_paint);
@@ -3283,9 +3476,9 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     if (_tool == KPToolABC) {
         // RABC (FUN_0011a510 start: the letters come from the typed string, start at its first; FUN_0011a6f2 stamps one):
         // the next letter of the string (cycling) is drawn at the pointer in the brush colour in the "Jester" font at the
-        // brush size, and the pointer must then move on by the width of the letter before the next one is laid. The shell
-        // has no Jester, so it uses Marker Felt (or the bold system font) at 4 times the brush size.
-        NSString *text = self.abcText.length ? self.abcText : @"ABC";
+        // brush size, and the pointer must then move on by the width of the letter before the next one is laid. Jester comes
+        // from the original's Fonts folder (registered at launch); the string is General.DefaultABCString until one is typed.
+        NSString *text = self.abcText.length ? self.abcText : @"Kid Pix is fun!";
         if (CGPointEqualToPoint(a, b)) {
             _abcIndex = 0;
             _abcLast = CGPointMake(-1e9, -1e9);
@@ -3296,7 +3489,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _abcIndex++;
         [_toolSound playSpecialFx:NO];                      // RABC slot 22 (FUN_0011aa28) plays the effect sound for each letter
         NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-        NSFont *font = [NSFont fontWithName:@"Marker Felt" size:MAX(_brushSize * 4, 12)] ?: [NSFont boldSystemFontOfSize:MAX(_brushSize * 4, 12)];
+        NSFont *font = [NSFont fontWithName:@"Jester" size:MAX(_brushSize * 4, 12)] ?: [NSFont fontWithName:@"Marker Felt" size:MAX(_brushSize * 4, 12)] ?: [NSFont boldSystemFontOfSize:MAX(_brushSize * 4, 12)];
         NSDictionary *attributes = @{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor};
         NSGraphicsContext *saved = [NSGraphicsContext currentContext];
         [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];
@@ -3351,6 +3544,11 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         }
         CGContextSetRGBStrokeColor(_paint, rgb[0], rgb[1], rgb[2], 1);
         int width = MAX((h + (h >> 1)) / 7, 1);
+        // the engine's lengths are its page's pixels: drawn scale times larger about the click on this finer page
+        CGFloat k = MAX(1, round(_pixelSize.width / MAX(1, self.bounds.size.width)));
+        CGContextTranslateCTM(_paint, b.x, b.y);
+        CGContextScaleCTM(_paint, k, k);
+        CGContextTranslateCTM(_paint, -b.x, -b.y);
         CGContextSetLineWidth(_paint, width);
         CGContextBeginPath(_paint);
         CGContextMoveToPoint(_paint, b.x, b.y);
@@ -3590,7 +3788,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             _brickOrigin = b;
             _brickLast = CGPointMake(-1e9, -1e9);
         }
-        const int lw = (int)CGImageGetWidth(_logs[0]), lh = (int)CGImageGetHeight(_logs[0]);
+        const int ks = MAX(1, (int)lround(_pixelSize.width / MAX(1, self.bounds.size.width)));      // the bitmaps are the original page's pixels
+        const int lw = (int)CGImageGetWidth(_logs[0]) * ks, lh = (int)CGImageGetHeight(_logs[0]) * ks;
         CGPoint cell = CGPointMake(_brickOrigin.x + floor((b.x - _brickOrigin.x) / lw) * lw, _brickOrigin.y + floor((b.y - _brickOrigin.y) / lh) * lh);
         if (!CGPointEqualToPoint(cell, _brickLast)) {
             _brickLast = cell;
@@ -3625,7 +3824,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
             _brickOrigin = b;
             _brickLast = CGPointMake(-1e9, -1e9);
         }
-        const int bw = (int)CGImageGetWidth(_bricks[0]), bh = (int)CGImageGetHeight(_bricks[0]);
+        const int ks = MAX(1, (int)lround(_pixelSize.width / MAX(1, self.bounds.size.width)));      // the bitmaps are the original page's pixels
+        const int bw = (int)CGImageGetWidth(_bricks[0]) * ks, bh = (int)CGImageGetHeight(_bricks[0]) * ks;
         long row = (long)floor((b.y - _brickOrigin.y) / bh);
         long shift = (!(row & 1) && !(KPModifierFlags() & NSEventModifierFlagShift)) ? -bw / 2 : 0;
         long col = (long)floor((b.x - _brickOrigin.x - shift) / bw);
@@ -3900,6 +4100,14 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         else
             CGContextFillEllipseInRect(_paint, box);
         CGContextRestoreGState(_paint);
+        [self setNeedsDisplay:YES];
+        return;
+    }
+    if (_tool == KPToolPattern && _patternSource && CGPointEqualToPoint(a, b)) {
+        // a click floods the region under it with the pattern, as the bucket's patterns do in the original (a whole page of one colour
+        // takes it all, a gradient's bands one at a time)
+        [self bakeBackground];
+        [self patternFloodAtBitmapPoint:b];
         [self setNeedsDisplay:YES];
         return;
     }
@@ -4199,6 +4407,37 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [_color set];
         [band setLineWidth:1];
         [band stroke];
+    }
+    if (_te) {
+        // the open box as the original frames it: a dashed outline round the lines, a blue bar along its top and a resize handle
+        // at each corner, drawn over the view only
+        double k = _pixelSize.width / self.bounds.size.width;
+        int lines = MAX(QDTEGetHeight(_te), _te->lineHeight);
+        NSPoint a = [self viewPointFromBitmap:CGPointMake(_te->destRect.left - 2 * k, _pixelSize.height - 1 - (_te->destRect.top - 2 * k))];
+        NSPoint b = [self viewPointFromBitmap:CGPointMake(_te->destRect.right + 2 * k, _pixelSize.height - 1 - (_te->destRect.top + lines + 6 * k))];
+        NSRect box = NSMakeRect(MIN(a.x, b.x), MIN(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
+        NSBezierPath *outline = [NSBezierPath bezierPathWithRect:NSInsetRect(box, 0.5, 0.5)];
+        CGFloat dash[2] = {2, 2};
+        [outline setLineDash:dash count:2 phase:0];
+        [outline setLineWidth:1];
+        [[NSColor colorWithDeviceWhite:0.45 alpha:1] set];
+        [outline stroke];
+        [[NSColor colorWithDeviceRed:0.25 green:0.1 blue:0.95 alpha:1] set];
+        NSRectFill(NSMakeRect(NSMinX(box), NSMaxY(box) - 3, NSWidth(box), 3));
+        for (int c = 0; c < 4; c++) {
+            NSPoint at = NSMakePoint(c & 1 ? NSMaxX(box) + 7 : NSMinX(box) - 7, c & 2 ? NSMinY(box) - 7 : NSMaxY(box) + 7);
+            NSRect handle = NSMakeRect(at.x - 6, at.y - 6, 12, 12);
+            [[NSColor colorWithDeviceWhite:0.93 alpha:1] set];
+            NSRectFill(handle);
+            [[NSColor colorWithDeviceWhite:0.6 alpha:1] set];
+            NSFrameRect(handle);
+            NSBezierPath *arrow = [NSBezierPath bezierPath];
+            [arrow moveToPoint:NSMakePoint(NSMinX(handle) + 3, NSMinY(handle) + 3)];
+            [arrow lineToPoint:NSMakePoint(NSMaxX(handle) - 3, NSMaxY(handle) - 3)];
+            [arrow setLineWidth:1.5];
+            [[NSColor colorWithDeviceRed:0.2 green:0.35 blue:0.85 alpha:1] set];
+            [arrow stroke];
+        }
     }
     if (_te && _te->selStart == _te->selEnd) {
         // the caret: the line of the insertion point, in black, drawn over the view and never into the picture
@@ -4651,7 +4890,7 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     }
     if (KPIsRectTool(_tool))
         return; // drawn on mouse up
-    if (_tool == KPToolFill || KPIsWarpTool(_tool))
+    if (_tool == KPToolFill || [self isClickTool])
         return;
     [self strokeFrom:_last to:p];
     _last = p;
@@ -4713,7 +4952,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         KPEnginePageFree(&page);
         return;
     }
-    if ((_tool == KPToolFill || KPIsWarpTool(_tool)) && _dragging) {
+    if (((_wholePicture && KPIsWholePictureEffectTool(_tool)) || KPIsWarpTool(_tool)) && _dragging) { _dragging = NO; return; }      // done at the press (once: a second pass doubled every warp)
+    if ((_tool == KPToolFill || [self isClickTool]) && _dragging) {
         _dragging = NO;
         [self strokeFrom:_lineStart to:_lineStart];
         return;

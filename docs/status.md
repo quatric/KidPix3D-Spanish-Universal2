@@ -315,3 +315,26 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   there at its own size (`floatSticker:centredAt:`), to be dragged into place with any tool; a press beside it sets it down into the
   picture and paints nothing. Stamps of the Stamp tray still stamp where they are dropped.
 - `KP3D_CONSOLEPRESS` gains `Ln`, a one-second drag across the page n percent up (it runs after the other commands).
+
+## Checked against a recording of the original (10.6.8)
+- Crayon (RCrayon, slot 19 `FUN_00122ec2`): a stamp of its own, each pad pixel painted only when a random 0...3 is 0, by c / 254, or
+  (t + 96) / 508 on a paper texture: the grain. Marker (RMarker, blend slot 66 `FUN_001279f0`): the plain factor, but a channel never
+  gets lighter (min of picture and mix), so ink over ink darkens; its press (slot 6) makes the spacing 1.5 times. `KPRealBrushSettings.style`.
+- The real brushes' pads (Brushes.MHK), spacing, oscillation, shadow and glint offsets are the original page's pixels: they are enlarged
+  to this page's scale (twice), or every real brush (chalk, crayon, marker, the paint brushes, the airbrush, the voice brushes) drew at half size.
+- A new page is named "KidPix" (PaintMode.DefaultPageName) with the first number no picture of the Pictures folder has and none given
+  out this run (`FUN_001442d2`), on the plate and as the save panel's name; the app starts on the middle size, as the original does.
+- The Wacky Paint row is the engine's tools 20 to 44 with 23 Poly in it (Madona, Drippy, Spiral, Poly, TriSpin, ...): without Poly every
+  picture after Spiral was one place early. Poly is a Paint tray tool, not the Draw tray's.
+- ABC writes General.DefaultABCString ("Kid Pix is fun!") in Jester (the original's Fonts folder). Splat's size field is the size index
+  plus one (radii 6 to 16 at the middle size); Tree, Bricks, Log and TriSpin draw at the page's scale.
+- The spray can's Paint Shapes and Moving Paints rows show each set's own picture (tBMP 24000 + 100 k beside its cels), not its largest cel.
+- The Fill bucket's one-colour patterns (tBMP 20500 on) are shown and laid in the picker's colour (white takes the colour); a click with a
+  pattern floods the region under it (the page, or one band of a gradient), the tile at the page's scale; a drag still lays a box.
+- The Mega Mixer row is the engine's whole-picture tools 65 to 86 in order (X-ray, Nuclear, Emboss, Lighten, Sepia, Colorize, ColorCycle,
+  Strip Color, Pointilize, Posterize, Solarize, then the warps, 86 drawn by the shell's Kaleido) with their pictures tBMP 3900 on; its colour
+  effects recolour the whole picture on a click (`wholePicture`), the white paper too. `KPSizeScaled` follows the engine's size table
+  (half, one, two times at the tray's small, middle and large sizes).
+- The warps ran twice a click (the press, and the release of a click tool): they now run at the press only, once, as the original's.
+  Pinch is the original's mapping (a point reads from sqrt(r R), R half the larger side).
+- A short page of an option row shows only its own cells' frames, the rest bare panel (the strip art is clipped after the last picture).
