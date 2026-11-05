@@ -1,4 +1,5 @@
 #import "KPPaths.h"
+#import "../Effects/KPConfig.h"
 #import "KPEaselView.h"
 #import "KPCursors.h"
 #import "../MHK/MHK.h"
@@ -1376,7 +1377,13 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     if (_sound && !getenv("KP3D_NOSOUND")) {      // the bubbling
         static MHKArchive *sounds;
         if (!sounds) sounds = MHKArchiveOpen([KPResourcePath(_resources, @"en.lproj/Data/Tools/WackyBrushSounds.MHK") fileSystemRepresentation]);
-        if (sounds) [self playVoice:7433 archive:sounds];
+        static int bubbling;      // the cfg's [WaterCleanerSnd] startSoundID: 7433 in 2.2.4; 2.2.2 numbers it 7434 (its 7433 is the rainbow's loop)
+        if (!bubbling) {
+            KPConfig *config = KPConfigCreateWithFile([KPResourcePath(_resources, @"en.lproj/KPD3.cfg") fileSystemRepresentation]);
+            bubbling = config ? KPConfigGetInt(config, "WaterCleanerSnd", "startSoundID", 7433) : 7433;
+            if (config) KPConfigFree(config);
+        }
+        if (sounds) [self playVoice:bubbling archive:sounds];
     }
     KPSprayView *spray = [[[KPSprayView alloc] initWithFrame:self.frame] autorelease];
     NSRect hose = [self rectForMessage:266];      // the script's rectangle (-100, 500) is the firehose's top left: there its canister sits on the console's

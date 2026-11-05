@@ -91,7 +91,7 @@
 - (NSUInteger)addTrayTable:(int)mbtn backdrop:(int)script;
 - (void)setSplatColor:(NSColor *)color;                    // the colour well's splat takes the current colour
 - (void)playUndoGuy;                                       // one of the undo guy's animations (Easel.MHK 1095 to 1115), as an undo or redo plays it
-// The firehose's water (Data/Eraser.MHK script 3900, sound 7433 of WackyBrushSounds, the cfg's WaterCleanerSnd) sweeping over the page, drawn
+// The firehose's water (Data/Eraser.MHK script 3900, the cfg's WaterCleanerSnd sound of WackyBrushSounds, 7434 here) sweeping over the page, drawn
 // above `page`; `wash` runs when the water covers the page (the page is cleared then), the spray ends a moment later.
 - (void)playFirehoseOver:(NSView *)page wash:(void (^)(void))wash;
 // Help, as the "?" button turns it on and off: resting the pointer on a button speaks its help (ExtendedHelp.plist, HelpSounds.strings, EaselHelp.MHK).

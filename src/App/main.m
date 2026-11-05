@@ -1274,7 +1274,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 }
                 case 243: [me playPage]; break;               // Play picture (the blue triangle): the page alone with its toons and its sounds
                 case 244: [me stopPlayingPage]; break;        // and its stop square
-                case 266: [me.easel playFirehoseOver:me.canvas wash:^{ [me.canvas clear]; }]; break;     // the firehose: its water sweeps the page clean
+                case 266: [me.easel playFirehoseOver:me.canvas wash:^{ [me.canvas clear]; if ([me.toonWindow isVisible]) [me.toonWindow close]; }]; break;     // the firehose: its water sweeps the page clean, the playing 2D toon with it
                 case 270: [me showSlideShowConsole:nil]; break;   // Go to Slide Show: the console of Picker.MHK
                 case 232: [me selectToolNamed:@"Pencil"]; break;       // the tool wells, by the pictures on them: Draw, Paint, Fill, Mix, Stamp, Text, Grab, Eraser
                 case 233: [me selectToolNamed:@"Brush"]; break;
@@ -1758,6 +1758,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             [self.toonView advance];
             EXPECT([self.toonView currentFrame] != before);
             printf("toon window: %s, %zu frames\n", [[self.toonWindow title] UTF8String], [self.toonView frameCount]);
+            if (self.easel.messageHandler && ![[self.toonWindow title] containsString:@"(3D)"]) {      // the firehose washes the playing 2D toon off with the page
+                self.easel.messageHandler(266);
+                for (int k = 0; k < 40 && [self.toonWindow isVisible]; k++) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+                EXPECT(![self.toonWindow isVisible]);
+                printf("firehose: toon window %s\n", [self.toonWindow isVisible] ? "still up" : "closed");
+                [self playToonEntry:self.lastToonEntry];
+            }
         }
         if ([title isEqualToString:@"Toon list"]) {
             // the toon list: the 2D tab lists regular toons, the 3D tab the 3D ones, each remembers its own selection, a double click plays
