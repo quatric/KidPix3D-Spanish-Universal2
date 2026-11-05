@@ -37,6 +37,15 @@ void KPRealBrushSetTexture(const uint8_t *texture, int width, int height, int in
     gTextureInvert = invert;
 }
 
+static uint8_t *gCarry;
+static float gSmear;
+
+void KPRealBrushSetCarry(uint8_t *carry, int smearBias)
+{
+    gCarry = carry && smearBias > 0 ? carry : NULL;
+    gSmear = (float)smearBias * 0.01f;
+}
+
 // The texture byte at a picture pixel (stretched over the page, inverted with the Option flag); -1 without a texture.
 static int textureAt(int px, int py, int width, int height)
 {
@@ -97,7 +106,7 @@ static void markerPass(uint8_t *pixels, int width, int height, size_t rowBytes, 
 
 static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, uint8_t *pad, int pw, int ph,
                  int left, int top, float denominator, const uint8_t rgb[3], int spatter, double (*random01)(void),
-                 int dryRate, int dryThreshold, unsigned *dryCounter, int textureBias)
+                 int dryRate, int dryThreshold, unsigned *dryCounter, int textureBias, uint8_t *carry)
 {
     for (int y = 0; y < ph; y++)
         for (int x = 0; x < pw; x++) {
@@ -118,9 +127,26 @@ static void pass(uint8_t *pixels, int width, int height, size_t rowBytes, uint8_
                 if (f > 1) f = 1;
             } else
                 f = KPBrushFactor(c, denominator);
-            for (int k = 0; k < 3; k++)
-                p[k] = KPBlendBrushChannel(rgb[k], p[k], f);
-            p[3] = KPBlendBrushChannel(255, p[3], f);
+            if (carry) {
+                // RRealBrush's stamp (FUN_00127f16): the paint is the brush's load at this pad pixel, and where the picture under it
+                // was not white paper the load takes up smearBias per cent of what the pixel became, so the brush muddies and runs
+                // pale over its own soft edges along the stroke
+                uint8_t *load = carry + ((size_t)y * (size_t)pw + (size_t)x) * 3;
+                int white = p[0] + 255 - p[3] >= 255 && p[1] + 255 - p[3] >= 255 && p[2] + 255 - p[3] >= 255;
+                for (int k = 0; k < 3; k++)
+                    p[k] = KPBlendBrushChannel(load[k], p[k], f);
+                p[3] = KPBlendBrushChannel(255, p[3], f);
+                if (!white)
+                    for (int k = 0; k < 3; k++) {
+                        float shown = (float)(p[k] + 255 - p[3]);
+                        float v = shown * gSmear + (float)load[k] * (1.0f - gSmear) + 0.5f;
+                        load[k] = (uint8_t)(v >= 255.0f ? 255 : v <= 0.0f ? 0 : (int)v);
+                    }
+            } else {
+                for (int k = 0; k < 3; k++)
+                    p[k] = KPBlendBrushChannel(rgb[k], p[k], f);
+                p[3] = KPBlendBrushChannel(255, p[3], f);
+            }
             if (dryRate && dryCounter) {
                 if (*dryCounter % (unsigned)dryRate == 0 && dryThreshold < (int)c)
                     pad[y * pw + x] = (uint8_t)(c - 1);
@@ -144,11 +170,11 @@ void KPRealBrushStamp(uint8_t *pixels, int width, int height, size_t rowBytes,
     }
     if (s->shadowOffset)
         pass(pixels, width, height, rowBytes, pad, pw, ph, left + s->shadowOffset, top + s->shadowOffset,
-             (float)s->shadowBias * 254.0f, black, s->spatter, random01, 0, 0, NULL, 0);
+             (float)s->shadowBias * 254.0f, black, s->spatter, random01, 0, 0, NULL, 0, NULL);
     if (s->glintOffset)
         pass(pixels, width, height, rowBytes, pad, pw, ph, left - s->glintOffset, top - s->glintOffset,
-             (float)s->glintBias * 254.0f, white, s->spatter, random01, 0, 0, NULL, 0);
+             (float)s->glintBias * 254.0f, white, s->spatter, random01, 0, 0, NULL, 0, NULL);
     pass(pixels, width, height, rowBytes, pad, pw, ph, left, top,
          s->densityBias ? (float)s->densityBias * 254.0f : 254.0f, rgb, s->spatter, random01,
-         s->dryOutRate, s->dryOutThreshold, dryCounter, s->textureBias);
+         s->dryOutRate, s->dryOutThreshold, dryCounter, s->textureBias, gCarry);
 }

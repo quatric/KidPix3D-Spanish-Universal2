@@ -41,6 +41,11 @@ void KPRealBrushSettingsFromConfig(const struct KPConfig *config, const char *se
 // (coverage + t * textureBias) / (d + 254) instead of coverage / d. Pass NULL to switch it off. The texture is not copied.
 void KPRealBrushSetTexture(const uint8_t *texture, int width, int height, int invert);
 
+// The brush's paint load for the smear (RRealBrush, smearBias of its section): padWidth x padHeight x 3 bytes (R, G, B for
+// each pad pixel), filled with the colour at the press; while set, the paint pass lays the load instead of the colour and
+// the load takes up smearBias per cent of each painted pixel it passes over. Pass NULL (or a bias of 0) to switch it off.
+void KPRealBrushSetCarry(uint8_t *carry, int smearBias);
+
 // Stamps the pad with its top-left corner at (left, top) of a premultiplied RGBA picture (width x height pixels, rows
 // rowBytes apart, row 0 on top, byte order R, G, B, A as Core Graphics' premultiplied-last). The paint is opaque
 // (r, g, b); random01 returns [0, 1).

@@ -33,7 +33,7 @@ int main(void)
         [NSApplication sharedApplication];
         KPCanvasView *v = [[KPCanvasView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200) size:NSMakeSize(600, 400)];
         CHECK([[v paintColorAtPoint:NSMakePoint(50, 50)] alphaComponent] == 0);
-        v.tool = KPToolBrush; v.color = [NSColor blueColor]; v.brushSize = 10;
+        v.tool = KPToolPencil; v.color = [NSColor blueColor]; v.brushSize = 10;
         [v strokeFrom:NSMakePoint(10, 100) to:NSMakePoint(200, 100)];
         NSColor *c = [v paintColorAtPoint:NSMakePoint(100, 100)];
         CHECK([c alphaComponent] > 0.8 && [c blueComponent] > 0.9 && [c redComponent] < 0.1);
@@ -57,7 +57,7 @@ int main(void)
         {   // the eraser's shape: a press erases a square dot, or a round one whose corners stay painted
             double size = v.brushSize;
             for (int round = 0; round < 2; round++) {
-                v.tool = KPToolBrush; v.brushSize = 40;
+                v.tool = KPToolPencil; v.brushSize = 40;
                 [v strokeFrom:NSMakePoint(120, 150) to:NSMakePoint(200, 150)];
                 v.tool = KPToolEraser; v.brushSize = 8; v.roundEraser = round;
                 [v strokeFrom:NSMakePoint(160, 150) to:NSMakePoint(160, 150)];
@@ -67,7 +67,7 @@ int main(void)
             v.roundEraser = NO; v.brushSize = size;
         }
         // An effect brush changes painted colours: blue becomes grey with the same value.
-        v.tool = KPToolBrush; v.color = [NSColor colorWithDeviceRed:0.2 green:0.4 blue:0.8 alpha:1];
+        v.tool = KPToolPencil; v.color = [NSColor colorWithDeviceRed:0.2 green:0.4 blue:0.8 alpha:1];
         [v strokeFrom:NSMakePoint(10, 40) to:NSMakePoint(200, 40)];
         v.tool = KPToolGreyscale; v.brushSize = 8;
         [v strokeFrom:NSMakePoint(90, 40) to:NSMakePoint(110, 40)];
@@ -77,7 +77,7 @@ int main(void)
         CHECK([untouched blueComponent] > [untouched redComponent] + 0.3);
         // Emboss on a flat colour gives mid grey (value + 127 - value).
         [v clear];
-        v.tool = KPToolBrush; v.color = [NSColor colorWithDeviceRed:0.4 green:0.4 blue:0.4 alpha:1]; v.brushSize = 20;
+        v.tool = KPToolPencil; v.color = [NSColor colorWithDeviceRed:0.4 green:0.4 blue:0.4 alpha:1]; v.brushSize = 20;
         [v strokeFrom:NSMakePoint(20, 60) to:NSMakePoint(280, 60)];
         v.tool = KPToolEmboss; v.brushSize = 6;
         [v strokeFrom:NSMakePoint(140, 60) to:NSMakePoint(160, 60)];
@@ -88,10 +88,10 @@ int main(void)
         // Mosaic: a straight edge inside a block becomes a mix of the two colours.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 30; v.color = [NSColor redColor];
-            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(100, 100)];
+            v.tool = KPToolSquare; v.brushSize = 30; v.color = [NSColor redColor];      // filled boxes: a straight red and blue edge at x = 100.5
+            [v strokeFrom:NSMakePoint(40, 85) to:NSMakePoint(100.5, 115)];
             v.color = [NSColor blueColor];
-            [v strokeFrom:NSMakePoint(101, 100) to:NSMakePoint(160, 100)];
+            [v strokeFrom:NSMakePoint(100.5, 85) to:NSMakePoint(160, 115)];
             v.tool = KPToolMosaic; v.brushSize = 10;
             [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
             NSColor *mix = [v paintColorAtPoint:NSMakePoint(100, 100)];
@@ -103,7 +103,7 @@ int main(void)
         // Smear: paint is dragged along the stroke into clear pixels.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 10; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 10; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(100, 100) to:NSMakePoint(100, 100)];
             CHECK([[v paintColorAtPoint:NSMakePoint(120, 100)] alphaComponent] == 0);
             v.tool = KPToolSmear; v.brushSize = 6;
@@ -118,7 +118,7 @@ int main(void)
         // X-ray inverts painted colours; Fill floods a region; Line draws straight; Spray scatters; Blur softens.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.1 green:0.8 blue:1.0 alpha:1];
+            v.tool = KPToolPencil; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.1 green:0.8 blue:1.0 alpha:1];
             [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
             v.tool = KPToolXRay; v.brushSize = 8;
             [v strokeFrom:NSMakePoint(90, 100) to:NSMakePoint(110, 100)];
@@ -158,11 +158,11 @@ int main(void)
 
             // Blur: a hard red/blue edge becomes a gradient.
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 30; v.color = [NSColor redColor];
-            [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(100, 100)];
+            v.tool = KPToolSquare; v.brushSize = 30; v.color = [NSColor redColor];      // filled boxes: a straight red and blue edge at x = 95
+            [v strokeFrom:NSMakePoint(40, 85) to:NSMakePoint(95, 115)];
             v.color = [NSColor blueColor];
-            [v strokeFrom:NSMakePoint(101, 100) to:NSMakePoint(160, 100)];
-            // The blue stroke's round cap hides the end of the red one: the edge lies at about x = 95.
+            [v strokeFrom:NSMakePoint(95, 85) to:NSMakePoint(160, 115)];
+            // The edge lies at about x = 95.
             CHECK([[v paintColorAtPoint:NSMakePoint(80, 100)] redComponent] > 0.95 && [[v paintColorAtPoint:NSMakePoint(110, 100)] blueComponent] > 0.95);
             double sumBefore = 0;
             for (double x = 91; x <= 99; x += 0.5) sumBefore += [[v paintColorAtPoint:NSMakePoint(x, 100)] redComponent];
@@ -180,7 +180,7 @@ int main(void)
         // The blur brush with the engine's pads (KP3D_RESOURCES): local, and every pass over an edge blurs it further.
         if (getenv("KP3D_RESOURCES")) {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 40; v.color = [NSColor blackColor];
+            v.tool = KPToolPencil; v.brushSize = 40; v.color = [NSColor blackColor];
             [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(90, 100)];             // size 40 is in bitmap pixels, 10 view units a side: the round ends meet at x = 100
             v.color = [NSColor whiteColor];
             [v strokeFrom:NSMakePoint(110, 100) to:NSMakePoint(160, 100)];
@@ -201,7 +201,7 @@ int main(void)
         // Sepia, lighten and darken change painted colours.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.4 green:0.4 blue:0.4 alpha:1];
+            v.tool = KPToolPencil; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.4 green:0.4 blue:0.4 alpha:1];
             [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
             v.brushSize = 6;
             v.tool = KPToolLighten; [v strokeFrom:NSMakePoint(50, 100) to:NSMakePoint(60, 100)];
@@ -215,7 +215,7 @@ int main(void)
         // Strip colour takes the saturation out of what it passes over.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.9 green:0.2 blue:0.2 alpha:1];
+            v.tool = KPToolPencil; v.brushSize = 20; v.color = [NSColor colorWithDeviceRed:0.9 green:0.2 blue:0.2 alpha:1];
             [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
             v.tool = KPToolStripColor; v.brushSize = 6;
             [v strokeFrom:NSMakePoint(50, 100) to:NSMakePoint(60, 100)];
@@ -226,7 +226,7 @@ int main(void)
         {
             for (KPTool t = KPToolPinch; t <= KPToolWhirl; t++) {
                 [v clear];
-                v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+                v.tool = KPToolPencil; v.brushSize = 6; v.color = [NSColor redColor];
                 [v strokeFrom:NSMakePoint(60, 100) to:NSMakePoint(140, 100)];
                 v.color = [NSColor blueColor];
                 [v strokeFrom:NSMakePoint(100, 60) to:NSMakePoint(100, 140)];
@@ -240,7 +240,7 @@ int main(void)
             }
             // Whirl and ripple change the cross: it no longer lies along the axes.
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 4; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 4; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
             NSColor *onAxis = [v paintColorAtPoint:NSMakePoint(140, 100)];
             v.tool = KPToolWhirl;
@@ -248,7 +248,7 @@ int main(void)
             CHECK([onAxis alphaComponent] > 0.5 && [[v paintColorAtPoint:NSMakePoint(140, 100)] alphaComponent] < [onAxis alphaComponent]);
             // Shear moves rows sideways: a vertical line is no longer straight.
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 4; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 4; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(100, 20) to:NSMakePoint(100, 180)];
             srand48(3);
             v.tool = KPToolShear;
@@ -264,7 +264,7 @@ int main(void)
         // Kaleidoscope repeats the picture around the clicked point: a mark off to one side turns up elsewhere too.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 6; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(150, 100) to:NSMakePoint(160, 100)];
             int before = 0, after = 0;
             for (int x = 0; x < 300; x += 3) for (int y = 0; y < 200; y += 3) before += [[v paintColorAtPoint:NSMakePoint(x, y)] alphaComponent] > 0.5;
@@ -276,7 +276,7 @@ int main(void)
         // Flip mirrors the whole canvas; Pointilize jitters colours along the stroke.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 6; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(60, 100)];
             CHECK([[v paintColorAtPoint:NSMakePoint(40, 100)] alphaComponent] > 0.5 && [[v paintColorAtPoint:NSMakePoint(260, 100)] alphaComponent] == 0);
             v.tool = KPToolFlip; [v strokeFrom:NSMakePoint(5, 5) to:NSMakePoint(5, 5)];
@@ -284,12 +284,12 @@ int main(void)
             v.tool = KPToolFlip; [v strokeFrom:NSMakePoint(5, 5) to:NSMakePoint(5, 5)];
             CHECK([[v paintColorAtPoint:NSMakePoint(40, 100)] alphaComponent] > 0.5); // twice is the original
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 6; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 6; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(30, 60) to:NSMakePoint(60, 60)];
             v.tool = KPToolFlipV; [v strokeFrom:NSMakePoint(5, 5) to:NSMakePoint(5, 5)];
             CHECK([[v paintColorAtPoint:NSMakePoint(40, 60)] alphaComponent] == 0 && [[v paintColorAtPoint:NSMakePoint(40, 139)] alphaComponent] > 0.5);
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 10; v.color = [NSColor redColor];
+            v.tool = KPToolPencil; v.brushSize = 10; v.color = [NSColor redColor];
             [v strokeFrom:NSMakePoint(30, 100) to:NSMakePoint(120, 100)];
             v.tool = KPToolPointilize; v.brushSize = 8;
             srand48(11);
@@ -303,7 +303,7 @@ int main(void)
         // Colorize turns a grey stroke the brush colour while keeping its brightness.
         {
             [v clear];
-            v.tool = KPToolBrush; v.brushSize = 12; v.color = [NSColor colorWithDeviceWhite:0.6 alpha:1];
+            v.tool = KPToolPencil; v.brushSize = 12; v.color = [NSColor colorWithDeviceWhite:0.6 alpha:1];
             [v strokeFrom:NSMakePoint(40, 100) to:NSMakePoint(160, 100)];
             v.tool = KPToolColorize; v.color = [NSColor blueColor]; v.brushSize = 8;
             [v strokeFrom:NSMakePoint(70, 100) to:NSMakePoint(110, 100)];
@@ -1182,7 +1182,7 @@ int main(void)
         // Pictures: a painted stroke saved as PNG reads back with the stroke on white, and opening a file replaces the painting.
         {
             [v clear];
-            v.color = [NSColor redColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            v.color = [NSColor redColor]; v.brushSize = 12; v.tool = KPToolPencil;
             [v strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(120, 60)];
             NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_pic_test.png"];
             CHECK([v savePictureToPath:file]);
@@ -1200,7 +1200,7 @@ int main(void)
         {
             [v clear];
             while ([v undo]) {}
-            v.color = [NSColor blueColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            v.color = [NSColor blueColor]; v.brushSize = 12; v.tool = KPToolPencil;
             NSPoint at = [v convertPoint:NSMakePoint(80, 60) toView:nil];
             [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:40 clickCount:1 pressure:1]];
             [v mouseUp:[NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:at modifierFlags:0 timestamp:0 windowNumber:0 context:nil eventNumber:41 clickCount:1 pressure:0]];
@@ -1602,7 +1602,7 @@ int main(void)
         // Undo and redo: each step puts the painting back as it was; a new step drops the redo states; clear is an undoable step.
         {
             [v clear];
-            v.color = [NSColor greenColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            v.color = [NSColor greenColor]; v.brushSize = 12; v.tool = KPToolPencil;
             CHECK(!v.canRedo);
             [v beginUndoStep];
             [v strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(120, 60)];
@@ -1628,7 +1628,7 @@ int main(void)
         // Documents: saved as a resource archive with the page and a thumbnail, and opened again with the painting (and its clear parts) intact.
         {
             [v clear];
-            v.color = [NSColor blueColor]; v.brushSize = 12; v.tool = KPToolBrush;
+            v.color = [NSColor blueColor]; v.brushSize = 12; v.tool = KPToolPencil;
             [v strokeFrom:NSMakePoint(40, 60) to:NSMakePoint(120, 60)];
             CGFloat alphaBefore = [[v paintColorAtPoint:NSMakePoint(80, 60)] alphaComponent];
             NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:@"kp3d_doc_test.kpx"];

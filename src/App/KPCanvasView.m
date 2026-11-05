@@ -292,6 +292,9 @@ static CGPoint KPPathOffset(NSData *path, BOOL loop, double seconds)
     uint8_t *_blurPads[3];            // the blur brush's pads (brushID 1001), loaded on first use
     int _blurPadSizes[3][2];
     BOOL _blurTried, _blurReady;
+    uint8_t *_brushLoad;        // the paint brush's load (RRealBrush's smear), one colour per pad pixel, filled at each press
+    int _brushLoadW, _brushLoadH;
+    BOOL _brushLoadFilled;
     uint8_t *_smearCarry;       // the smear brush's carried paint, kept through the stroke (NULL between strokes)
     int _smearPen, _smearLeft, _smearTop;
     long _smearX, _smearY;      // where the last segment ended (top-down bitmap pixels)
@@ -427,6 +430,7 @@ static CGPoint KPPathOffset(NSData *path, BOOL loop, double seconds)
     if (_patternTile) CGImageRelease(_patternTile);
     for (int i = 0; i < 3; i++) { free(_blurPads[i]); free(_extPads[i]); free(_extGlints[i]); }
     free(_smearCarry);
+    free(_brushLoad);
     CGImageRelease(_stamp);
     [_stampCels release];
     if (_gradientBase) CGImageRelease(_gradientBase);
@@ -3301,8 +3305,18 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     int dx = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     int dy = oscillation ? KPRandomRange(-oscillation, oscillation) : 0;
     KPRealBrushSetTexture(_texture, _textureWidth, _textureHeight, (KPModifierFlags() & NSEventModifierFlagOption) != 0);   // Option inverts the texture (the flag at +0x17c)
+    if (_tool == KPToolBrush && _custom.smearBias > 0) {      // the paint brush's load: the colour at the press, muddied as it goes
+        if (!_brushLoad || _brushLoadW != pw || _brushLoadH != ph || !_brushLoadFilled) {
+            free(_brushLoad);
+            _brushLoad = malloc((size_t)pw * ph * 3);
+            _brushLoadW = pw; _brushLoadH = ph; _brushLoadFilled = YES;
+            for (size_t i = 0; _brushLoad && i < (size_t)pw * ph; i++) memcpy(_brushLoad + i * 3, color, 3);
+        }
+        KPRealBrushSetCarry(_brushLoad, _custom.smearBias);
+    }
     KPRealBrushStamp(CGBitmapContextGetData(_paint), (int)_pixelSize.width, (int)_pixelSize.height, CGBitmapContextGetBytesPerRow(_paint),
                      _customPads[index], pw, ph, (int)center.x - pw / 2 + dx, (int)(h - 1 - center.y) - ph / 2 + dy, &_custom, color, drand48, &_customDry);
+    KPRealBrushSetCarry(NULL, 0);
     KPRealBrushSetTexture(NULL, 0, 0, 0);
 }
 
@@ -3532,16 +3546,19 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
     // both of its hooks reduce to the plain blend); without the resources the shell keeps its synthetic bristles.
     // The airbrush (RAirbrush, slot 19 is the real brush stamp FUN_001297a8) is one too: [Airbrush] has pad 1001, density 4, spatter 1,
     // oscillation 2 and a shadow bias of 7; without the resources the shell keeps its synthetic spray.
+    // The paint brush (RRealBrush, the Realistic row's first, the glob) is the plain real brush: [RealBrush] has pad 1004, a dry-out
+    // of 100 down to 64 and a smear bias of 2, so its paint runs thin and grainy along a long stroke; without the resources the shell
+    // keeps its plain line.
     BOOL realBristle = NO;
-    if (_tool == KPToolBristle || _tool == KPToolAirbrush) {
+    if (_tool == KPToolBristle || _tool == KPToolAirbrush || _tool == KPToolBrush) {
         const char *root = getenv("KP3D_RESOURCES");
-        NSString *own = _tool == KPToolBristle ? @"BristleBrush" : @"Airbrush";
+        NSString *own = _tool == KPToolBristle ? @"BristleBrush" : _tool == KPToolBrush ? @"RealBrush" : @"Airbrush";
         realBristle = root && ([_customSection isEqualToString:own] ||
                                [self selectRealBrushSection:own resourcesPath:[NSString stringWithUTF8String:root]]);
     }
     if ((KPIsRealBrushTool(_tool) && _tool != KPToolCustomBrush) || realBristle) {
         // The same real-brush machinery with the tool's own section; loaded on first use from KP3D_RESOURCES.
-        NSString *section = _tool == KPToolBristle ? @"BristleBrush" : _tool == KPToolAirbrush ? @"Airbrush" : _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
+        NSString *section = _tool == KPToolBristle ? @"BristleBrush" : _tool == KPToolBrush ? @"RealBrush" : _tool == KPToolAirbrush ? @"Airbrush" : _tool == KPToolMarker ? @"Marker" : _tool == KPToolCrayon ? @"Crayon" : _tool == KPToolDrippy ? @"Drippy" : @"Chalk";
         if (![_customSection isEqualToString:section]) {
             const char *root = getenv("KP3D_RESOURCES");
             if (!root || ![self selectRealBrushSection:section resourcesPath:[NSString stringWithUTF8String:root]])
@@ -5151,11 +5168,12 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         [self modifierPolyPressAtBitmapPoint:[self bitmapPoint:_last]];
         return;
     }
-    if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle || _tool == KPToolAirbrush) && _customReady) {
+    if ((KPIsRealBrushTool(_tool) || _tool == KPToolBristle || _tool == KPToolAirbrush || _tool == KPToolBrush) && _customReady) {
         // The engine reloads the pad at the start of each stroke when the brush dries out.
         for (int i = 0; i < 3; i++)
             if (_customPads[i]) memcpy(_customPads[i], _customOriginal[i], (size_t)_customPadSizes[i][0] * _customPadSizes[i][1]);
         _customDry = 0;
+        _brushLoadFilled = NO;                 // the paint brush loads its colour afresh
     }
     if (_tool == KPToolLeakyPen) _leakyRadius = 0;
     [self endSmear];                       // a press starts the smear with a fresh carry

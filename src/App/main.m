@@ -753,10 +753,10 @@ static NSArray *KPMixerWandTools(void)
 }
 
 // The Paint tray's option rows, in the order of the engine's tool table, each tool's picture tBMP 3500 + its index in Icons.MHK: Realistic Paint the
-// brushes 0 to 3 (RealBrush, Airbrush, BristleBrush, ExtrusionBrush; the Airbrush is left to the spray can, whose own tray it brings up) then the
+// brushes 0 to 3 (RealBrush, Airbrush, BristleBrush, ExtrusionBrush, the Airbrush second as the original's row has it) then the
 // 16 custom brushes (4 to 19), Wacky Paint the pen tools 20 to 44 (but the Poly pen, which is the Draw tray's polygon here), Sound Art the voice
 // brushes 45 to 54 (tBMP 3547 on) and the touchless ones 55 to 64.
-static NSArray *KPRealisticPaintTools(void) { return @[@"Brush", @"Bristle", @"Extrusion"]; }      // tools 0, 2, 3; then the custom brushes
+static NSArray *KPRealisticPaintTools(void) { return @[@"Brush", @"Airbrush", @"Bristle", @"Extrusion"]; }      // tools 0 to 3; then the custom brushes
 static NSArray *KPWackyPaintTools(void)
 {
     return @[@"Madona", @"Drippy", @"Spiral", @"Poly", @"TriSpin", @"Whispy", @"Particle", @"Garland", @"Leaky", @"Scratchy", @"Loops", @"Loops 2", @"Bricks", @"Log",
@@ -4668,7 +4668,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         if (a) MHKArchiveClose(a);
     } else if (kind == KPOptionsRealistic) {
         NSColor *paint = self.canvas.color;      // the brushes' pictures are their paint in the picker's colour
-        for (NSNumber *t in @[@0, @2, @3]) { CGImageRef i = KPToolIconPainted(t.intValue, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
+        for (NSNumber *t in @[@0, @1, @2, @3]) { CGImageRef i = KPToolIconPainted(t.intValue, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
         for (int n = 0; n < 16; n++) { CGImageRef i = KPToolIconPainted(4 + n, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
     } else if (kind == KPOptionsWacky) {
         for (NSUInteger n = 0; n < [KPWackyPaintTools() count]; n++) { CGImageRef i = KPToolIcon(KPWackyPaintIcon(n)); if (i) [images addObject:(id)i]; }
@@ -4752,7 +4752,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     } else if ([tables containsObject:@18001]) {
         kind = self.paintMode == 1 ? KPOptionsWacky : KPOptionsRealistic;
         if (kind == KPOptionsWacky) chosen = (NSInteger)[KPWackyPaintTools() indexOfObject:name];
-        else if (tool == KPToolCustomBrush && !voice) chosen = 3 + self.customBrush - 1;
+        else if (tool == KPToolCustomBrush && !voice) chosen = 4 + self.customBrush - 1;
         else chosen = (NSInteger)[KPRealisticPaintTools() indexOfObject:name];
     } else if ([tables containsObject:@18003]) {
         kind = self.sprayMode ? KPOptionsMovingPaints : KPOptionsPaintShapes;
@@ -4840,8 +4840,16 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     NSString *root = res ? [NSString stringWithUTF8String:res] : nil;
     switch (KPOptionsShown) {
         case KPOptionsRealistic:
-            if (index < 3) [self selectToolNamed:KPRealisticPaintTools()[(NSUInteger)index]];
-            else { self.customBrush = (int)index - 3; [self nextCustomBrush:nil]; }      // the stepper goes one on: start one before
+            if (index < 4) {
+                [self selectToolNamed:KPRealisticPaintTools()[(NSUInteger)index]];
+                if (index == 1) {      // the Airbrush is the spray can's tool too: chosen here, the brush's trays and this row stay up
+                    NSArray *tables = KPToolTrayTables(@"Brush");
+                    [self.easel showTrayTables:tables backdrop:0];
+                    self.shownTrayTables = tables;
+                    [self showToolOptions];
+                }
+            }
+            else { self.customBrush = (int)index - 4; [self nextCustomBrush:nil]; }      // the stepper goes one on: start one before
             break;
         case KPOptionsWacky: if (index < (NSInteger)[KPWackyPaintTools() count]) [self selectToolNamed:KPWackyPaintTools()[(NSUInteger)index]]; break;
         case KPOptionsPaintShapes: {      // the spray can lays that set's shapes, a random one each time (the stamp tool with the set's cels)

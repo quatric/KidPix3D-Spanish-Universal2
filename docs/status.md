@@ -375,3 +375,26 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
 - The Backgrounds tray's chosen tab (BACKGROUNDS, PROJECTS or MAPS) stands up in the tray's colour (its s[3] art), the others dark.
 - The option row's number is the original's glowing blue seven-segment digits (Easel.MHK tBMH 1000 cels 74 to 83), not a system font,
   and the Flipbook counter ("3 of 3") is Lucida Grande Bold (10.6's bold system font) in the recording's dark blue.
+
+## The paint brush, from the recording
+- The Paint tray's brush (the Realistic row's first, the glob) is RRealBrush with [RealBrush]: pad 1004, a dry-out of 100 down to 64 and a
+  smear bias of 2; the shell had drawn it as a plain semi-transparent line, beaded where the segments overlapped. Its stamp
+  (`FUN_00127f16`) lays the brush's load instead of the colour, and where the picture under a pad pixel is not white paper the load takes
+  up smearBias per cent of what that pixel became (`KPRealBrushSetCarry`): over its own soft edges the brush muddies and runs pale and
+  streaky along the stroke, as the recording's loop does. The load is filled with the colour at each press.
+- The Realistic row is the engine's tools 0 to 3 in order (RealBrush, Airbrush, BristleBrush, ExtrusionBrush), then the 16 custom brushes,
+  as the recording's row shows (glob, airbrush, bristle, extrusion, star); the Airbrush had been left to the spray can alone. Picked here
+  it keeps the brush's trays and this row up.
+
+## The mixer sounds, read from the code
+- A Mega Mixer effect is `RWackyEffect` (vtable 0x347348): its slot 25 (`FUN_0001ae54`) reads `startSoundID` of `[<tool name>Snd]`
+  (XRaySnd 7411, NuclearSnd 7398, EmbossSnd 7391, ...) and slot 22 (`FUN_0001adf6`) plays it at the press, stopping it first if it is
+  still playing; slots 23 and 24 do nothing (no loop, no stop sound). The port plays the same.
+- A Mixer Wand brush is `RWackyEffectBrush` on the base tool's sound slots 22 to 25: start 7255, loop 7256 while it moves, the direction
+  sounds the section names and, for Emboss to Mosaic, stop 7317. The Smear wand has its own (7295 to 7298, no loop).
+- KPD3.cfg has `[BlurBrushSnd]` twice. The original's reader (`FUN_0021ecbe` / `FUN_0021ee15` / `FUN_0021ed61`) takes the first section of a
+  name and stops at the next `[`, so the first one counts (north 7251, south 7252, east 7253, west 7254); `KPConfig`'s first match gives
+  the same values.
+- Matching the recording's audio could not confirm these: the Mega Mixer clicks match no archive sound well (7411 at most 0.17), and the
+  Tp.MHK sounds that come out on top (18032 is the Mega Mixer button's pressed script 18091, the mixer turning over) explain under a fifth
+  of the energy. The recording shows the button not turning over while an effect runs.
