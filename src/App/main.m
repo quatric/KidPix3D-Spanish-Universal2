@@ -854,6 +854,20 @@ static CGImageRef KPToolIconPainted(int tool, NSColor *color)
 // The tables of the options tray each tool of the console brings up (Tp.MHK; the left panel's, then the right panel's), by the pictures on them: 18400 is
 // the Draw tool's brushes with the line and shape grid, 18000 and the round sizes of 18200 the Paint tool's, 18600 Mix's mixer, 18500 and the square
 // sizes of 18201 the eraser's, 18300 Fill's buckets. nil for the tools without one.
+// A tool tray's moulded backdrop in Tp.MHK (one-frame scripts 18039 to 18052 over the whole tray): the wells its tools lie in, shaped to them
+// (found by laying each tray's tools on each backdrop), and its right panel. The Stamp tray's (a field, no tools) has none of its own.
+static int KPTrayBackdrop(int table)
+{
+    switch (table) {
+    case 18400: return 18044;      // Draw: the four pods behind the brushes
+    case 18000: return 18045;      // Paint: the brush, the microphone, the spray can
+    case 18300: return 18046;      // Fill: the three buckets
+    case 18600: return 18047;      // Mix: the hand mixer and the stick blender
+    case 18500: return 18051;      // Eraser: the pencil end and the block
+    default: return 0;
+    }
+}
+
 static NSArray *KPToolTrayTables(NSString *name)
 {
     static NSDictionary *tables;
@@ -928,6 +942,25 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
+    if (getenv("KP3D_FRAMES")) {      // KP3D_FRAMES=dir (KP3D_FRAMES_SECS, 60): the app's visible windows as PNGs every half second (dir/0012_w1.png), then quit; for comparing animations with a recording
+        NSString *dir = [NSString stringWithUTF8String:getenv("KP3D_FRAMES")];
+        double secs = getenv("KP3D_FRAMES_SECS") ? atof(getenv("KP3D_FRAMES_SECS")) : 60;
+        __block int tick = 0;
+        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+        NSTimer *t = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
+            int w = 0;
+            for (NSWindow *win in [NSApp orderedWindows]) {
+                if (!win.isVisible || !win.contentView) continue;
+                NSView *cv = win.contentView;
+                NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds];
+                if (!rep) continue;
+                [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:rep];
+                [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%04d_w%d.png", tick, w++]] atomically:NO];
+            }
+            if (++tick > secs * 2) [NSApp terminate:nil];
+        }];
+        [[NSRunLoop currentRunLoop] addTimer:t forMode:NSRunLoopCommonModes];
+    }
     NSBundle *bundle = [NSBundle mainBundle];
     NSString *version = [[bundle infoDictionary] objectForKey:@"CFBundleShortVersionString"];
     NSImage *logo = KPFirstLibraryImage();
@@ -4273,7 +4306,7 @@ static NSString *KPSayItThisWay(NSString *text)
 - (void)showToolTrayTables:(NSArray *)tables
 {
     if (!self.easel) return;
-    [self.easel showTrayTables:tables backdrop:0];
+    [self.easel showTrayTables:tables backdrop:KPTrayBackdrop([tables.firstObject intValue])];
     self.shownTrayTables = tables;
 }
 
@@ -4473,13 +4506,13 @@ static NSString *KPSayItThisWay(NSString *text)
     [self refreshToolCursorNamed:name];      // the original's cursor for the tool, in the current colour
     // the Text and Grab trays have no option row: the last tray's tables go, so its row does not stay up behind theirs
     if ([name isEqualToString:@"Text"]) { self.shownTrayTables = nil; [self.easel showTrayTable:9383 backdrop:18039]; [self showTextTrayLabels]; }
-    else if ([name hasPrefix:@"Cut "]) { self.shownTrayTables = nil; [self.easel showTrayTable:926 backdrop:18045]; [self showGrabTrayButtons]; }
+    else if ([name hasPrefix:@"Cut "]) { self.shownTrayTables = nil; [self.easel showTrayTable:926 backdrop:18050]; [self showGrabTrayButtons]; }
     else if (self.canvas.tool == KPToolStamp && self.trayLibraryShown && (self.trayBrowserKind == 2 || self.trayBrowserKind == 3)) {}      // a sticker chosen: its tray stays
     else {
         NSArray *tables = KPToolTrayTables(name);
         if ([name isEqualToString:@"Eraser"] && self.canvas.roundEraser) tables = @[@18500, @18202, @18203];
         if (!tables) { if (self.easel.trayTable) [self.easel showTrayTable:0 backdrop:0]; }
-        else if ([tables[0] intValue] != self.easel.trayTable || ![tables isEqualToArray:self.shownTrayTables]) [self.easel showTrayTables:tables backdrop:[tables[0] intValue] == 18400 ? 18044 : 0];      // 18044: the Draw tray's four pods behind the brushes
+        else if ([tables[0] intValue] != self.easel.trayTable || ![tables isEqualToArray:self.shownTrayTables]) [self.easel showTrayTables:tables backdrop:KPTrayBackdrop([tables[0] intValue])];
         self.shownTrayTables = tables;
     }
     if (self.canvas.tool == KPToolFill) self.fillKind = 0;
@@ -4852,7 +4885,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
                 [self selectToolNamed:KPRealisticPaintTools()[(NSUInteger)index]];
                 if (index == 1) {      // the Airbrush is the spray can's tool too: chosen here, the brush's trays and this row stay up
                     NSArray *tables = KPToolTrayTables(@"Brush");
-                    [self.easel showTrayTables:tables backdrop:0];
+                    [self.easel showTrayTables:tables backdrop:KPTrayBackdrop([tables.firstObject intValue])];
                     self.shownTrayTables = tables;
                     [self showToolOptions];
                 }

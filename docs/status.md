@@ -411,3 +411,14 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   the fill buckets, the erasers, the mixers: e.g. the Mega Mixer 18090 with 18031, the Wand 18093 with 18034), as the brushes did; the
   recording shows the mixers turning in over the first second. So a press on a tool well on the left sounds twice: its own click, then the
   new tray's tools. Not done: the original draws the tools' shadows as light recessed wells in the tray; the port's are plain dark shadows.
+
+## The trays' moulded wells, the opening's ending
+- Each tool tray sits on its own moulded backdrop in Tp.MHK (one-frame scripts over the whole tray, `KPTrayBackdrop`), with wells shaped to
+  its tools, found by laying each tray's tools on each backdrop: Draw 18044 (already used), Paint 18045, Fill 18046, Mix 18047, Eraser 18051,
+  and the Grab tray (glove and scissors) 18050, which had been given Paint's 18045. The Stamp tray's field has no wells and stays plain. The
+  wells are the light hollows with a dark rim the recording shows around the tools; the tools' own shadows are 20% black in their cels.
+- The opening (KPSplash): the recording shows the theatre and the firefly, then at 50 s the whole scene shrinking away (11008) with the
+  saucer leaving (11009) at 51 s, then the fireworks (11012) over the bare sky from 52 s to the login. The chain had the fireworks over the
+  theatre before the scene went; it is now 11011, then 11008 + 11009, then 11012, the shrunken scene gone when the fireworks start.
+- `KP3D_FRAMES=dir` (`KP3D_FRAMES_SECS`, 60): the app's visible windows saved every half second, then quit, for comparing animations with a
+  recording (only the app's own windows).

@@ -168,8 +168,9 @@
 // up) and the sprites 11001 to 11012 are chained by the original's page object (FUN_00087134, 11 steps, each sprite's completion starting
 // the next): 11002 (the saucer), 11005 (the monitor and props flying together), 11004 (the logo), then 11007 (the logo imploding into the
 // stage) with the still props (11006 the monitor, 11010 the tools) and the small sprites (11003 the saucer, 11001 the children), then 11011
-// (the firefly, whose cels carry the finished stage behind it, so it comes once the stage is there), 11012 (the fireworks), and last 11008
-// (the whole scene shrinking away, the firefly on the monitor, drawn alone) with 11009 (the saucer leaving). The master starts with the logo,
+// (the firefly, whose cels carry the finished stage behind it, so it comes once the stage is there), then 11008 (the whole scene shrinking
+// away, the firefly on the monitor, drawn alone) with 11009 (the saucer leaving), and last 11012 (the fireworks) over the bare sky: the
+// recording of the original shows the stage shrink away at 50 s, the saucer cross at 51 s and the fireworks from 52 s to the login. The master starts with the logo,
 // once the props have landed (its mixer and microphone are where 11005 leaves them); tempo 100 is 100 ms a frame (the engine's sprite
 // clock is in milliseconds), which puts the master's end near the end of the 30.6 second tWAV 11000. A frame with no cels keeps the
 // frame before it on screen and each sprite holds its last frame, the first three until the still props take their place and everything
@@ -184,7 +185,7 @@
     if (!_master) { MHKArchiveClose(_movieArchive); _movieArchive = NULL; return NO; }
     // ids of each stage, drawn in this order; a negative id is a sprite that does not hold the chain up (still props or a small sprite beside
     // it). The stage comes over the still monitor, whose screen would tint it apart from the firefly's cels, which carry the stage untinted.
-    int plan[][8] = { {11002}, {11005}, {11004}, {-11006, -11010, -11003, -11001, 11007}, {11011}, {11012}, {11008, 11009} };
+    int plan[][8] = { {11002}, {11005}, {11004}, {-11006, -11010, -11003, -11001, 11007}, {11011}, {11008, 11009}, {11012} };
     NSMutableArray *stages = [NSMutableArray array];
     NSUInteger start = 0;
     for (size_t i = 0; i < sizeof(plan) / sizeof(plan[0]); i++) {
@@ -200,10 +201,11 @@
         [stages addObject:stage];
         if (i == 2) _masterStart = start;
         if (i == 3) for (NSUInteger k = 0; k < 3; k++) for (NSMutableDictionary *d in stages[k]) d[@"end"] = @(start);   // the stills take over
-        if (i == 6) {      // the shrinking scene is all of it
+        if (i == 5) {      // the shrinking scene is all of it
             for (NSUInteger k = 0; k < i; k++) for (NSMutableDictionary *d in stages[k]) if (!d[@"end"]) d[@"end"] = @(start);
             _masterEnd = start;
         }
+        if (i == 6) for (NSMutableDictionary *d in stages[5]) d[@"end"] = @(start);      // gone into the distance: the fireworks go off over the sky alone
         start += longest;
     }
     _stages = [stages retain];
