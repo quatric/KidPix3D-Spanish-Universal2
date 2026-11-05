@@ -154,7 +154,8 @@ static void KPVoiceWanted(BOOL wanted)
 @end
 
 // The kinds of the easel's option row (a library tray's items, or a tool tray's options).
-enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps, KPOptionsPaintShapes, KPOptionsMovingPaints };
+enum { KPOptionsNone, KPOptionsLibrary, KPOptionsRealistic, KPOptionsWacky, KPOptionsVoice, KPOptionsTouchless, KPOptionsSingleFill, KPOptionsBlendFill, KPOptionsPatternFill, KPOptionsMegaMixer, KPOptionsMixerWand, KPOptionsStamps, KPOptionsPaintShapes, KPOptionsMovingPaints, KPOptionsCutShapes };
+static BOOL KPCutPolyChosen;      // the cut tray's polygon cell was the one chosen (it cuts free-hand here)
 static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
 
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
@@ -1092,12 +1093,13 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             if (me.easel.trayTable == 926) {                   // the Grab tray, by its help names: the scissors, the grab hand, Cut, Copy, Paste, Select next and previous, the four order buttons, Make Sticker
                 int mode = message == 22356 ? 0 : message == 22358 ? 1 : message == 22359 ? 2 : message == 22357 ? 3 : -1;
                 BOOL ok = YES;
-                if (message == 22300) { [me selectToolNamed:@"Cut box"]; [me showGrabTrayButtons]; }
+                if (message == 22300) { [me selectToolNamed:@"Cut box"]; [me showGrabTrayButtons]; [me showToolOptions]; }
                 else if (message == 22301) {
                     me.canvas.grabHand = YES;
                     const char *res = getenv("KP3D_RESOURCES");
                     if (res) me.canvas.toolCursor = [KPCursors cursorForToolNamed:@"Hand" resourcesPath:[NSString stringWithUTF8String:res]];
                     [me showGrabTrayButtons];
+                    [me showToolOptions];
                 }
                 else if (message == 22352 || message == 22350) ok = [me.canvas copyCutPiece:message == 22352];
                 else if (message == 22351) ok = [me.canvas pasteCutPiece];
@@ -4626,7 +4628,18 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     const char *res = getenv("KP3D_RESOURCES");
     if (!res) return nil;
     NSMutableArray *images = [NSMutableArray array];
-    if (kind == KPOptionsRealistic) {
+    if (kind == KPOptionsCutShapes) {      // tBMP 13000...13013 of Data/Tools/CutRgns.MHK: free hand, polygon, oval, box, then the ten shapes
+        MHKArchive *a = MHKArchiveOpen([[[NSString stringWithUTF8String:res] stringByAppendingPathComponent:@"Data/Tools/CutRgns.MHK"] fileSystemRepresentation]);
+        for (int k = 0; a && k < 14; k++) {
+            size_t n = 0;
+            const uint8_t *d = MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'P'), (uint16_t)(13000 + k), &n);
+            CGImageRef i = d ? MHKImageCreate(d, n, NULL) : NULL;
+            if (!i) break;
+            [images addObject:(id)i];
+            CGImageRelease(i);
+        }
+        if (a) MHKArchiveClose(a);
+    } else if (kind == KPOptionsRealistic) {
         NSColor *paint = self.canvas.color;      // the brushes' pictures are their paint in the picker's colour
         for (NSNumber *t in @[@0, @2, @3]) { CGImageRef i = KPToolIconPainted(t.intValue, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
         for (int n = 0; n < 16; n++) { CGImageRef i = KPToolIconPainted(4 + n, paint); if (i) [images addObject:(id)i]; CGImageRelease(i); }
@@ -4728,6 +4741,10 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     } else if (e.trayTable == 18600) {
         kind = ([KPMegaMixerTools() containsObject:name] && (self.canvas.wholePicture || ![KPMixerWandTools() containsObject:name])) ? KPOptionsMegaMixer : KPOptionsMixerWand;
         chosen = (NSInteger)[(kind == KPOptionsMegaMixer ? KPMegaMixerTools() : KPMixerWandTools()) indexOfObject:name];
+    } else if (e.trayTable == 926 && !self.canvas.grabHand) {      // the scissors: the cut shapes of CutRgns.MHK
+        kind = KPOptionsCutShapes;
+        int shape = self.canvas.cutShapeIndex;
+        chosen = tool == KPToolCutFree ? (KPCutPolyChosen ? 1 : 0) : shape > 0 && (tool == KPToolCutSquare || tool == KPToolCutCircle) ? 3 + shape : tool == KPToolCutCircle ? 2 : tool == KPToolCutSquare ? 3 : -1;
     } else if (e.trayTable == 18300) {
         kind = self.fillKind == 1 ? KPOptionsBlendFill : self.fillKind == 2 ? KPOptionsPatternFill : KPOptionsSingleFill;
         if (kind == KPOptionsSingleFill) chosen = tool == KPToolFill ? 0 : tool == KPToolPattern && self.pattern >= 49 ? self.pattern - 49 : -1;
@@ -4826,6 +4843,12 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
             break;
         case KPOptionsPatternFill:
             if (root && [self.canvas selectPattern:(int)index resourcesPath:root]) { self.pattern = (int)index; [self selectToolNamed:@"Pattern"]; }
+            break;
+        case KPOptionsCutShapes:      // free hand (the polygon cell too), the oval, the box, or a shape cut with the box
+            KPCutPolyChosen = index == 1;
+            [self selectToolNamed:index <= 1 ? @"Cut free" : index == 2 ? @"Cut oval" : @"Cut box"];
+            self.canvas.cutShapeIndex = index >= 4 ? (int)index - 3 : 0;
+            [self showToolOptions];
             break;
         case KPOptionsStamps: {
             NSArray *sets = [self stampLibraries];
