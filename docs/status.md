@@ -326,7 +326,8 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   out this run (`FUN_001442d2`), on the plate and as the save panel's name; the app starts on the middle size, as the original does.
 - The Wacky Paint row is the engine's tools 20 to 44 with 23 Poly in it (Madona, Drippy, Spiral, Poly, TriSpin, ...): without Poly every
   picture after Spiral was one place early. Poly is a Paint tray tool, not the Draw tray's.
-- ABC writes General.DefaultABCString ("Kid Pix is fun!") in Jester (the original's Fonts folder). Splat's size field is the size index
+- ABC writes General.DefaultABCString ("Kid Pix is fun!") in Jester (the original's Fonts folder), at 3 times the brush size: the
+  recording's middle-size letters (a K 2.6 per cent of the page wide). Splat's size field is the size index
   plus one (radii 6 to 16 at the middle size); Tree, Bricks, Log and TriSpin draw at the page's scale.
 - The spray can's Paint Shapes and Moving Paints rows show each set's own picture (tBMP 24000 + 100 k beside its cels), not its largest cel.
 - The Fill bucket's one-colour patterns (tBMP 20500 on) are shown and laid in the picker's colour (white takes the colour); a click with a
@@ -348,11 +349,19 @@ The engine steps a `tSCR` in `FUN_00161d4b`; what it does there now drives `MHKP
   and countries (with their localized names, "3D Scenes"), and a library's items come in Backgrounds.plist's order (Castle, Desert,
   Dungeon...). A project or a map is laid as the background. The maps on this machine are the Windows set (grey outline maps; the Mac
   original's Africa.klb has another hash), so a map does not look like the recording's green one.
-- A floating sticker has the original's buttons round its dashed box: a resize handle off each corner (the opposite corner stays), the
-  motion path and spin above, flip top to bottom and left to right below. The flags' libraries keep their names ("Flags - Africa").
+- A floating sticker has the original's buttons round its dashed box (the user guide's): a resize handle off each corner (the opposite
+  corner stays; free per side, Shift keeps the proportions), Path Animation and Loop Path above, flip top to bottom and left to right
+  below. The arrow keys move it (Control ten at a time) and Delete removes it (in path mode only its path). Path Animation: a drag records
+  the sticker's path and Play moves it along it (Loop Path: round a closed path, back and forth along an open one). Stickers stay objects
+  over the picture when they are let go (`stickerObjects`): the grab hand lifts one again, a cut or a background bakes them in, and
+  saving, undo and Flatten take them. The flags' libraries keep their names ("Flags - Africa").
 - Cut tray: the row of CutRgns.MHK tBMP 13000 to 13013 (free hand, polygon, oval, box, then the ten shapes) chooses the cut and its shape;
-  the polygon cell cuts free hand here.
+  the polygon cell cuts by corners (a press for each, a press on the first closes it).
 - Big Eraser: its row is the engine's screen transitions (tools 124 to 137: Clock Face, Iris Heart, Iris Star, Windmill, Page Tear,
   Square Spiral, Implode, Engulf, Fade, Explode, Kaleidoscope, Waterfall, Wipe Right, Vanish), pictures Icons.MHK tBMP 3701 on; with one
   chosen a click empties the page by that transition.
 - The Play triangle shows its greyed art (the console record's s[3], script 1042) and takes no press while the page has only paint.
+- Help ("?"): resting on a button shows the original's yellow splat (EaselHelp.MHK tBMH 20000 cels 13 to 17, the smallest that holds
+  the words) with its HelpStrings.N (Localizable.strings, by ExtendedHelp.plist's id) in Jester 16 beside the button, over the page,
+  as well as speaking it; it goes when the pointer leaves the button or Help is turned off.
+- The Backgrounds tray's chosen tab (BACKGROUNDS, PROJECTS or MAPS) stands up in the tray's colour (its s[3] art), the others dark.

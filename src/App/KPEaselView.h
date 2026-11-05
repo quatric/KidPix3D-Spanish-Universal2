@@ -98,6 +98,7 @@
 @property(nonatomic) BOOL helpMode;
 // Speaks the help of the button with this message; NO when it has none.
 - (BOOL)speakHelpForMessage:(int)message;
+- (NSString *)helpBubbleText;       // the words Help's bubble shows, nil while it is hidden
 // The Paper Texture Canister (message 238): the film strip of script 1055 unrolls from it, holding seven of the 21 paper textures' swatches (tBMP
 // 17021 + n, palette 17000; n is the texture map 12300 + n of TextureMaps.MHK, 0 none) in the cells of scripts 1056 to 1070 (the chosen one in
 // red), seven to a page, the arrows 1071 and 1074 turning the pages. A press on a swatch calls `chosen` with its number and rolls the strip

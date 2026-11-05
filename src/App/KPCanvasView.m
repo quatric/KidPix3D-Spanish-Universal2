@@ -3763,7 +3763,8 @@ static void KPEngineBeforeStamp(RRealBrushTool *tool, void *context)
         _abcIndex++;
         [_toolSound playSpecialFx:NO];                      // RABC slot 22 (FUN_0011aa28) plays the effect sound for each letter
         NSColor *rgbColor = [_color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
-        NSFont *font = [NSFont fontWithName:@"Jester" size:MAX(_brushSize * 4, 12)] ?: [NSFont fontWithName:@"Marker Felt" size:MAX(_brushSize * 4, 12)] ?: [NSFont boldSystemFontOfSize:MAX(_brushSize * 4, 12)];
+        CGFloat points = MAX(_brushSize * 3, 12);      // the middle size's letters stand as tall as the recording's (a K 2.6 per cent of the page wide)
+        NSFont *font = [NSFont fontWithName:@"Jester" size:points] ?: [NSFont fontWithName:@"Marker Felt" size:points] ?: [NSFont boldSystemFontOfSize:points];
         NSDictionary *attributes = @{NSFontAttributeName: font, NSForegroundColorAttributeName: rgbColor};
         NSGraphicsContext *saved = [NSGraphicsContext currentContext];
         [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:_paint flipped:NO]];

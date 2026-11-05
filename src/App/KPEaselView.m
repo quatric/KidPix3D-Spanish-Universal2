@@ -47,6 +47,14 @@ typedef struct {
 @property NSPoint at;
 @end
 
+// Help's bubble (the "?" button's Help): the yellow splat of EaselHelp.MHK's cel set 20000 (cels 13 to 17, the smallest the words fit) with
+// the button's HelpStrings.N of Localizable.strings in Jester 16 (HelpTextSettings.plist), beside the button the pointer rests on.
+@interface KPHelpBubbleView : NSView
+@property(assign) CGImageRef image;
+@property(copy) NSString *text;
+@property NSRect splatRect, textRect;   // where the cel is drawn and where its words go, in the view's coordinates
+@end
+
 // The paper texture strip's own view, over the page (which lies over the console where the strip unrolls): it draws the strip and hands the
 // presses on it to the console.
 @interface KPStripView : NSView
@@ -107,6 +115,8 @@ typedef struct {
     BOOL _helpMode;          // the "?" button's Help: resting on a button speaks what it does
     NSInteger _helpButton;   // the button the pointer rests on, -1 none
     NSTimer *_helpTimer;
+    KPHelpBubbleView *_helpBubble;      // the words of the help last given, by its button, until the pointer leaves it or Help goes off
+    CGImageRef _helpSplats[5];          // EaselHelp.MHK's tBMH 20000 cels 13 to 17
     MHKArchive *_helpSounds; // en.lproj/Data/EaselHelp.MHK (PickerHelp.MHK for the slide show console)
     int _lastTrayIndex;
     uint8_t *_splatPixels;   // tBMP 7000, the colour well's splat, 64 x 62 RGBA with its green key cleared
@@ -1253,7 +1263,7 @@ static NSRect HoverRect(const EaselButton *b)
     [self hoverButton:-1];
     _overWheel = NO;
     _kidOver = -1;
-    if (_helpMode) { [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil; _helpButton = -1; }
+    if (_helpMode) { [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil; _helpButton = -1; if (!getenv("KP3D_CONSOLESHOT")) [self hideHelpBubble]; }      // (the screenshot runs' pointer is not over the window)
 }
 
 // The milliseconds a frame of a script stays (its op 4, as the engine's sprite step reads it); every script the console animates, in
@@ -1350,14 +1360,21 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
 
 // Help (the "?" button): the clip a button's help id names. ExtendedHelp.plist gives each row of each MBTN table a help id, HelpSounds.strings each
 // help id a sound, and the sound is tWAV 20000 + that number of en.lproj/Data/EaselHelp.MHK.
+- (int)helpIdForButton:(NSInteger)i
+{
+    static NSDictionary *rows;
+    if (!rows && _resources) rows = [[NSDictionary dictionaryWithContentsOfFile:[_resources stringByAppendingPathComponent:@"ExtendedHelp.plist"]] retain];
+    if (i < 0 || i >= (NSInteger)_count) return -1;
+    NSArray *table = rows[[NSString stringWithFormat:@"%d", _buttons[i].helpTable]];
+    if (![table isKindOfClass:[NSArray class]] || _buttons[i].row < 0 || _buttons[i].row >= (int)[table count]) return -1;
+    return [table[(NSUInteger)_buttons[i].row] intValue];
+}
+
 - (uint16_t)helpSoundForButton:(NSInteger)i
 {
-    static NSDictionary *rows, *sounds;
-    if (!rows && _resources) rows = [[NSDictionary dictionaryWithContentsOfFile:[_resources stringByAppendingPathComponent:@"ExtendedHelp.plist"]] retain];
+    static NSDictionary *sounds;
     if (!sounds && _resources) sounds = [[[NSString stringWithContentsOfFile:[_resources stringByAppendingPathComponent:@"en.lproj/HelpSounds.strings"] encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
-    NSArray *table = rows[[NSString stringWithFormat:@"%d", _buttons[i].helpTable]];
-    if (![table isKindOfClass:[NSArray class]] || _buttons[i].row >= (int)[table count]) return 0;
-    int help = [table[(NSUInteger)_buttons[i].row] intValue];
+    int help = [self helpIdForButton:i];
     NSString *sound = help >= 0 ? sounds[[NSString stringWithFormat:@"%d", help]] : nil;
     return sound ? (uint16_t)(20000 + [sound intValue]) : 0;
 }
@@ -1368,16 +1385,104 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     _helpMode = on;
     [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil;
     _helpButton = -1;
+    [self hideHelpBubble];
+}
+
+- (NSString *)helpTextForButton:(NSInteger)i
+{
+    static NSDictionary *strings;
+    if (!strings && _resources) strings = [[[NSString stringWithContentsOfFile:[_resources stringByAppendingPathComponent:@"en.lproj/Localizable.strings"] encoding:NSUTF8StringEncoding error:NULL] propertyListFromStringsFileFormat] retain];
+    int help = [self helpIdForButton:i];
+    NSString *t = help >= 0 ? strings[[NSString stringWithFormat:@"HelpStrings.%d", help]] : nil;
+    return [t length] ? t : nil;
+}
+
+- (NSString *)helpBubbleText { return _helpBubble && !_helpBubble.hidden ? _helpBubble.text : nil; }
+
+- (void)hideHelpBubble
+{
+    if (!_helpBubble || _helpBubble.hidden) return;
+    _helpBubble.hidden = YES;
+}
+
+// The splat goes to the left of a button on the right half of the console and to the right of one on the left half, its top 34 below
+// the button's middle as the original's by the "?" (its drips toward the button), drawn at 0.86 of the cel's size; the smallest splat the words fit is used.
+- (void)showHelpBubbleForButton:(NSInteger)i
+{
+    NSString *text = [self helpTextForButton:i];
+    if (!text) { [self hideHelpBubble]; return; }
+    if (!_helpSplats[0] && _resources) {
+        MHKArchive *a = MHKArchiveOpen([[_resources stringByAppendingPathComponent:@"en.lproj/Data/EaselHelp.MHK"] fileSystemRepresentation]);
+        size_t n = 0;
+        const uint8_t *d = a ? MHKArchiveResourceData(a, MHK_TYPE('t', 'B', 'M', 'H'), 20000, &n) : NULL;
+        if (d && n > 2) {
+            size_t count = ((size_t)d[0] << 8) | d[1];
+            CGImageRef *cels = calloc(count + 1, sizeof(CGImageRef));
+            MHKImageCreateCels(d, n, NULL, cels, count);
+            for (size_t k = 0; k < count; k++) {
+                if (k >= 13 && k <= 17) _helpSplats[k - 13] = cels[k];
+                else if (cels[k]) CGImageRelease(cels[k]);
+            }
+            free(cels);
+        }
+        if (a) MHKArchiveClose(a);
+    }
+    // the opaque body of each splat (the cel less its drips), in the cel's pixels
+    static const NSRect body[5] = {{{23, 56}, {223, 157}}, {{12, 53}, {271, 192}}, {{7, 54}, {344, 243}}, {{10, 53}, {400, 270}}, {{0, 55}, {400, 306}}};
+    const CGFloat scale = 0.86;
+    NSDictionary *attrs = [KPHelpBubbleView attributes];
+    int pick = -1;
+    NSRect inner = NSZeroRect;
+    for (int k = 0; k < 5 && pick < 0; k++) {
+        if (!_helpSplats[k]) continue;
+        inner = NSInsetRect(body[k], NSWidth(body[k]) * 0.12, NSHeight(body[k]) * 0.2);
+        NSRect need = [text boundingRectWithSize:NSMakeSize(NSWidth(inner) * scale, 1e4) options:NSStringDrawingUsesLineFragmentOrigin attributes:attrs];
+        if (NSHeight(need) <= NSHeight(inner) * scale || k == 4) pick = k;
+    }
+    if (pick < 0) { [self hideHelpBubble]; return; }
+    CGImageRef img = _helpSplats[pick];
+    NSSize cel = NSMakeSize(CGImageGetWidth(img) * scale, CGImageGetHeight(img) * scale);
+    NSRect b = _buttons[i].rect, view = self.bounds;
+    NSRect bodyAt = NSMakeRect(0, 0, NSWidth(body[pick]) * scale, NSHeight(body[pick]) * scale);
+    bodyAt.origin.x = NSMidX(b) > NSMidX(view) ? NSMidX(b) - 26 - NSWidth(bodyAt) : NSMidX(b) + 26;
+    bodyAt.origin.y = NSMidY(b) + 34;
+    bodyAt.origin.x = MAX(8, MIN(bodyAt.origin.x, NSMaxX(view) - 8 - NSWidth(bodyAt)));
+    bodyAt.origin.y = MAX(8, MIN(bodyAt.origin.y, NSMaxY(view) - 8 - NSHeight(bodyAt)));
+    NSRect splat = NSMakeRect(NSMinX(bodyAt) - NSMinX(body[pick]) * scale, NSMinY(bodyAt) - NSMinY(body[pick]) * scale, cel.width, cel.height);
+    NSRect textBox = NSMakeRect(NSMinX(splat) + NSMinX(inner) * scale, NSMinY(splat) + NSMinY(inner) * scale, NSWidth(inner) * scale, NSHeight(inner) * scale);
+    NSRect need = [text boundingRectWithSize:NSMakeSize(NSWidth(textBox), 1e4) options:NSStringDrawingUsesLineFragmentOrigin attributes:attrs];
+    textBox.origin.y += MAX(0, (NSHeight(textBox) - NSHeight(need)) / 2 - 6);      // the words in the middle of the splat
+    textBox.size.height = MAX(NSHeight(textBox), NSHeight(need));
+    // over the page as well as the console: the page lies over the console in their window, so the bubble goes above both there
+    NSView *host = self.superview && self.window.contentView != self ? self.superview : self;
+    if (!_helpBubble) _helpBubble = [[KPHelpBubbleView alloc] initWithFrame:view];
+    if (_helpBubble.superview != host || host.subviews.lastObject != _helpBubble) {
+        [_helpBubble retain];
+        [_helpBubble removeFromSuperview];
+        [host addSubview:_helpBubble positioned:NSWindowAbove relativeTo:nil];
+        [_helpBubble release];
+    }
+    _helpBubble.frame = host == self ? view : self.frame;
+    _helpBubble.image = img;
+    _helpBubble.text = text;
+    _helpBubble.splatRect = splat;
+    _helpBubble.textRect = textBox;
+    _helpBubble.hidden = NO;
+    [_helpBubble setNeedsDisplay:YES];
 }
 
 - (BOOL)speakHelpForMessage:(int)message
 {
-    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message) return [self speakHelpForButton:(NSInteger)i];
+    for (NSUInteger i = 0; i < _count; i++) if (_buttons[i].message == message) {
+        if (_helpMode) _helpButton = (NSInteger)i;      // the pointer on it does not give it again
+        return [self speakHelpForButton:(NSInteger)i];
+    }
     return NO;
 }
 
 - (BOOL)speakHelpForButton:(NSInteger)i
 {
+    if (_helpMode) [self showHelpBubbleForButton:i];
     uint16_t sound = i >= 0 && i < (NSInteger)_count ? [self helpSoundForButton:i] : 0;
     if (!sound || getenv("KP3D_NOSOUND")) return sound != 0;
     NSString *archive = _buttons[i].helpTable == 888 ? @"en.lproj/Data/PickerHelp.MHK" : @"en.lproj/Data/EaselHelp.MHK";     // the slide show console's help is in its own archive
@@ -1401,6 +1506,7 @@ static NSTimeInterval FrameSeconds(MHKArchive *a, uint16_t script)
     if (i == _helpButton) return;
     _helpButton = i;
     [_helpTimer invalidate]; [_helpTimer release]; _helpTimer = nil;
+    [self hideHelpBubble];
     if (i < 0) return;
     _helpTimer = [[NSTimer scheduledTimerWithTimeInterval:0.6 repeats:NO block:^(NSTimer *t) { [self speakHelpForButton:_helpButton]; }] retain];     // a moment's rest, not a pass over it
 }
@@ -1838,6 +1944,9 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
     for (NSUInteger i = 0; i < _count; i++) FreeButton(&_buttons[i]);
     [_kidTimer invalidate]; [_kidTimer release]; [_domeTimer invalidate]; [_domeTimer release]; if (_guyArchive) MHKArchiveClose(_guyArchive);
     [_helpTimer invalidate]; [_helpTimer release];
+    [_helpBubble removeFromSuperview];
+    [_helpBubble release];
+    for (int k = 0; k < 5; k++) if (_helpSplats[k]) CGImageRelease(_helpSplats[k]);
     if (_helpSounds) MHKArchiveClose(_helpSounds);
     for (int k = 0; k < 3; k++) FreeFrames(_kidFrames[k], _kidCount[k]);
     FreeFrames(_guyFrames, _guyCount); CGImageRelease(_guyIdle); CGImageRelease(_splat); free(_splatPixels); [_tint release]; [_hidden release];
@@ -1866,6 +1975,36 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
 - (void)mouseDown:(NSEvent *)e { [easel mouseDown:e]; }
 - (void)mouseDragged:(NSEvent *)e { [easel mouseDragged:e]; }
 - (void)mouseUp:(NSEvent *)e { [easel mouseUp:e]; }
+@end
+
+@implementation KPHelpBubbleView
+@synthesize image, text, splatRect, textRect;
+- (BOOL)isFlipped { return YES; }
+- (NSView *)hitTest:(NSPoint)p { return nil; }      // the console and the page still take the presses
+- (void)drawRect:(NSRect)dirty
+{
+    if (!self.image || !self.text) return;
+    CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
+    CGContextSaveGState(c);
+    CGContextTranslateCTM(c, NSMinX(self.splatRect), NSMaxY(self.splatRect));
+    CGContextScaleCTM(c, 1, -1);
+    CGContextSetInterpolationQuality(c, kCGInterpolationHigh);
+    CGContextDrawImage(c, CGRectMake(0, 0, NSWidth(self.splatRect), NSHeight(self.splatRect)), self.image);
+    CGContextRestoreGState(c);
+    [self.text drawWithRect:self.textRect options:NSStringDrawingUsesLineFragmentOrigin attributes:[KPHelpBubbleView attributes]];
+}
++ (NSDictionary *)attributes
+{
+    static NSDictionary *a;
+    if (!a) {
+        NSMutableParagraphStyle *ps = [[[NSMutableParagraphStyle alloc] init] autorelease];
+        ps.alignment = NSTextAlignmentCenter;
+        NSFont *f = [NSFont fontWithName:@"Jester" size:16] ?: [NSFont fontWithName:@"Marker Felt" size:16] ?: [NSFont systemFontOfSize:16];
+        a = [@{NSFontAttributeName: f, NSParagraphStyleAttributeName: ps, NSForegroundColorAttributeName: [NSColor colorWithCalibratedRed:0.10 green:0.12 blue:0.45 alpha:1]} retain];
+    }
+    return a;
+}
+- (void)dealloc { [text release]; [super dealloc]; }
 @end
 
 @implementation KPSprayView

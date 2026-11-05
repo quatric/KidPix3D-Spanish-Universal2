@@ -2776,6 +2776,7 @@ static int KPTrayLibrarySlot(int kind) { return kind <= 1 || kind == 9 ? 1 : kin
     if (NSIsEmptyRect([self.easel rectForMessage:18801])) [self.easel addTrayTable:18901 backdrop:0];      // the Backgrounds, Stickers and Sounds & Movies trays take the regular animations' list (the 3D one's covers their tabs' names)
     self.trayBrowserKind = kind;
     self.trayLibraryShown = YES;
+    if (self.easel.trayTable == 9384 && (kind == 0 || kind == 1 || kind == 9)) [self.easel chooseTrayButton:kind == 9 ? 2 : kind ofTable:9384];      // the chosen tab stands up in the tray's colour (its s[3] art)
     NSMutableArray *names = [NSMutableArray array];
     if (kind == 0 || kind == 1 || kind == 9) for (NSDictionary *c in KPBackgroundCategories(kind)) [names addObject:c[@"localizedName"] ?: c[@"name"]];
     else for (NSString *path in [self trayLibrariesOfKind:kind]) {
