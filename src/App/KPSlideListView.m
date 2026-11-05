@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPSlideListView.h"
 #import "KPEaselView.h"
 
@@ -511,7 +512,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
         }
         [[NSString stringWithFormat:@"%02ld", (long)index + 1] drawAtPoint:NSMakePoint(well.origin.x, well.origin.y - 13) withAttributes:numberStyle];
         NSString *name = index < count ? [show nameAtIndex:(NSUInteger)index] : nil;      // the slide's name, as the original's holders show it; its time when it has none
-        NSString *caption = [self isEmptyHolder:index] ? @"Empty Slide" : [NSString stringWithFormat:@"%@%@", name ?: [NSString stringWithFormat:@"%g s", [show secondsAtIndex:(NSUInteger)index]], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""];
+        NSString *caption = [self isEmptyHolder:index] ? KPLocalized(@"SlideShow.EmptySlide", @"Empty Slide") : [NSString stringWithFormat:@"%@%@", name ?: [NSString stringWithFormat:@"%g s", [show secondsAtIndex:(NSUInteger)index]], [show hasSoundAtIndex:(NSUInteger)index] ? @"  ♪" : @""];
         [caption drawInRect:NSMakeRect(well.origin.x - 8, NSMaxY(well) + 5, well.size.width + 16, 13) withAttributes:captionStyle];
     }
     for (int slot = 0; _editing && slot < kSlots; slot++) {      // each slide's option buttons: the sheet's own, cut to the slot, or the slot's pressed one

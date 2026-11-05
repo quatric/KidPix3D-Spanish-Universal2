@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPVideoRecording.h"
 #import "HSQTKit.h"
 #import <AVFoundation/AVFoundation.h>
@@ -268,15 +269,15 @@ enum { FlagStarted = 1, FlagFinished = 2, FlagStopping = 4, FlagRecording = 8 };
     [_audioPopUp setAction:@selector(audioDevicePopUpChanged:)];
     [_window.contentView addSubview:_audioPopUp];
 
-    _recordButton = [self buttonTitled:@"Record" frame:NSMakeRect(20, 60, 80, 28) action:@selector(toggleRecord:)];
-    _playbackButton = [self buttonTitled:@"Play" frame:NSMakeRect(104, 60, 70, 28) action:@selector(togglePlayback:)];
+    _recordButton = [self buttonTitled:KPLocalized(@"HintStrings.169", @"Record") frame:NSMakeRect(20, 60, 80, 28) action:@selector(toggleRecord:)];
+    _playbackButton = [self buttonTitled:KPLocalized(@"HintStrings.171", @"Play") frame:NSMakeRect(104, 60, 70, 28) action:@selector(togglePlayback:)];
     _recordedTimeLabel = [self labelAt:NSMakeRect(182, 66, 50, 17) text:@"0:00"];
     _playedTimeLabel = [self labelAt:NSMakeRect(236, 66, 50, 17) text:@"0:00"];
     _playedTimeLabel.hidden = YES;
     _guidelineCheck = [NSButton checkboxWithTitle:@"Costume frame guideline" target:self action:@selector(toggleGuideline:)];
     _guidelineCheck.frame = NSMakeRect(20, 34, 200, 18);
     [_window.contentView addSubview:_guidelineCheck];
-    _importButton = [self buttonTitled:@"Import" frame:NSMakeRect(180, 8, 80, 28) action:@selector(import:)];
+    _importButton = [self buttonTitled:KPLocalized(@"Import", @"Import") frame:NSMakeRect(180, 8, 80, 28) action:@selector(import:)];
     _importButton.keyEquivalent = @"\r";
     [self buttonTitled:@"Cancel" frame:NSMakeRect(264, 8, 80, 28) action:@selector(cancel:)];
     _recordButton.enabled = YES;
@@ -444,7 +445,7 @@ enum { FlagStarted = 1, FlagFinished = 2, FlagStopping = 4, FlagRecording = 8 };
     [_output setDelegate:self];
     _flags &= ~(FlagStarted | FlagFinished);
     [_output recordToOutputFileURL:_movieURL bufferDestination:QTCaptureFileOutputBufferDestinationNewFile];
-    _recordButton.title = @"Stop";
+    _recordButton.title = KPLocalized(@"HintStrings.170", @"Stop");
     _recordButton.enabled = YES;
     [_window makeFirstResponder:_recordButton];
     _startRecordTime = [NSDate timeIntervalSinceReferenceDate];
@@ -502,7 +503,7 @@ enum { FlagStarted = 1, FlagFinished = 2, FlagStopping = 4, FlagRecording = 8 };
     [_movie release];
     _movie = [[QTMovie movieWithURL:_movieURL error:&e] retain];
     if (_movie) [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(movieDidEnd:) name:QTMovieDidEndNotification object:_movie];
-    _recordButton.title = @"Record";
+    _recordButton.title = KPLocalized(@"HintStrings.169", @"Record");
     _playbackButton.enabled = _movie != nil;
     _importButton.enabled = _movie != nil;
 }
@@ -530,7 +531,7 @@ enum { FlagStarted = 1, FlagFinished = 2, FlagStopping = 4, FlagRecording = 8 };
     [_previewBox setContentView:_playbackView];
     [_playbackView gotoBeginning:self];
     [_playbackView play:self];
-    _playbackButton.title = @"Stop";
+    _playbackButton.title = KPLocalized(@"HintStrings.170", @"Stop");
     [self setTimeInterval:0 forTextField:_playedTimeLabel];
     _playedTimeLabel.hidden = NO;
     [self installTimeUpdateTimerWithSelector:@selector(playedTimeUpdateTimerFired:)];
@@ -549,7 +550,7 @@ enum { FlagStarted = 1, FlagFinished = 2, FlagStopping = 4, FlagRecording = 8 };
     [_previewBox setContentView:_placeholderView];
 done:
     [_playbackView setMovie:nil];
-    _playbackButton.title = @"Play";
+    _playbackButton.title = KPLocalized(@"HintStrings.171", @"Play");
 }
 
 - (void)movieDidEnd:(NSNotification *)n

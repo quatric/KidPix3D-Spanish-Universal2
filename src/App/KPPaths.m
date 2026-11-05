@@ -213,3 +213,17 @@ const char *KPResourceFSPath(const char *resources, const char *relative)
     if (!resources) return relative;
     return [KPResourcePath([NSString stringWithUTF8String:resources], [NSString stringWithUTF8String:relative]) fileSystemRepresentation];
 }
+
+NSString *KPLocalized(NSString *key, NSString *fallback)
+{
+    static NSDictionary *strings;
+    static BOOL read;
+    if (!read) {
+        read = YES;
+        const char *env = getenv("KP3D_RESOURCES");
+        NSString *res = env ? [NSString stringWithUTF8String:env] : [[NSBundle mainBundle] resourcePath];
+        if (res) strings = [[NSDictionary dictionaryWithContentsOfFile:[KPLocalizedFolder(res) stringByAppendingPathComponent:@"Localizable.strings"]] retain];
+    }
+    NSString *s = key ? strings[key] : nil;
+    return [s isKindOfClass:[NSString class]] && [s length] ? s : fallback;
+}

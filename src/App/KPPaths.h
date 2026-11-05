@@ -39,3 +39,7 @@ NSString *KPLibraryKindDirname(NSString *resources, NSString *kind, BOOL nonLoca
 
 // Forgets what was read (for tests that switch editions).
 void KPPathsReset(void);
+
+// The text the original shows for a key of its Localizable.strings (the edition's localized folder under KP3D_RESOURCES, else the app's
+// Resources): RDlgWarnings.AboutToCreateNew, "Cancel", "Don't Save"... `fallback` (the 2.2.4 English) when the key is missing.
+NSString *KPLocalized(NSString *key, NSString *fallback);

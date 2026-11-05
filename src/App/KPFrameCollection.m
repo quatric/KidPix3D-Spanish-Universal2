@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPFrameCollection.h"
 #import "KPSheet.h"
 
@@ -178,7 +179,7 @@
         NSButton *add = [NSButton buttonWithTitle:@"Add" target:self action:@selector(addFrame:)];
         add.frame = NSMakeRect(430, 12, 80, 28);
         add.keyEquivalent = @"\r";
-        NSButton *cancel = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
+        NSButton *cancel = [NSButton buttonWithTitle:KPLocalized(@"Cancel", @"Cancel") target:self action:@selector(cancel:)];
         cancel.frame = NSMakeRect(340, 12, 80, 28);
         [_window.contentView addSubview:add];
         [_window.contentView addSubview:cancel];

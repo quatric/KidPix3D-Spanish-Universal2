@@ -948,6 +948,17 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
+    if (getenv("KP3D_TRAY")) {      // KP3D_TRAY=message[,message...]: those console buttons pressed a second apart from KP3D_TRAY_AT seconds (6) on, for comparing trays; -n is option n of the row
+        NSArray *messages = [[NSString stringWithUTF8String:getenv("KP3D_TRAY")] componentsSeparatedByString:@","];
+        double at = getenv("KP3D_TRAY_AT") ? atof(getenv("KP3D_TRAY_AT")) : 6;
+        KPAppDelegate *me = self;
+        for (NSUInteger k = 0; k < [messages count]; k++)
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((at + k) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                int m = [messages[k] intValue];
+                if (m < 0 && me.easel.optionHandler) me.easel.optionHandler(-m - 1);
+                else if (m > 0 && me.easel.messageHandler) me.easel.messageHandler(m);
+            });
+    }
     if (getenv("KP3D_FRAMES")) {      // KP3D_FRAMES=dir (KP3D_FRAMES_SECS, 60): the app's visible windows as PNGs every half second (dir/0012_w1.png), then quit; for comparing animations with a recording
         NSString *dir = [NSString stringWithUTF8String:getenv("KP3D_FRAMES")];
         double secs = getenv("KP3D_FRAMES_SECS") ? atof(getenv("KP3D_FRAMES_SECS")) : 60;
@@ -2866,6 +2877,41 @@ static NSArray *KPBackgroundCategories(int kind)
 // them: the list of categories (one library each) in the field under the tabs with its arrows (Tp.MHK MBTN 18900 under the 3D animations'
 // short tabs, the lower 18901 under the others'), the chosen one's items in one row of cells after the panel's buttons with the row arrows and number at its end, and the
 // name field under the row.
+// The edition's own lists of what to call things, read once from its localized folder: the libraries' shown names
+// (ToonsCategories, StickersCategories, MoviesAndAudioCategories: {name, localizedName}; StampsCategories: name -> shown name) and the
+// items' (LibraryItems.strings: "Library.Item" -> shown name). English 2.2.4's give the English names; the Spanish Edition's Spanish ones.
+static id KPLocalizedList(NSString *file)
+{
+    static NSMutableDictionary *cache;
+    if (!cache) cache = [[NSMutableDictionary alloc] init];
+    if (cache[file]) return cache[file] == [NSNull null] ? nil : cache[file];
+    const char *res = getenv("KP3D_RESOURCES");
+    NSString *path = res ? KPResourcePath([NSString stringWithUTF8String:res], [@"en.lproj" stringByAppendingPathComponent:file]) : nil;
+    id list = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;      // a .strings file reads as a dictionary too
+    cache[file] = list ?: [NSNull null];
+    return list;
+}
+
+// A library's name as its tray shows it: kind 7 and 8 the toons, 2 and 3 the stickers, 4 the stamp sets, 5 and 6 sounds and movies.
+static NSString *KPLibraryShownName(int kind, NSString *stem)
+{
+    NSString *file = kind == 7 || kind == 8 ? @"ToonsCategories.plist" : kind == 2 || kind == 3 ? @"StickersCategories.plist" : kind == 4 ? @"StampsCategories.plist" : kind == 5 || kind == 6 ? @"MoviesAndAudioCategories.plist" : nil;
+    NSDictionary *list = file ? KPLocalizedList(file) : nil;
+    for (id value in [list allValues]) {
+        if ([value isKindOfClass:[NSString class]]) { if ([list[stem] isKindOfClass:[NSString class]]) return list[stem]; break; }
+        if (![value isKindOfClass:[NSArray class]]) continue;
+        for (NSDictionary *c in value)
+            if ([c isKindOfClass:[NSDictionary class]] && [c[@"name"] isEqual:stem] && [c[@"localizedName"] length]) return c[@"localizedName"];
+    }
+    return kind == 7 && [stem hasPrefix:@"3D "] ? [stem substringFromIndex:3] : stem;
+}
+
+static NSString *KPLibraryItemName(NSString *stem, NSString *item)
+{
+    NSString *shown = [KPLocalizedList(@"LibraryItems.strings") objectForKey:[NSString stringWithFormat:@"%@.%@", stem, item]];
+    return [shown length] ? shown : item;
+}
+
 static int KPTrayLibrarySlot(int kind) { return kind <= 1 || kind == 9 ? 1 : kind == 5 || kind == 6 ? 2 : 0; }      // the Backgrounds tray's Trash Can, Remove and Import column, the Sounds and Movies panels' two
 - (void)showTrayBrowserKind:(int)kind
 {
@@ -2876,10 +2922,8 @@ static int KPTrayLibrarySlot(int kind) { return kind <= 1 || kind == 9 ? 1 : kin
     if (self.easel.trayTable == 9384 && (kind == 0 || kind == 1 || kind == 9)) [self.easel chooseTrayButton:kind == 9 ? 2 : kind ofTable:9384];      // the chosen tab stands up in the tray's colour (its s[3] art)
     NSMutableArray *names = [NSMutableArray array];
     if (kind == 0 || kind == 1 || kind == 9) for (NSDictionary *c in KPBackgroundCategories(kind)) [names addObject:c[@"localizedName"] ?: c[@"name"]];
-    else for (NSString *path in [self trayLibrariesOfKind:kind]) {
-        NSString *n = [[path lastPathComponent] stringByDeletingPathExtension];
-        [names addObject:kind == 7 && [n hasPrefix:@"3D "] ? [n substringFromIndex:3] : n];
-    }
+    else for (NSString *path in [self trayLibrariesOfKind:kind])
+        [names addObject:KPLibraryShownName(kind, [[path lastPathComponent] stringByDeletingPathExtension])];
     if (kind == 8 && getenv("KP3D_RESOURCES")) [names addObject:@"Movie Tools"];      // the 20 animations of Data/Tools/Anims.MHK, which a press on the picture plays
     self.trayCategories = names;
     [self fillTrayBrowserCategory:0];
@@ -2953,15 +2997,16 @@ static id KPThumbnail(CGImageRef image)
                 thumbs = t2; names = n2; entries = e2;
             }
         }
+        if (path) {      // the items' shown names (LibraryItems.strings), after the order, which goes by their own names
+            NSString *stem = [[path lastPathComponent] stringByDeletingPathExtension];
+            for (NSUInteger i = 0; i < [names count]; i++) names[i] = KPLibraryItemName(stem, names[i]);
+        }
     }
     self.trayEntries = entries;
     self.trayCategory = category;
     KPEaselView *e = self.easel;
     NSString *title = category >= 0 && category < (NSInteger)[self.trayCategories count] ? self.trayCategories[(NSUInteger)category] : @"";
-    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
-    centred.alignment = NSTextAlignmentCenter;
-    centred.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1], NSParagraphStyleAttributeName: centred};
+    NSDictionary *attrs = KPTrayFieldAttributes();
     NSRect field = self.trayBrowserKind != 7 ? NSMakeRect(165, 708, 155, 28) : NSMakeRect(157, 683, 170, 28);      // the list's field: 18901's is lower and narrower than the 3D animations' 18900
     [e setLabel:[[[NSAttributedString alloc] initWithString:title attributes:attrs] autorelease] inRect:field forMessage:18801];
     KPOptionsShown = KPOptionsLibrary;
@@ -3079,6 +3124,32 @@ static id KPThumbnail(CGImageRef image)
     [self fillTrayBrowserCategory:((self.trayCategory + step) % n + n) % n];
 }
 
+// A library tray's field (the category list, the stamp set's name): the name centred in Lucida Grande 12, plain and black, as the
+// original's (the system font of 10.6; the recording's "3D Scenes", "Celebrate", "Ad Lib").
+static NSDictionary *KPTrayFieldAttributes(void)
+{
+    NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
+    centred.alignment = NSTextAlignmentCenter;
+    centred.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSFont *font = [NSFont fontWithName:@"LucidaGrande" size:12] ?: [NSFont systemFontOfSize:12];
+    return @{NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor blackColor], NSParagraphStyleAttributeName: centred};
+}
+
+// A field's menu as the original's pop-up: the checked item over the field, the menu at least as wide as it, in the field's font.
+static void KPPopUpFieldMenu(NSMenu *menu, KPEaselView *easel, int message, NSInteger chosen)
+{
+    menu.font = KPTrayFieldAttributes()[NSFontAttributeName];
+    NSRect field = [easel rectForMessage:message];
+    NSMenuItem *on = chosen >= 0 && chosen < [menu numberOfItems] ? [menu itemAtIndex:chosen] : nil;
+    if (NSIsEmptyRect(field)) {
+        NSEvent *e = [NSApp currentEvent];
+        [menu popUpMenuPositioningItem:on atLocation:e ? [easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:easel];
+        return;
+    }
+    menu.minimumWidth = field.size.width;
+    [menu popUpMenuPositioningItem:on atLocation:NSMakePoint(NSMinX(field), NSMinY(field) + 4) inView:easel];      // the easel is flipped: the item's top on the field's
+}
+
 // A press on the list's field: its categories as a menu, the one shown checked.
 - (void)showTrayLibraryMenu
 {
@@ -3092,8 +3163,7 @@ static id KPThumbnail(CGImageRef image)
         [menu addItem:item];
     }
     if (getenv("KP3D_CLICKTEST") || getenv("KP3D_SELFTEST")) { [self chooseTrayLibrary:[menu itemAtIndex:[menu numberOfItems] - 1]]; return; }
-    NSEvent *e = [NSApp currentEvent];
-    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+    KPPopUpFieldMenu(menu, self.easel, 18801, self.trayCategory);
 }
 
 - (void)chooseTrayLibrary:(NSMenuItem *)item { if (self.trayLibraryShown) [self fillTrayBrowserCategory:item.tag]; }
@@ -3701,8 +3771,8 @@ static NSString *KPSayItThisWay(NSString *text)
     NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 80, 24)] autorelease];
     [field setStringValue:[NSString stringWithFormat:@"%g", [self.slideShow secondsAtIndex:0]]];
     [alert setAccessoryView:field];
-    [alert addButtonWithTitle:@"OK"];
-    [alert addButtonWithTitle:@"Cancel"];
+    [alert addButtonWithTitle:KPLocalized(@"OK", @"OK")];
+    [alert addButtonWithTitle:KPLocalized(@"Cancel", @"Cancel")];
     if (KPRunAlert(alert) != NSAlertFirstButtonReturn) return;
     double seconds = [[field stringValue] doubleValue];
     if (seconds <= 0 || ![self.slideShow setSecondsForAllSlides:seconds]) NSBeep();
@@ -4351,7 +4421,7 @@ static NSString *KPSayItThisWay(NSString *text)
     const char *resources = getenv("KP3D_RESOURCES");
     if (!resources) { NSBeep(); return; }
     NSURL *dir = [NSURL fileURLWithPath:KPResourcePath([NSString stringWithUTF8String:resources], @"en.lproj/Idea Machine") isDirectory:YES];
-    KPChooseFileDialog *d = [[KPChooseFileDialog alloc] initWithTitle:@"Idea Machine" searchDirectory:dir];
+    KPChooseFileDialog *d = [[KPChooseFileDialog alloc] initWithTitle:KPLocalized(@"OpenDialogTitlesMac.IdeaMachine", @"Idea Machine") searchDirectory:dir];
     if ([d runModal] == 1 && [d selectedFileURL]) {
         if (![self.canvas openDocumentAtPath:[[d selectedFileURL] path]]) NSBeep();
         else self.pictureName = [[[d selectedFileURL] lastPathComponent] stringByDeletingPathExtension];
@@ -4427,40 +4497,40 @@ static NSString *KPSayItThisWay(NSString *text)
     NSMenu *bar = [[[NSMenu alloc] init] autorelease];
     NSMenuItem *appItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:appItem];
-    NSMenu *appMenu = [[[NSMenu alloc] initWithTitle:@"Kid Pix 3D"] autorelease];
-    [[appMenu addItemWithTitle:@"Preferences\u2026" action:@selector(showPreferences:) keyEquivalent:@","] setTarget:self];
-    [appMenu addItemWithTitle:@"Quit Kid Pix 3D" action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *appMenu = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Kid Pix 3D", @"Kid Pix 3D")] autorelease];
+    [[appMenu addItemWithTitle:KPLocalized(@"Preferences\u2026", @"Preferences\u2026") action:@selector(showPreferences:) keyEquivalent:@","] setTarget:self];
+    [appMenu addItemWithTitle:KPLocalized(@"Quit Kid Pix 3D", @"Quit Kid Pix 3D") action:@selector(terminate:) keyEquivalent:@"q"];
     [appItem setSubmenu:appMenu];
     NSMenuItem *fileItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:fileItem];
-    NSMenu *file = [[[NSMenu alloc] initWithTitle:@"File"] autorelease];
-    [[file addItemWithTitle:@"Open Picture\u2026" action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
-    [[file addItemWithTitle:@"Save Picture\u2026" action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
-    [[file addItemWithTitle:@"Export With Toons\u2026" action:@selector(exportPicture:) keyEquivalent:@""] setTarget:self];
-    NSMenuItem *anaglyphItem = [file addItemWithTitle:@"Export As Anaglyph\u2026" action:@selector(exportPicture:) keyEquivalent:@""];
+    NSMenu *file = [[[NSMenu alloc] initWithTitle:KPLocalized(@"File", @"File")] autorelease];
+    [[file addItemWithTitle:KPLocalized(@"Open Picture\u2026", @"Open Picture\u2026") action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Save Picture\u2026", @"Save Picture\u2026") action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Export With Toons\u2026", @"Export With Toons\u2026") action:@selector(exportPicture:) keyEquivalent:@""] setTarget:self];
+    NSMenuItem *anaglyphItem = [file addItemWithTitle:KPLocalized(@"Export As Anaglyph\u2026", @"Export As Anaglyph\u2026") action:@selector(exportPicture:) keyEquivalent:@""];
     [anaglyphItem setTarget:self];
     [anaglyphItem setTag:1];
-    [[file addItemWithTitle:@"Add Page to Slide Show" action:@selector(addSlide:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Save Slide Show\u2026" action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Open Slide Show\u2026" action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Export Slide Show Registry\u2026" action:@selector(exportSlideRegistry:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Import Slide Show Registry\u2026" action:@selector(importSlideRegistry:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Export Slide Show Movie\u2026" action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Slide Time\u2026" action:@selector(setSlideTime:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Show Slides\u2026" action:@selector(showSlideList:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Replace Selected Slide" action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Play Slide Show" action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Slide Show Timer\u2026" action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Slide Show Click to Advance" action:@selector(toggleSlideManualAdvance:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Slide Show Background Color\u2026" action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Flatten\u2026" action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Stamp Editor\u2026" action:@selector(showStampEditor:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Login\u2026" action:@selector(showLoginDialog:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Slide Show Options\u2026" action:@selector(showSlideShowOptions:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Say It This Way\u2026" action:@selector(showPronounceDialog:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Slide Show Transitions\u2026" action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
-    NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition" action:nil keyEquivalent:@""] autorelease];
-    NSMenu *transitions = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition"] autorelease];
+    [[file addItemWithTitle:KPLocalized(@"Add Page to Slide Show", @"Add Page to Slide Show") action:@selector(addSlide:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Save Slide Show\u2026", @"Save Slide Show\u2026") action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Open Slide Show\u2026", @"Open Slide Show\u2026") action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Export Slide Show Registry\u2026", @"Export Slide Show Registry\u2026") action:@selector(exportSlideRegistry:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Import Slide Show Registry\u2026", @"Import Slide Show Registry\u2026") action:@selector(importSlideRegistry:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Export Slide Show Movie\u2026", @"Export Slide Show Movie\u2026") action:@selector(exportSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Slide Time\u2026", @"Slide Time\u2026") action:@selector(setSlideTime:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Show Slides\u2026", @"Show Slides\u2026") action:@selector(showSlideList:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Replace Selected Slide", @"Replace Selected Slide") action:@selector(replaceSlide:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Play Slide Show", @"Play Slide Show") action:@selector(playSlideShow:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Slide Show Timer\u2026", @"Slide Show Timer\u2026") action:@selector(showTimerSettings:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Slide Show Click to Advance", @"Slide Show Click to Advance") action:@selector(toggleSlideManualAdvance:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Slide Show Background Color\u2026", @"Slide Show Background Color\u2026") action:@selector(showSlideBackgroundColor:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Flatten\u2026", @"Flatten\u2026") action:@selector(showFlattenDialog:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Stamp Editor\u2026", @"Stamp Editor\u2026") action:@selector(showStampEditor:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Login\u2026", @"Login\u2026") action:@selector(showLoginDialog:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Slide Show Options\u2026", @"Slide Show Options\u2026") action:@selector(showSlideShowOptions:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Say It This Way\u2026", @"Say It This Way\u2026") action:@selector(showPronounceDialog:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Slide Show Transitions\u2026", @"Slide Show Transitions\u2026") action:@selector(showTransitionSettings:) keyEquivalent:@""] setTarget:self];
+    NSMenuItem *transitionsItem = [[[NSMenuItem alloc] initWithTitle:KPLocalized(@"Slide Show Transition", @"Slide Show Transition") action:nil keyEquivalent:@""] autorelease];
+    NSMenu *transitions = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Slide Show Transition", @"Slide Show Transition")] autorelease];
     // The picker of the original's Slide Show (GFXTransitions.MHK: STRL 7500 names in this order, tBMP 7500 on the icons), then the shell's
     // own Vanish, Marching Ants and Firecracker; tags -1 and -2 are No Transition (a cut) and Random.
     MHKArchive *transitionArchive = NULL;
@@ -4490,9 +4560,9 @@ static NSString *KPSayItThisWay(NSString *text)
         size_t listLength = 0;
         const uint8_t *list = soundArchive ? MHKArchiveResourceData(soundArchive, MHK_TYPE('S', 'T', 'R', 'L'), 8500, &listLength) : NULL;
         if (list && listLength > 1) {
-            NSMenuItem *soundsItem = [[[NSMenuItem alloc] initWithTitle:@"Slide Show Transition Sound" action:nil keyEquivalent:@""] autorelease];
-            NSMenu *soundsMenu = [[[NSMenu alloc] initWithTitle:@"Slide Show Transition Sound"] autorelease];
-            NSMenuItem *own = [soundsMenu addItemWithTitle:@"Transition's own" action:@selector(chooseSlideTransitionSound:) keyEquivalent:@""];
+            NSMenuItem *soundsItem = [[[NSMenuItem alloc] initWithTitle:KPLocalized(@"Slide Show Transition Sound", @"Slide Show Transition Sound") action:nil keyEquivalent:@""] autorelease];
+            NSMenu *soundsMenu = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Slide Show Transition Sound", @"Slide Show Transition Sound")] autorelease];
+            NSMenuItem *own = [soundsMenu addItemWithTitle:KPLocalized(@"Transition's own", @"Transition's own") action:@selector(chooseSlideTransitionSound:) keyEquivalent:@""];
             [own setTarget:self]; [own setTag:-1]; [own setState:self.slideTransitionSound == -1 ? NSControlStateValueOn : NSControlStateValueOff];
             size_t start = 1;                                   // the first byte is the count of names (32)
             NSInteger n = 0;
@@ -4513,34 +4583,34 @@ static NSString *KPSayItThisWay(NSString *text)
         }
         if (soundArchive) MHKArchiveClose(soundArchive);
     }
-    [[file addItemWithTitle:@"Reduced Size Exports" action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
-    [file addItemWithTitle:@"Export Movie to Music\u2026" action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
-    NSMenuItem *movieItem = [file addItemWithTitle:@"Export Movie\u2026" action:@selector(exportMovie:) keyEquivalent:@""];
+    [[file addItemWithTitle:KPLocalized(@"Reduced Size Exports", @"Reduced Size Exports") action:@selector(toggleReduced:) keyEquivalent:@""] setTarget:self];
+    [file addItemWithTitle:KPLocalized(@"Export Movie to Music\u2026", @"Export Movie to Music\u2026") action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
+    NSMenuItem *movieItem = [file addItemWithTitle:KPLocalized(@"Export Movie\u2026", @"Export Movie\u2026") action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
-    [[file addItemWithTitle:@"Choose Frame\u2026" action:@selector(chooseFrame:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Idea Machine\u2026" action:@selector(openIdeaMachine:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Import Picture\u2026" action:@selector(importPicture:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Import Background\u2026" action:@selector(importBackground:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Record Video\u2026" action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Add Sound\u2026" action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"Remove Last Sound" action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:@"3D Glasses" action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Choose Frame\u2026", @"Choose Frame\u2026") action:@selector(chooseFrame:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Idea Machine\u2026", @"Idea Machine\u2026") action:@selector(openIdeaMachine:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Import Picture\u2026", @"Import Picture\u2026") action:@selector(importPicture:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Import Background\u2026", @"Import Background\u2026") action:@selector(importBackground:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Record Video\u2026", @"Record Video\u2026") action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Add Sound\u2026", @"Add Sound\u2026") action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"Remove Last Sound", @"Remove Last Sound") action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];
+    [[file addItemWithTitle:KPLocalized(@"3D Glasses", @"3D Glasses") action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];
     NSMenuItem *editItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:editItem];
-    NSMenu *edit = [[[NSMenu alloc] initWithTitle:@"Edit"] autorelease];
-    [[edit addItemWithTitle:@"Undo" action:@selector(undoPainting:) keyEquivalent:@"z"] setTarget:self];
-    NSMenuItem *redo = [edit addItemWithTitle:@"Redo" action:@selector(redoPainting:) keyEquivalent:@"Z"];
+    NSMenu *edit = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Edit", @"Edit")] autorelease];
+    [[edit addItemWithTitle:KPLocalized(@"Undo", @"Undo") action:@selector(undoPainting:) keyEquivalent:@"z"] setTarget:self];
+    NSMenuItem *redo = [edit addItemWithTitle:KPLocalized(@"Redo", @"Redo") action:@selector(redoPainting:) keyEquivalent:@"Z"];
     [redo setTarget:self];
     [edit addItem:[NSMenuItem separatorItem]];
-    [[edit addItemWithTitle:@"Colors\u2026" action:@selector(showColorPicker:) keyEquivalent:@""] setTarget:self];
-    [[edit addItemWithTitle:@"Eye Dropper" action:@selector(armEyeDropper:) keyEquivalent:@"i"] setTarget:self];
-    [[edit addItemWithTitle:@"Alphabet Text\u2026" action:@selector(showAlphabetTextDialog:) keyEquivalent:@""] setTarget:self];
+    [[edit addItemWithTitle:KPLocalized(@"Colors\u2026", @"Colors\u2026") action:@selector(showColorPicker:) keyEquivalent:@""] setTarget:self];
+    [[edit addItemWithTitle:KPLocalized(@"Eye Dropper", @"Eye Dropper") action:@selector(armEyeDropper:) keyEquivalent:@"i"] setTarget:self];
+    [[edit addItemWithTitle:KPLocalized(@"Alphabet Text\u2026", @"Alphabet Text\u2026") action:@selector(showAlphabetTextDialog:) keyEquivalent:@""] setTarget:self];
     [editItem setSubmenu:edit];
     NSMenuItem *helpItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:helpItem];
-    NSMenu *help = [[[NSMenu alloc] initWithTitle:@"Help"] autorelease];
-    [[help addItemWithTitle:@"Kid Pix User Guide" action:@selector(openUserGuide:) keyEquivalent:@"?"] setTarget:self];
+    NSMenu *help = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Help", @"Help")] autorelease];
+    [[help addItemWithTitle:KPLocalized(@"Kid Pix User Guide", @"Kid Pix User Guide") action:@selector(openUserGuide:) keyEquivalent:@"?"] setTarget:self];
     [helpItem setSubmenu:help];
     [NSApp setHelpMenu:help];
     [NSApp setMainMenu:bar];
@@ -4683,7 +4753,7 @@ static CGImageRef KPGradientSwatch(const uint8_t *data, size_t length, int index
     if (![sets count]) { NSBeep(); return; }
     NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Stamps"] autorelease];
     for (NSUInteger k = 0; k < [sets count]; k++) {
-        NSString *title = [[[sets[k] firstObject][0] lastPathComponent] stringByDeletingPathExtension] ?: @"";
+        NSString *title = KPLibraryShownName(4, [[[sets[k] firstObject][0] lastPathComponent] stringByDeletingPathExtension] ?: @"");
         NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:title action:@selector(chooseStampLibrary:) keyEquivalent:@""] autorelease];
         item.target = self;
         item.tag = (NSInteger)k;
@@ -4691,8 +4761,7 @@ static CGImageRef KPGradientSwatch(const uint8_t *data, size_t length, int index
         [menu addItem:item];
     }
     if (getenv("KP3D_CLICKTEST") || getenv("KP3D_SELFTEST")) { [self chooseStampLibrary:[menu itemAtIndex:0]]; return; }
-    NSEvent *e = [NSApp currentEvent];
-    [menu popUpMenuPositioningItem:nil atLocation:e ? [self.easel convertPoint:e.locationInWindow fromView:nil] : NSZeroPoint inView:self.easel];
+    KPPopUpFieldMenu(menu, self.easel, 18702, self.stampSets->current);
 }
 
 - (void)chooseStampLibrary:(NSMenuItem *)item { [self showStampLibrary:(int)item.tag]; }
@@ -4911,12 +4980,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     int set = kind == KPOptionsStamps ? self.stampSets->current : 0;
     if (kind == KPOptionsStamps) {      // the library's name in the field beside its arrows
         NSArray *sets = [self stampLibraries];
-        NSString *title = set < (int)[sets count] ? [[[sets[(NSUInteger)set] firstObject][0] lastPathComponent] stringByDeletingPathExtension] : @"";
-        NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
-        centred.alignment = NSTextAlignmentCenter;
-        centred.lineBreakMode = NSLineBreakByTruncatingTail;
-        NSDictionary *attrs = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:13], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1], NSParagraphStyleAttributeName: centred};
-        [e setLabel:[[[NSAttributedString alloc] initWithString:title ?: @"" attributes:attrs] autorelease] inRect:NSMakeRect(157, 683, 170, 28) forMessage:18702];      // centred in the field's light inside
+        NSString *title = set < (int)[sets count] ? KPLibraryShownName(4, [[[sets[(NSUInteger)set] firstObject][0] lastPathComponent] stringByDeletingPathExtension]) : @"";
+        [e setLabel:[[[NSAttributedString alloc] initWithString:title ?: @"" attributes:KPTrayFieldAttributes()] autorelease] inRect:NSMakeRect(157, 683, 170, 28) forMessage:18702];      // centred in the field's light inside
     }
     if (!KPOptionRows) KPOptionRows = [[NSMutableDictionary alloc] init];
     NSMutableDictionary *rows = KPOptionRows;
@@ -5613,14 +5678,15 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 // 1 Don't Save, 2 Cancel.
 - (NSInteger)askToSave:(NSString *)message
 {
-    NSInteger r = [KPAlert runWithMessage:message information:nil buttons:@[@"Save", @"Don't Save", @"Cancel"]
+    NSString *save = KPLocalized(@"Save", @"Save"), *dontSave = KPLocalized(@"Don't Save", @"Don't Save"), *cancel = KPLocalized(@"Cancel", @"Cancel");
+    NSInteger r = [KPAlert runWithMessage:message information:nil buttons:@[save, dontSave, cancel]
                                 resources:[[NSBundle mainBundle] resourcePath] overWindow:self.window];
     if (r < 0) {      // the original's alert art is missing: a standard alert
         NSAlert *alert = [[[NSAlert alloc] init] autorelease];
         alert.messageText = [message stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
-        [alert addButtonWithTitle:@"Save"];
-        [alert addButtonWithTitle:@"Don't Save"];
-        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:save];
+        [alert addButtonWithTitle:dontSave];
+        [alert addButtonWithTitle:cancel];
         r = KPRunAlert(alert) - NSAlertFirstButtonReturn;
     }
     return r;
@@ -5630,7 +5696,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 - (void)createNewPicture:(id)sender
 {
     if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST")) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; self.editedSlide = 0; [self updateFlipbookCounter]; return; }
-    NSInteger r = [self askToSave:@"Do you want to save your\npicture before\ncreating a new one?"];
+    NSInteger r = [self askToSave:KPLocalized(@"RDlgWarnings.AboutToCreateNew", @"Do you want to save your\npicture before\ncreating a new one?")];
     if (r == 2) return;
     if (r == 1) { [self.canvas clear]; self.savedChangeCount = self.canvas.changeCount; self.pictureName = nil; self.editedSlide = 0; [self updateFlipbookCounter]; return; }
     __block KPAppDelegate *me = self;
@@ -5645,7 +5711,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
     if (self.canvas.changeCount == self.savedChangeCount || KPDebugUI() || getenv("KP3D_UITEST") || getenv("KP3D_PLAYTEST") || getenv("KP3D_LOGINSHOT") || getenv("KP3D_FLOWSHOT") || getenv("KP3D_CONSOLESHOT")) return NSTerminateNow;
-    NSInteger r = [self askToSave:@"Do you want to save\nyour picture\nbefore closing it?"];      // the original's FileStrings.SaveChangesPrompt
+    NSInteger r = [self askToSave:KPLocalized(@"FileStrings.SaveChangesPrompt", @"Do you want to save\nyour picture\nbefore closing it?")];      // the original's FileStrings.SaveChangesPrompt
     if (r == 1) return NSTerminateNow;
     if (r == 2) return NSTerminateCancel;
     __block KPAppDelegate *me = self;

@@ -1,3 +1,4 @@
+#import "KPPaths.h"
 #import "KPChooseFileDialog.h"
 #import "../MHK/MHK.h"
 #import "../MHK/MHKImage.h"
@@ -45,10 +46,10 @@
     _preview = [[[NSImageView alloc] initWithFrame:NSMakeRect(250, 64, 290, 216)] autorelease];
     _preview.imageFrameStyle = NSImageFrameGrayBezel;
     [_window.contentView addSubview:_preview];
-    NSButton *cancel = [NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
+    NSButton *cancel = [NSButton buttonWithTitle:KPLocalized(@"Cancel", @"Cancel") target:self action:@selector(cancel:)];
     cancel.frame = NSMakeRect(370, 12, 80, 28);
     [_window.contentView addSubview:cancel];
-    _openButton = [NSButton buttonWithTitle:@"Open" target:self action:@selector(open:)];
+    _openButton = [NSButton buttonWithTitle:KPLocalized(@"Open GarageBand", @"Open") target:self action:@selector(open:)];
     _openButton.frame = NSMakeRect(460, 12, 80, 28);
     _openButton.keyEquivalent = @"\r";
     _openButton.enabled = NO;

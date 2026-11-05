@@ -1,4 +1,5 @@
 // Non-camera parts of the video recording window: the 3-2-1 count-down, time labels, the device list and the window's controls.
+#import "../src/App/KPPaths.h"
 #import <Cocoa/Cocoa.h>
 #import <AVFoundation/AVFoundation.h>
 #import "../src/App/KPVideoRecording.h"
@@ -54,10 +55,12 @@ int main(void)
         NSWindow *w = [c window];
         NSMutableArray *titles = [NSMutableArray array];
         for (NSView *v in [w.contentView subviews]) if ([v isKindOfClass:[NSButton class]]) [titles addObject:[(NSButton *)v title]];
-        for (NSString *t in @[@"Record", @"Play", @"Import", @"Cancel", @"Costume frame guideline"])
+        // the buttons read as the edition's Localizable.strings has them (Grabar, Presentar, Importar in the Spanish Edition)
+        NSString *record = KPLocalized(@"HintStrings.169", @"Record"), *play = KPLocalized(@"HintStrings.171", @"Play"), *import = KPLocalized(@"Import", @"Import");
+        for (NSString *t in @[record, play, import, @"Cancel", @"Costume frame guideline"])
             CHECK([titles containsObject:t], "button %s", [t UTF8String]);
         for (NSView *v in [w.contentView subviews])
-            if ([v isKindOfClass:[NSButton class]] && ([[(NSButton *)v title] isEqual:@"Play"] || [[(NSButton *)v title] isEqual:@"Import"]))
+            if ([v isKindOfClass:[NSButton class]] && ([[(NSButton *)v title] isEqual:play] || [[(NSButton *)v title] isEqual:import]))
                 CHECK(![(NSButton *)v isEnabled], "%s starts disabled", [[(NSButton *)v title] UTF8String]);
     }
     printf(fails ? "kpvideorecording: %d FAILED\n" : "kpvideorecording: all passed\n", fails);
